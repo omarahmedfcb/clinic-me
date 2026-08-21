@@ -38,6 +38,8 @@ Built by a solo non-developer founder with ~10–15 hours a week, working with C
 
 **The slot engine is pure.** `modules/appointments/domain/` has zero I/O. If you need a database call there, the design is wrong.
 
+**The application connects via `APP_DATABASE_URL` (`clinic_os_app`), never `DATABASE_URL`.** `DATABASE_URL` is the migration superuser and bypasses RLS. Application code reading `DATABASE_URL` is a security bug.
+
 ## Conventions
 
 - Modules mirror between `apps/api/src/modules/` and `apps/web/src/features/`
