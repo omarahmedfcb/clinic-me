@@ -1,0 +1,1079 @@
+// Phase 1, Checkpoint 1 — full schema per ARCHITECTURE.md §4/§4b, overridden by SCHEMA-DECISIONS.md (D1-D9).
+// All ids are UUIDv7, generated in the application (D6) — no @default here. A create without an id is a bug.
+// remaining_minor (Payment) is a Postgres GENERATED column added in prisma/sql/01-constraints.sql (D7);
+// the field below is read-only from Prisma's perspective — never assign it in application code.
+// Append-only tables (audit_logs, appointment_events, visit_revisions, payment_adjustments) get
+// BEFORE UPDATE OR DELETE triggers in the same constraints file (D5); Prisma has no way to express that here.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// Enums (authoritative — SCHEMA-DECISIONS.md D8)
+// ============================================================================
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  DOCTOR
+  RECEPTIONIST
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  LOCKED
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum BillingPeriod {
+  MONTHLY
+  ANNUAL
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+  PAST_DUE
+}
+
+enum ServiceType {
+  NEW
+  FOLLOW_UP
+  PROCEDURE
+}
+
+enum ScheduleExceptionType {
+  BLOCKED
+  HOLIDAY
+  EXTRA_AVAILABILITY
+}
+
+enum PatientStatus {
+  ACTIVE
+  ARCHIVED
+  MERGED
+}
+
+enum PatientRelationship {
+  SELF
+  SPOUSE
+  CHILD
+  PARENT
+  SIBLING
+  OTHER
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CONFIRMED
+  ARRIVED
+  WAITING
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AppointmentSource {
+  WHATSAPP
+  RECEPTION
+  DOCTOR
+  ONLINE
+  WALK_IN
+}
+
+enum AppointmentEventType {
+  CREATED
+  STATUS_CHANGED
+  RESCHEDULED
+  CANCELLED
+  OVERLAP_AUTHORISED
+  NOTE_ADDED
+}
+
+enum VisitStatus {
+  DRAFT
+  COMPLETED
+}
+
+enum TreatmentPlanStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+enum TreatmentSessionStatus {
+  PLANNED
+  COMPLETED
+  SKIPPED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING_CONFIRMATION
+  PARTIAL
+  PAID
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  INSTAPAY
+  MOBILE_WALLET
+  BANK_TRANSFER
+  OTHER
+}
+
+enum ConfirmationMethod {
+  GATEWAY_WEBHOOK
+  MANUAL_RECEPTION
+  CASH
+}
+
+enum AdjustmentType {
+  CORRECTION
+  REFUND
+  DISCOUNT_APPLIED
+  WRITE_OFF
+}
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageType {
+  TEXT
+  TEMPLATE
+  IMAGE
+  DOCUMENT
+  LOCATION
+  INTERACTIVE
+}
+
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum MessageCategory {
+  UTILITY
+  SERVICE
+  MARKETING
+  AUTHENTICATION
+}
+
+enum TemplateApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum FollowupStatus {
+  PENDING
+  SENT
+  BOOKED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+enum ConsentPurpose {
+  TREATMENT
+  WHATSAPP_COMMS
+  PRESCRIPTION_DELIVERY
+  MARKETING
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  READ_SENSITIVE
+  LOGIN
+  LOGOUT
+  PERMISSION_CHANGE
+  BREAK_GLASS_ACCESS
+}
+
+enum AttachmentCategory {
+  LAB
+  IMAGING
+  REPORT
+  ID_DOCUMENT
+  OTHER
+}
+
+// ============================================================================
+// Identity & Tenancy
+// ============================================================================
+
+model Tenant {
+  id        String       @id @db.Uuid
+  name      String
+  slug      String       @unique
+  phone     String
+  address   String
+  timezone  String       @default("Africa/Cairo")
+  locale    String
+  currency  String // ISO 4217, e.g. "EGP" — §18b
+  status    TenantStatus
+  settings  Json
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships             Membership[]
+  doctors                 Doctor[]
+  services                Service[]
+  scheduleTemplates       ScheduleTemplate[]
+  scheduleBreaks          ScheduleBreak[]
+  scheduleExceptions      ScheduleException[]
+  contacts                Contact[]
+  patients                Patient[]
+  appointments            Appointment[]
+  appointmentEvents       AppointmentEvent[]
+  visits                  Visit[]
+  visitRevisions          VisitRevision[]
+  prescriptions           Prescription[]
+  prescriptionItems       PrescriptionItem[]
+  payments                Payment[]
+  paymentAdjustments      PaymentAdjustment[]
+  auditLogs               AuditLog[]
+  consents                Consent[]
+  accessGrants            AccessGrant[]
+  treatmentPlans          TreatmentPlan[]
+  treatmentPlanSessions   TreatmentPlanSession[]
+  prescriptionAccessTokens PrescriptionAccessToken[]
+  subscriptions           Subscription[]
+  usageRecords            UsageRecord[]
+  usageAlerts             UsageAlert[]
+  invoices                Invoice[]
+  conversations           Conversation[]
+  messages                Message[]
+  messageTemplates        MessageTemplate[]
+  followupTasks           FollowupTask[]
+  attachments             Attachment[]
+
+  @@map("tenants")
+}
+
+// Global identity — NOT tenant-scoped.
+model User {
+  id              String     @id @db.Uuid
+  email           String?    @unique
+  phoneE164       String     @unique @map("phone_e164")
+  passwordHash    String     @map("password_hash")
+  fullName        String     @map("full_name")
+  isPlatformAdmin Boolean    @default(false) @map("is_platform_admin")
+  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  status          UserStatus
+
+  memberships                  Membership[]
+  refreshTokens                RefreshToken[]
+  appointmentEventsActed       AppointmentEvent[]
+  visitRevisionsActed          VisitRevision[]
+  visitsCreated                Visit[]
+  appointmentsCreated          Appointment[]        @relation("AppointmentCreatedBy")
+  appointmentsUpdated          Appointment[]        @relation("AppointmentUpdatedBy")
+  paymentsCollected            Payment[]            @relation("PaymentCollectedBy")
+  paymentsConfirmed            Payment[]            @relation("PaymentConfirmedBy")
+  paymentAdjustmentsActed      PaymentAdjustment[]
+  auditLogsActed               AuditLog[]
+  consentsCaptured             Consent[]
+  accessGrantsReceived         AccessGrant[]        @relation("AccessGrantGrantedTo")
+  accessGrantsApproved         AccessGrant[]        @relation("AccessGrantApprovedBy")
+  conversationsAssigned        Conversation[]
+  attachmentsUploaded          Attachment[]
+
+  @@map("users")
+}
+
+// The multi-clinic join.
+model Membership {
+  id                  String           @id @db.Uuid
+  userId              String           @map("user_id") @db.Uuid
+  tenantId            String           @map("tenant_id") @db.Uuid
+  role                MembershipRole
+  permissionsOverride Json?            @map("permissions_override")
+  status              MembershipStatus
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user           User            @relation(fields: [userId], references: [id])
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  doctor         Doctor?
+  refreshTokens  RefreshToken[]
+
+  @@unique([userId, tenantId])
+  @@map("memberships")
+}
+
+// ============================================================================
+// Clinic Configuration
+// ============================================================================
+
+model Doctor {
+  id            String  @id @db.Uuid
+  tenantId      String  @map("tenant_id") @db.Uuid
+  membershipId  String  @unique @map("membership_id") @db.Uuid
+  specialty     String
+  licenseNumber String  @map("license_number")
+  title         String
+  signatureUrl  String? @map("signature_url")
+  isActive      Boolean @default(true) @map("is_active")
+
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id])
+  membership            Membership             @relation(fields: [membershipId], references: [id])
+  scheduleTemplates     ScheduleTemplate[]
+  scheduleExceptions    ScheduleException[]
+  appointments          Appointment[]
+  visits                Visit[]
+  prescriptions         Prescription[]
+  treatmentPlans        TreatmentPlan[]
+  followupTasks         FollowupTask[]
+
+  @@map("doctors")
+}
+
+model Service {
+  id              String      @id @db.Uuid
+  tenantId        String      @map("tenant_id") @db.Uuid
+  nameAr          String      @map("name_ar")
+  nameEn          String      @map("name_en")
+  type            ServiceType
+  durationMinutes Int         @map("duration_minutes")
+  priceMinor      Int         @map("price_minor")
+  isActive        Boolean     @default(true) @map("is_active")
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  appointments Appointment[]
+
+  @@map("services")
+}
+
+model ScheduleTemplate {
+  id         String    @id @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  doctorId   String    @map("doctor_id") @db.Uuid
+  weekday    Int
+  startTime  DateTime  @map("start_time") @db.Time(0)
+  endTime    DateTime  @map("end_time") @db.Time(0)
+  validFrom  DateTime  @map("valid_from") @db.Date
+  validTo    DateTime? @map("valid_to") @db.Date
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id])
+  doctor  Doctor          @relation(fields: [doctorId], references: [id])
+  breaks  ScheduleBreak[]
+
+  @@map("schedule_templates")
+}
+
+model ScheduleBreak {
+  id                 String   @id @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  scheduleTemplateId String   @map("schedule_template_id") @db.Uuid
+  startTime          DateTime @map("start_time") @db.Time(0)
+  endTime            DateTime @map("end_time") @db.Time(0)
+  label              String
+
+  tenant           Tenant           @relation(fields: [tenantId], references: [id])
+  scheduleTemplate ScheduleTemplate @relation(fields: [scheduleTemplateId], references: [id])
+
+  @@map("schedule_breaks")
+}
+
+model ScheduleException {
+  id        String                @id @db.Uuid
+  tenantId  String                @map("tenant_id") @db.Uuid
+  doctorId  String                @map("doctor_id") @db.Uuid
+  date      DateTime              @db.Date
+  type      ScheduleExceptionType
+  startTime DateTime?             @map("start_time") @db.Time(0)
+  endTime   DateTime?             @map("end_time") @db.Time(0)
+  reason    String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  doctor Doctor @relation(fields: [doctorId], references: [id])
+
+  @@map("schedule_exceptions")
+}
+
+// ============================================================================
+// Patients
+// ============================================================================
+
+model Contact {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  phoneE164      String    @map("phone_e164")
+  whatsappOptIn  Boolean   @default(false) @map("whatsapp_opt_in")
+  verifiedAt     DateTime? @map("verified_at") @db.Timestamptz(6)
+
+  tenant                   Tenant                    @relation(fields: [tenantId], references: [id])
+  patients                 Patient[]
+  conversations            Conversation[]
+  messages                 Message[]
+  prescriptionAccessTokens PrescriptionAccessToken[]
+
+  @@unique([tenantId, phoneE164])
+  @@map("contacts")
+}
+
+model Patient {
+  id                    String              @id @db.Uuid
+  tenantId              String              @map("tenant_id") @db.Uuid
+  contactId             String?             @map("contact_id") @db.Uuid
+  fullName              String              @map("full_name")
+  phoneE164             String              @map("phone_e164")
+  secondaryPhone        String?             @map("secondary_phone")
+  gender                String
+  dateOfBirth           DateTime            @map("date_of_birth") @db.Date
+  nationalId            String?             @map("national_id")
+  email                 String?
+  address               String?
+  emergencyContact      Json                @map("emergency_contact")
+  notes                 String?
+  relationshipToContact PatientRelationship @map("relationship_to_contact")
+  status                PatientStatus
+  mergedIntoPatientId   String?             @map("merged_into_patient_id") @db.Uuid
+
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id])
+  contact               Contact?               @relation(fields: [contactId], references: [id])
+  mergedInto            Patient?               @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
+  mergedFrom            Patient[]              @relation("PatientMerge")
+  appointments          Appointment[]
+  visits                Visit[]
+  prescriptions         Prescription[]
+  payments              Payment[]
+  consents              Consent[]
+  treatmentPlans        TreatmentPlan[]
+  followupTasks         FollowupTask[]
+  attachments           Attachment[]
+
+  @@index([tenantId, phoneE164])
+  @@map("patients")
+}
+
+// ============================================================================
+// Appointments
+// ============================================================================
+
+model Appointment {
+  id                       String            @id @db.Uuid
+  tenantId                 String            @map("tenant_id") @db.Uuid
+  patientId                String            @map("patient_id") @db.Uuid
+  doctorId                 String            @map("doctor_id") @db.Uuid
+  serviceId                String            @map("service_id") @db.Uuid
+  scheduledStart           DateTime          @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd             DateTime          @map("scheduled_end") @db.Timestamptz(6)
+  status                   AppointmentStatus
+  source                   AppointmentSource
+  complaintSummary         String?           @map("complaint_summary")
+  bookingNotes             String?           @map("booking_notes")
+  cancellationReason       String?           @map("cancellation_reason")
+  rescheduleCount          Int               @default(0) @map("reschedule_count")
+  createdBy                String            @map("created_by") @db.Uuid
+  updatedBy                String            @map("updated_by") @db.Uuid
+  arrivedAt                DateTime?         @map("arrived_at") @db.Timestamptz(6)
+  waitingStartedAt         DateTime?         @map("waiting_started_at") @db.Timestamptz(6)
+  consultationStartedAt    DateTime?         @map("consultation_started_at") @db.Timestamptz(6)
+  consultationEndedAt      DateTime?         @map("consultation_ended_at") @db.Timestamptz(6)
+  allowOverlap             Boolean           @default(false) @map("allow_overlap")
+  overlapAuthorisedByUserId String?          @map("overlap_authorised_by_user_id") @db.Uuid
+  overlapReason            String?           @map("overlap_reason")
+
+  tenant                Tenant             @relation(fields: [tenantId], references: [id])
+  patient               Patient            @relation(fields: [patientId], references: [id])
+  doctor                Doctor             @relation(fields: [doctorId], references: [id])
+  service               Service            @relation(fields: [serviceId], references: [id])
+  createdByUser         User               @relation("AppointmentCreatedBy", fields: [createdBy], references: [id])
+  updatedByUser         User               @relation("AppointmentUpdatedBy", fields: [updatedBy], references: [id])
+  events                AppointmentEvent[]
+  visits                Visit[]
+  payments              Payment[]
+  followupTasksResolved FollowupTask[]
+
+  @@map("appointments")
+}
+
+// Append-only (D5).
+model AppointmentEvent {
+  id                   String                @id @db.Uuid
+  tenantId             String                @map("tenant_id") @db.Uuid
+  appointmentId        String                @map("appointment_id") @db.Uuid
+  eventType            AppointmentEventType  @map("event_type")
+  fromStatus           AppointmentStatus?    @map("from_status")
+  toStatus             AppointmentStatus?    @map("to_status")
+  fromScheduledStart   DateTime?             @map("from_scheduled_start") @db.Timestamptz(6)
+  toScheduledStart     DateTime?             @map("to_scheduled_start") @db.Timestamptz(6)
+  reason               String?
+  actorUserId          String                @map("actor_user_id") @db.Uuid
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+  actorUser   User        @relation(fields: [actorUserId], references: [id])
+
+  @@map("appointment_events")
+}
+
+// ============================================================================
+// Clinical
+// ============================================================================
+
+model Visit {
+  id                     String      @id @db.Uuid
+  tenantId               String      @map("tenant_id") @db.Uuid
+  patientId              String      @map("patient_id") @db.Uuid
+  doctorId               String      @map("doctor_id") @db.Uuid
+  appointmentId          String      @map("appointment_id") @db.Uuid
+  complaint              String?
+  medicalHistory         String?     @map("medical_history")
+  examination            String?
+  diagnosis              String?
+  treatmentPlan          String?     @map("treatment_plan")
+  doctorNotes            String?     @map("doctor_notes")
+  followUpDate           DateTime?   @map("follow_up_date") @db.Date
+  followUpIntervalDays   Int?        @map("follow_up_interval_days")
+  status                 VisitStatus
+  completedAt            DateTime?   @map("completed_at") @db.Timestamptz(6)
+  vitals                 Json?
+  createdBy              String      @map("created_by") @db.Uuid
+
+  tenant                    Tenant                 @relation(fields: [tenantId], references: [id])
+  patient                   Patient                @relation(fields: [patientId], references: [id])
+  doctor                    Doctor                 @relation(fields: [doctorId], references: [id])
+  appointment               Appointment            @relation(fields: [appointmentId], references: [id])
+  createdByUser             User                   @relation(fields: [createdBy], references: [id])
+  revisions                 VisitRevision[]
+  prescriptions             Prescription[]
+  payments                  Payment[]
+  treatmentPlanSessions     TreatmentPlanSession[]
+  treatmentPlanOrigins      TreatmentPlan[]        @relation("TreatmentPlanOrigin")
+  followupTasks             FollowupTask[]
+  attachments               Attachment[]
+
+  @@map("visits")
+}
+
+// Append-only (D5).
+model VisitRevision {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  visitId         String   @map("visit_id") @db.Uuid
+  changedFields   Json     @map("changed_fields")
+  previousValues  Json     @map("previous_values")
+  actorUserId     String   @map("actor_user_id") @db.Uuid
+  reason          String
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  visit     Visit  @relation(fields: [visitId], references: [id])
+  actorUser User   @relation(fields: [actorUserId], references: [id])
+
+  @@map("visit_revisions")
+}
+
+model Prescription {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  visitId      String   @map("visit_id") @db.Uuid
+  patientId    String   @map("patient_id") @db.Uuid
+  doctorId     String   @map("doctor_id") @db.Uuid
+  issuedAt     DateTime @map("issued_at") @db.Timestamptz(6)
+  printedCount Int      @default(0) @map("printed_count")
+  notes        String?
+
+  tenant                   Tenant                    @relation(fields: [tenantId], references: [id])
+  visit                    Visit                     @relation(fields: [visitId], references: [id])
+  patient                  Patient                   @relation(fields: [patientId], references: [id])
+  doctor                   Doctor                    @relation(fields: [doctorId], references: [id])
+  items                    PrescriptionItem[]
+  accessTokens             PrescriptionAccessToken[]
+
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id               String  @id @db.Uuid
+  tenantId         String  @map("tenant_id") @db.Uuid
+  prescriptionId   String  @map("prescription_id") @db.Uuid
+  medicationName   String  @map("medication_name")
+  dose             String
+  frequency        String
+  duration         String
+  instructions     String?
+  sortOrder        Int     @map("sort_order")
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  prescription Prescription @relation(fields: [prescriptionId], references: [id])
+
+  @@map("prescription_items")
+}
+
+// ============================================================================
+// Finance
+// ============================================================================
+
+model Payment {
+  id                       String              @id @db.Uuid
+  tenantId                 String              @map("tenant_id") @db.Uuid
+  patientId                String              @map("patient_id") @db.Uuid
+  appointmentId            String?             @map("appointment_id") @db.Uuid
+  visitId                  String?             @map("visit_id") @db.Uuid
+  servicePriceMinor        Int                 @map("service_price_minor")
+  discountAmountMinor      Int                 @default(0) @map("discount_amount_minor")
+  discountReason           String?             @map("discount_reason")
+  amountDueMinor           Int                 @map("amount_due_minor")
+  amountPaidMinor          Int                 @default(0) @map("amount_paid_minor")
+  // GENERATED ALWAYS AS (amount_due_minor - amount_paid_minor) STORED — see D7. Never write this field.
+  remainingMinor           Int?                @map("remaining_minor")
+  method                   PaymentMethod
+  status                   PaymentStatus
+  collectedByUserId        String?             @map("collected_by_user_id") @db.Uuid
+  paidAt                   DateTime?           @map("paid_at") @db.Timestamptz(6)
+  notes                    String?
+  confirmationMethod       ConfirmationMethod? @map("confirmation_method")
+  patientClaimAt           DateTime?           @map("patient_claim_at") @db.Timestamptz(6)
+  patientClaimEvidenceUrl  String?             @map("patient_claim_evidence_url")
+  confirmedByUserId        String?             @map("confirmed_by_user_id") @db.Uuid
+  confirmedAt              DateTime?           @map("confirmed_at") @db.Timestamptz(6)
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id])
+  patient           Patient             @relation(fields: [patientId], references: [id])
+  appointment       Appointment?        @relation(fields: [appointmentId], references: [id])
+  visit             Visit?              @relation(fields: [visitId], references: [id])
+  collectedByUser   User?               @relation("PaymentCollectedBy", fields: [collectedByUserId], references: [id])
+  confirmedByUser   User?               @relation("PaymentConfirmedBy", fields: [confirmedByUserId], references: [id])
+  adjustments       PaymentAdjustment[]
+
+  @@map("payments")
+}
+
+// Append-only (D5).
+model PaymentAdjustment {
+  id              String         @id @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  paymentId       String         @map("payment_id") @db.Uuid
+  adjustmentType  AdjustmentType @map("adjustment_type")
+  amountMinor     Int            @map("amount_minor")
+  reason          String
+  actorUserId     String         @map("actor_user_id") @db.Uuid
+  previousStatus  PaymentStatus  @map("previous_status")
+  newStatus       PaymentStatus  @map("new_status")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant  @relation(fields: [tenantId], references: [id])
+  payment   Payment @relation(fields: [paymentId], references: [id])
+  actorUser User    @relation(fields: [actorUserId], references: [id])
+
+  @@map("payment_adjustments")
+}
+
+// ============================================================================
+// Governance
+// ============================================================================
+
+// Append-only (D5).
+model AuditLog {
+  id              String      @id @db.Uuid
+  tenantId        String?     @map("tenant_id") @db.Uuid
+  actorUserId     String      @map("actor_user_id") @db.Uuid
+  actorRole       String      @map("actor_role")
+  action          AuditAction
+  entityType      String      @map("entity_type")
+  entityId        String      @map("entity_id") @db.Uuid
+  previousState   Json?       @map("previous_state")
+  newState        Json?       @map("new_state")
+  ipAddress       String      @map("ip_address")
+  userAgent       String      @map("user_agent")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant? @relation(fields: [tenantId], references: [id])
+  actorUser User    @relation(fields: [actorUserId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model Consent {
+  id               String         @id @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  patientId        String         @map("patient_id") @db.Uuid
+  purpose          ConsentPurpose
+  granted          Boolean
+  grantedAt        DateTime       @map("granted_at") @db.Timestamptz(6)
+  withdrawnAt      DateTime?      @map("withdrawn_at") @db.Timestamptz(6)
+  capturedByUserId String         @map("captured_by_user_id") @db.Uuid
+  evidence         Json
+
+  tenant          Tenant  @relation(fields: [tenantId], references: [id])
+  patient         Patient @relation(fields: [patientId], references: [id])
+  capturedByUser  User    @relation(fields: [capturedByUserId], references: [id])
+
+  @@map("consents")
+}
+
+model AccessGrant {
+  id               String    @id @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  grantedToUserId  String    @map("granted_to_user_id") @db.Uuid
+  reason           String
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  approvedByUserId String    @map("approved_by_user_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant           Tenant @relation(fields: [tenantId], references: [id])
+  grantedToUser    User   @relation("AccessGrantGrantedTo", fields: [grantedToUserId], references: [id])
+  approvedByUser   User   @relation("AccessGrantApprovedBy", fields: [approvedByUserId], references: [id])
+
+  @@map("access_grants")
+}
+
+// ============================================================================
+// Treatment Plans
+// ============================================================================
+
+model TreatmentPlan {
+  id                String              @id @db.Uuid
+  tenantId          String              @map("tenant_id") @db.Uuid
+  patientId         String              @map("patient_id") @db.Uuid
+  doctorId          String              @map("doctor_id") @db.Uuid
+  title             String
+  diagnosisText     String              @map("diagnosis_text") // snapshot at plan creation — D9
+  originVisitId     String?             @map("origin_visit_id") @db.Uuid
+  totalSessions     Int                 @map("total_sessions")
+  completedSessions Int                 @default(0) @map("completed_sessions")
+  status            TreatmentPlanStatus
+  startedAt         DateTime            @map("started_at") @db.Timestamptz(6)
+  notes             String?
+
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id])
+  patient      Patient                @relation(fields: [patientId], references: [id])
+  doctor       Doctor                 @relation(fields: [doctorId], references: [id])
+  originVisit  Visit?                 @relation("TreatmentPlanOrigin", fields: [originVisitId], references: [id])
+  sessions     TreatmentPlanSession[]
+  followupTasks FollowupTask[]
+
+  @@map("treatment_plans")
+}
+
+model TreatmentPlanSession {
+  id              String                 @id @db.Uuid
+  tenantId        String                 @map("tenant_id") @db.Uuid
+  treatmentPlanId String                 @map("treatment_plan_id") @db.Uuid
+  sessionNumber   Int                    @map("session_number")
+  visitId         String?                @map("visit_id") @db.Uuid
+  plannedDate     DateTime               @map("planned_date") @db.Date
+  status          TreatmentSessionStatus
+  notes           String?
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  treatmentPlan TreatmentPlan @relation(fields: [treatmentPlanId], references: [id])
+  visit         Visit?        @relation(fields: [visitId], references: [id])
+
+  @@map("treatment_plan_sessions")
+}
+
+// ============================================================================
+// Prescription Delivery
+// ============================================================================
+
+model PrescriptionAccessToken {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  prescriptionId String    @map("prescription_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  contactId      String    @map("contact_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  maxViews       Int       @map("max_views")
+  viewCount      Int       @default(0) @map("view_count")
+  firstViewedAt  DateTime? @map("first_viewed_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  prescription Prescription @relation(fields: [prescriptionId], references: [id])
+  contact      Contact      @relation(fields: [contactId], references: [id])
+
+  @@map("prescription_access_tokens")
+}
+
+// ============================================================================
+// Billing & Metering
+// ============================================================================
+
+model Subscription {
+  id                    String             @id @db.Uuid
+  tenantId              String             @map("tenant_id") @db.Uuid
+  doctorCount           Int                @map("doctor_count")
+  baseMessageAllowance  Int                @map("base_message_allowance")
+  perDoctorAllowance    Int                @map("per_doctor_allowance")
+  priceBaseMinor        Int                @map("price_base_minor")
+  pricePerDoctorMinor   Int                @map("price_per_doctor_minor")
+  overagePriceMinor     Int                @map("overage_price_minor")
+  currency              String
+  billingPeriod         BillingPeriod      @map("billing_period")
+  status                SubscriptionStatus
+  trialEndsAt           DateTime?          @map("trial_ends_at") @db.Timestamptz(6)
+  currentPeriodStart    DateTime           @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd      DateTime           @map("current_period_end") @db.Timestamptz(6)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  invoices Invoice[]
+
+  @@map("subscriptions")
+}
+
+model UsageRecord {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  periodStart  DateTime @map("period_start") @db.Timestamptz(6)
+  periodEnd    DateTime @map("period_end") @db.Timestamptz(6)
+  messageType  String   @map("message_type")
+  quantity     Int
+  unitCostMinor Int     @map("unit_cost_minor")
+  recordedAt   DateTime @map("recorded_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("usage_records")
+}
+
+model UsageAlert {
+  id            String   @id @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  period        String
+  thresholdPct  Int      @map("threshold_pct")
+  sentAt        DateTime @map("sent_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("usage_alerts")
+}
+
+model Invoice {
+  id                String        @id @db.Uuid
+  tenantId          String        @map("tenant_id") @db.Uuid
+  subscriptionId    String        @map("subscription_id") @db.Uuid
+  invoiceNumber     String        @map("invoice_number")
+  periodStart       DateTime      @map("period_start") @db.Timestamptz(6)
+  periodEnd         DateTime      @map("period_end") @db.Timestamptz(6)
+  currency          String
+  subtotalMinor     Int           @map("subtotal_minor")
+  overageMinor      Int           @default(0) @map("overage_minor")
+  discountMinor     Int           @default(0) @map("discount_minor")
+  taxMinor          Int           @default(0) @map("tax_minor")
+  totalMinor        Int           @map("total_minor")
+  status            InvoiceStatus
+  issuedAt          DateTime?     @map("issued_at") @db.Timestamptz(6)
+  dueAt             DateTime      @map("due_at") @db.Timestamptz(6)
+  paidAt            DateTime?     @map("paid_at") @db.Timestamptz(6)
+  paymentReference  String?       @map("payment_reference")
+  etaSubmissionId   String?       @map("eta_submission_id")
+  etaStatus         String?       @map("eta_status")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+
+  @@unique([tenantId, invoiceNumber])
+  @@map("invoices")
+}
+
+// ============================================================================
+// Messaging (D1 — schema created now, empty until Phase 6+)
+// ============================================================================
+
+model Conversation {
+  id                     String             @id @db.Uuid
+  tenantId               String             @map("tenant_id") @db.Uuid
+  contactId              String             @map("contact_id") @db.Uuid
+  channel                String             @default("whatsapp")
+  externalConversationId String             @map("external_conversation_id")
+  status                 ConversationStatus
+  lastMessageAt          DateTime?          @map("last_message_at") @db.Timestamptz(6)
+  openedAt               DateTime           @map("opened_at") @db.Timestamptz(6)
+  closedAt               DateTime?          @map("closed_at") @db.Timestamptz(6)
+  assignedToUserId       String?            @map("assigned_to_user_id") @db.Uuid
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  contact        Contact  @relation(fields: [contactId], references: [id])
+  assignedToUser User?    @relation(fields: [assignedToUserId], references: [id])
+  messages       Message[]
+
+  @@unique([tenantId, externalConversationId])
+  @@map("conversations")
+}
+
+model Message {
+  id                String          @id @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  conversationId    String          @map("conversation_id") @db.Uuid
+  contactId         String          @map("contact_id") @db.Uuid
+  direction         MessageDirection
+  messageType       MessageType     @map("message_type")
+  externalMessageId String          @map("external_message_id")
+  templateId        String?         @map("template_id") @db.Uuid
+  // Never clinical content — truncated preview only.
+  bodyPreview       String?         @map("body_preview") @db.VarChar(280)
+  mediaUrl          String?         @map("media_url")
+  status            MessageStatus
+  failureReason     String?         @map("failure_reason")
+  billable          Boolean
+  billingCategory   MessageCategory @map("billing_category")
+  sentAt            DateTime        @map("sent_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?       @map("delivered_at") @db.Timestamptz(6)
+  readAt            DateTime?       @map("read_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  conversation Conversation     @relation(fields: [conversationId], references: [id])
+  contact      Contact          @relation(fields: [contactId], references: [id])
+  template     MessageTemplate? @relation(fields: [templateId], references: [id])
+
+  @@unique([tenantId, externalMessageId])
+  @@map("messages")
+}
+
+model MessageTemplate {
+  id                    String                  @id @db.Uuid
+  tenantId              String?                 @map("tenant_id") @db.Uuid // null = platform-wide
+  name                  String
+  externalTemplateName  String                  @map("external_template_name")
+  language              String
+  category              MessageCategory
+  bundles               String[]
+  body                  String
+  variables             Json
+  metaApprovalStatus    TemplateApprovalStatus  @map("meta_approval_status")
+  approvedAt            DateTime?               @map("approved_at") @db.Timestamptz(6)
+  isActive              Boolean                 @default(true) @map("is_active")
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant?   @relation(fields: [tenantId], references: [id])
+  messages Message[]
+
+  @@map("message_templates")
+}
+
+model FollowupTask {
+  id                     String         @id @db.Uuid
+  tenantId               String         @map("tenant_id") @db.Uuid
+  patientId              String         @map("patient_id") @db.Uuid
+  doctorId               String         @map("doctor_id") @db.Uuid
+  visitId                String         @map("visit_id") @db.Uuid
+  treatmentPlanId        String?        @map("treatment_plan_id") @db.Uuid
+  dueDate                DateTime       @map("due_date") @db.Date
+  status                 FollowupStatus
+  attempts               Int            @default(0)
+  sentAt                 DateTime?      @map("sent_at") @db.Timestamptz(6)
+  respondedAt            DateTime?      @map("responded_at") @db.Timestamptz(6)
+  resultingAppointmentId String?        @map("resulting_appointment_id") @db.Uuid
+  expiresAt              DateTime       @map("expires_at") @db.Timestamptz(6)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant               Tenant         @relation(fields: [tenantId], references: [id])
+  patient              Patient        @relation(fields: [patientId], references: [id])
+  doctor               Doctor         @relation(fields: [doctorId], references: [id])
+  visit                Visit          @relation(fields: [visitId], references: [id])
+  treatmentPlan        TreatmentPlan? @relation(fields: [treatmentPlanId], references: [id])
+  resultingAppointment Appointment?   @relation(fields: [resultingAppointmentId], references: [id])
+
+  @@map("followup_tasks")
+}
+
+// ============================================================================
+// Auth — refresh tokens (NOT tenant-scoped — belongs to global user identity)
+// ============================================================================
+
+model RefreshToken {
+  id             String    @id @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  membershipId   String?   @map("membership_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  familyId       String    @map("family_id") @db.Uuid
+  parentTokenId  String?   @map("parent_token_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedReason  String?   @map("revoked_reason")
+  ipAddress      String    @map("ip_address")
+  userAgent      String    @map("user_agent")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user         User           @relation(fields: [userId], references: [id])
+  membership   Membership?    @relation(fields: [membershipId], references: [id])
+  parentToken  RefreshToken?  @relation("RefreshTokenLineage", fields: [parentTokenId], references: [id])
+  childTokens  RefreshToken[] @relation("RefreshTokenLineage")
+
+  @@index([userId, familyId])
+  @@map("refresh_tokens")
+}
+
+// ============================================================================
+// Attachments — tenant-scoped, RLS-protected, never hard-deleted
+// ============================================================================
+
+model Attachment {
+  id               String             @id @db.Uuid
+  tenantId         String             @map("tenant_id") @db.Uuid
+  patientId        String             @map("patient_id") @db.Uuid
+  visitId          String?            @map("visit_id") @db.Uuid
+  uploadedByUserId String             @map("uploaded_by_user_id") @db.Uuid
+  fileName         String             @map("file_name")
+  storageKey       String             @map("storage_key")
+  mimeType         String             @map("mime_type")
+  sizeBytes        Int                @map("size_bytes")
+  category         AttachmentCategory
+  description      String?
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  archivedAt       DateTime?          @map("archived_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id])
+  patient        Patient @relation(fields: [patientId], references: [id])
+  visit          Visit?  @relation(fields: [visitId], references: [id])
+  uploadedByUser User    @relation(fields: [uploadedByUserId], references: [id])
+
+  @@map("attachments")
+}

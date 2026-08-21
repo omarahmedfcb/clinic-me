@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+Read this before doing anything. Read `docs/ARCHITECTURE.md` before writing code in a new module.
+
+## What this is
+
+A multi-tenant SaaS for small outpatient clinics in Egypt. Replaces paper appointment books, WhatsApp threads, paper patient files, and Excel accounting with one system. Patients do not install anything.
+
+Built by a solo non-developer founder with ~10–15 hours a week, working with Claude Code. **The scarce resource is the founder's review time, not code generation.** Optimise for code that is obviously correct on first read.
+
+## Locked decisions — do not revisit without asking
+
+| | |
+|---|---|
+| Backend | NestJS + TypeScript strict |
+| DB | PostgreSQL 16 + Prisma |
+| Frontend | React + TypeScript + Vite, Tailwind |
+| Jobs | BullMQ + Redis |
+| Realtime | Polling (15s). **Not** SSE or WebSocket in V1 |
+| Auth | Custom JWT + rotating refresh, `memberships` table |
+| Language | Arabic default, RTL first. English secondary |
+
+## Rules that are never broken
+
+**Tenant isolation.** Every tenant-scoped query goes through the Prisma tenant extension. `tenantId` comes from the validated JWT only — never from a request body, query string, or header. A cross-tenant request returns **404, not 403** (403 confirms the record exists).
+
+**Money is integer minor units.** Never a float. Never a column named or formatted as EGP — currency lives in `tenants.currency`.
+
+**No timezone literals.** `Africa/Cairo` appears in seed data only. The slot engine takes timezone as a parameter.
+
+**Phone numbers are E.164** via `libphonenumber-js`, parsed with the tenant's country as hint. Never assume +20.
+
+**Clinical content is doctor-only.** Visit metadata (date, doctor, service, follow-up date) and payments are visible to reception and admin. Diagnosis, plan, notes, examination, and prescription items are not. **Enforced by separate endpoints and separate DTOs — never by filtering fields out of one response.**
+
+**Medical and financial records are never hard-deleted.** Archive, or write a revision/adjustment row.
+
+**No secrets in code or Git.** Environment variables only. `.env.example` stays current.
+
+**The slot engine is pure.** `modules/appointments/domain/` has zero I/O. If you need a database call there, the design is wrong.
+
+## Conventions
+
+- Modules mirror between `apps/api/src/modules/` and `apps/web/src/features/`
+- No file over ~300 lines. Split it.
+- DTOs validate at the boundary: `whitelist: true, forbidNonWhitelisted: true`
+- Never expose a Prisma model directly from a controller
+- Commits: `feat(appointments): add slot generation`. Small and logical. Never one giant commit.
+- Branches: `main` ← `develop` ← `feature/*`
+
+## Workflow
+
+One phase at a time. The current phase is defined in `docs/PHASE-N.md` with a Definition of Done checklist. **Do not start work outside the current phase**, even if it seems small and related.
+
+Within a phase, work in this order and stop at each checkpoint for review:
+
+1. Schema + migration → **checkpoint**
+2. Backend services + tests → run tests → **checkpoint**
+3. API endpoints + tests → **checkpoint**
+4. Frontend → **checkpoint** (this is where the founder's visual review happens)
+
+Backend correctness is proven by tests, not by the founder's eyes. Frontend correctness requires his eyes. So finish and verify backend fully before touching UI — it concentrates his limited hours where they are actually needed.
+
+## Ask before
+
+- Changing any locked decision above
+- Adding a dependency
+- Anything that touches auth, permissions, or tenant scoping in a new way
+- Anything not in the current phase document
+
+## Flag, don't absorb
+
+If you hit technical debt, an ambiguity in the spec, or a decision that should be the founder's, say so explicitly in your summary. Do not quietly pick an option and move on. A flagged question costs five minutes; a wrong silent assumption costs a week.
+
+## Docs
+
+- `docs/ARCHITECTURE.md` — full design, schema, state machines, security model
+- `docs/PRICING.md` — commercial model (context, not implementation)
+- `docs/PHASE-*.md` — scope and Definition of Done per phase

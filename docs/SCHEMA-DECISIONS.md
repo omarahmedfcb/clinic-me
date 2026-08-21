@@ -1,0 +1,299 @@
+# Schema Decisions — Answers to Phase 1 Checkpoint 1 Questions
+
+**Date:** 21 August 2026
+**Status:** Authoritative. Where this document conflicts with `ARCHITECTURE.md`, **this document wins.**
+**Purpose:** resolve the nine ambiguities raised before `schema.prisma` is written.
+
+Good catches — several of these were real gaps in the architecture document, not misreadings.
+
+---
+
+## Verdict on the seven proposed assumptions
+
+| # | Assumption | Verdict |
+|---|---|---|
+| 1 | UUIDv7 via Postgres extension | ❌ **Rejected** — see D6 |
+| 2 | Money as `Int` minor units | ✅ Approved |
+| 3 | `remaining` computed in application code | ❌ **Rejected** — see D7 |
+| 4 | Exclude the five undefined tables | ❌ **Rejected** — they are defined below |
+| 5 | Add `allow_overlap` to appointments | ✅ Approved |
+| 6 | Best-effort enum extraction | ⚠️ **Superseded** — authoritative list below |
+| 7 | RLS + EXCLUDE as raw SQL in the migration | ✅ Approved |
+| 8 | `payment_adjustments` field guess | ✅ Approved with additions |
+
+---
+
+## D1 — The five undefined tables
+
+The DoD was right and §4 was incomplete. These are defined now and **are created in this migration**. They stay empty until Phase 6+.
+
+### conversations
+`id, tenant_id, contact_id, channel (enum, whatsapp only for now), external_conversation_id, status, last_message_at, opened_at, closed_at, assigned_to_user_id NULL, created_at, updated_at`
+Unique: `(tenant_id, external_conversation_id)`
+
+### messages
+`id, tenant_id, conversation_id, contact_id, direction, message_type, external_message_id, template_id NULL, body_preview NULL (varchar 280), media_url NULL, status, failure_reason NULL, billable BOOL, billing_category, sent_at, delivered_at NULL, read_at NULL, created_at`
+Unique: `(tenant_id, external_message_id)`
+
+**`body_preview` is capped at 280 characters and must never hold clinical content.** The original brief says to avoid storing unnecessary message data; a truncated preview is enough for a support conversation and keeps sensitive data out of the message log.
+
+### message_templates
+`id, tenant_id NULL, name, external_template_name, language, category, bundles String[], body, variables Json, meta_approval_status, approved_at NULL, is_active, created_at, updated_at`
+
+`tenant_id` is nullable: null means a platform-wide template. `bundles` lists the notification purposes one template satisfies — this is what enforces the message-bundling rule in `PRICING.md`.
+
+### followup_tasks
+`id, tenant_id, patient_id, doctor_id, visit_id, treatment_plan_id NULL, due_date, status, attempts INT DEFAULT 0, sent_at NULL, responded_at NULL, resulting_appointment_id NULL, expires_at, created_at, updated_at`
+
+### invoices
+`id, tenant_id, subscription_id, invoice_number, period_start, period_end, currency, subtotal_minor, overage_minor, discount_minor, tax_minor, total_minor, status, issued_at NULL, due_at, paid_at NULL, payment_reference NULL, eta_submission_id NULL, eta_status NULL, created_at, updated_at`
+Unique: `(tenant_id, invoice_number)`
+
+`eta_*` columns are for Egyptian Tax Authority e-invoicing. Unused now; the columns cost nothing and adding them to a table holding real invoices later does.
+
+---
+
+## D2 — payment_adjustments
+
+Approved, with three additions:
+
+`id, tenant_id, payment_id, adjustment_type (enum), amount_minor (signed), reason (required, not null), actor_user_id, previous_status, new_status, created_at`
+
+`adjustment_type`: `CORRECTION | REFUND | DISCOUNT_APPLIED | WRITE_OFF`
+
+`reason` is `NOT NULL` deliberately. An adjustment without a stated reason is indistinguishable from tampering when someone audits this in two years.
+
+---
+
+## D3 — allow_overlap
+
+Confirmed. Add to `appointments`:
+
+`allow_overlap BOOLEAN NOT NULL DEFAULT false`
+`overlap_authorised_by_user_id UUID NULL`
+`overlap_reason TEXT NULL`
+
+The exclusion constraint predicate becomes:
+
+```sql
+WHERE (status NOT IN ('CANCELLED', 'NO_SHOW') AND allow_overlap = false)
+```
+
+An override records who authorised it and why. Silent overrides are how double-booking bugs become undebuggable.
+
+---
+
+## D4 — RLS and EXCLUDE constraints
+
+Approved exactly as proposed. Workflow:
+
+```bash
+npx prisma migrate dev --create-only --name init
+# hand-edit the generated SQL, then:
+npx prisma migrate dev
+```
+
+Add to the hand-edited SQL, in this order:
+
+1. `CREATE EXTENSION IF NOT EXISTS btree_gist;`
+2. The `no_double_booking` exclusion constraint (§9, with the D3 predicate)
+3. RLS enable + policies on: `patients`, `visits`, `visit_revisions`, `prescriptions`, `prescription_items`, `payments`, `payment_adjustments`, `consents`, `treatment_plans`, `treatment_plan_sessions`, `prescription_access_tokens`
+4. The append-only triggers from D5
+5. The `remaining_minor` generated column from D7
+
+Note that D3's addition means the RLS list is longer than §6 stated — treatment plans and prescription tokens are clinical data and belong in it.
+
+Keep this SQL in a checked-in file (`prisma/sql/01-constraints.sql`) and apply it from the migration, so it is reviewable in isolation rather than buried in generated DDL.
+
+---
+
+## D5 — Append-only enforcement
+
+**Database-level, not advisory.** Application-only enforcement is a comment, not a guarantee, and these four tables are the audit trail that a regulator or an acquirer will examine.
+
+Use a trigger rather than `REVOKE`, because the application connects as a single role that also needs write access:
+
+```sql
+CREATE OR REPLACE FUNCTION forbid_mutation() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'Table % is append-only', TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;
+```
+
+Attach `BEFORE UPDATE OR DELETE` to: `audit_logs`, `appointment_events`, `visit_revisions`, `payment_adjustments`.
+
+Add this to the Phase 1 DoD and write a test per table asserting that UPDATE and DELETE both raise.
+
+---
+
+## D6 — UUID v7 — assumption rejected
+
+**Do not use a Postgres extension.** Generate v7 in the application.
+
+Reason: the hosting provider is not selected yet, and data residency may force a smaller Egyptian host where `pg_uuidv7` is unavailable. A schema that will not migrate to the eventual production database is worse than a marginally less elegant one. `ARCHITECTURE.md` §18b makes portability an explicit requirement.
+
+Implementation: the `uuidv7` npm package, injected by the same Prisma client extension already being built for tenant scoping. One extension, two responsibilities: set `tenantId`, set `id` if absent.
+
+In the schema, IDs are `String @id @db.Uuid` with no `@default`. If a create ever arrives without an id, that is a bug in the extension registry and should throw rather than silently fall back to v4.
+
+---
+
+## D7 — `remaining` — assumption rejected
+
+**Use a Postgres generated column.**
+
+```sql
+ALTER TABLE payments
+  ADD COLUMN remaining_minor INT
+  GENERATED ALWAYS AS (amount_due_minor - amount_paid_minor) STORED;
+```
+
+Reason: application-computed derived money drifts. One code path that updates `amount_paid_minor` without recomputing `remaining` produces a patient balance that is quietly wrong, and in a payments table that is the worst class of bug — it is silent, it is financial, and it is discovered by a customer.
+
+A generated column cannot drift, and it is indexable for the "who owes us money" query that reception uses daily.
+
+Prisma cannot write to it. Declare it in the schema as a nullable read field and mark it in the client extension as never-writable; the value comes from the hand-edited SQL in D4.
+
+Apply the same reasoning anywhere else a stored total appears.
+
+---
+
+## D8 — Authoritative enum list
+
+This supersedes any values inferred from prose. Where a value below does not appear in `ARCHITECTURE.md`, this list is still correct — the prose was incomplete.
+
+```
+MembershipRole          OWNER | ADMIN | DOCTOR | RECEPTIONIST
+MembershipStatus        INVITED | ACTIVE | SUSPENDED | REVOKED
+UserStatus              ACTIVE | SUSPENDED | LOCKED
+TenantStatus            ACTIVE | SUSPENDED | ARCHIVED
+
+SubscriptionStatus      TRIAL | ACTIVE | PAST_DUE | SUSPENDED | CANCELLED
+BillingPeriod           MONTHLY | ANNUAL
+InvoiceStatus           DRAFT | ISSUED | PAID | VOID | PAST_DUE
+
+ServiceType             NEW | FOLLOW_UP | PROCEDURE
+ScheduleExceptionType   BLOCKED | HOLIDAY | EXTRA_AVAILABILITY
+
+PatientStatus           ACTIVE | ARCHIVED | MERGED
+PatientRelationship     SELF | SPOUSE | CHILD | PARENT | SIBLING | OTHER
+
+AppointmentStatus       BOOKED | CONFIRMED | ARRIVED | WAITING
+                        | IN_CONSULTATION | COMPLETED | CANCELLED | NO_SHOW
+AppointmentSource       WHATSAPP | RECEPTION | DOCTOR | ONLINE | WALK_IN
+AppointmentEventType    CREATED | STATUS_CHANGED | RESCHEDULED
+                        | CANCELLED | OVERLAP_AUTHORISED | NOTE_ADDED
+
+VisitStatus             DRAFT | COMPLETED
+TreatmentPlanStatus     ACTIVE | COMPLETED | ABANDONED
+TreatmentSessionStatus  PLANNED | COMPLETED | SKIPPED
+
+PaymentStatus           UNPAID | PENDING_CONFIRMATION | PARTIAL | PAID | REFUNDED
+PaymentMethod           CASH | CARD | INSTAPAY | MOBILE_WALLET
+                        | BANK_TRANSFER | OTHER
+ConfirmationMethod      GATEWAY_WEBHOOK | MANUAL_RECEPTION | CASH
+AdjustmentType          CORRECTION | REFUND | DISCOUNT_APPLIED | WRITE_OFF
+
+ConversationStatus      OPEN | CLOSED
+MessageDirection        INBOUND | OUTBOUND
+MessageType             TEXT | TEMPLATE | IMAGE | DOCUMENT | LOCATION | INTERACTIVE
+MessageStatus           QUEUED | SENT | DELIVERED | READ | FAILED
+MessageCategory         UTILITY | SERVICE | MARKETING | AUTHENTICATION
+TemplateApprovalStatus  PENDING | APPROVED | REJECTED
+FollowupStatus          PENDING | SENT | BOOKED | DECLINED | EXPIRED | CANCELLED
+
+ConsentPurpose          TREATMENT | WHATSAPP_COMMS
+                        | PRESCRIPTION_DELIVERY | MARKETING
+AuditAction             CREATE | UPDATE | DELETE | READ_SENSITIVE | LOGIN
+                        | LOGOUT | PERMISSION_CHANGE | BREAK_GLASS_ACCESS
+```
+
+**On `TenantStatus`:** billing state lives on `subscriptions`, not on `tenants`. A tenant is ACTIVE, SUSPENDED, or ARCHIVED as an operational fact; whether they have paid is a subscription fact. Mixing the two produces contradictory states like a trialling tenant that is also past due.
+
+---
+
+## D9 — `diagnosis_ref` in treatment_plans
+
+Poorly named on my part. Replace with two columns:
+
+- `diagnosis_text TEXT` — free text, copied at plan creation
+- `origin_visit_id UUID NULL` — FK to the visit where the plan was created
+
+There is no diagnoses table and none is planned for V1. The text is a snapshot: if the visit's diagnosis is later corrected, the plan retains what was true when it was made. The FK preserves the link for context without coupling the plan's validity to a mutable field.
+
+---
+
+## Additions to the Phase 1 Definition of Done
+
+- [ ] Append-only triggers exist and are tested (UPDATE and DELETE both raise) on all four tables
+- [ ] `remaining_minor` is a generated column, and a test asserts a write attempt fails
+- [ ] All ids are UUID v7, generated in the application; a test asserts no v4 id is produced
+- [ ] The exclusion constraint honours `allow_overlap`; tests cover both the blocked and the authorised path
+- [ ] `prisma/sql/01-constraints.sql` is checked in and reviewable
+- [ ] Every enum above exists with exactly these values
+
+---
+
+## D10 — Prisma version
+
+Use Prisma 7. Pin EXACT versions in `package.json` — no caret:
+`"prisma": "7.9.1"`, `"@prisma/client": "7.9.1"`, `"@prisma/adapter-pg": "7.9.1"`
+A minor bump mid-project on a medical schema is not acceptable drift.
+
+Five mandatory configurations:
+
+1. `moduleFormat = "cjs"` in the generator block.
+   NestJS is CommonJS by default. ESM adds risk we are not being paid to take.
+
+2. Explicit `pg` pool options — NOT optional:
+   ```ts
+   new PrismaPg({
+     connectionString: process.env.DATABASE_URL,
+     connectionTimeoutMillis: 5000,
+     max: 10,
+   })
+   ```
+   Prisma 6 defaulted to a 5s connect timeout. The `pg` driver defaults to 0,
+   meaning no timeout — a bad connection hangs forever instead of failing.
+
+3. Do NOT use `@map` on enum values. Known Prisma 7 bug.
+   Enum names are the database values. The D8 list uses SCREAMING_CASE — keep it.
+
+4. Explicit dotenv loading. Prisma 7 no longer loads `.env` automatically.
+   `import "dotenv/config"` at the top of `prisma.config.ts`.
+
+5. Generator output path is required and lives outside `node_modules`.
+
+**D4 supersession — the migration workflow changes:**
+- `--schema` and `--url` CLI flags are removed
+- `--from-url` / `--to-url` become `--from-config-datasource` / `--to-config-datasource`
+- `shadowDatabaseUrl` goes in `prisma.config.ts`, not the CLI
+
+### Implementation note — where the adapter actually lives
+
+`@prisma/config`'s `datasource` shape (verified against the installed 7.9.1 types) only accepts `{ url, shadowDatabaseUrl }` — there is no `adapter` field. `prisma.config.ts` therefore only carries the plain connection string for CLI operations (`migrate`, `generate`, `studio`).
+
+The `PrismaPg` instance with the pool options from item 2 (`connectionTimeoutMillis`, `max`) does **not** go in `prisma.config.ts` — it is constructed where `PrismaClient` is instantiated at runtime (`apps/api/src/prisma/client.ts`, not yet written — that is Phase 1 backend-service work, not this checkpoint):
+
+```ts
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000, max: 10 });
+const adapter = new PrismaPg(pool);
+const prisma = new PrismaClient({ adapter });
+```
+
+Two different files, two different concerns: `prisma.config.ts` is CLI tooling config, the adapter is application runtime config.
+
+### Applied
+
+- `apps/api/prisma/schema.prisma` — generator block updated to `provider = "prisma-client"`, `output = "../src/generated/prisma"`, `moduleFormat = "cjs"`; `datasource.url` removed (no longer legal in the schema file).
+- `apps/api/prisma.config.ts` — created, with `dotenv/config` import and `datasource.url` / `shadowDatabaseUrl` from `process.env`.
+- `apps/api/package.json` — created with exact-pinned `prisma`, `@prisma/client`, `@prisma/adapter-pg`, plus `pg` and `dotenv` at whatever exact patch npm resolved.
+- `.gitignore` — added `src/generated/` for the generated client output.
+- `npx prisma validate` and `npx prisma generate` both ran clean against the full 34-table schema. **Nothing in the schema was rejected by Prisma 7.**
+
+---
+
+## Standing instruction
+
+Continue stopping at ambiguities rather than assuming. Four of the nine questions above were real defects in the architecture document; guessing at them would have cost a migration against live patient data. Flagging beats guessing every time, even when it feels slow.
