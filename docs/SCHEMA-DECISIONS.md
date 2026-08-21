@@ -97,11 +97,13 @@ Add to the hand-edited SQL, in this order:
 
 1. `CREATE EXTENSION IF NOT EXISTS btree_gist;`
 2. The `no_double_booking` exclusion constraint (§9, with the D3 predicate)
-3. RLS enable + policies on: `patients`, `visits`, `visit_revisions`, `prescriptions`, `prescription_items`, `payments`, `payment_adjustments`, `consents`, `treatment_plans`, `treatment_plan_sessions`, `prescription_access_tokens`
+3. RLS enable + policies on 12 tables: `patients`, `visits`, `visit_revisions`, `prescriptions`, `prescription_items`, `payments`, `payment_adjustments`, `consents`, `treatment_plans`, `treatment_plan_sessions`, `prescription_access_tokens`, **`attachments`**
 4. The append-only triggers from D5
 5. The `remaining_minor` generated column from D7
 
-Note that D3's addition means the RLS list is longer than §6 stated — treatment plans and prescription tokens are clinical data and belong in it.
+**Correction (21 Aug 2026):** this list originally predated the `Attachment` model and read 11 tables. `attachments` holds patient-uploaded lab/imaging files — clinical data by the same reasoning that put `treatment_plans` and `prescription_access_tokens` on the list — and is added as the 12th.
+
+Note that D3's addition means the RLS list is longer than §6 stated — treatment plans, prescription tokens, and attachments are clinical data and belong in it.
 
 Keep this SQL in a checked-in file (`prisma/sql/01-constraints.sql`) and apply it from the migration, so it is reviewable in isolation rather than buried in generated DDL.
 
@@ -207,7 +209,11 @@ ConsentPurpose          TREATMENT | WHATSAPP_COMMS
                         | PRESCRIPTION_DELIVERY | MARKETING
 AuditAction             CREATE | UPDATE | DELETE | READ_SENSITIVE | LOGIN
                         | LOGOUT | PERMISSION_CHANGE | BREAK_GLASS_ACCESS
+
+AttachmentCategory      LAB | IMAGING | REPORT | ID_DOCUMENT | OTHER
 ```
+
+**31 enums total, not 28.** `AttachmentCategory` was added when the `attachments` table was added after this list was first written — it belongs here for the same reason every other enum does: exact values, no drift between what's approved and what's implemented.
 
 **On `TenantStatus`:** billing state lives on `subscriptions`, not on `tenants`. A tenant is ACTIVE, SUSPENDED, or ARCHIVED as an operational fact; whether they have paid is a subscription fact. Mixing the two produces contradictory states like a trialling tenant that is also past due.
 
@@ -291,6 +297,34 @@ Two different files, two different concerns: `prisma.config.ts` is CLI tooling c
 - `apps/api/package.json` — created with exact-pinned `prisma`, `@prisma/client`, `@prisma/adapter-pg`, plus `pg` and `dotenv` at whatever exact patch npm resolved.
 - `.gitignore` — added `src/generated/` for the generated client output.
 - `npx prisma validate` and `npx prisma generate` both ran clean against the full 34-table schema. **Nothing in the schema was rejected by Prisma 7.**
+
+---
+
+## D11 — Optional patient fields
+
+`Patient.dateOfBirth`, `Patient.gender`, and `Patient.emergencyContact` are nullable. `ARCHITECTURE.md` §4 lists them without a `NULL` marker; the original product brief marks them optional. The brief is correct.
+
+**Rationale:** a clinic registering a walk-in at the desk will not have a date of birth. A required field there means staff invent one, and invented clinical data is worse than absent clinical data.
+
+**Consequence for Phase 2:** patient age is derived, not stored, and every screen and report must handle an unknown age. Do not default to 0 or to today's date.
+
+---
+
+## D12 — RLS requires a non-superuser connection role
+
+A Postgres superuser bypasses Row-Level Security unconditionally.
+FORCE ROW LEVEL SECURITY does not apply to superusers — this is a
+Postgres invariant, not a policy defect. The postgres:16 image creates
+POSTGRES_USER as a superuser, so the default connection role silently
+defeats every RLS policy.
+
+Resolution: clinic_os_app (LOGIN, NOSUPERUSER, NOBYPASSRLS) is the
+application runtime role. clinic_os remains the migration role only.
+ALTER DEFAULT PRIVILEGES ensures future tables grant automatically.
+
+Consequence: RLS isolation tests are meaningless unless they run as the
+application role. A test that connects as the migration role passes
+whether or not RLS works at all.
 
 ---
 
