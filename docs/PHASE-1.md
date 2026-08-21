@@ -124,6 +124,7 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [ ] Cross-tenant access returns 404 — **verified manually, not only by test**
 - [ ] A test asserts the runtime connection role has `rolsuper = false` and `rolbypassrls = false`
 - [ ] Every RLS isolation test connects as `clinic_os_app`, not `clinic_os`
+- [ ] A deliberately wrong database password is REJECTED
 - [ ] Component gallery reviewed and RTL issues fixed
 - [ ] `.env.example` matches every variable the code reads
 - [ ] No secret in Git history

@@ -6,6 +6,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      # Without these, initdb's default trust rules for 127.0.0.1/32 and ::1/128 sit ahead of
+      # the entrypoint's scram-sha-256 rule in pg_hba.conf, and any loopback connection -- which
+      # is every connection DATABASE_URL/APP_DATABASE_URL make via "localhost" -- skips password
+      # verification entirely. See SCHEMA-DECISIONS.md D13.
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
     ports:
       - "5432:5432"
     volumes:

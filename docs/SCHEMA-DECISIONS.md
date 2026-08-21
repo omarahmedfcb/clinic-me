@@ -328,6 +328,19 @@ whether or not RLS works at all.
 
 ---
 
+## D13 — Postgres authentication must be scram-sha-256, including loopback
+
+The official postgres image leaves initdb trust rules for 127.0.0.1/32 and
+::1/128 ahead of the scram-sha-256 rule its entrypoint appends. pg_hba matches
+top-to-bottom, so any loopback connection skips password verification entirely.
+Verified: a deliberately wrong password authenticated successfully.
+
+Consequence: on the default image, database passwords provide no protection
+over loopback. Enforced via POSTGRES_INITDB_ARGS in docker-compose.yml so the
+setting is declarative and survives volume recreation.
+
+---
+
 ## Standing instruction
 
 Continue stopping at ambiguities rather than assuming. Four of the nine questions above were real defects in the architecture document; guessing at them would have cost a migration against live patient data. Flagging beats guessing every time, even when it feels slow.
