@@ -122,6 +122,8 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [ ] Founder can log in as each role and see the correct shell
 - [ ] Tenant switcher works for a user with two memberships
 - [ ] Cross-tenant access returns 404 — **verified manually, not only by test**
+- [ ] A test asserts the runtime connection role has `rolsuper = false` and `rolbypassrls = false`
+- [ ] Every RLS isolation test connects as `clinic_os_app`, not `clinic_os`
 - [ ] Component gallery reviewed and RTL issues fixed
 - [ ] `.env.example` matches every variable the code reads
 - [ ] No secret in Git history
