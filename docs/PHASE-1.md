@@ -41,10 +41,11 @@
 - `TenantGuard` populating request-scoped `TenantContext`
 - Prisma client extension injecting `tenantId` on all tenant-scoped models
 - **Boot-time failure if a model is not registered as scoped or unscoped** — no silent default
-- RLS policies on `patients`, `visits`, `visit_revisions`, `prescriptions`, `prescription_items`, `payments`, `consents`
+- RLS policies on all 29 tenant-scoped tables (SCHEMA-DECISIONS.md D4, extended by D15) — every tenant-scoped table gets Postgres-level enforcement as a second layer, not just the clinically/financially sensitive ones
 - Transaction wrapper setting `app.current_tenant_id`
 - `PermissionGuard` + `@RequirePermission()` decorator
 - Permission matrix from `ARCHITECTURE.md` §8 as data, not scattered conditionals
+- **`Membership.permissionsOverride` is unimplemented by decision, not oversight.** `PermissionGuard` checks the role's base matrix entry only. ARCHITECTURE.md calls it "an override for edge cases" without specifying a shape; the founder will specify one when a real case needs it.
 
 ### Audit
 - Audit interceptor writing to `audit_logs` on all mutations
@@ -66,6 +67,14 @@ The component gallery is not optional and is not decoration. It is reviewed once
 Patients CRUD · doctors · services · schedules · appointments · queue · visits · prescriptions · payments UI · reports · clinic settings screen · users management screen · super admin console · WhatsApp · AI · attachments · MFA · public signup
 
 Tables for these exist. Endpoints and screens do not.
+
+---
+
+## 2b. Notes carried forward to Phase 2
+
+No `PHASE-2.md` exists yet — this section exists so these aren't lost before it does, not to pre-plan Phase 2's scope.
+
+- **The cross-tenant-returns-404-not-403 HTTP mapping.** Proven at the data layer in Phase 1 (`test/integration/tenant-isolation-invariants.integration.spec.ts`: a cross-tenant lookup by id resolves to `null`, never another tenant's record, never an error) — but there is no real resource endpoint yet to demonstrate the actual HTTP status against (Patients CRUD and everything else in §2 is out of scope here). The convention the first real controller must follow: a tenant-scoped lookup returning `null` maps to `NotFoundException` (404); never add a separate ownership check that would produce `ForbiddenException` (403) instead — by the time a controller has the record, RLS and the tenant-scoping extension have already made a cross-tenant record indistinguishable from one that never existed.
 
 ---
 

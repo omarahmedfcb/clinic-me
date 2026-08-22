@@ -62,26 +62,20 @@ export async function verifyCredentials(identifier: string, password: string): P
  * Lists the tenants a user can log into -- membership ACTIVE, tenant ACTIVE. This is inherently a
  * cross-tenant query: the whole point is discovering which tenant(s) a user belongs to *before*
  * any tenant is known, which is exactly the operation the tenant-scoping extension's `Membership:
- * "scoped"` classification (tenant-scoped-models.ts) exists to forbid everywhere else. Raw SQL is
- * a deliberate, narrow escape hatch here, not a workaround -- $allOperations never sees this
- * query, so there is nothing to bypass so much as a different, legitimate operation the extension
- * was never meant to cover. It must only ever be called with a userId that has already been
- * authenticated by verifyCredentials() above, never with unverified caller input -- there is no
- * tenant filter to fall back on if that invariant is broken.
+ * "scoped"` classification (tenant-scoped-models.ts) exists to forbid everywhere else -- and,
+ * since SCHEMA-DECISIONS.md D15, exactly what Postgres RLS on `memberships` also enforces at the
+ * database layer. Calls the `list_active_memberships_for_user` SQL function
+ * (prisma/sql/04-membership-lookup-functions.sql) instead of querying the table directly: it's a
+ * SECURITY DEFINER function, so it runs with the migration owner's privileges (bypassing RLS)
+ * regardless of who calls it, rather than clinic_os_app needing any broader bypass. It must only
+ * ever be called with a userId that has already been authenticated by verifyCredentials() above,
+ * never with unverified caller input -- there is no tenant filter to fall back on if that
+ * invariant is broken, RLS included.
  */
 export async function listActiveMemberships(userId: string): Promise<ActiveMembership[]> {
   return prisma.$queryRaw<ActiveMembership[]>`
-    SELECT
-      m.id AS "membershipId",
-      m.tenant_id AS "tenantId",
-      t.name AS "tenantName",
-      t.slug AS "tenantSlug",
-      m.role AS "role"
-    FROM memberships m
-    JOIN tenants t ON t.id = m.tenant_id
-    WHERE m.user_id = ${userId}::uuid
-      AND m.status = 'ACTIVE'
-      AND t.status = 'ACTIVE'
-    ORDER BY t.name
+    SELECT membership_id AS "membershipId", tenant_id AS "tenantId", tenant_name AS "tenantName",
+           tenant_slug AS "tenantSlug", role AS "role"
+    FROM list_active_memberships_for_user(${userId}::uuid)
   `;
 }

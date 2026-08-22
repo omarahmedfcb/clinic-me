@@ -380,6 +380,67 @@ billing/offboarding work), not a gap someone else finds first.
 
 ---
 
+## D15 — RLS extended from 12 tables to 29: D4's boundary was the wrong question
+
+D4 scoped RLS to 12 clinical/financial tables — the reasoning at the time was
+"is this data sensitive." Found to be the wrong boundary while building
+Checkpoint 3's guards: `TenantGuard` binds `tenantContext` via
+`AsyncLocalStorage.enterWith()`, not `run()`, because a Guard's
+`canActivate()` has no `next.handle()`-equivalent callback to wrap "the
+controller and everything it calls" the way an Interceptor does (see
+`tenant-context.ts` and `tenant.guard.ts`). The consequence: once
+`TenantGuard` runs, `tenantContext` is bound ambiently for the rest of the
+request, so a service that forgets an explicit `withTenant()` call still
+runs *correctly scoped* at the Prisma/JS layer (Layer 2) — for any table
+without RLS, that's the only layer there is. A bug that skips `withTenant()`
+on a non-RLS table doesn't fail loudly; it just quietly loses Postgres's
+independent enforcement, with nothing to notice.
+
+**The right boundary is not "is this data sensitive." It's "is there a
+second layer if the application layer fails."** Every tenant-scoped table
+needs that second layer, not just the ones holding clinical or financial
+data — appointments, for instance, held none under D4's list despite being
+the most-read table in the product.
+
+**Extended to:** `appointments`, `appointment_events`, `doctors`, `services`,
+`schedule_templates`, `schedule_breaks`, `schedule_exceptions`, `contacts`,
+`memberships`, `followup_tasks`, `conversations`, `messages`,
+`usage_records`, `usage_alerts`, `subscriptions`, `invoices`,
+`access_grants` — the 17 tenant-scoped tables D4 left uncovered, bringing
+the total to 29. `usage_alerts` was not on the founder's original list for
+this revision; included anyway on the stated principle (its `tenant_id` is
+required, exactly like `usage_records`, which was on the list) and flagged
+rather than silently decided either way.
+
+**Not extended:** `Tenant`, `User`, `RefreshToken` — genuinely cross-tenant
+by design (`tenant-scoped-models.ts`'s `"none"` classification), not an
+oversight. `AuditLog`, `MessageTemplate` — nullable `tenantId` where `NULL`
+is a deliberate, meaningful value (a platform-wide template, an audit row
+surviving tenant deletion via `ON DELETE SET NULL`); the same RLS predicate
+used everywhere else would make those legitimately-null rows invisible to
+every tenant-scoped session, which needs its own design, not a mechanical
+copy of this one.
+
+**Real breakage found by extending this, exactly as expected:**
+`listActiveMemberships()` (`user-lookup.ts`) and `resolveActiveMembership()`
+(`refresh-tokens.ts`) are *deliberately* cross-tenant raw queries against
+`memberships` — discovering which tenant(s) a user belongs to before any
+single tenant is known, which is the one thing a per-tenant RLS session
+variable structurally cannot express. With RLS enforced, both failed closed
+unconditionally. Fixed with two `SECURITY DEFINER` SQL functions
+(`prisma/sql/04-membership-lookup-functions.sql`,
+`list_active_memberships_for_user`/`resolve_active_membership`), owned by
+the migration superuser and granted to `clinic_os_app` by `EXECUTE` only —
+running with the owner's RLS-bypassing privilege for exactly these two
+lookups, with every other access to `memberships` through `clinic_os_app`
+staying fully RLS-constrained. Not a broader bypass grant, which would have
+undone the point of this entry for every other query on the table.
+
+Migration cost today: one migration against an empty database. The same
+change against live patient data would have been a project of its own.
+
+---
+
 ## Standing instruction
 
 Continue stopping at ambiguities rather than assuming. Four of the nine questions above were real defects in the architecture document; guessing at them would have cost a migration against live patient data. Flagging beats guessing every time, even when it feels slow.

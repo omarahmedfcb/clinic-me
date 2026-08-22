@@ -41,16 +41,18 @@ function hashToken(token: string): string {
  * Re-checked on every rotation, not just at initial login: this is what makes a membership
  * revoked mid-session stop working on its very next refresh, rather than staying valid until the
  * access token's own 15-minute expiry and the refresh token's 30-day one.
+ *
+ * Calls the `resolve_active_membership` SQL function (prisma/sql/04-membership-lookup-functions.sql),
+ * not the table directly: `memberships` has been RLS-protected since SCHEMA-DECISIONS.md D15, and
+ * this lookup is inherently cross-tenant (the caller doesn't yet know -- or is deliberately
+ * changing -- which tenant applies), which no single bound app.current_tenant_id can express. The
+ * function is SECURITY DEFINER, running with the migration owner's privileges regardless of
+ * caller, so clinic_os_app never needs a broader RLS bypass than this one specific lookup.
  */
 async function resolveActiveMembership(userId: string, membershipId: string): Promise<MembershipContext | null> {
   const rows = await prisma.$queryRaw<MembershipContext[]>`
-    SELECT m.id AS "membershipId", m.tenant_id AS "tenantId", m.role AS "role"
-    FROM memberships m
-    JOIN tenants t ON t.id = m.tenant_id
-    WHERE m.user_id = ${userId}::uuid
-      AND m.id = ${membershipId}::uuid
-      AND m.status = 'ACTIVE'
-      AND t.status = 'ACTIVE'
+    SELECT membership_id AS "membershipId", tenant_id AS "tenantId", role AS "role"
+    FROM resolve_active_membership(${userId}::uuid, ${membershipId}::uuid)
   `;
   return rows[0] ?? null;
 }
