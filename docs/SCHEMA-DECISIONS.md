@@ -341,6 +341,43 @@ setting is declarative and survives volume recreation.
 
 ---
 
+## D14 — Append-only + ON DELETE RESTRICT means a tenant's data can never be fully deleted
+
+Discovered while writing integration-test cleanup for the append-only tables
+(D5): payment_adjustments, visit_revisions, appointment_events, and audit_logs
+reject UPDATE and DELETE unconditionally, for every role, with no override.
+ON DELETE RESTRICT on their foreign keys means that guarantee doesn't stop at
+the row itself — it also blocks deleting whatever the row references. A single
+payment_adjustment blocks deleting its payment; that blocks deleting the
+patient it belongs to; that blocks deleting the tenant. The same chain runs
+through visit_revisions and appointment_events. Once a tenant has any
+clinical or financial history at all — which is Phase 1 by day one of real
+use — the tenant row itself becomes permanently undeletable.
+
+**This is correct, not a bug.** D5's reasoning stands: application-only
+enforcement is a comment, not a guarantee, and these four tables are exactly
+the audit trail a regulator or an acquirer will examine. A clinic's medical
+and financial records must survive intact regardless of what happens to the
+tenant relationship later.
+
+**The collision:** Egypt's Personal Data Protection Law (PDPL) gives data
+subjects an erasure right. "We cannot delete it, by design, on purpose" is
+the correct engineering answer to a lawyer's question about a closed clinic's
+data — but only if it's already the documented answer when the question is
+asked, not a discovery made while answering it.
+
+**Consequence for tenant offboarding:** deletion is not the mechanism.
+Offboarding a tenant — whether by their choice or ours — will need an
+anonymisation strategy: strip identifying fields (patient names, phone
+numbers, national IDs, free-text notes) while preserving the row structure
+and financial/audit trail the append-only guarantee protects. That
+distinction — anonymise the person, keep the record — is what reconciles
+PDPL erasure with medical/financial record-keeping obligations. **Not
+designed here.** This entry exists so it's a planned Phase (likely alongside
+billing/offboarding work), not a gap someone else finds first.
+
+---
+
 ## Standing instruction
 
 Continue stopping at ambiguities rather than assuming. Four of the nine questions above were real defects in the architecture document; guessing at them would have cost a migration against live patient data. Flagging beats guessing every time, even when it feels slow.
