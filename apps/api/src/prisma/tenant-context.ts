@@ -17,6 +17,20 @@ export const tenantContext = {
     return storage.run(tenantId, fn);
   },
 
+  /**
+   * Binds `tenantId` for the rest of the current async execution -- unlike run(), with no
+   * wrapping callback. This exists for TenantGuard: a Guard's canActivate() has no equivalent of
+   * an Interceptor's `next.handle()` to wrap, so there is no callback to hand to run() that would
+   * cover "the controller method and every service call it makes for the rest of this request."
+   * enterWith() is the correct primitive for exactly that shape -- populate now, stays bound
+   * going forward for this same async chain. withTenant() (with-tenant.ts) still uses run(), not
+   * this: a database transaction has a natural start/end to wrap, and scoping the bind tightly to
+   * it is strictly better than leaving it ambient for longer than necessary.
+   */
+  enterWith(tenantId: string): void {
+    storage.enterWith(tenantId);
+  },
+
   /** Returns the current tenantId, or `undefined` outside any `run()` scope. */
   tryGet(): string | undefined {
     return storage.getStore();

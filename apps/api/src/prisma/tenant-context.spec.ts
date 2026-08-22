@@ -46,6 +46,30 @@ describe("tenantContext", () => {
   // test/integration/with-tenant.integration.spec.ts, where withTenant() awaits fn() from inside
   // the run() callback for exactly this reason.
 
+  test("enterWith() binds ambiently -- visible after the call returns, with no wrapping callback", () => {
+    // Run inside an outer run() purely so this test cleans up after itself (run()'s own
+    // restoration undoes whatever enterWith() did inside it once the outer callback returns) --
+    // not because enterWith() itself needs a wrapping callback. That's the whole point of it:
+    // TenantGuard has no such callback available and enterWith() doesn't need one.
+    tenantContext.run("sentinel", () => {
+      expect(tenantContext.tryGet()).toBe("sentinel");
+      tenantContext.enterWith("entered-tenant");
+      // Still bound *after* enterWith() returns, with no callback wrapping this line -- unlike
+      // run(), which only binds for the duration of the function passed to it.
+      expect(tenantContext.tryGet()).toBe("entered-tenant");
+      expect(tenantContext.getOrThrow()).toBe("entered-tenant");
+    });
+    expect(tenantContext.tryGet()).toBeUndefined();
+  });
+
+  test("enterWith() stays bound across an async continuation with no wrapping callback", async () => {
+    await tenantContext.run("sentinel", async () => {
+      tenantContext.enterWith("entered-tenant-async");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(tenantContext.tryGet()).toBe("entered-tenant-async");
+    });
+  });
+
   test("concurrent run() calls with different tenantIds do not leak into each other", async () => {
     const observed: Record<string, string | undefined> = {};
 

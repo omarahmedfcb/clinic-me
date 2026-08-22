@@ -1,3 +1,15 @@
+// @swc/jest does not read tsconfig.json's experimentalDecorators/emitDecoratorMetadata the way
+// tsc does -- without this, it errors on any file using Nest decorators (@Injectable(), etc.)
+// with a bare "Expression expected" syntax error, since decorator syntax is opt-in at the parser
+// level. `legacyDecorator`/`decoratorMetadata` here are swc's names for the same two tsconfig
+// options, kept in sync with tsconfig.json's compilerOptions on purpose.
+const swcJestConfig = {
+  jsc: {
+    parser: { syntax: "typescript", decorators: true },
+    transform: { legacyDecorator: true, decoratorMetadata: true },
+  },
+};
+
 /** @type {import('jest').Config} */
 module.exports = {
   projects: [
@@ -5,7 +17,7 @@ module.exports = {
       displayName: "unit",
       rootDir: __dirname,
       testEnvironment: "node",
-      transform: { "^.+\\.(ts|js)$": ["@swc/jest"] },
+      transform: { "^.+\\.(ts|js)$": ["@swc/jest", swcJestConfig] },
       // jose ships ESM-only (no CJS build, as of v6) -- node_modules is excluded from
       // transformation by default, so Jest's own CJS-based module loader chokes on its `export`
       // syntax even though plain Node handles it fine via native require(esm) interop. This isn't
@@ -19,7 +31,7 @@ module.exports = {
       displayName: "integration",
       rootDir: __dirname,
       testEnvironment: "node",
-      transform: { "^.+\\.(ts|js)$": ["@swc/jest"] },
+      transform: { "^.+\\.(ts|js)$": ["@swc/jest", swcJestConfig] },
       transformIgnorePatterns: ["node_modules/(?!(jose)/)"],
       moduleFileExtensions: ["ts", "js", "json"],
       testMatch: ["<rootDir>/test/integration/**/*.integration.spec.ts"],
