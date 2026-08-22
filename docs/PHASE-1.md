@@ -115,22 +115,22 @@ GET    /health
 
 Phase 1 is complete when **all** of these are true. Not most.
 
-- [ ] `docker compose up` then one command starts API and web from a clean clone
-- [ ] `npm test` passes with zero skipped tests
-- [ ] CI green on `develop`
+- [ ] `docker compose up` then one command starts API and web from a clean clone — DB side proven (migrations + app role self-heal from a fresh volume); no API/web app to start yet
+- [ ] `npm test` passes with zero skipped tests — true for what exists (26/26 unit, 0 skipped); auth/permissions/audit specs don't exist yet
+- [ ] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and the full pipeline verified locally (env-vars-only, no `.env`, matching CI exactly); not yet confirmed by an actual GitHub Actions run
 - [ ] Seed produces 2 tenants with realistic Arabic data
 - [ ] Founder can log in as each role and see the correct shell
 - [ ] Tenant switcher works for a user with two memberships
 - [ ] Cross-tenant access returns 404 — **verified manually, not only by test**
-- [ ] A test asserts the runtime connection role has `rolsuper = false` and `rolbypassrls = false`
-- [ ] Every RLS isolation test connects as `clinic_os_app`, not `clinic_os`
-- [ ] A deliberately wrong database password is REJECTED
+- [x] A test asserts the runtime connection role has `rolsuper = false` and `rolbypassrls = false` — `connection-security.integration.spec.ts`
+- [x] Every RLS isolation test connects as `clinic_os_app`, not `clinic_os` — enforced structurally: `test/integration/setup-env.ts` overrides `APP_DATABASE_URL` before any spec imports `client.ts`
+- [x] A deliberately wrong database password is REJECTED — `connection-security.integration.spec.ts`
 - [ ] Component gallery reviewed and RTL issues fixed
-- [ ] `.env.example` matches every variable the code reads
-- [ ] No secret in Git history
+- [x] `.env.example` matches every variable the code reads
+- [x] No secret in Git history — checked against every real credential generated this session, zero matches
 - [ ] `README.md` explains setup in under ten steps
-- [ ] Every table in §4 AND §4b exists in the migration
-- [ ] Commits are small and logical, not one large commit
+- [x] Every table in §4 AND §4b exists in the migration
+- [x] Commits are small and logical, not one large commit
 
 ---
 
