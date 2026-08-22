@@ -1,0 +1,336 @@
+import { randomUUID } from "node:crypto";
+import { prisma } from "../../src/prisma/client.ts";
+import { withTenant } from "../../src/prisma/with-tenant.ts";
+import { type ClinicFixture, seedClinic, teardownClinic } from "./fixtures.ts";
+
+/**
+ * Ports the Checkpoint 2 SQL guarantees -- verified by hand via psql across two sessions -- into
+ * the repo: the no_double_booking exclusion constraint, the four append-only triggers, and the
+ * Payment.remainingMinor generated column. These are Postgres-level guarantees, so most
+ * assertions here use $executeRawUnsafe / typed Prisma calls that reach the database directly,
+ * not the tenant-scoping extension's own JS-level guards (those are covered by
+ * with-tenant.integration.spec.ts and the unit specs) -- the point is to prove the database
+ * itself still enforces these even if application code bypassed the extension somehow.
+ */
+describe("SQL guarantees", () => {
+  let fixture: ClinicFixture;
+
+  beforeAll(async () => {
+    fixture = await seedClinic();
+  });
+
+  afterAll(async () => {
+    await teardownClinic(fixture);
+    await prisma.$disconnect();
+  });
+
+  describe("no_double_booking exclusion constraint", () => {
+    const start = new Date("2027-01-10T10:00:00Z");
+    const end = new Date("2027-01-10T10:30:00Z");
+    const overlapStart = new Date("2027-01-10T10:15:00Z");
+    const overlapEnd = new Date("2027-01-10T10:45:00Z");
+
+    afterEach(async () => {
+      await withTenant(fixture.tenantId, async (tx) => tx.appointment.deleteMany());
+    });
+
+    test("blocks an overlapping appointment for the same doctor", async () => {
+      await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointment.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: start,
+            scheduledEnd: end,
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          } as never,
+        }),
+      );
+
+      await expect(
+        withTenant(fixture.tenantId, async (tx) =>
+          tx.appointment.create({
+            data: {
+              patientId: fixture.patientId,
+              doctorId: fixture.doctorId,
+              serviceId: fixture.serviceId,
+              scheduledStart: overlapStart,
+              scheduledEnd: overlapEnd,
+              status: "BOOKED",
+              source: "RECEPTION",
+              createdBy: fixture.userId,
+              updatedBy: fixture.userId,
+            } as never,
+          }),
+        ),
+      ).rejects.toThrow();
+    });
+
+    test("allows the same overlap with allow_overlap=true and an authorisation", async () => {
+      await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointment.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: start,
+            scheduledEnd: end,
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          } as never,
+        }),
+      );
+
+      const authorised = await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointment.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: overlapStart,
+            scheduledEnd: overlapEnd,
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+            allowOverlap: true,
+            overlapAuthorisedByUserId: fixture.userId,
+            overlapReason: "doctor authorised double-booking for urgent case",
+          } as never,
+        }),
+      );
+      expect(authorised.id).toBeTruthy();
+    });
+
+    test("allows an overlapping CANCELLED appointment (status is exempt)", async () => {
+      await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointment.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: start,
+            scheduledEnd: end,
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          } as never,
+        }),
+      );
+
+      const cancelled = await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointment.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: overlapStart,
+            scheduledEnd: overlapEnd,
+            status: "CANCELLED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          } as never,
+        }),
+      );
+      expect(cancelled.id).toBeTruthy();
+    });
+  });
+
+  describe("append-only triggers", () => {
+    test("audit_logs rejects UPDATE and DELETE", async () => {
+      const row = await prisma.auditLog.create({
+        data: {
+          tenantId: fixture.tenantId,
+          actorUserId: fixture.userId,
+          actorRole: "OWNER",
+          action: "CREATE",
+          entityType: "patient",
+          entityId: fixture.patientId,
+          ipAddress: "127.0.0.1",
+          userAgent: "jest",
+        } as never,
+      });
+
+      await expect(
+        prisma.auditLog.update({ where: { id: row.id }, data: { ipAddress: "10.0.0.1" } as never }),
+      ).rejects.toThrow("append-only");
+      await expect(prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow("append-only");
+    });
+
+    test("appointment_events rejects UPDATE and DELETE", async () => {
+      const appointment = await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointment.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: new Date("2027-01-11T09:00:00Z"),
+            scheduledEnd: new Date("2027-01-11T09:30:00Z"),
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          } as never,
+        }),
+      );
+
+      const event = await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointmentEvent.create({
+          data: {
+            appointmentId: appointment.id,
+            eventType: "CREATED",
+            actorUserId: fixture.userId,
+          } as never,
+        }),
+      );
+
+      await expect(
+        withTenant(fixture.tenantId, async (tx) =>
+          tx.appointmentEvent.update({ where: { id: event.id }, data: { reason: "changed" } as never }),
+        ),
+      ).rejects.toThrow("append-only");
+      await expect(
+        withTenant(fixture.tenantId, async (tx) => tx.appointmentEvent.delete({ where: { id: event.id } })),
+      ).rejects.toThrow("append-only");
+    });
+
+    test("visit_revisions rejects UPDATE and DELETE", async () => {
+      const appointment = await withTenant(fixture.tenantId, async (tx) =>
+        tx.appointment.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: new Date("2027-01-12T09:00:00Z"),
+            scheduledEnd: new Date("2027-01-12T09:30:00Z"),
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          } as never,
+        }),
+      );
+      const visit = await withTenant(fixture.tenantId, async (tx) =>
+        tx.visit.create({
+          data: {
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            appointmentId: appointment.id,
+            status: "DRAFT",
+            createdBy: fixture.userId,
+          } as never,
+        }),
+      );
+      const revision = await withTenant(fixture.tenantId, async (tx) =>
+        tx.visitRevision.create({
+          data: {
+            visitId: visit.id,
+            changedFields: { diagnosis: "old -> new" },
+            previousValues: { diagnosis: "old" },
+            actorUserId: fixture.userId,
+            reason: "correction",
+          } as never,
+        }),
+      );
+
+      await expect(
+        withTenant(fixture.tenantId, async (tx) =>
+          tx.visitRevision.update({ where: { id: revision.id }, data: { reason: "edited" } as never }),
+        ),
+      ).rejects.toThrow("append-only");
+      await expect(
+        withTenant(fixture.tenantId, async (tx) => tx.visitRevision.delete({ where: { id: revision.id } })),
+      ).rejects.toThrow("append-only");
+    });
+
+    test("payment_adjustments rejects UPDATE and DELETE", async () => {
+      const payment = await withTenant(fixture.tenantId, async (tx) =>
+        tx.payment.create({
+          data: {
+            patientId: fixture.patientId,
+            servicePriceMinor: 10000,
+            amountDueMinor: 10000,
+            amountPaidMinor: 0,
+            method: "CASH",
+            status: "UNPAID",
+          } as never,
+        }),
+      );
+      const adjustment = await withTenant(fixture.tenantId, async (tx) =>
+        tx.paymentAdjustment.create({
+          data: {
+            paymentId: payment.id,
+            adjustmentType: "DISCOUNT_APPLIED",
+            amountMinor: -1000,
+            reason: "loyalty discount",
+            actorUserId: fixture.userId,
+            previousStatus: "UNPAID",
+            newStatus: "PARTIAL",
+          } as never,
+        }),
+      );
+
+      await expect(
+        withTenant(fixture.tenantId, async (tx) =>
+          tx.paymentAdjustment.update({ where: { id: adjustment.id }, data: { reason: "edited" } as never }),
+        ),
+      ).rejects.toThrow("append-only");
+      await expect(
+        withTenant(fixture.tenantId, async (tx) => tx.paymentAdjustment.delete({ where: { id: adjustment.id } })),
+      ).rejects.toThrow("append-only");
+    });
+  });
+
+  describe("Payment.remainingMinor generated column", () => {
+    test("computes automatically, rejects direct writes, and recomputes on update", async () => {
+      const payment = await withTenant(fixture.tenantId, async (tx) =>
+        tx.payment.create({
+          data: {
+            patientId: fixture.patientId,
+            servicePriceMinor: 10000,
+            amountDueMinor: 10000,
+            amountPaidMinor: 6000,
+            method: "CASH",
+            status: "PARTIAL",
+          } as never,
+        }),
+      );
+      expect(payment.remainingMinor).toBe(4000);
+
+      // Bypasses the extension's own JS-level guard on purpose, via raw SQL, to prove Postgres
+      // itself independently rejects this -- not just our application-level check. Still routed
+      // through withTenant(): payments is RLS-protected, so a raw query with no bound session
+      // variable would be rejected by RLS before Postgres ever evaluates the generated column,
+      // which would make this assert the wrong thing for the right-looking reason.
+      await expect(
+        withTenant(fixture.tenantId, async (tx) =>
+          tx.$executeRawUnsafe(
+            `INSERT INTO payments (id, tenant_id, patient_id, service_price_minor, amount_due_minor, amount_paid_minor, remaining_minor, method, status, created_at, updated_at)
+             VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 10000, 10000, 0, 9999, 'CASH', 'UNPAID', now(), now())`,
+            fixture.tenantId,
+            fixture.patientId,
+          ),
+        ),
+      ).rejects.toThrow();
+
+      await expect(
+        withTenant(fixture.tenantId, async (tx) =>
+          tx.$executeRawUnsafe(`UPDATE payments SET remaining_minor = 1 WHERE id = $1::uuid`, payment.id),
+        ),
+      ).rejects.toThrow();
+
+      const updated = await withTenant(fixture.tenantId, async (tx) =>
+        tx.payment.update({ where: { id: payment.id }, data: { amountPaidMinor: 10000 } as never }),
+      );
+      expect(updated.remainingMinor).toBe(0);
+    });
+  });
+});

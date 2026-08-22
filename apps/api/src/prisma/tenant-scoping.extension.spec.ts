@@ -1,0 +1,210 @@
+import type { Prisma, PrismaClient } from "../generated/prisma/client.ts";
+import { tenantContext } from "./tenant-context.ts";
+import { withTenantScoping } from "./tenant-scoping.extension.ts";
+
+type AllOperationsHandler = (params: {
+  model: Prisma.ModelName | undefined;
+  operation: string;
+  // biome-ignore lint: test-only, mirrors the extension's own AnyQuery escape hatch
+  args: any;
+  query: (args: unknown) => Promise<unknown>;
+  // biome-ignore lint: test-only return type, avoids `unknown` casts at every call site below
+}) => Promise<any>;
+
+/**
+ * Captures the extension's $allOperations handler without needing a real PrismaClient or
+ * database connection -- a fake `$extends` implementation stands in for the real one, exactly as
+ * "a mocked query callback" implies. This exercises assertNoGeneratedColumnWrite,
+ * assertTenantMatches, and assertNoNestedRelationWrite only through withTenantScoping's public
+ * surface; none of the three is exported individually.
+ */
+function captureAllOperations(): AllOperationsHandler {
+  let captured: AllOperationsHandler | undefined;
+  const fakeClient = {
+    $extends(config: { query: { $allModels: { $allOperations: AllOperationsHandler } } }) {
+      captured = config.query.$allModels.$allOperations;
+      return {} as unknown;
+    },
+  };
+  withTenantScoping(fakeClient as unknown as PrismaClient);
+  if (!captured) throw new Error("test setup failed: $allOperations was not captured");
+  return captured;
+}
+
+describe("tenant-scoping.extension", () => {
+  let allOperations: AllOperationsHandler;
+
+  beforeEach(() => {
+    allOperations = captureAllOperations();
+  });
+
+  test("passes through operations with no model unchanged", async () => {
+    const query = jest.fn().mockResolvedValue("raw-result");
+    const result = await allOperations({ model: undefined, operation: "$queryRaw", args: ["x"], query });
+    expect(result).toBe("raw-result");
+    expect(query).toHaveBeenCalledWith(["x"]);
+  });
+
+  describe("id generation (D6)", () => {
+    test("generates a UUID on create when id is absent", async () => {
+      const query = jest.fn(async (args) => args);
+      const result = await allOperations({ model: "Tenant", operation: "create", args: { data: { name: "X" } }, query });
+      expect(typeof result.data.id).toBe("string");
+      expect(result.data.id.length).toBeGreaterThan(0);
+    });
+
+    test("does not overwrite an explicitly supplied id", async () => {
+      const query = jest.fn(async (args) => args);
+      const result = await allOperations({
+        model: "Tenant",
+        operation: "create",
+        args: { data: { id: "explicit-id", name: "X" } },
+        query,
+      });
+      expect(result.data.id).toBe("explicit-id");
+    });
+  });
+
+  describe("tenant-id injection (D12)", () => {
+    test("injects tenantId from tenantContext on create for a scoped model", async () => {
+      const query = jest.fn(async (args) => args);
+      const result = await tenantContext.run("tenant-1", async () =>
+        allOperations({ model: "Patient", operation: "create", args: { data: { fullName: "X" } }, query }),
+      );
+      expect(result.data.tenantId).toBe("tenant-1");
+    });
+
+    test("throws if tenantContext is not bound for a scoped model", async () => {
+      const query = jest.fn();
+      await expect(
+        allOperations({ model: "Patient", operation: "create", args: { data: { fullName: "X" } }, query }),
+      ).rejects.toThrow("no tenant bound");
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    test("does not inject tenantId for a non-scoped model, even inside a bound context", async () => {
+      const query = jest.fn(async (args) => args);
+      const result = await tenantContext.run("tenant-1", async () =>
+        allOperations({ model: "Tenant", operation: "create", args: { data: { name: "X" } }, query }),
+      );
+      expect(result.data.tenantId).toBeUndefined();
+    });
+
+    test("throws if an explicit tenantId does not match the bound context", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Patient",
+            operation: "create",
+            args: { data: { fullName: "X", tenantId: "tenant-2" } },
+            query,
+          }),
+        ),
+      ).rejects.toThrow("does not match");
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    test("injects where.tenantId on a read for a scoped model", async () => {
+      const query = jest.fn(async (args) => args);
+      const result = await tenantContext.run("tenant-1", async () =>
+        allOperations({ model: "Patient", operation: "findMany", args: {}, query }),
+      );
+      expect(result.where.tenantId).toBe("tenant-1");
+    });
+  });
+
+  describe("Payment.remainingMinor guard (D7)", () => {
+    test("rejects a create that sets remainingMinor", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({ model: "Payment", operation: "create", args: { data: { remainingMinor: 100 } }, query }),
+        ),
+      ).rejects.toThrow("GENERATED column");
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    test("rejects an update that sets remainingMinor", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Payment",
+            operation: "update",
+            args: { where: { id: "p1" }, data: { remainingMinor: 100 } },
+            query,
+          }),
+        ),
+      ).rejects.toThrow("GENERATED column");
+    });
+
+    test("does not reject a create with no remainingMinor field", async () => {
+      const query = jest.fn(async (args) => args);
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({ model: "Payment", operation: "create", args: { data: { patientId: "p1" } }, query }),
+        ),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe("nested-write guard", () => {
+    test("rejects a nested create on a relation", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Patient",
+            operation: "create",
+            args: { data: { fullName: "X", visits: { create: [{ status: "DRAFT" }] } } },
+            query,
+          }),
+        ),
+      ).rejects.toThrow('nested "create" is not allowed');
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    test("rejects a nested connectOrCreate on a relation", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Patient",
+            operation: "update",
+            args: {
+              where: { id: "p1" },
+              data: { visits: { connectOrCreate: { where: { id: "v1" }, create: { status: "DRAFT" } } } },
+            },
+            query,
+          }),
+        ),
+      ).rejects.toThrow('nested "connectOrCreate" is not allowed');
+    });
+
+    test("does not reject a plain connect on a relation", async () => {
+      const query = jest.fn(async (args) => args);
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Payment",
+            operation: "create",
+            args: { data: { collectedByUser: { connect: { id: "u1" } } } },
+            query,
+          }),
+        ),
+      ).resolves.toBeDefined();
+    });
+
+    test("does not mistake a Json scalar field for a relation write", async () => {
+      const query = jest.fn(async (args) => args);
+      const result = await allOperations({
+        model: "Tenant",
+        operation: "create",
+        args: { data: { name: "X", settings: { create: "not-a-relation", value: 1 } } },
+        query,
+      });
+      expect(result.data.settings).toEqual({ create: "not-a-relation", value: 1 });
+    });
+  });
+});
