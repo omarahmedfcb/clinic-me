@@ -29,14 +29,24 @@ interface AuditRow {
   user_agent: string;
 }
 
-async function auditRowsFor(entityId: string): Promise<AuditRow[]> {
-  return prisma.$queryRaw<AuditRow[]>`
-    SELECT id, tenant_id, actor_user_id, actor_role, action, entity_type, entity_id,
-           previous_state, new_state, ip_address, user_agent
-    FROM audit_logs
-    WHERE entity_id = ${entityId}::uuid
-    ORDER BY created_at, id
-  `;
+/**
+ * Reads inside a bound tenant session. audit_logs carries RLS as of D17, so a read with no
+ * `app.current_tenant_id` bound now returns zero rows rather than everything -- which is the
+ * point of that entry, and which would otherwise make every assertion in this file silently
+ * vacuous.
+ */
+async function auditRowsFor(tenantId: string, actorUserId: string, entityId: string): Promise<AuditRow[]> {
+  return withTenant(
+    tenantId,
+    actorFor(actorUserId),
+    async (tx) => tx.$queryRaw<AuditRow[]>`
+      SELECT id, tenant_id, actor_user_id, actor_role, action, entity_type, entity_id,
+             previous_state, new_state, ip_address, user_agent
+      FROM audit_logs
+      WHERE entity_id = ${entityId}::uuid
+      ORDER BY created_at, id
+    `,
+  );
 }
 
 describe("audit triggers", () => {
@@ -81,7 +91,7 @@ describe("audit triggers", () => {
       await client.end();
     }
 
-    const rows = await auditRowsFor(fixture.patientId);
+    const rows = await auditRowsFor(fixture.tenantId, fixture.userId, fixture.patientId);
     const update = rows.find((row) => row.action === "UPDATE");
 
     expect(update).toBeDefined();
@@ -136,7 +146,7 @@ describe("audit triggers", () => {
       });
     });
 
-    const rows = await auditRowsFor(patientId);
+    const rows = await auditRowsFor(fixture.tenantId, fixture.userId, patientId);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.action).toBe("CREATE");
     expect(rows[0]?.entity_type).toBe("patients");
@@ -163,21 +173,21 @@ describe("audit triggers", () => {
       await tx.patient.delete({ where: { id: patientId } });
     });
 
-    const rows = await auditRowsFor(patientId);
+    const rows = await auditRowsFor(fixture.tenantId, fixture.userId, patientId);
     expect(rows.map((row) => row.action)).toEqual(["CREATE", "DELETE"]);
     expect(rows[1]?.previous_state?.["full_name"]).toBe("Audited On Delete");
     expect(rows[1]?.new_state).toBeNull();
   });
 
   test("actor_role is looked up from memberships, not taken from the caller", async () => {
-    const rows = await auditRowsFor(fixture.patientId);
+    const rows = await auditRowsFor(fixture.tenantId, fixture.userId, fixture.patientId);
     // seedClinic() gives its user a DOCTOR membership; nothing in the write path ever told the
     // trigger that. It read it from the memberships table.
     expect(rows[0]?.actor_role).toBe("DOCTOR");
   });
 
   test("audit_logs ids are UUIDv7, like every other id in the schema", async () => {
-    const rows = await auditRowsFor(fixture.patientId);
+    const rows = await auditRowsFor(fixture.tenantId, fixture.userId, fixture.patientId);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       // Version nibble and variant bits, per RFC 9562 -- a v4 id would show '4' and this would
@@ -204,7 +214,7 @@ describe("audit triggers", () => {
         });
       });
 
-      const rows = await auditRowsFor(patientId);
+      const rows = await auditRowsFor(fixture.tenantId, fixture.userId, patientId);
       expect(rows).toHaveLength(1);
       expect(rows[0]?.actor_user_id).toBe(actor.userId);
       // It has no membership in this or any tenant and never will -- 'SYSTEM', not 'UNKNOWN',
@@ -237,6 +247,10 @@ describe("audit triggers", () => {
       FROM pg_class c
       WHERE c.relrowsecurity
         AND c.relnamespace = 'public'::regnamespace
+        -- audit_logs carries RLS as of D17 but deliberately has no audit trigger: a table that
+        -- audited itself would recurse, and it is append-only, so the only operation there is to
+        -- audit is the INSERT the trigger would have been making.
+        AND c.relname <> 'audit_logs'
         AND NOT EXISTS (
           SELECT 1 FROM pg_trigger t
           WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgname = c.relname || '_audit'

@@ -146,23 +146,39 @@ describe("SQL guarantees", () => {
 
   describe("append-only triggers", () => {
     test("audit_logs rejects UPDATE and DELETE", async () => {
-      const row = await prisma.auditLog.create({
-        data: {
-          tenantId: fixture.tenantId,
-          actorUserId: fixture.userId,
-          actorRole: "OWNER",
-          action: "CREATE",
-          entityType: "patient",
-          entityId: fixture.patientId,
-          ipAddress: "127.0.0.1",
-          userAgent: "jest",
-        } as never,
-      });
+      // Wrapped in withTenant() since D17 put RLS on audit_logs: the insert has to happen in a
+      // session bound to the tenant it stamps the row with, or WITH CHECK rejects it before the
+      // append-only trigger this test is actually about ever comes into play. The two guarantees
+      // are orthogonal and both apply -- RLS governs which rows a session may touch, the
+      // append-only trigger governs which operations exist at all.
+      const row = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.auditLog.create({
+          data: {
+            tenantId: fixture.tenantId,
+            actorUserId: fixture.userId,
+            actorRole: "OWNER",
+            action: "CREATE",
+            entityType: "patient",
+            entityId: fixture.patientId,
+            ipAddress: "127.0.0.1",
+            userAgent: "jest",
+          } as never,
+        }),
+      );
 
+      // Also bound: an unbound session would not see the row at all under the new policy, and
+      // Prisma would report "record not found" instead of the append-only rejection this asserts.
+      // The distinction matters -- a test that accepted either would stop proving the trigger.
       await expect(
-        prisma.auditLog.update({ where: { id: row.id }, data: { ipAddress: "10.0.0.1" } as never }),
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+          tx.auditLog.update({ where: { id: row.id }, data: { ipAddress: "10.0.0.1" } as never }),
+        ),
       ).rejects.toThrow("append-only");
-      await expect(prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow("append-only");
+      await expect(
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+          tx.auditLog.delete({ where: { id: row.id } }),
+        ),
+      ).rejects.toThrow("append-only");
     });
 
     test("appointment_events rejects UPDATE and DELETE", async () => {
