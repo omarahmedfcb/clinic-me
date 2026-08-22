@@ -139,6 +139,8 @@ Implementation: the `uuidv7` npm package, injected by the same Prisma client ext
 
 In the schema, IDs are `String @id @db.Uuid` with no `@default`. If a create ever arrives without an id, that is a bug in the extension registry and should throw rather than silently fall back to v4.
 
+**Dependency precedent set here:** prefer a package with prebuilt native binaries over one requiring a node-gyp/C++ build toolchain, when both are otherwise reasonable — the founder's own machine has to `npm install` this too. Followed again for Argon2id password hashing (Phase 1 auth): `@node-rs/argon2` over `argon2`, for the same reason — prebuilt binaries, no Visual Studio Build Tools needed on Windows.
+
 ---
 
 ## D7 — `remaining` — assumption rejected
