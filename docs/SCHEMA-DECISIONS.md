@@ -560,7 +560,99 @@ today, and the first thing that does read it must not be written before this is
 settled. The policy it needs is not the standard one: `tenant_id IS NULL` on
 this table means "the tenant was deleted", so making null rows visible to
 everyone is as wrong as hiding them. Flagged for the founder rather than
-guessed at.
+guessed at. **Resolved immediately after, in D17 — do not read this paragraph
+as still open.**
+
+---
+
+## D17 — RLS on audit_logs: the unprotected mirror
+
+D16 left the product with 29 tables under row-level security and one
+unprotected copy of all of them. `audit_logs` holds `to_jsonb(NEW)` of every
+row of every protected table — every diagnosis, examination note, and
+prescription line in the system — and was the one tenant-carrying table with
+no policy on it. Closed here, before anything is written that reads the table.
+
+D15's stated obstacle turns out to be the answer rather than a problem to work
+around. The concern was that the standard predicate would make nullable-tenant
+rows invisible to everyone. It does, and that is correct:
+`tenant_id = <bound tenant>` is never true when `tenant_id` is NULL — ordinary
+SQL NULL semantics, no special case in the policy — and `tenant_id IS NULL` on
+this table means the tenant is gone. No live tenant session has any business
+reading a deleted clinic's history. So `audit_logs` gets the same policy shape
+as the other 29, verbatim, with ENABLE + FORCE, and the D5 append-only trigger
+stays. RLS governs which rows a session may see and write; the append-only
+trigger governs which operations exist at all. They are orthogonal and both
+apply.
+
+**The failure mode worth naming, because it is not obvious and it is not
+confined to `audit_logs`:** `audit_row_change()` is a SECURITY INVOKER
+function, so it runs as `clinic_os_app`, which is `NOBYPASSRLS` (D12). Its
+`INSERT` into `audit_logs` is policed by `WITH CHECK` exactly like any other
+application write. A policy that rejected it would not fail visibly on this
+table — it would fail on **every mutation in the entire product**, because the
+trigger is part of the writing statement. It passes because the trigger stamps
+the audit row with the *source row's* `tenant_id`, and the source row was only
+writable in the first place because it matched the same bound session tenant.
+The two agree by construction, not by luck: if they ever disagreed, the source
+write would have been rejected first. This is the first assertion in
+`audit-logs-rls.integration.spec.ts` and should stay first.
+
+**Orphaned rows get one door, and it is audited.** `read_orphaned_audit_logs()`
+in `prisma/sql/08-audit-logs-rls.sql`, the same narrowly-scoped SECURITY
+DEFINER pattern as D15's membership lookups and for the same reason — an
+escape hatch for exactly one operation, rather than a bypass grant that would
+undo the policy for every other query on the table. Three properties make it a
+door rather than a hole: it returns only `tenant_id IS NULL` rows, so it cannot
+be turned on a live tenant; it refuses any caller who is not an ACTIVE platform
+admin, reading the actor from `app.current_actor_id` rather than taking it as a
+parameter, so a caller cannot name someone else as the reader; and every call
+writes its own `BREAK_GLASS_ACCESS` row before returning anything, in the same
+transaction, so there is no ordering in which the data is disclosed but the
+disclosure is not recorded. Reading a closed clinic's history is itself part of
+the record.
+
+That `BREAK_GLASS_ACCESS` row is NULL-tenant and therefore invisible to every
+ordinary session, by the same policy that made the function necessary. That is
+consistent, not circular: the record exists, is append-only, and is reachable
+by the same audited door as everything else in that population.
+
+**Considered and not done:** reclassifying `AuditLog` from `"nullable"` to
+`"scoped"` in `tenant-scoped-models.ts`, which would add Layer 2 filtering on
+top of the new Layer 3 policy. Rejected because `"scoped"` also auto-injects
+`tenantId` on write, which would take away the NULL that this whole entry is
+built around — and because no application code writes to `audit_logs` at all
+any more, since D16. The classification still describes the table accurately.
+
+**Consequence for existing tests, worth knowing before writing new ones:** any
+read of `audit_logs` now needs a bound tenant session, and any test that
+inserts a row directly needs one too. Two specs had to change, and both were
+correct changes rather than accommodations — an unbound read silently returned
+zero rows instead of everything, which would have made assertions vacuous
+rather than failing loudly.
+
+### Applied
+
+- `prisma/sql/08-audit-logs-rls.sql` — ENABLE + FORCE + `tenant_isolation`
+  policy on `audit_logs`, identical in shape to the other 29, plus
+  `read_orphaned_audit_logs(integer)`.
+- `test/integration/audit-logs-rls.integration.spec.ts` — 7 tests. The
+  trigger-can-still-write proof first; tenant A cannot read tenant B's audit
+  rows (with the converse asserted too, so the test cannot pass against a
+  policy that merely hides everything); orphaned rows invisible to both a bound
+  and an unbound session, verified against a superuser connection that *can*
+  see them; break-glass refused for a non-admin and for an unbound actor;
+  break-glass returning rows and writing its own record; and ENABLE/FORCE plus
+  the append-only trigger still in place.
+- `test/integration/audit-triggers.integration.spec.ts` — reads now go through
+  `withTenant()`, and the structural trigger-coverage check excludes
+  `audit_logs`, which carries RLS but deliberately has no audit trigger of its
+  own.
+- `test/integration/sql-guarantees.integration.spec.ts` — the `audit_logs`
+  append-only test binds a tenant for its insert and for both rejection
+  assertions. Unbound, the row is invisible and Prisma reports "record not
+  found" instead of the append-only rejection, which would have quietly stopped
+  proving the trigger.
 
 ## Standing instruction
 

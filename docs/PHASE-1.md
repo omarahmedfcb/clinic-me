@@ -42,6 +42,7 @@
 - Prisma client extension injecting `tenantId` on all tenant-scoped models
 - **Boot-time failure if a model is not registered as scoped or unscoped** — no silent default
 - RLS policies on all 29 tenant-scoped tables (SCHEMA-DECISIONS.md D4, extended by D15) — every tenant-scoped table gets Postgres-level enforcement as a second layer, not just the clinically/financially sensitive ones
+- RLS on `audit_logs` too (D17), which is not itself tenant-scoped in the registry sense but holds a full copy of every row of those 29 — orphaned (deleted-tenant) rows are reachable only through an audited platform-admin function
 - Transaction wrapper setting `app.current_tenant_id`
 - `PermissionGuard` + `@RequirePermission()` decorator
 - Permission matrix from `ARCHITECTURE.md` §8 as data, not scattered conditionals
