@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
-import { withTenant } from "../../src/prisma/with-tenant.ts";
+import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
+
+/** withTenant() now requires an actor (D16); this is the one place tests build that value, always
+ * from a real, already-created user id -- the row exists once the audit trigger's FK constraint
+ * on audit_logs.actor_user_id starts enforcing that, which withTenant()'s own UUID-shape check
+ * does not (deliberately -- it has no way to know a "real" id from a well-formed-but-fake one). */
+export function actorFor(userId: string): ActorContext {
+  return { userId, ip: "127.0.0.1", userAgent: "jest-integration-tests" };
+}
 
 /**
  * Fixture helpers shared across integration specs. Every scoped-model create below goes through
@@ -66,7 +74,7 @@ export async function seedClinic(): Promise<ClinicFixture> {
   const tenantId = await createTestTenant();
   const userId = await createTestUser();
 
-  const { doctorId, serviceId, patientId } = await withTenant(tenantId, async (tx) => {
+  const { doctorId, serviceId, patientId } = await withTenant(tenantId, actorFor(userId), async (tx) => {
     const membershipId = randomUUID();
     await tx.membership.create({
       data: { id: membershipId, userId, role: "DOCTOR", status: "ACTIVE" } as never,
@@ -125,7 +133,7 @@ export async function teardownClinic(fixture: ClinicFixture): Promise<void> {
   // refuses every subsequent statement in it -- so this swallows failure at the transaction level
   // rather than trying to catch and continue past individual statements within one transaction.
   try {
-    await withTenant(fixture.tenantId, async (tx) => {
+    await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
       await tx.payment.deleteMany();
       await tx.visit.deleteMany();
       await tx.appointment.deleteMany();

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { createTestTenant, deleteTestTenant } from "./fixtures.ts";
+import { actorFor, createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
 
 /**
  * Ports the withTenant() smoke script run by hand across the last three sessions (id/tenantId
@@ -12,28 +12,31 @@ import { createTestTenant, deleteTestTenant } from "./fixtures.ts";
 describe("withTenant end-to-end", () => {
   let tenantA: string;
   let tenantB: string;
+  let userId: string;
 
   beforeAll(async () => {
     tenantA = await createTestTenant();
     tenantB = await createTestTenant();
+    userId = await createTestUser();
   });
 
   afterAll(async () => {
-    await withTenant(tenantA, async (tx) => tx.patient.deleteMany()).catch(() => undefined);
-    await withTenant(tenantB, async (tx) => tx.patient.deleteMany()).catch(() => undefined);
+    await withTenant(tenantA, actorFor(userId), async (tx) => tx.patient.deleteMany()).catch(() => undefined);
+    await withTenant(tenantB, actorFor(userId), async (tx) => tx.patient.deleteMany()).catch(() => undefined);
     await deleteTestTenant(tenantA);
     await deleteTestTenant(tenantB);
+    await deleteTestUser(userId);
     await prisma.$disconnect();
   });
 
   test("rejects a malformed tenantId before touching the database", async () => {
-    await expect(withTenant("not-a-uuid", async (tx) => tx.patient.findMany())).rejects.toThrow(
-      "not a well-formed UUID",
-    );
+    await expect(
+      withTenant("not-a-uuid", actorFor(userId), async (tx) => tx.patient.findMany()),
+    ).rejects.toThrow("not a well-formed UUID");
   });
 
   test("auto-injects id and tenantId on create, with nothing but withTenant()", async () => {
-    const created = await withTenant(tenantA, async (tx) =>
+    const created = await withTenant(tenantA, actorFor(userId), async (tx) =>
       tx.patient.create({
         data: {
           fullName: "Patient A",
@@ -50,7 +53,7 @@ describe("withTenant end-to-end", () => {
 
   test("rejects an explicit tenantId that does not match the bound context", async () => {
     await expect(
-      withTenant(tenantA, async (tx) =>
+      withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.patient.create({
           data: {
             fullName: "Sneaky",
@@ -65,7 +68,7 @@ describe("withTenant end-to-end", () => {
   });
 
   test("rejects a write to Payment.remainingMinor before it reaches Postgres", async () => {
-    const patient = await withTenant(tenantA, async (tx) =>
+    const patient = await withTenant(tenantA, actorFor(userId), async (tx) =>
       tx.patient.create({
         data: {
           fullName: "Patient For Payment",
@@ -77,7 +80,7 @@ describe("withTenant end-to-end", () => {
     );
 
     await expect(
-      withTenant(tenantA, async (tx) =>
+      withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.payment.create({
           data: {
             patientId: patient.id,
@@ -95,7 +98,7 @@ describe("withTenant end-to-end", () => {
 
   test("rejects a nested create on a tenant-scoped relation immediately", async () => {
     await expect(
-      withTenant(tenantA, async (tx) =>
+      withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.patient.create({
           data: {
             fullName: "Nested Patient",
@@ -110,16 +113,16 @@ describe("withTenant end-to-end", () => {
   });
 
   test("isolates reads across tenants and re-binds correctly on a fresh call", async () => {
-    const seenFromB = await withTenant(tenantB, async (tx) => tx.patient.findMany());
+    const seenFromB = await withTenant(tenantB, actorFor(userId), async (tx) => tx.patient.findMany());
     expect(seenFromB).toHaveLength(0);
 
-    const seenFromAOnce = await withTenant(tenantA, async (tx) => tx.patient.findMany());
+    const seenFromAOnce = await withTenant(tenantA, actorFor(userId), async (tx) => tx.patient.findMany());
     const countBefore = seenFromAOnce.length;
     expect(countBefore).toBeGreaterThan(0);
 
     // A brand new withTenant() call is a brand new transaction with no carried-over state --
     // this proves SET LOCAL's transaction scoping, not leftover connection state.
-    const seenFromAAgain = await withTenant(tenantA, async (tx) => tx.patient.findMany());
+    const seenFromAAgain = await withTenant(tenantA, actorFor(userId), async (tx) => tx.patient.findMany());
     expect(seenFromAAgain).toHaveLength(countBefore);
   });
 });

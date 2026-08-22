@@ -3,16 +3,62 @@ import { tenantContext } from "./tenant-context.ts";
 
 /**
  * UUID-shaped string, any version/variant. Deliberately permissive on the version nibble --
- * tenantId values in this codebase are always UUIDv7 (D6), but this check only needs to rule out
- * "not a UUID at all" before the value is interpolated into raw SQL. It is not a UUIDv7 validator.
+ * tenantId/actor.userId values in this codebase are always UUIDv7 (D6), but this check only needs
+ * to rule out "not a UUID at all". It is not a UUIDv7 validator.
  */
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 /**
+ * Who is making this change. Required by withTenant(), never optional -- see the note on the
+ * function itself.
+ *
+ * `ip` and `userAgent` are HTTP-layer facts a database trigger structurally cannot discover on
+ * its own (SCHEMA-DECISIONS.md D16's comparison table), which is precisely why they are threaded
+ * through here alongside the actor rather than left for the audit trigger to guess at.
+ */
+export interface ActorContext {
+  userId: string;
+  ip: string;
+  userAgent: string;
+}
+
+/**
+ * Rejects a value that is not a UUID before it is bound as a Postgres session variable.
+ *
+ * This is not SQL-injection defence -- set_config() below takes bind parameters, so a malformed
+ * value could not escape its parameter slot even if it tried. It is fail-fast: every consumer of
+ * these session variables reads them back with `NULLIF(current_setting(...), '')::uuid`, and that
+ * cast throws on a non-empty value that is not a UUID. Left unchecked, a malformed tenantId would
+ * surface as an opaque cast error from inside an unrelated RLS policy evaluation, on whichever
+ * query happened to run first. Checked here, it names the offending parameter at the boundary.
+ */
+function assertUuidShape(value: string, label: string): void {
+  if (!UUID_SHAPE.test(value)) {
+    throw new Error(
+      `withTenant: ${label} "${value}" is not a well-formed UUID. It is bound as a Postgres ` +
+        "session variable that RLS policies and the audit trigger both read back with a ::uuid " +
+        "cast, so a malformed value is refused here rather than left to throw from inside a " +
+        "policy evaluation. This should be unreachable in practice: both tenantId and " +
+        "actor.userId come from a validated JWT claim, never from user input.",
+    );
+  }
+}
+
+/**
  * The one sanctioned way to run a tenant-scoped Prisma operation (ARCHITECTURE.md §6, Layers 2
- * and 3 together).
+ * and 3 together) -- and, since D16, the one place that binds *who* is making the change
+ * alongside *which tenant* it is for.
+ *
+ * `actor` is a required parameter, not an optional one. That is the same defense-in-depth split
+ * as tenant scoping itself: a compile-time requirement (this signature) backed by an independent
+ * runtime one (the audit trigger in prisma/sql/07-audit-triggers.sql, which raises if
+ * `app.current_actor_id` is unbound). Neither is trusted to be the only thing standing between
+ * the database and an unattributed write. There is deliberately no lesser variant of this
+ * function that skips supplying an actor -- an unattended process (the nightly no-show job of
+ * ARCHITECTURE.md §9, a seed script, a data migration) passes the seeded system user instead, via
+ * systemActor() in ../modules/audit/system-actor.ts.
  *
  * Layer 2 (tenant-scoping.extension.ts) only knows about `tenantContext` -- it has no idea
  * Postgres RLS exists. Layer 3 (Postgres RLS, prisma/sql/01-constraints.sql) only knows about the
@@ -20,28 +66,39 @@ type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0
  * connects them automatically: a caller could bind one without the other, and either half missing
  * means a tenant-scoped query either gets rejected by RLS with an opaque error (Layer 3 bound,
  * Layer 2 not -- impossible via the extension, but very possible via a raw query) or runs with no
- * database-level enforcement at all (Layer 2 bound, Layer 3 not -- exactly what today's smoke
- * check demonstrated by hand-setting `app.current_tenant_id` outside any wrapper).
+ * database-level enforcement at all (Layer 2 bound, Layer 3 not).
  *
- * `withTenant` closes that gap by construction: both bindings happen inside the same
- * `$transaction`, from the same validated `tenantId`, and there is no exported way to get one
- * without the other. `SET LOCAL` scopes the Postgres session variable to this transaction only,
- * per ARCHITECTURE.md §6's pooling caveat -- it is unset again the moment the transaction ends,
- * so a pooled connection can never leak one tenant's context into the next request that reuses it.
+ * `withTenant` closes that gap by construction: every binding happens inside the same
+ * `$transaction`, from the same validated values, and there is no exported way to get one without
+ * the others.
  */
-export async function withTenant<T>(tenantId: string, fn: (tx: TransactionClient) => Promise<T>): Promise<T> {
-  if (!UUID_SHAPE.test(tenantId)) {
-    throw new Error(
-      `withTenant: "${tenantId}" is not a well-formed UUID. This value is interpolated directly ` +
-        "into a SET LOCAL statement -- Postgres has no bind-parameter support for SET -- so a " +
-        "malformed tenantId is refused here rather than risk it reaching raw SQL. This should be " +
-        "unreachable in practice: tenantId comes from a validated JWT claim, never user input. Do " +
-        "not relax or remove this check to make SET LOCAL parameterised later; it cannot be.",
-    );
-  }
+export async function withTenant<T>(
+  tenantId: string,
+  actor: ActorContext,
+  fn: (tx: TransactionClient) => Promise<T>,
+): Promise<T> {
+  assertUuidShape(tenantId, "tenantId");
+  assertUuidShape(actor.userId, "actor.userId");
 
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(`SET LOCAL app.current_tenant_id = '${tenantId}'`);
+    // set_config(name, value, is_local => true) rather than `SET LOCAL name = '...'`. The two are
+    // exactly equivalent in effect -- same GUC, same transaction-local lifetime, both read back by
+    // current_setting() -- but SET is a utility statement with no bind-parameter support, so it
+    // can only be built by string interpolation. set_config is an ordinary function call, so
+    // these are real bind parameters. That matters most for userAgent: it is a raw,
+    // attacker-controlled HTTP header with no fixed shape to validate against, and this is the
+    // one formulation where it never becomes part of SQL text at all.
+    //
+    // Transaction-local, per ARCHITECTURE.md §6's pooling caveat: all four are discarded the
+    // moment the transaction ends, so a pooled connection cannot leak one request's context into
+    // the next request that reuses it.
+    await tx.$queryRaw`
+      SELECT set_config('app.current_tenant_id', ${tenantId}, true),
+             set_config('app.current_actor_id', ${actor.userId}, true),
+             set_config('app.current_ip', ${actor.ip}, true),
+             set_config('app.current_user_agent', ${actor.userAgent}, true)
+    `;
+
     // The callback must be async and must await here, not just return the promise fn() produces.
     // AsyncLocalStorage only reliably tracks continuations that were awaited from inside the
     // run() callback's own execution -- returning an un-awaited PrismaPromise loses the bound

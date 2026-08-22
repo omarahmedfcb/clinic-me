@@ -1,6 +1,6 @@
 import { prisma } from "../../src/prisma/client.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
+import { actorFor, createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
 
 /**
  * Every guard proven elsewhere in this session (AuthGuard, TenantGuard, PermissionGuard) can be
@@ -50,8 +50,8 @@ describe("tenant isolation invariants", () => {
     });
 
     afterAll(async () => {
-      await withTenant(tenantA, async (tx) => tx.patient.deleteMany());
-      await withTenant(tenantB, async (tx) => tx.patient.deleteMany());
+      await withTenant(tenantA, actorFor(userId), async (tx) => tx.patient.deleteMany());
+      await withTenant(tenantB, actorFor(userId), async (tx) => tx.patient.deleteMany());
       await deleteTestUser(userId);
       await deleteTestTenant(tenantA);
       await deleteTestTenant(tenantB);
@@ -59,13 +59,13 @@ describe("tenant isolation invariants", () => {
     });
 
     test("a findUnique-by-id for another tenant's record resolves to null, not an error and not the record", async () => {
-      const patientInTenantB = await withTenant(tenantB, async (tx) =>
+      const patientInTenantB = await withTenant(tenantB, actorFor(userId), async (tx) =>
         tx.patient.create({
           data: { fullName: "Tenant B Patient", phoneE164: "+201000000088", relationshipToContact: "SELF", status: "ACTIVE" } as never,
         }),
       );
 
-      const result = await withTenant(tenantA, async (tx) => tx.patient.findUnique({ where: { id: patientInTenantB.id } }));
+      const result = await withTenant(tenantA, actorFor(userId), async (tx) => tx.patient.findUnique({ where: { id: patientInTenantB.id } }));
 
       // null, not the record, and not a thrown error either -- this is exactly why the HTTP
       // layer must map "not found" to 404 (NotFoundException), never 403 (ForbiddenException):

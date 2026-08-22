@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { type ClinicFixture, seedClinic, teardownClinic } from "./fixtures.ts";
+import { actorFor, type ClinicFixture, seedClinic, teardownClinic } from "./fixtures.ts";
 
 /**
  * Ports the Checkpoint 2 SQL guarantees -- verified by hand via psql across two sessions -- into
@@ -31,11 +31,11 @@ describe("SQL guarantees", () => {
     const overlapEnd = new Date("2027-01-10T10:45:00Z");
 
     afterEach(async () => {
-      await withTenant(fixture.tenantId, async (tx) => tx.appointment.deleteMany());
+      await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => tx.appointment.deleteMany());
     });
 
     test("blocks an overlapping appointment for the same doctor", async () => {
-      await withTenant(fixture.tenantId, async (tx) =>
+      await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointment.create({
           data: {
             patientId: fixture.patientId,
@@ -52,7 +52,7 @@ describe("SQL guarantees", () => {
       );
 
       await expect(
-        withTenant(fixture.tenantId, async (tx) =>
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
           tx.appointment.create({
             data: {
               patientId: fixture.patientId,
@@ -71,7 +71,7 @@ describe("SQL guarantees", () => {
     });
 
     test("allows the same overlap with allow_overlap=true and an authorisation", async () => {
-      await withTenant(fixture.tenantId, async (tx) =>
+      await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointment.create({
           data: {
             patientId: fixture.patientId,
@@ -87,7 +87,7 @@ describe("SQL guarantees", () => {
         }),
       );
 
-      const authorised = await withTenant(fixture.tenantId, async (tx) =>
+      const authorised = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointment.create({
           data: {
             patientId: fixture.patientId,
@@ -109,7 +109,7 @@ describe("SQL guarantees", () => {
     });
 
     test("allows an overlapping CANCELLED appointment (status is exempt)", async () => {
-      await withTenant(fixture.tenantId, async (tx) =>
+      await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointment.create({
           data: {
             patientId: fixture.patientId,
@@ -125,7 +125,7 @@ describe("SQL guarantees", () => {
         }),
       );
 
-      const cancelled = await withTenant(fixture.tenantId, async (tx) =>
+      const cancelled = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointment.create({
           data: {
             patientId: fixture.patientId,
@@ -166,7 +166,7 @@ describe("SQL guarantees", () => {
     });
 
     test("appointment_events rejects UPDATE and DELETE", async () => {
-      const appointment = await withTenant(fixture.tenantId, async (tx) =>
+      const appointment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointment.create({
           data: {
             patientId: fixture.patientId,
@@ -182,7 +182,7 @@ describe("SQL guarantees", () => {
         }),
       );
 
-      const event = await withTenant(fixture.tenantId, async (tx) =>
+      const event = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointmentEvent.create({
           data: {
             appointmentId: appointment.id,
@@ -193,17 +193,17 @@ describe("SQL guarantees", () => {
       );
 
       await expect(
-        withTenant(fixture.tenantId, async (tx) =>
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
           tx.appointmentEvent.update({ where: { id: event.id }, data: { reason: "changed" } as never }),
         ),
       ).rejects.toThrow("append-only");
       await expect(
-        withTenant(fixture.tenantId, async (tx) => tx.appointmentEvent.delete({ where: { id: event.id } })),
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => tx.appointmentEvent.delete({ where: { id: event.id } })),
       ).rejects.toThrow("append-only");
     });
 
     test("visit_revisions rejects UPDATE and DELETE", async () => {
-      const appointment = await withTenant(fixture.tenantId, async (tx) =>
+      const appointment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.appointment.create({
           data: {
             patientId: fixture.patientId,
@@ -218,7 +218,7 @@ describe("SQL guarantees", () => {
           } as never,
         }),
       );
-      const visit = await withTenant(fixture.tenantId, async (tx) =>
+      const visit = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.visit.create({
           data: {
             patientId: fixture.patientId,
@@ -229,7 +229,7 @@ describe("SQL guarantees", () => {
           } as never,
         }),
       );
-      const revision = await withTenant(fixture.tenantId, async (tx) =>
+      const revision = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.visitRevision.create({
           data: {
             visitId: visit.id,
@@ -242,17 +242,17 @@ describe("SQL guarantees", () => {
       );
 
       await expect(
-        withTenant(fixture.tenantId, async (tx) =>
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
           tx.visitRevision.update({ where: { id: revision.id }, data: { reason: "edited" } as never }),
         ),
       ).rejects.toThrow("append-only");
       await expect(
-        withTenant(fixture.tenantId, async (tx) => tx.visitRevision.delete({ where: { id: revision.id } })),
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => tx.visitRevision.delete({ where: { id: revision.id } })),
       ).rejects.toThrow("append-only");
     });
 
     test("payment_adjustments rejects UPDATE and DELETE", async () => {
-      const payment = await withTenant(fixture.tenantId, async (tx) =>
+      const payment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.payment.create({
           data: {
             patientId: fixture.patientId,
@@ -264,7 +264,7 @@ describe("SQL guarantees", () => {
           } as never,
         }),
       );
-      const adjustment = await withTenant(fixture.tenantId, async (tx) =>
+      const adjustment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.paymentAdjustment.create({
           data: {
             paymentId: payment.id,
@@ -279,19 +279,19 @@ describe("SQL guarantees", () => {
       );
 
       await expect(
-        withTenant(fixture.tenantId, async (tx) =>
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
           tx.paymentAdjustment.update({ where: { id: adjustment.id }, data: { reason: "edited" } as never }),
         ),
       ).rejects.toThrow("append-only");
       await expect(
-        withTenant(fixture.tenantId, async (tx) => tx.paymentAdjustment.delete({ where: { id: adjustment.id } })),
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => tx.paymentAdjustment.delete({ where: { id: adjustment.id } })),
       ).rejects.toThrow("append-only");
     });
   });
 
   describe("Payment.remainingMinor generated column", () => {
     test("computes automatically, rejects direct writes, and recomputes on update", async () => {
-      const payment = await withTenant(fixture.tenantId, async (tx) =>
+      const payment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.payment.create({
           data: {
             patientId: fixture.patientId,
@@ -311,7 +311,7 @@ describe("SQL guarantees", () => {
       // variable would be rejected by RLS before Postgres ever evaluates the generated column,
       // which would make this assert the wrong thing for the right-looking reason.
       await expect(
-        withTenant(fixture.tenantId, async (tx) =>
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
           tx.$executeRawUnsafe(
             `INSERT INTO payments (id, tenant_id, patient_id, service_price_minor, amount_due_minor, amount_paid_minor, remaining_minor, method, status, created_at, updated_at)
              VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 10000, 10000, 0, 9999, 'CASH', 'UNPAID', now(), now())`,
@@ -322,12 +322,12 @@ describe("SQL guarantees", () => {
       ).rejects.toThrow();
 
       await expect(
-        withTenant(fixture.tenantId, async (tx) =>
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
           tx.$executeRawUnsafe(`UPDATE payments SET remaining_minor = 1 WHERE id = $1::uuid`, payment.id),
         ),
       ).rejects.toThrow();
 
-      const updated = await withTenant(fixture.tenantId, async (tx) =>
+      const updated = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
         tx.payment.update({ where: { id: payment.id }, data: { amountPaidMinor: 10000 } as never }),
       );
       expect(updated.remainingMinor).toBe(0);

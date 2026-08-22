@@ -9,7 +9,7 @@ import {
   rotateRefreshToken,
   switchTenant,
 } from "../../src/modules/auth/refresh-tokens.ts";
-import { createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
+import { actorFor, createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
 
 const IP = "127.0.0.1";
 const USER_AGENT = "jest";
@@ -17,7 +17,7 @@ const PERMISSIONS: string[] = [];
 
 async function createMembership(tenantId: string, userId: string, status: "ACTIVE" | "SUSPENDED" = "ACTIVE") {
   const membershipId = randomUUID();
-  await withTenant(tenantId, async (tx) =>
+  await withTenant(tenantId, actorFor(userId), async (tx) =>
     tx.membership.create({ data: { id: membershipId, userId, role: "DOCTOR", status } as never }),
   );
   return membershipId;
@@ -49,9 +49,9 @@ describe("refresh-tokens", () => {
 
   afterAll(async () => {
     await prisma.refreshToken.deleteMany({ where: { userId } });
-    await withTenant(tenantA, async (tx) => tx.membership.deleteMany());
-    await withTenant(tenantB, async (tx) => tx.membership.deleteMany());
-    await withTenant(tenantD, async (tx) => tx.membership.deleteMany());
+    await withTenant(tenantA, actorFor(userId), async (tx) => tx.membership.deleteMany());
+    await withTenant(tenantB, actorFor(userId), async (tx) => tx.membership.deleteMany());
+    await withTenant(tenantD, actorFor(userId), async (tx) => tx.membership.deleteMany());
     await deleteTestUser(userId);
     await deleteTestTenant(tenantA);
     await deleteTestTenant(tenantB);
@@ -115,7 +115,7 @@ describe("refresh-tokens", () => {
         switchTenant(session.refreshToken, otherUsersMembershipInTenantC, IP, USER_AGENT, PERMISSIONS),
       ).rejects.toBeInstanceOf(MembershipNotActiveError);
     } finally {
-      await withTenant(tenantC, async (tx) => tx.membership.deleteMany({ where: { userId: otherUserId } }));
+      await withTenant(tenantC, actorFor(otherUserId), async (tx) => tx.membership.deleteMany({ where: { userId: otherUserId } }));
       await deleteTestUser(otherUserId);
     }
   });

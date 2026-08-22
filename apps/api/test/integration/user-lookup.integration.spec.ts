@@ -3,7 +3,7 @@ import { prisma } from "../../src/prisma/client.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { hashPassword } from "../../src/modules/auth/password.ts";
 import { listActiveMemberships, verifyCredentials } from "../../src/modules/auth/user-lookup.ts";
-import { createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
+import { actorFor, createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
 
 // swc compiles named exports as non-configurable getters (`Object.defineProperty(..., { get })`
 // with no `configurable: true`), so `jest.spyOn` on an already-imported module namespace throws
@@ -30,7 +30,7 @@ describe("user-lookup", () => {
     const passwordHash = await hashPassword(password);
     await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
 
-    await withTenant(tenantId, async (tx) =>
+    await withTenant(tenantId, actorFor(userId), async (tx) =>
       tx.membership.create({
         data: { id: randomUUID(), userId, role: "DOCTOR", status: "ACTIVE" } as never,
       }),
@@ -38,7 +38,7 @@ describe("user-lookup", () => {
   });
 
   afterAll(async () => {
-    await withTenant(tenantId, async (tx) => tx.membership.deleteMany());
+    await withTenant(tenantId, actorFor(userId), async (tx) => tx.membership.deleteMany());
     await deleteTestUser(userId);
     await deleteTestTenant(tenantId);
     await prisma.$disconnect();
@@ -98,13 +98,13 @@ describe("user-lookup", () => {
     });
 
     test("excludes a membership that is itself not ACTIVE", async () => {
-      await withTenant(tenantId, async (tx) =>
+      await withTenant(tenantId, actorFor(userId), async (tx) =>
         tx.membership.updateMany({ where: { userId }, data: { status: "SUSPENDED" } as never }),
       );
       try {
         await expect(listActiveMemberships(userId)).resolves.toHaveLength(0);
       } finally {
-        await withTenant(tenantId, async (tx) =>
+        await withTenant(tenantId, actorFor(userId), async (tx) =>
           tx.membership.updateMany({ where: { userId }, data: { status: "ACTIVE" } as never }),
         );
       }
