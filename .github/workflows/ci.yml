@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    # Service containers start before any job step (including checkout) runs, so they cannot
+    # mount a file from the checked-out repo (docker/postgres-init, which docker-compose.yml
+    # uses locally, isn't available yet at this point). CI only ever needs the one database
+    # integration tests connect to, so POSTGRES_DB creates clinic_os_test directly instead --
+    # there is no local-machine "dev database" concept in an ephemeral CI run.
+    #
+    # POSTGRES_HOST_AUTH_METHOD / POSTGRES_INITDB_ARGS mirror docker-compose.yml exactly
+    # (SCHEMA-DECISIONS.md D13): without them, initdb's default trust rules for loopback
+    # connections sit ahead of the entrypoint's scram-sha-256 rule, and
+    # connection-security.integration.spec.ts's wrong-password-is-rejected test would pass for
+    # the wrong reason (nothing was ever checking the password) or fail outright.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: clinic_os
+          POSTGRES_PASSWORD: ci-only-password-not-a-secret
+          POSTGRES_DB: clinic_os_test
+          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+          POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clinic_os -d clinic_os_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # clinic_os_app's password is set by test/integration/globalSetup.ts on every run (it has
+      # no password until then -- SCHEMA-DECISIONS.md D12/D13, no secret in a checked-in
+      # migration file), so this value only has to match what globalSetup.ts sets it to, not be
+      # kept secret -- it is discarded with the ephemeral service container at the end of the job.
+      TEST_DATABASE_URL: postgresql://clinic_os:ci-only-password-not-a-secret@localhost:5432/clinic_os_test?schema=public
+      TEST_APP_DATABASE_URL: postgresql://clinic_os_app:ci-only-app-password-not-a-secret@localhost:5432/clinic_os_test?schema=public
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: apps/api/package-lock.json
+
+      - run: npm ci
+
+      # src/generated/prisma is gitignored (SCHEMA-DECISIONS.md D10) -- nothing past this step
+      # compiles without it. prisma generate does not need a reachable database (verified: it
+      # succeeds even against an unroutable DATABASE_URL), so TEST_DATABASE_URL above is enough.
+      - name: Generate Prisma client
+        run: npx prisma generate
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      - run: npm run typecheck
+
+      - run: npm test
+
+      - run: npm run test:integration
+
+      - run: npm run build
