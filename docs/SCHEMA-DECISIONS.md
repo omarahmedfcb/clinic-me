@@ -578,8 +578,12 @@ around. The concern was that the standard predicate would make nullable-tenant
 rows invisible to everyone. It does, and that is correct:
 `tenant_id = <bound tenant>` is never true when `tenant_id` is NULL — ordinary
 SQL NULL semantics, no special case in the policy — and `tenant_id IS NULL` on
-this table means the tenant is gone. No live tenant session has any business
-reading a deleted clinic's history. So `audit_logs` gets the same policy shape
+this table means **the row is not part of any tenant's history**. No tenant
+session has any business reading one. (This entry originally said NULL meant
+"the tenant was deleted". That was wrong, and D18 explains why: the FK action
+that would have produced such a row could never fire. The policy is unaffected
+— it was always the population, not the cause, that mattered — but the wording
+described rows that could not exist.) So `audit_logs` gets the same policy shape
 as the other 29, verbatim, with ENABLE + FORCE, and the D5 append-only trigger
 stays. RLS governs which rows a session may see and write; the append-only
 trigger governs which operations exist at all. They are orthogonal and both
@@ -615,7 +619,10 @@ the record.
 That `BREAK_GLASS_ACCESS` row is NULL-tenant and therefore invisible to every
 ordinary session, by the same policy that made the function necessary. That is
 consistent, not circular: the record exists, is append-only, and is reachable
-by the same audited door as everything else in that population.
+by the same audited door as everything else in that population. As of D18 it is
+also the *only* population member the product currently produces — the door is
+built ahead of the rows it is for, deliberately, because the alternative is
+building it during the incident that needs it.
 
 **Considered and not done:** reclassifying `AuditLog` from `"nullable"` to
 `"scoped"` in `tenant-scoped-models.ts`, which would add Layer 2 filtering on
@@ -653,6 +660,111 @@ rather than failing loudly.
   assertions. Unbound, the row is invisible and Prisma reports "record not
   found" instead of the append-only rejection, which would have quietly stopped
   proving the trigger.
+
+## D18 — ON DELETE SET NULL on an append-only table is a contradiction
+
+`audit_logs.tenant_id` carried `ON DELETE SET NULL`. Setting a column to NULL
+is an UPDATE, and D5's append-only trigger refuses UPDATE on `audit_logs`
+unconditionally, for every role, with no override. Both guarantees were in the
+schema at once and they cannot both hold.
+
+Found while writing D17 and initially noted as a loose thread. It is not one.
+It made D17's orphaned-row design describe a population that could not exist,
+and it turned an ordinary operation into an unexplainable error.
+
+**Observed, not theorised.** A tenant whose scoped tables are empty but whose
+audit history is not — a clinic that registered a patient and later deleted
+them — fails deletion with:
+
+```
+P0001  Table audit_logs is append-only
+```
+
+No constraint name, no table, because it is a bare `RAISE EXCEPTION` from
+`forbid_mutation()` rather than a foreign-key violation. Whoever ran the delete
+is told the audit table is append-only, which says nothing about what they did
+wrong or what they should do instead. The 29 other `tenant_id` foreign keys are
+`RESTRICT` and would normally block first, but audit rows outlive the rows they
+describe, so a tenant can reach a state where they have nothing left to block
+on and `audit_logs` is what the delete actually reaches.
+
+**Decision: `ON DELETE RESTRICT`**, matching the 29 others.
+
+Of the three options considered, this is the only one that does not weaken an
+existing guarantee. Permitting the trigger to allow exactly this one UPDATE
+(tenant_id going from a value to NULL, nothing else changing) would put a hole
+in a guarantee whose entire value is being unconditional — and D5's reasoning
+is that application-level *anything* is a comment, not a guarantee; a
+narrowly-conditional trigger is a step back toward that. Dropping the nullable
+`tenant_id` would discard a column that is still meaningful. And the guarantee
+being changed here is the weakest of the three by a wide margin: `SET NULL` was
+Prisma's default for an optional relation, never a decision anyone made. D14
+had already concluded that deleting a tenant is not the mechanism for
+offboarding one; this makes the schema say what D14 concluded instead of
+carrying an FK action that contradicted it and could never fire.
+
+`RESTRICT` rather than `NO ACTION`, which is what was first proposed. They
+differ only in that `NO ACTION` defers its check to end of statement, which
+exists so a statement can delete the referencing rows itself — precisely what
+append-only forbids here. `NO ACTION` would buy nothing and would make this the
+one `tenant_id` foreign key in the schema shaped differently from its siblings.
+
+**`tenant_id` stays nullable, and D17's framing of NULL is corrected rather
+than its design.** NULL on this table means "not part of any tenant's history".
+That covers platform-level events — `read_orphaned_audit_logs()`'s own
+`BREAK_GLASS_ACCESS` rows are the live example, and are currently the only
+rows in that population — and whatever future anonymisation process D14 calls
+for. What it never meant, and now cannot be read as meaning, is "a tenant row
+was deleted out from under this one".
+
+**The generalisable lesson, which is why this is its own entry rather than a
+footnote to D17:** a referential action is a write. Every `ON DELETE SET NULL`
+and `ON DELETE CASCADE` in this schema is an UPDATE or DELETE that some trigger
+or policy may refuse, and Prisma picks those actions by default from the
+nullability of the relation, not from anything the schema author decided. Any
+table protected by an append-only trigger or a restrictive RLS policy must have
+every foreign key *pointing at it* and *pointing out of it* checked against
+that protection. The check that catches this is not code review, it is asking
+of each FK: what statement does this action actually run, and is that statement
+allowed here.
+
+### Applied
+
+- `prisma/sql/09-audit-logs-tenant-fk.sql` — drops and recreates
+  `audit_logs_tenant_id_fkey` with `ON DELETE RESTRICT`.
+- `prisma/schema.prisma` — `onDelete: Restrict` made explicit on
+  `AuditLog.tenant`, with a comment saying why, so a future `prisma migrate
+  dev` does not silently regenerate `SetNull` from the relation's optionality.
+  `prisma migrate diff` reports no drift between datamodel and database beyond
+  the known, deliberate `payments.remaining_minor` generated column (D7), which
+  Prisma cannot express.
+- `test/integration/audit-logs-rls.integration.spec.ts` — asserts the delete
+  now fails as SQLSTATE `23503` naming `audit_logs_tenant_id_fkey`, and
+  explicitly asserts the message does *not* match `/append-only/`. The fixture
+  is built from scratch rather than from `seedClinic()`, whose leftover
+  membership, doctor and service block on their own foreign keys first and
+  would hide the case under test.
+
+### Sweep for the same bug elsewhere
+
+Every foreign key on the four append-only tables (`audit_logs`,
+`appointment_events`, `visit_revisions`, `payment_adjustments`) was checked
+against `pg_constraint` for a delete action that would write to them. After
+this change: **zero**. All eleven are `ON DELETE RESTRICT`. `audit_logs ->
+tenants` was the only instance.
+
+One latent case is left in place knowingly. All eleven are `ON UPDATE CASCADE`,
+Prisma's default, and a cascading update of a parent's primary key would be an
+UPDATE on an append-only table — the identical contradiction, reached by the
+other referential action. It is unreachable in practice because every primary
+key in this schema is a UUID assigned once at creation and never changed (D6),
+and nothing in the product offers a way to change one. Recorded rather than
+"fixed" because changing eleven foreign keys to guard against an operation the
+schema does not permit would be churn, and because the next person to consider
+a mutable natural key anywhere in this database needs to find this paragraph
+before they do it.
+
+---
 
 ## Standing instruction
 
