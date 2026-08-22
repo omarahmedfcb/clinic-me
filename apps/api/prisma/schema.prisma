@@ -782,7 +782,11 @@ model AuditLog {
   userAgent     String      @map("user_agent")
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant    Tenant? @relation(fields: [tenantId], references: [id])
+  // onDelete: Restrict is explicit because Prisma's default for an optional relation is SetNull,
+  // and SetNull is an UPDATE, which the D5 append-only trigger refuses unconditionally. Leaving
+  // the default in place made deleting a tenant fail with "Table audit_logs is append-only"
+  // instead of a foreign-key violation. See SCHEMA-DECISIONS.md D18.
+  tenant    Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   actorUser User    @relation(fields: [actorUserId], references: [id])
 
   @@index([tenantId, entityType, entityId])

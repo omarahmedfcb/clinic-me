@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { prisma } from "../../src/prisma/client.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { actorFor, type ClinicFixture, seedClinic, teardownClinic } from "./fixtures.ts";
+import {
+  actorFor,
+  type ClinicFixture,
+  createTestTenant,
+  createTestUser,
+  seedClinic,
+  teardownClinic,
+} from "./fixtures.ts";
 
 /**
  * SCHEMA-DECISIONS.md D17: RLS on audit_logs.
@@ -64,9 +71,12 @@ describe("audit_logs row-level security", () => {
       },
     });
 
-    // An orphaned row -- tenant_id NULL, the state a row reaches when its tenant is deleted.
-    // Inserted as the superuser because the new policy makes it unwritable by any ordinary
-    // session, which is itself correct and is asserted below.
+    // A row belonging to no tenant. Since D18 this state is not produced by deleting a tenant --
+    // that is now blocked outright, and the FK action that would have produced it could never
+    // have fired anyway. It is reached by platform-level events (the BREAK_GLASS_ACCESS rows
+    // further down are the live example) and by whatever anonymisation process D14 calls for.
+    // Inserted here as the superuser, standing in for such a row, because the policy correctly
+    // makes it unwritable by any ordinary session -- which is itself asserted below.
     orphanRowId = randomUUID();
     await asSuperuser(async (client) => {
       await client.query(
@@ -236,6 +246,64 @@ describe("audit_logs row-level security", () => {
       expect(events.rows[0].actor_role).toBe("PLATFORM_ADMIN");
       expect(events.rows[0].entity_type).toBe("audit_logs");
       expect(events.rows[0].new_state).toEqual({ scope: "orphaned_audit_logs", limit: 10 });
+    });
+  });
+
+  /**
+   * SCHEMA-DECISIONS.md D18. audit_logs.tenant_id used to carry ON DELETE SET NULL -- Prisma's
+   * default for an optional relation, never a decision -- and setting it to NULL is an UPDATE,
+   * which the D5 append-only trigger refuses unconditionally. Deleting a tenant therefore failed
+   * with a bare "Table audit_logs is append-only", with no constraint and no table attached,
+   * which tells whoever ran it nothing about what they actually did wrong.
+   */
+  describe("deleting a tenant that has audit history", () => {
+    test("fails as a foreign-key violation naming the constraint, not as an append-only error", async () => {
+      // A tenant whose scoped tables are all empty but whose audit history is not -- a clinic
+      // that registered a patient and later deleted them. Audit rows survive the rows they
+      // describe, so the 29 RESTRICT foreign keys have nothing left to block on and audit_logs'
+      // is the one the delete actually reaches. Built from scratch rather than reusing a
+      // seedClinic() fixture, which deliberately leaves a membership, doctor and service behind;
+      // those block first, on their own foreign keys, and would hide the case under test.
+      const tenantId = await createTestTenant();
+      const userId = await createTestUser();
+      const patientId = randomUUID();
+
+      await withTenant(tenantId, actorFor(userId), async (tx) => {
+        await tx.patient.create({
+          data: {
+            id: patientId,
+            fullName: "Registered Then Removed",
+            phoneE164: `+2014${patientId.replace(/-/g, "").slice(0, 8)}`,
+            relationshipToContact: "SELF",
+            status: "ACTIVE",
+          } as never,
+        });
+        await tx.patient.delete({ where: { id: patientId } });
+      });
+
+      const remaining = await asSuperuser(async (client) =>
+        client.query("SELECT count(*)::int AS n FROM patients WHERE tenant_id = $1::uuid", [tenantId]),
+      );
+      const audited = await asSuperuser(async (client) =>
+        client.query("SELECT count(*)::int AS n FROM audit_logs WHERE tenant_id = $1::uuid", [tenantId]),
+      );
+      expect(remaining.rows[0].n).toBe(0);
+      expect(audited.rows[0].n).toBeGreaterThan(0);
+
+      const failure = await asSuperuser(async (client) =>
+        client
+          .query("DELETE FROM tenants WHERE id = $1", [tenantId])
+          .then(() => null)
+          .catch((err: { code?: string; constraint?: string; message: string }) => err),
+      );
+
+      expect(failure).not.toBeNull();
+      // 23503 is foreign_key_violation. The old behaviour was P0001 (raise_exception) from
+      // forbid_mutation(), and asserting the code rather than just "it threw" is what keeps this
+      // from passing again if the SET NULL action ever comes back.
+      expect(failure?.code).toBe("23503");
+      expect(failure?.constraint).toBe("audit_logs_tenant_id_fkey");
+      expect(failure?.message).not.toMatch(/append-only/i);
     });
   });
 
