@@ -441,6 +441,72 @@ change against live patient data would have been a project of its own.
 
 ---
 
+## D16 — audit as a database guarantee, not an application convention
+
+**This is the third application of the same principle in this document — D5
+(append-only), D15 (RLS extension), now this. The next person facing this
+choice for some other table should not have to re-litigate it: if
+application code is the only thing standing between the database and an
+unaudited/unenforced write, that is a comment, not a guarantee.**
+
+Built first as `AuditInterceptor`: a NestJS interceptor writing to
+`audit_logs`, with a request-scoped `auditContext` (`AsyncLocalStorage`,
+mirroring `tenantContext`) carrying entity type/id and before/after state
+from whichever service performed the mutation, since an interceptor sees
+only the HTTP request and whatever the handler returns — never a created
+row's generated id, never an update's prior state. Fully built, tested (7
+integration tests against real Postgres writes), and committed rather than
+discarded: the history should show what was tried and why it was replaced,
+not just the replacement.
+
+**The comparison:**
+
+| | Interceptor | Trigger |
+|---|---|---|
+| Guarantee | Application convention — fires only if the route is wired to it and the service remembers to call `auditContext.record()` | Database fact — fires on every `INSERT`/`UPDATE`/`DELETE` regardless of code path: Nest app, a future background job, a raw migration, a bug that skipped the interceptor entirely |
+| Before/after fidelity | Only as good as the service's discipline — a stale or wrong snapshot is a service bug away | `to_jsonb(OLD)`/`to_jsonb(NEW)` is the row Postgres actually just committed, unconditionally |
+| Action | Inferred from HTTP verb (a guess — a `PATCH .../cancel` is technically still an `UPDATE` at the row level, which `TG_OP` gives directly and more reliably) | `TG_OP`, exact |
+| New-route safety | A developer must remember to wire the interceptor and call `record()` on every new mutating endpoint | Automatic on any already-triggered table — nothing to remember |
+| Actor / IP / User-Agent | Has them directly, from the JWT and the request | Cannot know them — genuinely HTTP-layer concepts. Needs the application to `SET LOCAL` them before writing, same pattern as `app.current_tenant_id` |
+| Reads (`READ_SENSITIVE`, `BREAK_GLASS_ACCESS`) | Could eventually cover this | Cannot — no such thing as an `AFTER SELECT` trigger. Needs its own mechanism regardless of which way write-auditing goes |
+| Review surface | TypeScript — the founder's daily working language | PL/pgSQL — a real, not hypothetical, cost for a non-developer founder |
+| No-actor writes (seeds, migrations, jobs) | N/A — application code controls when it runs | Must be decided explicitly: `actor_user_id` is `NOT NULL`. See below |
+
+**The concrete evidence, not just the argument:** the interceptor's first
+working version wrote the audit row inside a fire-and-forget `tap()` — the
+HTTP response could go out before the `INSERT` actually finished. Found by a
+flaky test, not by inspection. That class of bug cannot exist in an `AFTER
+INSERT` trigger: there is no fire-and-forget-vs-awaited distinction for a
+trigger to get wrong, because the trigger runs as part of the same
+statement, synchronously, by definition.
+
+**Decision: triggers for writes.** The interceptor's remaining job shrinks
+to threading actor/IP/User-Agent into session context (`withTenant()`,
+extended) and whatever read-auditing mechanism `READ_SENSITIVE`/
+`BREAK_GLASS_ACCESS` need later — which was always going to need something
+interceptor-shaped regardless of this decision.
+
+**No-actor-bound writes: raise, not a silent system default.** A trigger
+that fires with `app.current_actor_id` unset raises an exception, blocking
+the write — consistent with D5/RLS's own severity: this project's other two
+database guarantees don't degrade gracefully either. But raising
+unconditionally would be wrong on its own: ARCHITECTURE.md §9 already
+describes a legitimate unattended mutation (the nightly no-show
+auto-marking job), and seed scripts and data migrations are a normal part
+of the product's lifecycle. The fix is not to weaken the raise — it's a
+well-known **system user** row that any legitimate unattended process
+explicitly authenticates as before writing, the same way a human actor's id
+comes from a validated JWT claim. "Raise on nothing" and "a real, named
+system account for unattended writes" answer different questions: the first
+catches an oversight; the second gives a genuine non-human operation a real,
+auditable identity instead of either an implicit silent default or a wall
+that legitimate automation can't get past. `withTenant()`'s actor parameter
+is required, not optional, at the TypeScript layer too — the same
+defense-in-depth split as tenant scoping itself: a compile-time requirement
+backed by a runtime one, not either alone.
+
+---
+
 ## Standing instruction
 
 Continue stopping at ambiguities rather than assuming. Four of the nine questions above were real defects in the architecture document; guessing at them would have cost a migration against live patient data. Flagging beats guessing every time, even when it feels slow.
