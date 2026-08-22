@@ -505,7 +505,62 @@ is required, not optional, at the TypeScript layer too — the same
 defense-in-depth split as tenant scoping itself: a compile-time requirement
 backed by a runtime one, not either alone.
 
----
+### Applied
+
+- `prisma/sql/05-uuid-v7.sql` — `uuid_generate_v7()`, core Postgres only (no
+  extension, per D6). The trigger inserts into `audit_logs` from inside the
+  database, where there is no application to obtain an id from, and every other
+  id in the schema is v7; `gen_random_uuid()` would have made `audit_logs` the
+  one table with randomly-ordered primary keys.
+- `prisma/sql/06-system-actor.sql` — the system actor as a real `users` row with
+  a well-known, v7-shaped id (`019b76da-a800-7000-8000-000000000001`), plus
+  `system_actor_id()` as the single place that value is written down.
+  `status = 'LOCKED'` and a `password_hash` that is not a parseable Argon2
+  encoding, so it cannot be authenticated as. Reached from TypeScript through
+  `modules/audit/system-actor.ts`, which resolves the id from the database
+  rather than repeating the literal.
+- `prisma/sql/07-audit-triggers.sql` — `audit_row_change()` and 29 triggers,
+  the same table set as `tenant-scoped-models.ts`'s `"scoped"` classification
+  and D15's RLS list. `TG_OP` for the action, `to_jsonb(OLD)`/`to_jsonb(NEW)`
+  for state, the row's own `tenant_id`, and `actor_role` looked up from
+  `memberships` rather than taken from the caller's JWT claim.
+- `src/prisma/with-tenant.ts` — binds `app.current_actor_id`, `app.current_ip`
+  and `app.current_user_agent` alongside `app.current_tenant_id`, in the same
+  transaction, with `actor` as a required parameter. All four are set via
+  `set_config(name, value, true)` rather than `SET LOCAL name = '...'`: the two
+  are equivalent in effect, but `SET` is a utility statement with no
+  bind-parameter support and can only be built by string interpolation, while
+  `set_config` is an ordinary function call taking real bind parameters. That
+  matters for `userAgent`, a raw attacker-controlled header with no shape to
+  validate against.
+- `src/common/audit.interceptor.ts` and `audit-context.ts` — **deleted**,
+  replaced by `actor-context.interceptor.ts` and `actor-context.ts`. All that
+  remains is binding the actor; the entity/before/after reporting machinery the
+  interceptor needed from services is entirely superseded by `to_jsonb`. The
+  rename is deliberate: an interceptor still called `AuditInterceptor` that
+  writes no audit rows is a trap for the next reader.
+- `src/modules/auth/password.ts` — `verifyPasswordHash()` now returns `false`
+  on an unparseable stored hash instead of throwing. This is what makes the
+  system actor's sentinel `password_hash` a barrier rather than a 500 on the
+  login endpoint.
+- `test/integration/audit-triggers.integration.spec.ts` — 9 tests. The
+  load-bearing one issues a raw SQL `UPDATE` over a bare `pg` connection, with
+  no Prisma, no `withTenant()`, and no Nest pipeline anywhere in the path, and
+  asserts the audit row exists anyway. `audit-interceptor.integration.spec.ts`
+  is deleted with the code it tested.
+
+**Open, deliberately not decided here — `audit_logs` has no RLS, and now holds
+clinical content.** D15 excluded it because its `tenantId` is nullable and a
+mechanical copy of the standard policy would hide those legitimately-null rows
+from every session. That reasoning is unchanged, but the stakes are: before
+this entry `audit_logs` held whatever a service chose to report, and it now
+holds `to_jsonb(NEW)` of every row of all 29 tables — diagnoses, notes,
+prescriptions, in full. Nothing reads `audit_logs` yet, so nothing is exposed
+today, and the first thing that does read it must not be written before this is
+settled. The policy it needs is not the standard one: `tenant_id IS NULL` on
+this table means "the tenant was deleted", so making null rows visible to
+everyone is as wrong as hiding them. Flagged for the founder rather than
+guessed at.
 
 ## Standing instruction
 
