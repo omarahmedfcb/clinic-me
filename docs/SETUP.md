@@ -4,7 +4,7 @@ For a machine that has never seen this project. End state: `134` unit tests and 
 
 **This whole document was rehearsed end to end**, on 2026-08-23, against commit `a3aaf1e`: a fresh `git clone` into an empty directory, a brand-new Postgres volume, no `.env` files of any kind. Every command below is one that actually ran. The two places it can go wrong on you are called out in **Step 5** and **Step 6** — read those two before you start, not after they bite.
 
-What is *not* rehearsed is marked **[UNVERIFIED]** and explained in §9. There are four such items and none of them are in the main path.
+What is *not* rehearsed is marked **[UNVERIFIED]** and explained in §10. There are four such items and none of them are in the main path.
 
 ---
 
@@ -140,7 +140,7 @@ docker compose exec -e PGPASSWORD='<secret 1>' postgres \
 
 The `-e PGPASSWORD=` is not optional. `docker-compose.yml` sets `--auth-local=scram-sha-256`, so Postgres demands a password even for a connection made *inside* the container over its own local socket (`SCHEMA-DECISIONS.md` D13). Without it, `psql` sits at an interactive `Password for user clinic_os:` prompt, which is easy to misread as a hang.
 
-You should see `clinic_os_dev` and `clinic_os_test`. If you only see `clinic_os_dev`, the volume was not empty when you started — see §8.
+You should see `clinic_os_dev` and `clinic_os_test`. If you only see `clinic_os_dev`, the volume was not empty when you started — see §9.
 
 ---
 
@@ -221,7 +221,43 @@ It prints `ALTER ROLE`. Note that it connects as the superuser (secret 1) in ord
 
 ---
 
-## 7. Optional — check the API boots
+## 7. Load the demo data
+
+```bash
+npm run seed
+```
+
+Takes about five seconds and fills the **dev** database (never the test one) with two clinics:
+
+| | |
+|---|---|
+| Clinics | عيادة النيل لطب الأسرة (Cairo), مركز الشفاء للجلدية والتجميل (Alexandria) |
+| Staff | 7 accounts covering OWNER, ADMIN, DOCTOR, RECEPTIONIST |
+| Patients | 200, with Egyptian Arabic names |
+| Appointments | ~1,200 across three months of history plus two upcoming weeks |
+| Visits / payments | ~730 each, money in integer piastres |
+
+Sign in as any seeded account with the phone number as the identifier and the password **`ClinicOS!2026`** — development data only, printed by the seed itself.
+
+Two things it deliberately gives you:
+
+- **Two clinics, not one.** Cross-tenant isolation is the rule the system is built on, and with a single clinic a broken tenant filter looks identical to a working one — every query returns the right rows because there are no wrong rows. The second clinic is what you try to reach and must not.
+- **One doctor in both.** دينا كريم القاضي (`+201001234567`) holds a membership in each clinic, which is the account the tenant switcher needs.
+
+The data is deterministic: the same seed produces the same 1,213 appointments on every machine, so "the appointment on the 14th looks wrong" is a reproducible sentence.
+
+### Re-running it
+
+`npm run seed` is safe to run again — it detects the existing clinics and does nothing. It cannot re-seed, and that is structural rather than a missing feature: seeded appointments and audit rows live in append-only tables, and `audit_logs.tenant_id` pins the tenant with `ON DELETE RESTRICT`, so a seeded tenant genuinely cannot be deleted by anyone. To start over, throw the database away:
+
+```bash
+docker compose down -v && docker compose up -d      # ⚠ deletes all local data
+cd apps/api && npx prisma migrate deploy && npm run seed
+```
+
+---
+
+## 8. Optional — check the API boots
 
 Not required for a green suite, but it works today:
 
@@ -238,7 +274,7 @@ There is **no frontend yet** — `apps/web` does not exist. Phase 1's login page
 
 ---
 
-## 8. If something goes wrong
+## 9. If something goes wrong
 
 **`password authentication failed for user "clinic_os_app"`** — expected before your first `npm run test:integration`; see §6. If it persists *after* a test run, your two app passwords disagree.
 
@@ -269,7 +305,7 @@ This strips every `.env`-declared variable and runs with only what `.github/work
 
 ---
 
-## 9. What I could not verify, and where I would look first
+## 10. What I could not verify, and where I would look first
 
 Four things in this document were **not** exercised in the rehearsal. Ranked by how likely they are to cost you the evening.
 
@@ -283,8 +319,8 @@ Four things in this document were **not** exercised in the rehearsal. Ranked by 
 
 ---
 
-## 10. Things this document deliberately does not tell you to do
+## 11. Things this document deliberately does not tell you to do
 
-- **There is no seed script.** `PHASE-1.md` requires one ("2 tenants, ~200 patients with realistic Arabic names"), and it has not been written — `apps/api/prisma/` contains no `seed.ts`. Do not go looking for `prisma db seed`; it does not exist yet. Your databases will be empty, and the 52 integration tests create their own fixtures.
+- **Do not run `prisma db seed`.** The seed is `npm run seed` (step 7) — a plain Node script, not wired into Prisma's seed hook. The integration tests do not use it; they create their own fixtures.
 - **There is no `npm install` at the repo root.** There is no root `package.json` and no npm workspace. All Node commands run from `apps/api`.
 - **Do not run migrations against `clinic_os_test` yourself.** Step 6 does it for you, every run.

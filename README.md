@@ -28,9 +28,12 @@ npm ci
 npx prisma generate
 npx prisma migrate deploy
 npm test && npm run test:integration
+npm run seed
 ```
 
 Green means **134 unit** and **52 integration** tests passing.
+
+`npm run seed` then fills the dev database with two clinics, 7 staff accounts covering every role, 200 patients with Egyptian Arabic names, and three months of appointments, visits and payments. Sign in with any seeded phone number and the password `ClinicOS!2026` (development data only). Re-running it is safe — it detects existing data and stops.
 
 ---
 
