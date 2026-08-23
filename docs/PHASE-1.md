@@ -131,7 +131,9 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names, 1,213 appointments over three months of history plus two upcoming weeks, 731 visits and 731 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Deterministic (a fixed PRNG seed), so every machine gets the same data, and re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
 - [ ] Founder can log in as each role and see the correct shell
 - [ ] Tenant switcher works for a user with two memberships
-- [ ] Cross-tenant access returns 404 — **verified manually, not only by test**
+- [ ] Cross-tenant access returns 404 — **verified manually, not only by test.** Deliberately still open, and it is the *404* half that is missing, not the manual half. See the two parts below.
+  - [x] **Manual verification at the data layer — done 2026-08-23, against seeded data.** Connected with `psql` as `clinic_os_app` (confirmed `rolsuper = f`, `rolbypassrls = f`), bound `app.current_tenant_id` to clinic A, and went after clinic B's real seeded rows by their actual ids. Control first: bound to B, all three ids resolve — so the ids are genuine, and a later empty result cannot be a typo. Then, from inside A: reading B's patient, appointment and visit each returned **0 rows**; counting B's rows by `tenant_id` returned **0 / 0 / 0** while A's own 120 patients stayed visible; `UPDATE` on B's patient and on B's visit diagnosis returned **UPDATE 0**; `DELETE` of B's patient and of all 315 of B's appointments returned **DELETE 0**; and `INSERT` of a patient carrying B's `tenant_id` was refused outright with `new row violates row-level security policy for table "patients"`. Re-checked afterwards as the superuser: B's patient name, B's diagnosis and all 315 appointments unchanged, zero planted rows. A session with **no** tenant bound sees 0 patients, 0 appointments, 0 visits — it fails closed, not open.
+  - [ ] **The HTTP 404 itself — cannot be verified yet.** There is no controller to verify it against: the API serves only `GET /health`, and Patients/appointments/visits CRUD is explicitly out of scope for Phase 1 (§2). The behaviour proven above is the necessary foundation — a cross-tenant row is *indistinguishable from one that never existed*, which is exactly what makes 404 the truthful status and 403 impossible to return by accident — but "returns 404" is a statement about an HTTP response, and there is no HTTP response to observe. Ticking this now would record a claim nobody has seen. It stays open until Phase 2's first real resource controller exists, at which point §2b's convention applies: a tenant-scoped lookup returning `null` maps to `NotFoundException`, never a separate ownership check producing `ForbiddenException`.
 - [x] A test asserts the runtime connection role has `rolsuper = false` and `rolbypassrls = false` — `connection-security.integration.spec.ts`
 - [x] Every RLS isolation test connects as `clinic_os_app`, not `clinic_os` — enforced structurally: `test/integration/setup-env.ts` overrides `APP_DATABASE_URL` before any spec imports `client.ts`
 - [x] A deliberately wrong database password is REJECTED — `connection-security.integration.spec.ts`
@@ -172,7 +174,19 @@ That is a deliberate runtime guard in the package, not a peer-dependency warning
 
 Without `typescript-eslint` there is no usable TypeScript parser for ESLint, so a partial "lint the JavaScript only" step would cover nothing.
 
-**Three ways out, none of which should be chosen quietly** — each changes a stack decision or adds a dependency, which `CLAUDE.md` reserves to the founder:
+**Decision (2026-08-23): wait for upstream. Option 1 below. Do not re-litigate this.**
+
+The founder's reasoning, recorded so the same three options are not weighed again in three weeks:
+
+> Option 2 adds permanent complexity for a temporary problem. Option 3 gives up `no-floating-promises`, which is the one rule that matters here — it's what catches an unawaited `withTenant()`.
+
+So ESLint stays out until `typescript-eslint` ships TypeScript 7 support (issue #10940), at which point it is a small, self-contained task: the flat config written during the attempt was correct, and the codebase is still small. **Revisit when #10940 closes** — not before, and not by reopening the choice between these three.
+
+Until then this is a known, accepted gap, not an oversight: `npm run typecheck` and the test suites are what stand in for it, and neither can catch a floating promise.
+
+---
+
+The three options as they were assessed, for whoever reads #10940's resolution:
 
 1. **Wait for upstream.** Costs nothing, no date. The codebase stays small enough that adding a linter later is still cheap.
 2. **Install TypeScript 6 side by side, for the linter only.** Microsoft's own documented path for this exact situation. Puts two TypeScript versions in the tree — the build and typecheck stay on 7, ESLint reads 6.
