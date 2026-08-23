@@ -14,8 +14,10 @@
 --
 -- No password is set here. Migration files are checked into git; a hardcoded password would be
 -- a secret in source control. The password is set out-of-band via ALTER ROLE, once per
--- environment, from an environment variable that is never committed (see APP_DB_PASSWORD in
--- .env.example). Application runtime code must connect using APP_DATABASE_URL, not DATABASE_URL
+-- environment, from the password embedded in APP_DATABASE_URL / TEST_APP_DATABASE_URL, which
+-- live only in the uncommitted apps/api/.env (see .env.example, and docs/SETUP.md section 6 --
+-- the role is cluster-wide, so both of those must carry the SAME password). Application runtime
+-- code must connect using APP_DATABASE_URL, not DATABASE_URL
 -- -- DATABASE_URL stays pointed at the superuser role for Prisma CLI operations only.
 
 DO $$

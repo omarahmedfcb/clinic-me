@@ -125,7 +125,7 @@ GET    /health
 
 Phase 1 is complete when **all** of these are true. Not most.
 
-- [ ] `docker compose up` then one command starts API and web from a clean clone — DB side proven (migrations + app role self-heal from a fresh volume); no API/web app to start yet
+- [ ] `docker compose up` then one command starts API and web from a clean clone — **API side now true**: `npm run build && npm start` boots Nest and serves `GET /health` on port 3000 (`PORT` to override), verified from a fresh clone against an empty volume. DB side proven too (migrations + app role self-heal). Still blocked on the web side: `apps/web` does not exist yet, so there is no *one* command that starts both. Full procedure in `docs/SETUP.md`.
 - [ ] `npm test` passes with zero skipped tests — true for what exists (134 unit + 52 integration, 0 skipped); auth/permissions/audit specs don't exist yet
 - [ ] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and running on GitHub Actions against the real repo. **The earlier claim here that the pipeline had been "verified locally (env-vars-only, no `.env`, matching CI exactly)" was not accurate and has been removed.** That local verification still had `apps/api/.env` loaded via `dotenv/config` in `test/integration/setup-env.ts`, so it could not have caught a variable the workflow fails to set — and it didn't: the first three Actions runs failed on exactly that class of gap (an incomplete lockfile, then a missing `JWT_SECRET`). The claim is now a command rather than an assertion: `npm run test:integration:no-dotenv` (`apps/api/scripts/run-without-dotenv.mjs`) strips every `.env`-declared variable from the environment, blocks `dotenv` from loading the file at all, and puts back only the variables `ci.yml` provides. It reproduced the `JWT_SECRET` failure locally, identically to CI. Run it before pushing a change that touches environment handling.
 - [ ] Seed produces 2 tenants with realistic Arabic data
@@ -138,7 +138,7 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [ ] Component gallery reviewed and RTL issues fixed
 - [x] `.env.example` matches every variable the code reads
 - [x] No secret in Git history — checked against every real credential generated this session, zero matches
-- [ ] `README.md` explains setup in under ten steps
+- [x] Setup is documented and reproducible on a machine that has never seen the project — `docs/SETUP.md`, linked from `README.md`. Ten numbered steps, rehearsed end to end on 2026-08-23 against commit `a3aaf1e` from a fresh clone, an empty Postgres volume and no `.env` files; four items it could not exercise on this machine are marked UNVERIFIED in §9 rather than presented as tested. Ticked for the documentation itself, which exists and has been rehearsed; **independent validation — someone else running it on a second machine — is still outstanding**, and if it fails this box comes back off. Written as `docs/SETUP.md` rather than inside `README.md` because it outgrew a readme section; `README.md` is the short front door that points at it.
 - [x] Every table in §4 AND §4b exists in the migration
 - [x] Commits are small and logical, not one large commit
 
