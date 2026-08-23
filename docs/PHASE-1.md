@@ -126,7 +126,7 @@ GET    /health
 Phase 1 is complete when **all** of these are true. Not most.
 
 - [ ] `docker compose up` then one command starts API and web from a clean clone — DB side proven (migrations + app role self-heal from a fresh volume); no API/web app to start yet
-- [ ] `npm test` passes with zero skipped tests — true for what exists (26/26 unit, 0 skipped); auth/permissions/audit specs don't exist yet
+- [ ] `npm test` passes with zero skipped tests — true for what exists (134 unit + 52 integration, 0 skipped); auth/permissions/audit specs don't exist yet
 - [ ] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and running on GitHub Actions against the real repo. **The earlier claim here that the pipeline had been "verified locally (env-vars-only, no `.env`, matching CI exactly)" was not accurate and has been removed.** That local verification still had `apps/api/.env` loaded via `dotenv/config` in `test/integration/setup-env.ts`, so it could not have caught a variable the workflow fails to set — and it didn't: the first three Actions runs failed on exactly that class of gap (an incomplete lockfile, then a missing `JWT_SECRET`). The claim is now a command rather than an assertion: `npm run test:integration:no-dotenv` (`apps/api/scripts/run-without-dotenv.mjs`) strips every `.env`-declared variable from the environment, blocks `dotenv` from loading the file at all, and puts back only the variables `ci.yml` provides. It reproduced the `JWT_SECRET` failure locally, identically to CI. Run it before pushing a change that touches environment handling.
 - [ ] Seed produces 2 tenants with realistic Arabic data
 - [ ] Founder can log in as each role and see the correct shell
@@ -141,6 +141,22 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [ ] `README.md` explains setup in under ten steps
 - [x] Every table in §4 AND §4b exists in the migration
 - [x] Commits are small and logical, not one large commit
+
+---
+
+## 5b. Known loose ends — real, not blocking
+
+Recorded here rather than silenced. A suppressed problem and an undocumented one decay the same way: the next reader cannot tell either apart from "working fine."
+
+### Jest does not exit cleanly after the integration suite
+
+`npm run test:integration` prints `Jest did not exit one second after the test run has completed` after all 52 tests pass. That means a handle is still open — most likely a Prisma connection a spec never closed. The suite passes and the process does eventually exit, locally and on CI.
+
+**Untriaged.** Nobody has yet run `--detectOpenHandles` to find which connection leaks.
+
+**Not fixed with `forceExit`, deliberately.** That flag would delete the warning without closing the connection, turning the only evidence of a real leak into silence. The warning stays loud until someone closes the handle.
+
+**Escalation condition:** if this ever hangs a CI run to its job timeout, it stops being a loose end and becomes urgent. Until then it costs nothing but noise.
 
 ---
 
