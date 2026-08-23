@@ -1,0 +1,290 @@
+# Setup — fresh clone to a green test suite
+
+For a machine that has never seen this project. End state: `134` unit tests and `52` integration tests passing.
+
+**This whole document was rehearsed end to end**, on 2026-08-23, against commit `a3aaf1e`: a fresh `git clone` into an empty directory, a brand-new Postgres volume, no `.env` files of any kind. Every command below is one that actually ran. The two places it can go wrong on you are called out in **Step 5** and **Step 6** — read those two before you start, not after they bite.
+
+What is *not* rehearsed is marked **[UNVERIFIED]** and explained in §9. There are four such items and none of them are in the main path.
+
+---
+
+## 1. Before you start
+
+| | |
+|---|---|
+| **Node** | 24.x. Verified on 24.13.0; CI uses 24. There is no `.nvmrc` or `engines` field, so nothing will stop you on the wrong version — check it yourself with `node -v`. |
+| **npm** | 11.x (ships with Node 24). Verified on 11.6.2. |
+| **Docker Desktop** | Running, with virtualisation enabled. See §2. |
+| **git** | Any recent version. |
+
+You do **not** need Postgres, Redis, or `psql` installed on the host. Both databases run in containers, and every `psql` command in this document runs *inside* the container via `docker exec`.
+
+---
+
+## 2. Docker Desktop and virtualisation
+
+Postgres and Redis run as containers, so Docker Desktop must be running **before** Step 4 — not just installed. Its whale icon should say "Engine running".
+
+Docker Desktop needs hardware virtualisation, which is off by default on many machines:
+
+- **Windows** — needs WSL 2. In Docker Desktop, *Settings → General → Use the WSL 2 based engine* should be ticked. If Docker Desktop refuses to start and complains about virtualisation, enable **Intel VT-x / AMD-V** (sometimes labelled *SVM Mode* or *Intel Virtualization Technology*) in the BIOS/UEFI, and make sure the *Virtual Machine Platform* Windows feature is on. A BIOS change needs a reboot.
+- **macOS** — nothing to enable; virtualisation is always available.
+
+Confirm with:
+
+```bash
+docker run --rm hello-world
+```
+
+If that prints a greeting, Docker is genuinely working. If it errors, **stop and fix Docker first** — nothing below will work, and the failures further down look like database problems rather than Docker problems.
+
+---
+
+## 3. Clone and create the two `.env` files
+
+```bash
+git clone https://github.com/amirra7al-gif/clinic-os.git
+cd clinic-os
+git checkout develop
+```
+
+Both `.env` files are gitignored, so a fresh clone has neither. **No script creates them.** This is the one genuinely manual part of the setup, and getting the passwords consistent between the two files is what Step 5 is about.
+
+### Generate four secrets
+
+Run this four times and keep the output, labelled **secret 1** through **secret 4**. The table at the end of this step says which goes where.
+
+```bash
+# database / redis passwords (run three times)
+node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
+
+# JWT signing secret (run once — deliberately longer)
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+`base64url` matters: the values go inside connection-string URLs, and it produces only `A–Z a–z 0–9 _ -`, none of which need URL-escaping. A password containing `@`, `:`, `/`, or `#` will corrupt the URL and produce a confusing failure. If you generate passwords some other way, keep them to that character set.
+
+### File 1 — `.env` in the repo root
+
+Read only by `docker-compose.yml`. Copy from `.env.example`:
+
+```bash
+cp .env.example .env
+```
+
+Then fill it in:
+
+```ini
+POSTGRES_USER=clinic_os
+POSTGRES_PASSWORD=<secret 1>
+POSTGRES_DB=clinic_os_dev
+REDIS_PASSWORD=<secret 3>
+```
+
+### File 2 — `apps/api/.env`
+
+Read by the API, the Prisma CLI, and the test suite. Copy from its own example:
+
+```bash
+cp apps/api/.env.example apps/api/.env
+```
+
+Then fill in all five variables. **`<secret 1>` must be byte-identical to `POSTGRES_PASSWORD` in the root `.env`**, and `<secret 2>` must be the same in both places it appears:
+
+```ini
+DATABASE_URL="postgresql://clinic_os:<secret 1>@localhost:5432/clinic_os_dev?schema=public"
+APP_DATABASE_URL="postgresql://clinic_os_app:<secret 2>@localhost:5432/clinic_os_dev?schema=public"
+TEST_DATABASE_URL="postgresql://clinic_os:<secret 1>@localhost:5432/clinic_os_test?schema=public"
+TEST_APP_DATABASE_URL="postgresql://clinic_os_app:<secret 2>@localhost:5432/clinic_os_test?schema=public"
+JWT_SECRET="<the 48-byte secret>"
+```
+
+Leave `SHADOW_DATABASE_URL` commented out. You only need it if the migration role lacks `CREATEDB`, which is not the case here.
+
+Which secret goes where:
+
+| Secret | Appears in | Role it belongs to |
+|---|---|---|
+| **1** | root `.env` as `POSTGRES_PASSWORD`, and in `DATABASE_URL` + `TEST_DATABASE_URL` | `clinic_os` — superuser, migrations only |
+| **2** | `APP_DATABASE_URL` + `TEST_APP_DATABASE_URL` | `clinic_os_app` — the application, RLS-enforced |
+| **3** | root `.env` as `REDIS_PASSWORD` | Redis. Nothing in Phase 1 reads it yet |
+| **4** | `apps/api/.env` as `JWT_SECRET` | Access-token signing |
+
+Secret 1 and secret 2 must be **different from each other** — that separation is the entire point of the two roles (`CLAUDE.md`: the app connects as `clinic_os_app`, never as the `DATABASE_URL` superuser, because a superuser bypasses every RLS policy).
+
+---
+
+## 4. Start the containers
+
+From the repo root:
+
+```bash
+docker compose up -d
+```
+
+Wait for both to report healthy:
+
+```bash
+docker compose ps
+```
+
+Both `postgres` and `redis` should say `Up … (healthy)`. Postgres takes a few seconds on first run because it initialises the data directory.
+
+**Two databases are created here, not one.** `POSTGRES_DB` creates `clinic_os_dev`; `docker/postgres-init/01-create-test-database.sql` creates `clinic_os_test`. That init script runs **only on the first start of an empty volume** — standard `postgres:16` behaviour for `/docker-entrypoint-initdb.d`. Verify both exist before continuing:
+
+```bash
+docker compose exec -e PGPASSWORD='<secret 1>' postgres \
+  psql -U clinic_os -d postgres \
+  -c "SELECT datname FROM pg_database WHERE datname LIKE 'clinic%';"
+```
+
+The `-e PGPASSWORD=` is not optional. `docker-compose.yml` sets `--auth-local=scram-sha-256`, so Postgres demands a password even for a connection made *inside* the container over its own local socket (`SCHEMA-DECISIONS.md` D13). Without it, `psql` sits at an interactive `Password for user clinic_os:` prompt, which is easy to misread as a hang.
+
+You should see `clinic_os_dev` and `clinic_os_test`. If you only see `clinic_os_dev`, the volume was not empty when you started — see §8.
+
+---
+
+## 5. ⚠ Install and migrate — both databases
+
+```bash
+cd apps/api
+npm ci
+npx prisma generate
+```
+
+`npx prisma generate` is **not optional and not automatic**. `src/generated/` is gitignored, so a fresh clone has no Prisma client at all and nothing compiles until you run it.
+
+### The two databases are migrated by two different mechanisms
+
+This is the part that surprises people, so it is spelled out:
+
+```bash
+# 1. clinic_os_dev — you run this by hand. Uses DATABASE_URL.
+npx prisma migrate deploy
+```
+
+```bash
+# 2. clinic_os_test — DO NOT run this by hand.
+#    test/integration/globalSetup.ts applies migrations automatically
+#    on every `npm run test:integration`, using TEST_DATABASE_URL.
+```
+
+So you migrate the dev database explicitly, and the test database migrates itself in Step 6. Ten migrations should apply, ending with `All migrations have been successfully applied.`
+
+Use `migrate deploy`, not `npm run prisma:migrate`. That script is `prisma migrate dev`, which is for *authoring* new migrations — it wants a shadow database and can prompt interactively. `deploy` just applies what is already committed.
+
+---
+
+## 6. ⚠ Run the tests — and the password trap
+
+```bash
+npm test              # 134 unit tests
+npm run test:integration   # 52 integration tests
+```
+
+Expected, and confirmed on a clean machine:
+
+```
+Test Suites: 9 passed, 9 total      ← unit
+Tests:       134 passed, 134 total
+
+Test Suites: 8 passed, 8 total      ← integration
+Tests:       52 passed, 52 total
+```
+
+**That is the green state. Setup is done.**
+
+### Why the app cannot reach the dev database until you have run the tests once
+
+This is the sharpest edge in the whole setup, and it is worth understanding rather than working around.
+
+The `20260821194449_app_role` migration creates the `clinic_os_app` role **with no password** — deliberately, because migration files are committed to git and a password in one would be a secret in source control. The only code anywhere in the repo that ever sets that password is `test/integration/globalSetup.ts`, which issues `ALTER ROLE clinic_os_app WITH PASSWORD …` using the password it reads from **`TEST_APP_DATABASE_URL`**.
+
+Verified on the clean machine, in this exact order:
+
+1. After `docker compose up` + `npx prisma migrate deploy`, connecting to **`clinic_os_dev`** as `clinic_os_app` fails with `password authentication failed for user "clinic_os_app"`.
+2. After one `npm run test:integration`, the same connection **succeeds**.
+
+The reason is that **a Postgres role is cluster-wide, not per-database.** There is one `clinic_os_app` role shared by `clinic_os_dev` and `clinic_os_test`, and one password for it. The test suite sets that shared password from `TEST_APP_DATABASE_URL`, which is why running the tests silently repairs the dev connection too.
+
+**The consequence you must not miss:** if `APP_DATABASE_URL` and `TEST_APP_DATABASE_URL` carry *different* passwords, running the integration suite will overwrite the shared role password with the test one and **break your dev connection** — and it will do it every single time you run the tests. That is why Step 3 insists secret 2 is identical in both URLs.
+
+If you would rather set it explicitly than rely on the test suite's side effect, this command does it directly (verified):
+
+```bash
+docker compose exec -e PGPASSWORD='<secret 1>' postgres \
+  psql -U clinic_os -d clinic_os_dev -v ON_ERROR_STOP=1 \
+  -c "ALTER ROLE clinic_os_app WITH PASSWORD '<secret 2>';"
+```
+
+It prints `ALTER ROLE`. Note that it connects as the superuser (secret 1) in order to set the *app* role's password (secret 2).
+
+---
+
+## 7. Optional — check the API boots
+
+Not required for a green suite, but it works today:
+
+```bash
+npm run build
+npm start
+```
+
+Nest starts and maps exactly one route, `GET /health`, on port `3000` (override with `PORT`). Confirm with `curl http://localhost:3000/health`.
+
+There is **no frontend yet** — `apps/web` does not exist. Phase 1's login page, shell, and component gallery are still ahead. Do not expect a UI.
+
+`PORT` is read by `src/main.ts` but is not listed in `apps/api/.env.example`; it defaults to `3000`, so this is cosmetic.
+
+---
+
+## 8. If something goes wrong
+
+**`password authentication failed for user "clinic_os_app"`** — expected before your first `npm run test:integration`; see §6. If it persists *after* a test run, your two app passwords disagree.
+
+**`password authentication failed for user "clinic_os"`** — `POSTGRES_PASSWORD` in the root `.env` and the password inside `DATABASE_URL` in `apps/api/.env` are not identical. Note that Postgres only reads `POSTGRES_PASSWORD` when it initialises an empty volume; editing it later changes nothing until you reset (below).
+
+**`clinic_os_test` does not exist** — the init script only runs on a first-time empty volume. If you started the containers before writing the root `.env`, or with an older volume present, you have a half-initialised cluster. Reset it:
+
+```bash
+docker compose down -v      # ⚠ -v deletes the database volume and all local data
+docker compose up -d
+```
+
+Then redo Step 5. This is safe in development; there is no data worth keeping yet.
+
+**`Cannot find module './generated/prisma'` or a wall of TypeScript errors** — you skipped `npx prisma generate`.
+
+**`Jest did not exit one second after the test run has completed`** — expected and harmless. A known, untriaged open handle, recorded in `PHASE-1.md` §5b. Tests still pass; the process still exits. Not a setup problem.
+
+**Port 5432 or 6379 already in use** — another Postgres or Redis is running on the host. Stop it, or change the host-side port in `docker-compose.yml` and in all four URLs in `apps/api/.env`.
+
+**Verify your setup matches CI exactly** — if you touch environment handling:
+
+```bash
+npm run test:integration:no-dotenv
+```
+
+This strips every `.env`-declared variable and runs with only what `.github/workflows/ci.yml` provides.
+
+---
+
+## 9. What I could not verify, and where I would look first
+
+Four things in this document were **not** exercised in the rehearsal. Ranked by how likely they are to cost you the evening.
+
+1. **[UNVERIFIED] A non-Windows second machine.** The rehearsal ran on Windows 11 with Git Bash, the same OS as the original. If the second computer is a Mac, the two things I would watch are `globalSetup.ts`'s `execFileSync("npx", …, { shell: true })` — `shell: true` is there for Windows and behaves differently under `sh` — and Git's line-ending conversion, since this repo is checked out with CRLF on Windows. **CI proves the whole suite passes on Linux**, which is real evidence for POSIX generally, so I rate this low risk but non-zero. If the second machine is also Windows, treat this document as fully verified.
+
+2. **[UNVERIFIED] Docker Desktop installation and BIOS virtualisation.** Docker was already installed and working here, so §2 is written from documentation rather than from a run. The BIOS labels in particular vary by manufacturer. This is the single most likely place to lose time, and it is entirely front-loaded — `docker run --rm hello-world` settles it in ten seconds.
+
+3. **[UNVERIFIED] `git clone` from GitHub over HTTPS.** The rehearsal cloned from the local filesystem path, so it did not test authentication against GitHub. The repo URL in Step 3 is taken from the configured `origin` remote and is correct; whether the second machine has credentials for it is a question about that machine.
+
+4. **[UNVERIFIED] `cp` on the second machine.** Trivial, but `cp` is a Git Bash / macOS command. In PowerShell it is `Copy-Item` (though PowerShell aliases `cp` to it, so it usually just works).
+
+---
+
+## 10. Things this document deliberately does not tell you to do
+
+- **There is no seed script.** `PHASE-1.md` requires one ("2 tenants, ~200 patients with realistic Arabic names"), and it has not been written — `apps/api/prisma/` contains no `seed.ts`. Do not go looking for `prisma db seed`; it does not exist yet. Your databases will be empty, and the 52 integration tests create their own fixtures.
+- **There is no `npm install` at the repo root.** There is no root `package.json` and no npm workspace. All Node commands run from `apps/api`.
+- **Do not run migrations against `clinic_os_test` yourself.** Step 6 does it for you, every run.

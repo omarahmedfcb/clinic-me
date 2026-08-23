@@ -75,6 +75,7 @@ If you hit technical debt, an ambiguity in the spec, or a decision that should b
 
 ## Docs
 
+- `docs/SETUP.md` — fresh clone to a green test suite on a new machine
 - `docs/ARCHITECTURE.md` — full design, schema, state machines, security model
 - `docs/PRICING.md` — commercial model (context, not implementation)
 - `docs/PHASE-*.md` — scope and Definition of Done per phase
