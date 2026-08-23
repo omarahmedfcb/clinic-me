@@ -73,6 +73,12 @@ jobs:
 
       - run: npm test
 
+      # A literal, not a repo secret, for the same reason POSTGRES_PASSWORD above is one: it signs
+      # tokens that live for milliseconds inside one ephemeral container and is never a production
+      # key. A repo secret would also be unavailable to fork PRs, breaking CI there for no gain.
+      # The name is chosen so it cannot be mistaken for a real credential by a human or a scanner.
       - run: npm run test:integration
+        env:
+          JWT_SECRET: ci-only-jwt-secret-not-a-secret
 
       - run: npm run build
