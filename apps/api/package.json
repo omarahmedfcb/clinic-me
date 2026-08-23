@@ -10,7 +10,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "test": "jest --selectProjects unit",
-    "test:integration": "jest --selectProjects integration --runInBand"
+    "test:integration": "jest --selectProjects integration --runInBand",
+    "test:integration:no-dotenv": "node scripts/run-without-dotenv.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.1",
