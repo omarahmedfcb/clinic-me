@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens.
+ *
+ * Defined once here as CSS custom properties and consumed through Tailwind's @theme, so a colour
+ * decision is changed in one place rather than hunted across components. The palette is
+ * deliberately quiet: this is a screen clinic staff look at for eight hours, not a marketing page.
+ * Teal reads as clinical without the alarm-red/hospital-green cliché, and every status colour is
+ * distinguishable in greyscale as well as in hue, because a printed schedule is still a real thing
+ * in an Egyptian clinic.
+ */
+@theme {
+  --font-sans: "Cairo", "Segoe UI", "Tahoma", "Noto Sans Arabic", system-ui, sans-serif;
+
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f6f8f9;
+  --color-surface-raised: #ffffff;
+  --color-border: #e3e8ea;
+  --color-border-strong: #cbd4d8;
+
+  --color-ink: #12201f;
+  --color-ink-muted: #5c6b6e;
+  --color-ink-subtle: #8a979a;
+
+  --color-primary: #0f766e;
+  --color-primary-hover: #115e59;
+  --color-primary-soft: #f0fdfa;
+  --color-primary-ring: #99f6e4;
+
+  --color-danger: #b42318;
+  --color-danger-hover: #912018;
+  --color-danger-soft: #fef3f2;
+
+  --color-warning: #b54708;
+  --color-warning-soft: #fffaeb;
+
+  --color-success: #067647;
+  --color-success-soft: #ecfdf3;
+
+  --color-info: #175cd3;
+  --color-info-soft: #eff8ff;
+
+  --radius-card: 0.75rem;
+}
+
+html {
+  background-color: var(--color-surface-sunken);
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * Arabic numerals.
+ *
+ * The seed stores phone numbers and money as Latin digits ("+201005551001", "300.00"), and that is
+ * what Egyptian clinics actually read on screen -- Eastern Arabic-Indic digits (٠١٢٣) are common in
+ * print but not in phone numbers or software. The `.numeric` class marks any run of digits that
+ * must stay left-to-right inside otherwise right-to-left text: without an explicit direction, a
+ * leading "+" on a phone number jumps to the wrong end of the string.
+ */
+.numeric {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+}
+
+/* A focus ring that is visible against every surface in the palette, keyboard-only. */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/*
+ * Scale and fade only -- no translate. The dialog is centred by auto margins (see overlays.tsx),
+ * so a translate here would fight that centring, and would need mirroring for RTL besides.
+ */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/*
+ * The drawer slides in from the inline-start edge, which is the RIGHT edge in Arabic and the LEFT
+ * edge in English. Expressed with a logical property (inset-inline-start) and a direction-agnostic
+ * transform, so this is one animation rather than a mirrored pair (ARCHITECTURE.md §2).
+ */
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--drawer-offset, 1rem));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
