@@ -237,7 +237,7 @@ Takes about five seconds and fills the **dev** database (never the test one) wit
 | Appointments | ~1,200 across three months of history plus two upcoming weeks |
 | Visits / payments | ~730 each, money in integer piastres |
 
-Sign in as any seeded account with the phone number as the identifier and the password **`ClinicOS!2026`** — development data only, printed by the seed itself.
+Sign in as any seeded account with the phone number as the identifier and the password **`dev-only-not-a-real-password`** — the value says what it is, printed by the seed on every run, and it unlocks nothing but fake patients on your own machine.
 
 Two things it deliberately gives you:
 

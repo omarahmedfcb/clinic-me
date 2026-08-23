@@ -158,6 +158,28 @@ Recorded here rather than silenced. A suppressed problem and an undocumented one
 
 **Escalation condition:** if this ever hangs a CI run to its job timeout, it stops being a loose end and becomes urgent. Until then it costs nothing but noise.
 
+### ESLint is blocked upstream by TypeScript 7
+
+§1 lists ESLint and Prettier in scope, and §5's CI line describes a lint stage. Neither exists: there is no ESLint config, no `lint` script, and no lint step in `ci.yml`.
+
+This was attempted on 2026-08-23 and **could not be done**. It is not a matter of effort or of writing the config — that part was finished. `typescript-eslint` refuses to load at all against this project's TypeScript:
+
+```
+Error: typescript-eslint does not support TS 7.0.
+```
+
+That is a deliberate runtime guard in the package, not a peer-dependency warning to be waved through with `--legacy-peer-deps` (which was tried: the install succeeds, then ESLint dies on the first run). `typescript@7.0.2` is the current stable release and is what this project pins; every published `typescript-eslint`, including its canary channel, declares `typescript ">=4.8.4 <6.1.0"`. Upstream tracks TS 7 support in typescript-eslint issue **#10940**.
+
+Without `typescript-eslint` there is no usable TypeScript parser for ESLint, so a partial "lint the JavaScript only" step would cover nothing.
+
+**Three ways out, none of which should be chosen quietly** — each changes a stack decision or adds a dependency, which `CLAUDE.md` reserves to the founder:
+
+1. **Wait for upstream.** Costs nothing, no date. The codebase stays small enough that adding a linter later is still cheap.
+2. **Install TypeScript 6 side by side, for the linter only.** Microsoft's own documented path for this exact situation. Puts two TypeScript versions in the tree — the build and typecheck stay on 7, ESLint reads 6.
+3. **Use a linter that does not depend on the TypeScript compiler** (oxlint, Biome). Works today and is fast, but gives up type-aware rules — which is most of the value here, since `no-floating-promises` is what would catch an unawaited `withTenant()` silently skipping a tenant-scoped write.
+
+Recorded rather than left as a silent gap in §1. The install was reverted and the lockfile restored, so `npm ci` remains clean.
+
 ---
 
 ## 6. Checkpoints

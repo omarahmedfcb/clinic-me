@@ -12,8 +12,15 @@ import type { MembershipRole, ServiceType } from "../../src/generated/prisma/cli
  * and that is only possible with a second clinic holding data he can try to reach and must not.
  */
 
-/** The password every seeded human account shares. Development data only -- see README/SETUP. */
-export const SEED_PASSWORD = "ClinicOS!2026";
+/**
+ * The password every seeded human account shares.
+ *
+ * The value names itself so that neither a human reviewer nor a secret scanner has to work out
+ * whether this is a real credential that leaked into Git -- the same convention as
+ * `ci-only-password-not-a-secret` in .github/workflows/ci.yml. It only ever unlocks fake patients
+ * in a local development database, and it is printed to the console on every seed run.
+ */
+export const SEED_PASSWORD = "dev-only-not-a-real-password";
 
 /** Egypt's working week runs Sunday to Thursday. 0 = Sunday, matching JavaScript's getUTCDay(). */
 export const WORKING_WEEKDAYS = [0, 1, 2, 3, 4] as const;
