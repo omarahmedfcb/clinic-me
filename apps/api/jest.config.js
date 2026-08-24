@@ -24,7 +24,9 @@ module.exports = {
       // a production concern (the compiled build never goes through Jest), just a test-tooling one.
       transformIgnorePatterns: ["node_modules/(?!(jose)/)"],
       moduleFileExtensions: ["ts", "js", "json"],
-      testMatch: ["<rootDir>/src/**/*.spec.ts"],
+      // `test/unit` holds specs that are not about a single source file -- repo-wide conventions
+      // that need a guardrail but have no ESLint rule available (see PHASE-1.md on TypeScript 7).
+      testMatch: ["<rootDir>/src/**/*.spec.ts", "<rootDir>/test/unit/**/*.spec.ts"],
       setupFiles: ["<rootDir>/test/setup-unit-env.ts"],
     },
     {
