@@ -62,6 +62,8 @@ Within a phase, work in this order and stop at each checkpoint for review:
 
 Backend correctness is proven by tests, not by the founder's eyes. Frontend correctness requires his eyes. So finish and verify backend fully before touching UI — it concentrates his limited hours where they are actually needed.
 
+**`docs/SETUP.md` must be checked whenever a change adds a package tree, a new service, or a new required environment variable.** It went stale two commits after it was written — it still claimed `apps/web` did not exist — and nothing caught it. A setup document is only load-bearing on a machine that has never seen the project, which is exactly the machine nobody tests on.
+
 ## Ask before
 
 - Changing any locked decision above
