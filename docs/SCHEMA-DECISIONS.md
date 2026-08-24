@@ -766,6 +766,127 @@ before they do it.
 
 ---
 
+## D19 — Bilingual patient names, and how search finds them
+
+**Decided 2026-08-24. Not yet implemented — the migration is a Phase 1 checkpoint item.**
+
+Patients get `full_name_ar` and an optional `full_name_en`. The question that
+drove the design was not storage, it was search: what happens when a
+receptionist types Latin letters and the patient has no English name recorded.
+
+**Why this is a safety decision, not a search-quality one.** If `mohamed`
+returns nothing for محمد أحمد, the receptionist does not conclude that search
+is imperfect — she concludes the patient is not registered, and creates a
+second record. Duplicates split a medical history permanently, and since
+medical records are never hard-deleted (`CLAUDE.md`), the split is repaired
+only through the merge path that `patients.merged_into_patient_id` already
+models. Preventing the duplicate is much cheaper than merging it.
+
+**This is a correctness problem, not a performance one.** A clinic holds
+hundreds to a few thousand patients; a sequential scan over that is
+sub-millisecond, so no index is what makes search fast. What is expensive to
+change later is the *semantics* — whether Latin input can match an Arabic-only
+patient at all — because that decision is what forces a derived column, and
+derived columns are what you cannot cheaply retrofit once tenants hold real
+data.
+
+**Two derived columns, split by volatility:**
+
+| Column | Contents | Maintained by |
+|---|---|---|
+| `name_search_ar` | Arabic normalisation of `full_name_ar` | Postgres `GENERATED ALWAYS … STORED` |
+| `name_search_latin` | transliteration of the Arabic name, plus normalised `full_name_en` | application, with a backfill script |
+
+They are split because they change at different rates. Arabic normalisation is
+a fixed set of character equivalences that will not change; transliteration is
+a table we will improve repeatedly. Splitting them means improving
+transliteration rebuilds one column and leaves the other untouched. The stable
+half is `GENERATED`, so it cannot drift from its source — the same reasoning as
+every other invariant in this schema that lives in the database rather than in
+application code.
+
+Note the standing constraint on `GENERATED` columns: the expression cannot be
+altered in place, so changing it means dropping and re-adding the column. That
+is acceptable precisely *because* the volatile half was kept out of it.
+
+**Arabic normalisation earns its place independently of the bilingual
+question.** Staff type أحمد and احمد interchangeably, and محمّد with and without
+shadda. Unifying alef forms (أ إ آ → ا), ى → ي, ة → ه, stripping tashkeel and
+tatweel is the single largest cause of "patient not found" in Arabic systems,
+and it would be needed even if English names never existed.
+
+**Transliteration is a hand-rolled table, not a dependency.** Roughly fifty
+lines covering Egyptian given names. A library would be a permanent dependency
+for a table we would end up overriding anyway, and we want to own it at the
+moment it is wrong.
+
+**Phone is the real lookup key.** It is E.164, effectively unique, and the
+receptionist usually has it. Making phone the primary search affordance in the
+UI is what keeps imperfect transliteration from being harmful.
+
+**Indexing:** `pg_trgm` GIN on both derived columns, giving substring matching
+and similarity ranking. Requires enabling the extension in the migration.
+
+**Sorting — decided: patient lists are not sorted by name.** They sort by
+appointment time, arrival order, or last visit; search results rank by trigram
+similarity. This is recorded so nobody builds an alphabetical directory by
+reflex. The reason it matters: under code-point ordering, Latin (U+0041–007A)
+sorts entirely before Arabic (U+0600+), so a mixed list does not interleave —
+it pins the handful of English-named patients to the top and reads as a bug.
+Fixing that properly means ICU collation (`ar-x-icu`), and column collation is
+fixed at creation and needs a reindex to change. Avoiding the screen avoids the
+question.
+
+**Open at the time of writing:** `patients.full_name` is currently a *single*
+column, so this is a rename-and-split of an existing column plus a seed update,
+not a purely additive migration. That is a larger change than the design
+implies and is the reason it stops at a checkpoint.
+
+---
+
+## D20 — Interface language and document language are different settings
+
+**Decided 2026-08-24. Not yet implemented.**
+
+Two settings that look like one and must not be merged:
+
+**Interface language** — per-tenant default with a per-user override. The
+override lives on the user row, not on `memberships`: a doctor holding
+memberships in two clinics wants one language, not one per clinic. Store the
+`locale` (`ar` / `en`) and derive text direction from it; never persist
+direction as its own field, or the two drift and an Arabic interface renders
+left-to-right.
+
+Resolution order at load is URL, then a locally cached value, then the user
+row, then the tenant default, then Arabic. The cache exists because direction
+must be stamped onto the document before first paint, and a value from the
+database arrives after login — too late. **The cached value is cleared on
+logout**, because reception commonly shares one workstation and one browser
+profile: without clearing, a doctor's English preference persists into the next
+person's session.
+
+**Document language** — the language of printed prescriptions and other
+clinic-issued documents. This is a **tenant-level setting defaulting to
+Arabic**, not a user preference: the prescription is the clinic's legal
+document, and consistency across it matters more than whoever happens to print
+it. Two doctors in one clinic must not issue differently-shaped legal
+documents.
+
+**Drug names are a separate axis and one setting must not govern both.**
+Egyptian pharmacists read Latin brand names; the patient's name and the
+medication list have genuinely different language requirements on the same
+page. Whatever governs the patient name must not silently govern the
+prescription items.
+
+**Open legal question — see `ARCHITECTURE.md` §"Parallel non-engineering
+track".** Whether Egyptian regulation mandates Arabic on prescriptions is
+unknown to us and is a question for the healthcare lawyer, not something to
+resolve by picking the likelier answer. The design absorbs either result: if
+Arabic turns out to be mandatory, that is a changed default and a removed
+option, not a rebuilt document pipeline.
+
+---
+
 ## Standing instruction
 
 Continue stopping at ambiguities rather than assuming. Four of the nine questions above were real defects in the architecture document; guessing at them would have cost a migration against live patient data. Flagging beats guessing every time, even when it feels slow.

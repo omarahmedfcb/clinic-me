@@ -797,6 +797,7 @@ PDPL enforcement begins **31 October 2026**, before this product reaches pilot. 
 4. Egyptian entity decision, or local representative appointed
 5. Hosting provider selected and contracted
 6. One real doctor validates the typing-during-consultation assumption — **before Phase 4 starts**
+7. **Prescription language and mandatory content** — does Egyptian regulation require prescriptions to be in Arabic, and does it mandate particular fields (prescriber licence number, clinic registration)? Unknown to the team and not answerable by engineering judgement. Needed before Phase 4's prescription printing. The schema absorbs either answer — `SCHEMA-DECISIONS.md` D20 makes document language a tenant setting defaulting to Arabic, so "Arabic is mandatory" becomes a changed default and a removed option rather than a rewrite — but the answer determines whether the option may exist at all.
 
 Item 6 is free, takes one conversation, and can invalidate three weeks of work if skipped.
 
