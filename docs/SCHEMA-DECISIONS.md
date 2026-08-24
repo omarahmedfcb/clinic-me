@@ -768,7 +768,8 @@ before they do it.
 
 ## D19 — Bilingual patient names, and how search finds them
 
-**Decided 2026-08-24. Not yet implemented — the migration is a Phase 1 checkpoint item.**
+**Decided 2026-08-24. Migration `20260824100000_patient_bilingual_names` applied;
+the seed rewrite is still outstanding.**
 
 Patients get `full_name_ar` and an optional `full_name_en`. The question that
 drove the design was not storage, it was search: what happens when a
@@ -815,6 +816,44 @@ shadda. Unifying alef forms (أ إ آ → ا), ى → ي, ة → ه, stripping t
 tatweel is the single largest cause of "patient not found" in Arabic systems,
 and it would be needed even if English names never existed.
 
+### The nine normalisation rules, and what each one wrongly merges
+
+Implemented in `normalize_arabic_name()`
+(`prisma/sql/10-patient-bilingual-names.sql`). Listed with false positives
+rather than intent alone, because a rule that collapses two different names is
+the expensive kind of mistake here.
+
+| # | Rule | Merges (wanted) | Wrongly merges | Risk |
+|---|---|---|---|---|
+| 1 | strip tashkeel U+064B–U+065F, U+0670 | محمّد → محمد | nothing realistic — tashkeel is almost never typed | none |
+| 2 | strip tatweel ـ U+0640 | محـمـد → محمد | nothing — purely presentational | none |
+| 3 | strip zero-width / bidi U+200B–U+200F, U+061C | names pasted from WhatsApp with invisible marks | nothing — invisible by definition | none |
+| 4 | Farsi yeh ی → ي, keheh ک → ك | non-Arabic keyboard artifacts | nothing — unused in Arabic text | none |
+| 5 | collapse and trim whitespace | `"محمد  سيد"` → `"محمد سيد"` | nothing | none |
+| 6 | alef forms أ إ آ ٱ → ا | أحمد/احمد, إبراهيم/ابراهيم | no realistic Egyptian collision could be constructed; theoretically lossy since أ and إ merge | low |
+| 7 | ؤ → و, ئ → ي, standalone ء dropped | عائشة/عايشة, رؤوف/رءوف | **سماء / سما** — both used as names | low |
+| 8 | teh marbuta ة → ه | فاطمة/فاطمه, حمزة/حمزه | **عبده (m) / عبدة (f)** | low–medium |
+| 9 | alef maksura ى → ي | على/علي, مصطفى/مصطفي, يحيى/يحيي | **حسني (m) / حسنى (f)**, **يسري (m) / يسرى (f)** | medium |
+
+**Rule 9 applies everywhere, not only at the end of a word**, and the reason is
+orthographic rather than pragmatic: alef maksura has no medial form in Arabic —
+it occurs only word-finally — so there is no legitimate mid-word ى for a global
+rule to damage. Where it does appear mid-word it is a mistyped ي, which we want
+merged anyway. The practical argument points the same way: a full name is
+several words, so ى routinely sits at the end of a word that is not the end of
+the string, and a positional rule would need word-boundary matching inside an
+expression that can never be altered in place.
+
+**Rules 8 and 9 are kept on frequency.** ى is the *native* final spelling of
+مصطفى, يحيى, منى, ليلى and على — in Egypt على is the ordinary way to write Ali.
+Dropping rule 9 would fail to find the most common Egyptian names, constantly,
+which is the failure that produces duplicates. The collisions it causes are
+rarer and, given the two constraints above, surface as two adjacent rows rather
+than one wrong one.
+
+**Explicitly rejected as too aggressive:** stripping the definite article ال,
+and stripping the particle عبد. Both would collapse genuinely distinct names.
+
 **Transliteration is a hand-rolled table, not a dependency.** Roughly fifty
 lines covering Egyptian given names. A library would be a permanent dependency
 for a table we would end up overriding anyway, and we want to own it at the
@@ -827,6 +866,38 @@ UI is what keeps imperfect transliteration from being harmful.
 **Indexing:** `pg_trgm` GIN on both derived columns, giving substring matching
 and similarity ranking. Requires enabling the extension in the migration.
 
+### The two constraints that make over-merging survivable — load-bearing, not notes
+
+Rules 8 and 9 of the normalisation (see below) knowingly collapse genuinely
+different names: عبده (m) with عبدة (f), and حسني (m) with حسنى (f), يسري (m)
+with يسرى (f). They are accepted only because of these two properties, which
+are part of the design and not incidental details of a first implementation:
+
+1. **`name_search_ar` carries no `UNIQUE` constraint and never drives an
+   automatic merge.** It is a retrieval key only.
+2. **Search results display `full_name_ar`, never the normalised form, and show
+   it alongside phone number and date of birth.**
+
+**If either is removed, rules 8 and 9 become unsafe.** This is worth stating
+plainly because both look like things a later change would remove without
+noticing. Adding a unique index on the search key looks like ordinary
+tidying-up; it would instead turn every one of those collisions into a write
+that fails against a real patient. Rendering the normalised name in a result
+list looks like a simplification; it would instead show two different patients
+as the same string, at the exact moment a receptionist is choosing between them.
+
+The ranking that drives this is the founder's, and it is the opposite of the
+naive one: **a rule that collapses two genuinely different names is worse than
+one that misses.** A missed match causes a duplicate record, which is
+recoverable through the merge path `patients.merged_into_patient_id` already
+models. An over-merged result list invites selecting the *wrong* patient, and
+clinical data attached to the wrong person is not recoverable. Over-merging is
+therefore tolerable only while a human can still see the difference — which is
+precisely what constraint 2 preserves.
+
+`test/integration/arabic-name-normalisation.integration.spec.ts` asserts both
+constraints directly, alongside the known collisions themselves.
+
 **Sorting — decided: patient lists are not sorted by name.** They sort by
 appointment time, arrival order, or last visit; search results rank by trigram
 similarity. This is recorded so nobody builds an alphabetical directory by
@@ -837,10 +908,14 @@ Fixing that properly means ICU collation (`ar-x-icu`), and column collation is
 fixed at creation and needs a reindex to change. Avoiding the screen avoids the
 question.
 
-**Open at the time of writing:** `patients.full_name` is currently a *single*
-column, so this is a rename-and-split of an existing column plus a seed update,
-not a purely additive migration. That is a larger change than the design
-implies and is the reason it stops at a checkpoint.
+**Not additive.** `patients.full_name` was a *single* column, so the migration
+renames it to `full_name_ar` in place rather than adding beside it. No data
+moves — every existing patient name is already Arabic. `users.full_name` is
+staff and is deliberately untouched; bilingual staff names are not in scope.
+
+**Still outstanding:** the seed rewrite — whether seeded patients carry English
+names, and the `name_search_latin` backfill, which cannot be written until the
+transliteration table exists.
 
 ---
 

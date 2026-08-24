@@ -163,10 +163,15 @@ All tenant-scoped tables carry `tenant_id UUID NOT NULL`. All tables use UUID v7
 `id, tenant_id, phone_e164, whatsapp_opt_in BOOL, verified_at NULL`
 `UNIQUE (tenant_id, phone_e164)`
 
-**patients** — `id, tenant_id, contact_id NULL, full_name, phone_e164 (normalised), secondary_phone, gender, date_of_birth, national_id NULL, email, address, emergency_contact JSONB, notes, relationship_to_contact (self|spouse|child|parent|other), status (active|archived|merged_into), merged_into_patient_id NULL`
+**patients** — `id, tenant_id, contact_id NULL, full_name_ar, full_name_en NULL, name_search_ar (GENERATED), name_search_latin NULL, phone_e164 (normalised), secondary_phone, gender, date_of_birth NULL, national_id NULL, email, address, emergency_contact JSONB NULL, notes, relationship_to_contact (self|spouse|child|parent|other), status (active|archived|merged_into), merged_into_patient_id NULL`
 `INDEX (tenant_id, phone_e164)` — for duplicate detection, **not** a unique constraint
+`GIN trgm INDEX (name_search_ar)`, `GIN trgm INDEX (name_search_latin)` — search, never uniqueness
 
 > One phone number can own multiple patient records (a father booking for his children). Duplicate detection surfaces a suggestion; merging is always an explicit human action and is fully audited. Records are never deleted, only archived or marked merged.
+
+> **Names are bilingual, and search is what makes that hard** (`SCHEMA-DECISIONS.md` D19). `full_name_ar` is the name of record; `full_name_en` is optional. The two `name_search_*` columns are derived search keys, split by how often they change: `name_search_ar` is pure Arabic character normalisation and is computed by Postgres as a `GENERATED` column, while `name_search_latin` holds a transliteration and is maintained by the application because we expect to improve it. Neither is ever `UNIQUE`, and neither ever drives an automatic merge — the normalisation knowingly collapses a small number of genuinely distinct names, and D19 records why that is acceptable and what makes it survivable.
+
+> `date_of_birth`, `gender` and `emergency_contact` are nullable, per founder instruction of 21 Aug 2026: a walk-in registration will not have a date of birth, and a required field means staff invent one.
 
 ### Appointments
 
