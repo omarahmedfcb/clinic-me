@@ -2,6 +2,9 @@
   "name": "@clinic-os/api",
   "version": "0.0.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
