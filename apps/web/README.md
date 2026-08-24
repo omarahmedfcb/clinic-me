@@ -6,7 +6,7 @@ React + Vite frontend. Arabic and right-to-left by default.
 
 ```bash
 cd apps/web
-npm install     # first time only
+npm ci          # first time only
 npm run dev
 ```
 

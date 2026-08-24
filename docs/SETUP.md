@@ -1,10 +1,12 @@
 # Setup — fresh clone to a green test suite
 
-For a machine that has never seen this project. End state: `134` unit tests and `52` integration tests passing.
+For a machine that has never seen this project. End state: `134` unit tests and `52` integration tests passing, the demo data loaded, and the component gallery running in a browser.
 
 **This whole document was rehearsed end to end**, on 2026-08-23, against commit `a3aaf1e`: a fresh `git clone` into an empty directory, a brand-new Postgres volume, no `.env` files of any kind. Every command below is one that actually ran. The two places it can go wrong on you are called out in **Step 5** and **Step 6** — read those two before you start, not after they bite.
 
-What is *not* rehearsed is marked **[UNVERIFIED]** and explained in §10. There are four such items and none of them are in the main path.
+**Re-run on a genuinely second machine on 2026-08-24**, on Node 26 with empty volumes, which is what caught §9: the frontend had landed two commits after the original rehearsal and this document still said it did not exist. Steps 1–8 held exactly as written.
+
+What is *not* rehearsed is marked **[UNVERIFIED]** and explained in §11.
 
 ---
 
@@ -12,8 +14,8 @@ What is *not* rehearsed is marked **[UNVERIFIED]** and explained in §10. There 
 
 | | |
 |---|---|
-| **Node** | 24.x. Verified on 24.13.0; CI uses 24. There is no `.nvmrc` or `engines` field, so nothing will stop you on the wrong version — check it yourself with `node -v`. |
-| **npm** | 11.x (ships with Node 24). Verified on 11.6.2. |
+| **Node** | 24 or newer. Verified on 24.13.0 and on 26.0.0; CI uses 24. `.nvmrc` at the repo root selects 24 for version managers, and both `package.json` files declare `"engines": { "node": ">=24" }`. Each tree also sets `engine-strict=true` in its `.npmrc`, so **`npm ci` refuses to install on an older Node** rather than warning and continuing. |
+| **npm** | 11.x (ships with Node 24). Verified on 11.6.2 and 11.12.1. |
 | **Docker Desktop** | Running, with virtualisation enabled. See §2. |
 | **git** | Any recent version. |
 
@@ -140,7 +142,7 @@ docker compose exec -e PGPASSWORD='<secret 1>' postgres \
 
 The `-e PGPASSWORD=` is not optional. `docker-compose.yml` sets `--auth-local=scram-sha-256`, so Postgres demands a password even for a connection made *inside* the container over its own local socket (`SCHEMA-DECISIONS.md` D13). Without it, `psql` sits at an interactive `Password for user clinic_os:` prompt, which is easy to misread as a hang.
 
-You should see `clinic_os_dev` and `clinic_os_test`. If you only see `clinic_os_dev`, the volume was not empty when you started — see §9.
+You should see `clinic_os_dev` and `clinic_os_test`. If you only see `clinic_os_dev`, the volume was not empty when you started — see §10.
 
 ---
 
@@ -268,13 +270,29 @@ npm start
 
 Nest starts and maps exactly one route, `GET /health`, on port `3000` (override with `PORT`). Confirm with `curl http://localhost:3000/health`.
 
-There is **no frontend yet** — `apps/web` does not exist. Phase 1's login page, shell, and component gallery are still ahead. Do not expect a UI.
-
 `PORT` is read by `src/main.ts` but is not listed in `apps/api/.env.example`; it defaults to `3000`, so this is cosmetic.
 
 ---
 
-## 9. If something goes wrong
+## 9. The frontend — component gallery
+
+**`apps/web` is a second, independent package tree.** It has its own `package.json` and its own lockfile, it is not an npm workspace, and nothing you ran above installed it. Steps 5–7 leave it untouched.
+
+```bash
+cd apps/web
+npm ci
+npm run dev
+```
+
+That serves the **component gallery** at <http://localhost:5173/> and opens a browser automatically (`server.open` in `vite.config.ts`). The gallery at `/` is the only page that exists today — there is no login page and no application shell yet.
+
+It needs no `.env` file, no database, and no running API: the gallery renders design-system components against local fixtures. So it works even if Steps 4–7 failed.
+
+**`apps/web/README.md` is the authority for the frontend** — the scripts table, the RTL rules (`dir`/`lang` set in `index.html` before first paint, CSS logical properties, the `.numeric` wrapper for digit runs), and the directory layout all live there rather than being duplicated here.
+
+---
+
+## 10. If something goes wrong
 
 **`password authentication failed for user "clinic_os_app"`** — expected before your first `npm run test:integration`; see §6. If it persists *after* a test run, your two app passwords disagree.
 
@@ -295,6 +313,12 @@ Then redo Step 5. This is safe in development; there is no data worth keeping ye
 
 **Port 5432 or 6379 already in use** — another Postgres or Redis is running on the host. Stop it, or change the host-side port in `docker-compose.yml` and in all four URLs in `apps/api/.env`.
 
+**Port 5173 already in use** — another Vite dev server. Vite will pick the next free port and print it; use whatever it prints.
+
+**`npm ci` fails with `EBADENGINE`** — your Node is older than 24. This is deliberate (§1): `engine-strict=true` turns the `engines` field into a hard stop. Upgrade Node; do not delete the `.npmrc`.
+
+**`npm audit` reports 3 high-severity vulnerabilities in `apps/api`** — known and accepted. All three are one advisory, `GHSA-ggr8-5vv4-36mx` (stack exhaustion in `deepmerge-ts` <8.0.0), reached only via `prisma` → `@prisma/config` → `deepmerge-ts@7.1.5`. `prisma` is a devDependency, so none of it ships in the runtime image, and the only input it parses is our own committed `prisma.config.ts`. **Do not run `npm audit fix --force`**: the remediation npm proposes is `prisma@6.12.0`, a major downgrade that breaks the exact-version pin required by `SCHEMA-DECISIONS.md` D10. The fix is an upstream Prisma bump of `@prisma/config`, which pins `deepmerge-ts` exactly.
+
 **Verify your setup matches CI exactly** — if you touch environment handling:
 
 ```bash
@@ -305,22 +329,24 @@ This strips every `.env`-declared variable and runs with only what `.github/work
 
 ---
 
-## 10. What I could not verify, and where I would look first
+## 11. What I could not verify, and where I would look first
 
-Four things in this document were **not** exercised in the rehearsal. Ranked by how likely they are to cost you the evening.
+Ranked by how likely they are to cost you the evening.
 
-1. **[UNVERIFIED] A non-Windows second machine.** The rehearsal ran on Windows 11 with Git Bash, the same OS as the original. If the second computer is a Mac, the two things I would watch are `globalSetup.ts`'s `execFileSync("npx", …, { shell: true })` — `shell: true` is there for Windows and behaves differently under `sh` — and Git's line-ending conversion, since this repo is checked out with CRLF on Windows. **CI proves the whole suite passes on Linux**, which is real evidence for POSIX generally, so I rate this low risk but non-zero. If the second machine is also Windows, treat this document as fully verified.
+1. **[UNVERIFIED] A non-Windows second machine.** Both runs were Windows 11 with Git Bash. The Windows-specific hazard that used to sit here — `globalSetup.ts` invoking `npx` with `shell: true` — **is gone**: it now runs Prisma's CLI entry point directly with `process.execPath` and no shell, which behaves the same on every platform. What remains is Git's line-ending conversion, since this repo is checked out with CRLF on Windows. **CI proves the whole suite passes on Linux**, which is real evidence for POSIX generally, so I rate this low risk but non-zero.
 
 2. **[UNVERIFIED] Docker Desktop installation and BIOS virtualisation.** Docker was already installed and working here, so §2 is written from documentation rather than from a run. The BIOS labels in particular vary by manufacturer. This is the single most likely place to lose time, and it is entirely front-loaded — `docker run --rm hello-world` settles it in ten seconds.
 
 3. **[UNVERIFIED] `git clone` from GitHub over HTTPS.** The rehearsal cloned from the local filesystem path, so it did not test authentication against GitHub. The repo URL in Step 3 is taken from the configured `origin` remote and is correct; whether the second machine has credentials for it is a question about that machine.
 
-4. **[UNVERIFIED] `cp` on the second machine.** Trivial, but `cp` is a Git Bash / macOS command. In PowerShell it is `Copy-Item` (though PowerShell aliases `cp` to it, so it usually just works).
+4. **`cp` on the second machine.** Verified in Git Bash on the second machine. `cp` is a Git Bash / macOS command; in PowerShell it is `Copy-Item`, which PowerShell aliases `cp` to, so it works there too.
 
 ---
 
-## 11. Things this document deliberately does not tell you to do
+## 12. Things this document deliberately does not tell you to do
 
 - **Do not run `prisma db seed`.** The seed is `npm run seed` (step 7) — a plain Node script, not wired into Prisma's seed hook. The integration tests do not use it; they create their own fixtures.
-- **There is no `npm install` at the repo root.** There is no root `package.json` and no npm workspace. All Node commands run from `apps/api`.
+- **There is no `npm install` at the repo root.** There is no root `package.json` and no npm workspace. There are two independent package trees — `apps/api` (steps 5–8) and `apps/web` (step 9) — and each is installed from its own directory. No command run in one installs the other.
+- **Do not run `npm install` in either tree.** Both have a committed lockfile; use `npm ci`, which installs exactly what is locked instead of quietly drifting it.
 - **Do not run migrations against `clinic_os_test` yourself.** Step 6 does it for you, every run.
+- **Do not run `npm audit fix --force` in `apps/api`.** Its proposed remediation is a downgrade to Prisma 6.x, which violates the exact-version pin in `SCHEMA-DECISIONS.md` D10. See §10.
