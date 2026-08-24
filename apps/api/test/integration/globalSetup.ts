@@ -23,11 +23,17 @@ export default async function globalSetup(): Promise<void> {
   }
 
   const apiRoot = path.resolve(__dirname, "..", "..");
-  execFileSync("npx", ["prisma", "migrate", "deploy"], {
+
+  // Run Prisma's CLI entry point with this same Node binary, rather than going through `npx`.
+  // `npx` is `npx.cmd` on Windows, which is only executable via a shell, and `shell: true`
+  // concatenates arguments instead of escaping them -- Node 26 deprecates that combination
+  // (DEP0190). Resolving the CLI's JS entry needs no shell on any platform, which also removes
+  // the POSIX-vs-Windows difference flagged in docs/SETUP.md §11.
+  const prismaCli = require.resolve("prisma/build/index.js");
+  execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], {
     cwd: apiRoot,
     env: { ...process.env, DATABASE_URL: testDatabaseUrl },
     stdio: "inherit",
-    shell: true,
   });
 
   const appPassword = new URL(testAppDatabaseUrl).password;
