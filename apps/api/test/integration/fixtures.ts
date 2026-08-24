@@ -107,7 +107,7 @@ export async function seedClinic(): Promise<ClinicFixture> {
     await tx.patient.create({
       data: {
         id: patientId,
-        fullName: "Test Patient",
+        fullNameAr: "Test Patient",
         phoneE164: `+2011${shortDigits(patientId)}`,
         relationshipToContact: "SELF",
         status: "ACTIVE",

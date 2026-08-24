@@ -487,7 +487,15 @@ model Patient {
   id                    String              @id @db.Uuid
   tenantId              String              @map("tenant_id") @db.Uuid
   contactId             String?             @map("contact_id") @db.Uuid
-  fullName              String              @map("full_name")
+  fullNameAr            String              @map("full_name_ar")
+  fullNameEn            String?             @map("full_name_en")
+  /// Postgres GENERATED ALWAYS ... STORED, from normalize_arabic_name(full_name_ar). `@ignore`
+  /// keeps it out of the Prisma Client: the database computes it, and any attempt to write it
+  /// would be rejected. Read it through raw SQL, which is what trigram search needs anyway.
+  nameSearchAr          String?             @map("name_search_ar") @ignore
+  /// Application-maintained, unlike nameSearchAr. Transliteration of the Arabic name plus the
+  /// normalised full_name_en (SCHEMA-DECISIONS.md D19).
+  nameSearchLatin       String?             @map("name_search_latin")
   phoneE164             String              @map("phone_e164")
   secondaryPhone        String?             @map("secondary_phone")
   gender                String?
@@ -518,11 +526,11 @@ model Patient {
 
   // dateOfBirth, gender, emergencyContact made nullable per founder instruction (21 Aug 2026) — a walk-in
   // registration will not have a date of birth, and a required field here means staff invent one.
-  // NOTE: this diverges from ARCHITECTURE.md §4, which lists these fields without a NULL annotation
-  // (unlike contact_id NULL / national_id NULL, which are marked explicitly). Worth back-porting into
-  // ARCHITECTURE.md or SCHEMA-DECISIONS.md so the written spec doesn't silently drift from the schema.
+  // Back-ported into ARCHITECTURE.md §4 on 2026-08-24, so the written spec no longer drifts from this.
   @@index([tenantId, phoneE164])
-  @@index([tenantId, fullName])
+  @@index([tenantId, fullNameAr])
+  // The two GIN trigram indexes on name_search_ar / name_search_latin are created in
+  // prisma/sql/10-patient-bilingual-names.sql — Prisma cannot express an operator-class index.
   @@map("patients")
 }
 

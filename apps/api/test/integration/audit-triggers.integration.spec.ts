@@ -81,7 +81,7 @@ describe("audit triggers", () => {
       await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [fixture.tenantId]);
       await client.query("SELECT set_config('app.current_actor_id', $1, true)", [fixture.userId]);
 
-      const result = await client.query("UPDATE patients SET full_name = $1 WHERE id = $2", [
+      const result = await client.query("UPDATE patients SET full_name_ar = $1 WHERE id = $2", [
         "Renamed By Raw SQL",
         fixture.patientId,
       ]);
@@ -100,8 +100,8 @@ describe("audit triggers", () => {
     expect(update?.actor_user_id).toBe(fixture.userId);
     // to_jsonb(OLD)/to_jsonb(NEW) -- the rows Postgres actually committed, not what a service
     // claimed it was about to do.
-    expect(update?.previous_state?.["full_name"]).toBe("Test Patient");
-    expect(update?.new_state?.["full_name"]).toBe("Renamed By Raw SQL");
+    expect(update?.previous_state?.["full_name_ar"]).toBe("Test Patient");
+    expect(update?.new_state?.["full_name_ar"]).toBe("Renamed By Raw SQL");
     // No HTTP request behind this write, so no IP or User-Agent to record. 'unknown' is the
     // honest value and is itself the signal that this did not come through the API.
     expect(update?.ip_address).toBe("unknown");
@@ -122,7 +122,7 @@ describe("audit triggers", () => {
       await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [fixture.tenantId]);
 
       await expect(
-        client.query("UPDATE patients SET full_name = $1 WHERE id = $2", ["Anonymous", fixture.patientId]),
+        client.query("UPDATE patients SET full_name_ar = $1 WHERE id = $2", ["Anonymous", fixture.patientId]),
       ).rejects.toThrow(/no actor bound/i);
 
       await client.query("ROLLBACK");
@@ -138,7 +138,7 @@ describe("audit triggers", () => {
       await tx.patient.create({
         data: {
           id: patientId,
-          fullName: "Audited On Create",
+          fullNameAr: "Audited On Create",
           phoneE164: `+2019${patientId.replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
@@ -151,7 +151,7 @@ describe("audit triggers", () => {
     expect(rows[0]?.action).toBe("CREATE");
     expect(rows[0]?.entity_type).toBe("patients");
     expect(rows[0]?.previous_state).toBeNull();
-    expect(rows[0]?.new_state?.["full_name"]).toBe("Audited On Create");
+    expect(rows[0]?.new_state?.["full_name_ar"]).toBe("Audited On Create");
     // Bound by withTenant() from the ActorContext, which is where HTTP-layer facts enter Postgres.
     expect(rows[0]?.ip_address).toBe("127.0.0.1");
     expect(rows[0]?.user_agent).toBe("jest-integration-tests");
@@ -164,7 +164,7 @@ describe("audit triggers", () => {
       await tx.patient.create({
         data: {
           id: patientId,
-          fullName: "Audited On Delete",
+          fullNameAr: "Audited On Delete",
           phoneE164: `+2018${patientId.replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
@@ -175,7 +175,7 @@ describe("audit triggers", () => {
 
     const rows = await auditRowsFor(fixture.tenantId, fixture.userId, patientId);
     expect(rows.map((row) => row.action)).toEqual(["CREATE", "DELETE"]);
-    expect(rows[1]?.previous_state?.["full_name"]).toBe("Audited On Delete");
+    expect(rows[1]?.previous_state?.["full_name_ar"]).toBe("Audited On Delete");
     expect(rows[1]?.new_state).toBeNull();
   });
 
@@ -206,7 +206,7 @@ describe("audit triggers", () => {
         await tx.patient.create({
           data: {
             id: patientId,
-            fullName: "Written By The Nightly Job",
+            fullNameAr: "Written By The Nightly Job",
             phoneE164: `+2017${patientId.replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",

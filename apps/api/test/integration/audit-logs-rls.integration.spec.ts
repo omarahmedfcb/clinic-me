@@ -82,7 +82,7 @@ describe("audit_logs row-level security", () => {
       await client.query(
         `INSERT INTO audit_logs (id, tenant_id, actor_user_id, actor_role, action, entity_type,
                                  entity_id, previous_state, new_state, ip_address, user_agent, created_at)
-         VALUES ($1, NULL, $2, 'ADMIN', 'DELETE', 'patients', $3, '{"full_name":"Closed Clinic Patient"}'::jsonb,
+         VALUES ($1, NULL, $2, 'ADMIN', 'DELETE', 'patients', $3, '{"full_name_ar":"Closed Clinic Patient"}'::jsonb,
                  NULL, 'unknown', 'unknown', now())`,
         [orphanRowId, clinicA.userId, randomUUID()],
       );
@@ -112,7 +112,7 @@ describe("audit_logs row-level security", () => {
       await tx.patient.create({
         data: {
           id: patientId,
-          fullName: "Written Under RLS",
+          fullNameAr: "Written Under RLS",
           phoneE164: `+2015${patientId.replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
@@ -272,7 +272,7 @@ describe("audit_logs row-level security", () => {
         await tx.patient.create({
           data: {
             id: patientId,
-            fullName: "Registered Then Removed",
+            fullNameAr: "Registered Then Removed",
             phoneE164: `+2014${patientId.replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",

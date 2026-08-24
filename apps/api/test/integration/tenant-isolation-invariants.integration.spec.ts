@@ -28,7 +28,7 @@ describe("tenant isolation invariants", () => {
       await expect(
         prisma.patient.create({
           data: {
-            fullName: "Should Never Be Created",
+            fullNameAr: "Should Never Be Created",
             phoneE164: "+201000000099",
             relationshipToContact: "SELF",
             status: "ACTIVE",
@@ -61,7 +61,7 @@ describe("tenant isolation invariants", () => {
     test("a findUnique-by-id for another tenant's record resolves to null, not an error and not the record", async () => {
       const patientInTenantB = await withTenant(tenantB, actorFor(userId), async (tx) =>
         tx.patient.create({
-          data: { fullName: "Tenant B Patient", phoneE164: "+201000000088", relationshipToContact: "SELF", status: "ACTIVE" } as never,
+          data: { fullNameAr: "Tenant B Patient", phoneE164: "+201000000088", relationshipToContact: "SELF", status: "ACTIVE" } as never,
         }),
       );
 

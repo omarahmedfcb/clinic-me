@@ -39,7 +39,7 @@ describe("withTenant end-to-end", () => {
     const created = await withTenant(tenantA, actorFor(userId), async (tx) =>
       tx.patient.create({
         data: {
-          fullName: "Patient A",
+          fullNameAr: "Patient A",
           phoneE164: `+2012${randomUUID().replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
@@ -56,7 +56,7 @@ describe("withTenant end-to-end", () => {
       withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.patient.create({
           data: {
-            fullName: "Sneaky",
+            fullNameAr: "Sneaky",
             phoneE164: `+2013${randomUUID().replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",
@@ -71,7 +71,7 @@ describe("withTenant end-to-end", () => {
     const patient = await withTenant(tenantA, actorFor(userId), async (tx) =>
       tx.patient.create({
         data: {
-          fullName: "Patient For Payment",
+          fullNameAr: "Patient For Payment",
           phoneE164: `+2014${randomUUID().replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
@@ -101,7 +101,7 @@ describe("withTenant end-to-end", () => {
       withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.patient.create({
           data: {
-            fullName: "Nested Patient",
+            fullNameAr: "Nested Patient",
             phoneE164: `+2015${randomUUID().replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",
