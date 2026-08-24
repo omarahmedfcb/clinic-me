@@ -116,28 +116,45 @@ export function Select({ label, hint, error, options, placeholder, required, ...
   const id = useId();
   return (
     <FieldShell label={label} hint={hint} error={error} required={required} htmlFor={id}>
-      <select
-        {...rest}
-        id={id}
-        required={required}
-        aria-invalid={error !== undefined || undefined}
-        className={cx(CONTROL_BASE, controlTone(error !== undefined), "pe-9 appearance-none bg-no-repeat")}
-        style={{
-          // Chevron drawn as a data URI positioned on the inline-END side. `background-position`
-          // has no logical keyword, so this is the one place a direction check is unavoidable --
-          // hence `left`/`right` resolved from the document direction at render time.
-          backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5 6 6.5l5-5' stroke='%235c6b6e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
-          backgroundPosition: "left 0.85rem center",
-        }}
-      >
-        {placeholder !== undefined && <option value="">{placeholder}</option>}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      <div className="relative">
+        <select
+          {...rest}
+          id={id}
+          required={required}
+          aria-invalid={error !== undefined || undefined}
+          className={cx(CONTROL_BASE, controlTone(error !== undefined), "pe-9 appearance-none")}
+        >
+          {placeholder !== undefined && <option value="">{placeholder}</option>}
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {/*
+         * The chevron is a positioned element, not a `background-image`. `background-position` has
+         * no logical keyword -- it understands only physical `left`/`right` -- so drawing it as a
+         * background meant hardcoding a side, which is correct only while the document direction
+         * never changes. `inset-inline-end` (Tailwind `end-*`) flips with the direction on its own,
+         * so this needs no `dir` check and keeps the promise made at the top of this file.
+         */}
+        <svg
+          className="pointer-events-none absolute end-[0.85rem] top-1/2 -translate-y-1/2 text-ink-muted"
+          width="12"
+          height="8"
+          viewBox="0 0 12 8"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M1 1.5 6 6.5l5-5"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
     </FieldShell>
   );
 }
