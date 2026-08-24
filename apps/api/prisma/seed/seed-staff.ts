@@ -49,7 +49,9 @@ async function upsertStaffUser(
   if (existing) return existing.id;
 
   const created = await prisma.user.create({
-    data: { phoneE164, email, fullName, passwordHash, status: "ACTIVE", isPlatformAdmin: false },
+    // `id` is supplied rather than left to the extension's uuidv7 injection: users are written
+    // with the plain client, and Prisma's create input requires it. Same value either way (D6).
+    data: { id: uuidv7(), phoneE164, email, fullName, passwordHash, status: "ACTIVE", isPlatformAdmin: false },
     select: { id: true },
   });
   return created.id;
@@ -71,6 +73,7 @@ export async function seedStaff(
 ): Promise<SeededStaff> {
   const tenant = await prisma.tenant.create({
     data: {
+      id: uuidv7(),
       name: clinic.name,
       slug: clinic.slug,
       phone: clinic.phone,
