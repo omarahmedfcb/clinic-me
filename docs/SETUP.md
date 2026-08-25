@@ -1,6 +1,6 @@
 # Setup — fresh clone to a green test suite
 
-For a machine that has never seen this project. End state: `134` unit tests and `52` integration tests passing, the demo data loaded, and the component gallery running in a browser.
+For a machine that has never seen this project. End state: `153` unit tests and `81` integration tests passing, the demo data loaded, and the component gallery running in a browser. (Those two numbers were `134` and `52` until 2026-08-25 and had been stale for a while — if they disagree with what you see, trust your run and correct this line.)
 
 **This whole document was rehearsed end to end**, on 2026-08-23, against commit `a3aaf1e`: a fresh `git clone` into an empty directory, a brand-new Postgres volume, no `.env` files of any kind. Every command below is one that actually ran. The two places it can go wrong on you are called out in **Step 5** and **Step 6** — read those two before you start, not after they bite.
 
@@ -263,7 +263,11 @@ Two things it deliberately gives you:
 - **Two clinics, not one.** Cross-tenant isolation is the rule the system is built on, and with a single clinic a broken tenant filter looks identical to a working one — every query returns the right rows because there are no wrong rows. The second clinic is what you try to reach and must not.
 - **One doctor in both.** دينا كريم القاضي (`+201001234567`) holds a membership in each clinic, which is the account the tenant switcher needs.
 
-The data is deterministic: the same seed produces the same 1,213 appointments on every machine, so "the appointment on the 14th looks wrong" is a reproducible sentence.
+The data is deterministic: the same seed produces the same 1,213 appointments on every machine and on every day, so "the appointment on the 14th looks wrong" is a reproducible sentence. That holds because the seeded world is built around a *pinned* instant, `SEED_REFERENCE_DATE` in `apps/api/prisma/seed/blueprint.ts`, not around the current time — until 2026-08-25 it was built around `new Date()`, and two runs on different days quietly produced different data despite the fixed PRNG seed.
+
+Ids are the exception and are not reproducible: they are UUIDv7, which encodes a timestamp, so they differ every run by design. Two seeded databases are equivalent, not byte-identical.
+
+One consequence to expect: because the reference date is fixed, the "two upcoming weeks" of appointments stop being upcoming once real time passes it. From mid-September 2026 a freshly seeded database has no future appointments, and the queue and today screens will look empty. Bump `SEED_REFERENCE_DATE` when that gets in the way — and re-measure the counts in `docs/PHASE-1.md` in the same commit, because they will change. Setting `SEED_REFERENCE_DATE` in the environment overrides it for a single run.
 
 ### Re-running it
 
@@ -339,10 +343,13 @@ Then redo Step 5. This is safe in development; there is no data worth keeping ye
 **Verify your setup matches CI exactly** — if you touch environment handling:
 
 ```bash
-npm run test:integration:no-dotenv
+npm run test:no-dotenv               # unit
+npm run test:integration:no-dotenv   # integration
 ```
 
-This strips every `.env`-declared variable and runs with only what `.github/workflows/ci.yml` provides.
+Each strips every `.env`-declared variable and runs with only what `.github/workflows/ci.yml` provides to that step.
+
+Run the unit one too, not just the integration one. A unit spec needs no database and no variables at all — but it only takes one `import` reaching something under `src/prisma/` for it to acquire a dependency on `APP_DATABASE_URL`, which `client.ts` reads at module scope. Locally `dotenv` supplies it and the suite is green; on CI there is no `.env` and the suite fails to even load. That has now happened four times in this project, most recently on 2026-08-25.
 
 ---
 
