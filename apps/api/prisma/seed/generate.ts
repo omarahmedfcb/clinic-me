@@ -36,10 +36,22 @@ const APPOINTMENT_HISTORY_DAYS = 90;
 const APPOINTMENT_FUTURE_DAYS = 14;
 const BOOKING_RATE = 0.55;
 
+/**
+ * The share of seeded patients who have an English name recorded at all.
+ *
+ * Deliberately a minority. Most Egyptian clinics record Arabic only -- an English name turns up
+ * when someone copied it off a passport -- so a seed where half the patients had one would let a
+ * screen that only renders `full_name_en` look fine in review and then be empty in production.
+ * The majority of NULLs is the case worth testing against (SCHEMA-DECISIONS.md D19).
+ */
+const ENGLISH_NAME_RATE = 0.2;
+
 export interface GeneratedPatient {
   id: string;
   contactId: string;
   fullName: string;
+  /** The Latin spelling a human would have entered, or null -- which is the common case. */
+  fullNameEn: string | null;
   phoneE164: string;
   gender: string;
   address: string;
@@ -54,12 +66,17 @@ export function generatePatients(clinic: ClinicBlueprint, rng: Prng, phoneBase: 
     const family = rng.pick(FAMILY_NAMES);
     // A minority of Egyptian records carry only two name parts; including some keeps column
     // widths honest rather than uniformly long.
-    const fullName = rng.chance(0.8) ? `${given} ${fathersName} ${family}` : `${given} ${family}`;
+    const parts = rng.chance(0.8) ? [given, fathersName, family] : [given, family];
+
+    // Built from the same name parts, so the two columns describe one person. A patient whose
+    // Arabic name is محمد أحمد الشناوي is Mohamed Ahmed El Shennawy and never someone else.
+    const hasEnglishName = rng.chance(ENGLISH_NAME_RATE);
 
     patients.push({
       id: uuidv7(),
       contactId: uuidv7(),
-      fullName,
+      fullName: parts.map((part) => part.ar).join(" "),
+      fullNameEn: hasEnglishName ? parts.map((part) => part.en).join(" ") : null,
       phoneE164: `+2010${String(phoneBase + index).padStart(8, "0")}`,
       gender: isMale ? "MALE" : "FEMALE",
       address: rng.pick(ADDRESSES),

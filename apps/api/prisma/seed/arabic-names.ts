@@ -13,27 +13,124 @@
  * seeded patients get one.
  */
 
-export const MALE_GIVEN_NAMES = [
-  "محمد", "أحمد", "محمود", "مصطفى", "خالد", "عمرو", "هشام", "طارق",
-  "شريف", "ياسر", "وليد", "سامح", "هاني", "إيهاب", "تامر", "كريم",
-  "عصام", "رامي", "أيمن", "حسام", "مينا", "بيشوي", "جرجس", "عماد",
-  "صلاح", "فتحي", "رفعت", "نبيل", "سيد", "جمال",
-] as const;
+/**
+ * One name, in both scripts.
+ *
+ * `en` is **how the name is ordinarily written in Latin script in Egypt** -- the passport and
+ * school-certificate spelling -- not a systematic transliteration of `ar`. The two disagree
+ * constantly and the difference is the point: محمد is written Mohamed here, not the more literal
+ * Muhammad, because Mohamed is what a receptionist types and what appears on the patient's own
+ * documents. جرجس is Guirguis, following the French-influenced convention Egyptian records use,
+ * not the Girgis a letter-by-letter mapping would give.
+ *
+ * That distinction matters for D19. `full_name_en` holds what a human entered. `name_search_latin`
+ * will hold a mechanical transliteration of the Arabic name, and those two will *not* agree for
+ * most names -- which is exactly why D19 has the search column absorb both.
+ */
+export interface EgyptianName {
+  ar: string;
+  /** The spelling an Egyptian would actually write, not a transliteration. */
+  en: string;
+}
 
-export const FEMALE_GIVEN_NAMES = [
-  "فاطمة", "عائشة", "مريم", "نورا", "هبة", "دينا", "رانيا", "منى",
-  "سلمى", "ياسمين", "هدى", "أميرة", "شيماء", "نهى", "إيمان", "سارة",
-  "مي", "ولاء", "غادة", "إنجي", "مادلين", "مارينا", "نيفين", "سماح",
-  "عبير", "أسماء", "زينب", "خديجة", "رحمة", "آية",
-] as const;
+export const MALE_GIVEN_NAMES: readonly EgyptianName[] = [
+  { ar: "محمد", en: "Mohamed" },
+  { ar: "أحمد", en: "Ahmed" },
+  { ar: "محمود", en: "Mahmoud" },
+  { ar: "مصطفى", en: "Mostafa" },
+  { ar: "خالد", en: "Khaled" },
+  { ar: "عمرو", en: "Amr" },
+  { ar: "هشام", en: "Hisham" },
+  { ar: "طارق", en: "Tarek" },
+  { ar: "شريف", en: "Sherif" },
+  { ar: "ياسر", en: "Yasser" },
+  { ar: "وليد", en: "Walid" },
+  { ar: "سامح", en: "Sameh" },
+  { ar: "هاني", en: "Hany" },
+  { ar: "إيهاب", en: "Ihab" },
+  { ar: "تامر", en: "Tamer" },
+  { ar: "كريم", en: "Karim" },
+  { ar: "عصام", en: "Essam" },
+  { ar: "رامي", en: "Ramy" },
+  { ar: "أيمن", en: "Ayman" },
+  { ar: "حسام", en: "Hossam" },
+  { ar: "مينا", en: "Mina" },
+  { ar: "بيشوي", en: "Bishoy" },
+  { ar: "جرجس", en: "Guirguis" },
+  { ar: "عماد", en: "Emad" },
+  { ar: "صلاح", en: "Salah" },
+  { ar: "فتحي", en: "Fathy" },
+  { ar: "رفعت", en: "Refaat" },
+  { ar: "نبيل", en: "Nabil" },
+  { ar: "سيد", en: "Sayed" },
+  { ar: "جمال", en: "Gamal" },
+];
 
-export const FAMILY_NAMES = [
-  "عبد الرحمن", "السيد", "حسن", "إبراهيم", "عبد العزيز", "الشناوي",
-  "فهمي", "زكي", "رشدي", "الديب", "عبد الله", "سليمان", "مرسي",
-  "الغباشي", "شعبان", "القاضي", "بدوي", "الحديدي", "عوض", "صبري",
-  "الشربيني", "المصري", "عبد الحميد", "خليل", "منصور", "الجندي",
-  "طنطاوي", "الأنصاري", "حمدي", "شاهين",
-] as const;
+export const FEMALE_GIVEN_NAMES: readonly EgyptianName[] = [
+  { ar: "فاطمة", en: "Fatma" },
+  { ar: "عائشة", en: "Aisha" },
+  { ar: "مريم", en: "Mariam" },
+  { ar: "نورا", en: "Nora" },
+  { ar: "هبة", en: "Heba" },
+  { ar: "دينا", en: "Dina" },
+  { ar: "رانيا", en: "Rania" },
+  { ar: "منى", en: "Mona" },
+  { ar: "سلمى", en: "Salma" },
+  { ar: "ياسمين", en: "Yasmin" },
+  { ar: "هدى", en: "Hoda" },
+  { ar: "أميرة", en: "Amira" },
+  { ar: "شيماء", en: "Shaimaa" },
+  { ar: "نهى", en: "Noha" },
+  { ar: "إيمان", en: "Eman" },
+  { ar: "سارة", en: "Sara" },
+  { ar: "مي", en: "May" },
+  { ar: "ولاء", en: "Walaa" },
+  { ar: "غادة", en: "Ghada" },
+  { ar: "إنجي", en: "Engy" },
+  { ar: "مادلين", en: "Madeleine" },
+  { ar: "مارينا", en: "Marina" },
+  { ar: "نيفين", en: "Nevine" },
+  { ar: "سماح", en: "Samah" },
+  { ar: "عبير", en: "Abeer" },
+  { ar: "أسماء", en: "Asmaa" },
+  { ar: "زينب", en: "Zeinab" },
+  { ar: "خديجة", en: "Khadija" },
+  { ar: "رحمة", en: "Rahma" },
+  { ar: "آية", en: "Aya" },
+];
+
+export const FAMILY_NAMES: readonly EgyptianName[] = [
+  { ar: "عبد الرحمن", en: "Abdelrahman" },
+  { ar: "السيد", en: "El Sayed" },
+  { ar: "حسن", en: "Hassan" },
+  { ar: "إبراهيم", en: "Ibrahim" },
+  { ar: "عبد العزيز", en: "Abdelaziz" },
+  { ar: "الشناوي", en: "El Shennawy" },
+  { ar: "فهمي", en: "Fahmy" },
+  { ar: "زكي", en: "Zaki" },
+  { ar: "رشدي", en: "Roshdy" },
+  { ar: "الديب", en: "El Deeb" },
+  { ar: "عبد الله", en: "Abdallah" },
+  { ar: "سليمان", en: "Soliman" },
+  { ar: "مرسي", en: "Morsy" },
+  { ar: "الغباشي", en: "El Ghobashy" },
+  { ar: "شعبان", en: "Shaaban" },
+  { ar: "القاضي", en: "El Kady" },
+  { ar: "بدوي", en: "Badawy" },
+  { ar: "الحديدي", en: "El Hadidy" },
+  { ar: "عوض", en: "Awad" },
+  { ar: "صبري", en: "Sabry" },
+  { ar: "الشربيني", en: "El Sherbiny" },
+  { ar: "المصري", en: "El Masry" },
+  { ar: "عبد الحميد", en: "Abdelhamid" },
+  { ar: "خليل", en: "Khalil" },
+  { ar: "منصور", en: "Mansour" },
+  { ar: "الجندي", en: "El Gindy" },
+  { ar: "طنطاوي", en: "Tantawy" },
+  { ar: "الأنصاري", en: "El Ansary" },
+  { ar: "حمدي", en: "Hamdy" },
+  { ar: "شاهين", en: "Shaheen" },
+];
 
 /**
  * Free-text clinical and booking phrases, so that Arabic text appears in every field a clinic
