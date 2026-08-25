@@ -128,7 +128,7 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [ ] `docker compose up` then one command starts API and web from a clean clone — **API side now true**: `npm run build && npm start` boots Nest and serves `GET /health` on port 3000 (`PORT` to override), verified from a fresh clone against an empty volume. DB side proven too (migrations + app role self-heal). Still blocked on the web side: `apps/web` does not exist yet, so there is no *one* command that starts both. Full procedure in `docs/SETUP.md`.
 - [ ] `npm test` passes with zero skipped tests — true for what exists (134 unit + 52 integration, 0 skipped); auth/permissions/audit specs don't exist yet
 - [ ] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and running on GitHub Actions against the real repo. **The earlier claim here that the pipeline had been "verified locally (env-vars-only, no `.env`, matching CI exactly)" was not accurate and has been removed.** That local verification still had `apps/api/.env` loaded via `dotenv/config` in `test/integration/setup-env.ts`, so it could not have caught a variable the workflow fails to set — and it didn't: the first three Actions runs failed on exactly that class of gap (an incomplete lockfile, then a missing `JWT_SECRET`). The claim is now a command rather than an assertion: `npm run test:integration:no-dotenv` (`apps/api/scripts/run-without-dotenv.mjs`) strips every `.env`-declared variable from the environment, blocks `dotenv` from loading the file at all, and puts back only the variables `ci.yml` provides. It reproduced the `JWT_SECRET` failure locally, identically to CI. Run it before pushing a change that touches environment handling.
-- [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names, 1,213 appointments over three months of history plus two upcoming weeks, 721 visits and 721 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
+- [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names — 45 of them (22.5%) also carrying an English name, the rest NULL, which is the ratio a real Egyptian clinic has — 1,224 appointments over three months of history plus two upcoming weeks, 730 visits and 730 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
 
   **On the counts, and on "deterministic".** This line read 731 visits and payments until 2026-08-25.
   A first correction that day changed it to 720 and explained it as a figure that had drifted at some
@@ -140,11 +140,18 @@ Phase 1 is complete when **all** of these are true. Not most.
   (`apps/api/prisma/seed/blueprint.ts`); `apps/api/test/unit/seed-determinism.spec.ts` fails if the seed
   reads the clock again, and separately fails if the reference date ever stops changing the output.
 
-  **721** is the figure at the pinned reference date `2026-08-25T09:00:00Z` — 534 in the Nile clinic,
-  187 in Shifa. Verified by seeding two throwaway databases from scratch and comparing MD5 content
+  **730** is the figure at the pinned reference date `2026-08-25T09:00:00Z` — 532 in the Nile clinic,
+  198 in Shifa. Verified by seeding two throwaway databases from scratch and comparing MD5 content
   digests of appointments, patients and payments, not just row counts: identical across both runs.
   **This number changes if `SEED_REFERENCE_DATE` is bumped, and it must be re-measured in the same
   commit.**
+
+  It read 721 for the length of one pull request. Adding `full_name_en` costs one extra PRNG draw
+  per patient, which shifts the whole downstream stream — so appointments moved 1,213 → 1,224 and
+  visits 721 → 730 without a single line of appointment logic changing. That is the pinned seed
+  working as intended, not a regression: any change to what is generated, or to the order it is
+  generated in, moves these numbers. **Re-measure them in the same commit rather than carrying the
+  previous figure forward** — carrying it forward is how this line came to claim 731 for months.
 
   Determinism means the *shape* of the world — how many appointments, on which days, in which state,
   for which patient and doctor — not byte-identical databases. Row ids are UUIDv7 (D6), which encodes
