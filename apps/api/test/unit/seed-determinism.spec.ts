@@ -6,7 +6,7 @@ import {
   SEED_REFERENCE_DATE,
   type ClinicBlueprint,
 } from "../../prisma/seed/blueprint.ts";
-import { generateAppointments, generatePatients } from "../../prisma/seed/seed-clinical.ts";
+import { generateAppointments, generatePatients } from "../../prisma/seed/generate.ts";
 import { Prng } from "../../prisma/seed/prng.ts";
 import type { SeededStaff } from "../../prisma/seed/seed-staff.ts";
 
@@ -116,7 +116,7 @@ describe("seed determinism", () => {
       // Comments are stripped first, or this fails on the doc comment in blueprint.ts that
       // explains the rule. It did, on the first run, which is at least evidence the scan works.
       const seedDir = path.resolve(__dirname, "..", "..", "prisma", "seed");
-      for (const file of ["seed-clinical.ts", "seed-staff.ts", "blueprint.ts"]) {
+      for (const file of ["generate.ts", "seed-clinical.ts", "seed-staff.ts", "blueprint.ts"]) {
         const source = stripComments(readFileSync(path.join(seedDir, file), "utf8"));
         const offenders = [...source.matchAll(/\bnew Date\(\s*\)|\bDate\.now\(\s*\)/g)].map((m) => m[0]);
         expect({ file, offenders }).toEqual({ file, offenders: [] });

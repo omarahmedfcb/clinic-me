@@ -71,12 +71,13 @@ The rest are in [`CLAUDE.md`](CLAUDE.md).
 
 ```bash
 cd apps/api
-npm test                       # unit
-npm run test:integration       # integration (needs Docker running)
-npm run test:integration:no-dotenv   # reproduces CI's exact environment
+npm test                             # unit
+npm run test:integration             # integration (needs Docker running)
+npm run test:no-dotenv               # unit, in CI's exact environment
+npm run test:integration:no-dotenv   # integration, in CI's exact environment
 ```
 
-CI runs typecheck → unit → integration → build on every push to `develop`. (`PHASE-1.md` also calls for a lint stage; ESLint is not set up yet, so CI has none.)
+CI runs typecheck → unit → integration → build on every push to `develop`, `feature/**` and `fix/**`, and on pull requests into `develop`. Changes reach `develop` through a PR whose CI has already passed — see CLAUDE.md. (`PHASE-1.md` also calls for a lint stage; ESLint is not set up yet, so CI has none.)
 
 ---
 
