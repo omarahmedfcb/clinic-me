@@ -40,6 +40,10 @@ Built by a solo non-developer founder with ~10–15 hours a week, working with C
 
 **The application connects via `APP_DATABASE_URL` (`clinic_os_app`), never `DATABASE_URL`.** `DATABASE_URL` is the migration superuser and bypasses RLS. Application code reading `DATABASE_URL` is a security bug.
 
+**Anything whose output is called reproducible takes its reference point as an explicit parameter, and never reads the clock.** A fixed PRNG seed sitting next to a `new Date()` looks deterministic and is not — which is worse than no guarantee at all, because nobody rechecks a guarantee they believe they already have. The seed carried exactly that combination from the day it was written: `docs/PHASE-1.md` called it deterministic while it quietly produced different data every day, and the visit count in that document was wrong for months with nobody able to explain why. Pass the instant in (`SEED_REFERENCE_DATE`, `apps/api/prisma/seed/blueprint.ts`), and let a test fail if the clock is read again.
+
+**A unit spec that needs a database URL has an import-graph bug, not a missing environment variable.** Fix the import; never add the variable. `src/prisma/client.ts` reads `APP_DATABASE_URL` at module scope, so one `import` reaching anything under `src/prisma/` gives a unit spec a hidden dependency on a running environment — green locally, where `dotenv` loads `apps/api/.env`, and unable to even load on CI, which has none. The fix is to split the pure code out, as `prisma/seed/generate.ts` was split from `seed-clinical.ts`. Run `npm run test:no-dotenv` and `npm run test:integration:no-dotenv` before pushing anything that touches imports or environment handling: four separate CI failures in this project have had this one root cause — a local environment richer than CI.
+
 ## Conventions
 
 - Modules mirror between `apps/api/src/modules/` and `apps/web/src/features/`
