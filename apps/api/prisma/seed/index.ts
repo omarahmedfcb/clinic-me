@@ -1,7 +1,7 @@
 import { prisma } from "../../src/prisma/client.ts";
 import { systemActor } from "../../src/modules/audit/system-actor.ts";
 import { listActiveMemberships } from "../../src/modules/auth/user-lookup.ts";
-import { CLINICS, SEED_PASSWORD, SHARED_STAFF_PHONE } from "./blueprint.ts";
+import { CLINICS, resolveReferenceDate, SEED_PASSWORD, SHARED_STAFF_PHONE } from "./blueprint.ts";
 import { seedClinical } from "./seed-clinical.ts";
 import { seedStaff } from "./seed-staff.ts";
 
@@ -68,9 +68,15 @@ async function main(): Promise<void> {
   }
 
   const actor = await systemActor();
-  const now = new Date();
+
+  // Not `new Date()`. The generated world is built around a pinned instant so that two runs on
+  // different days produce the same data -- see SEED_REFERENCE_DATE in blueprint.ts. `Date.now()`
+  // still appears below, but only to time the run for the console; it never reaches the data.
+  const referenceDate = resolveReferenceDate();
 
   console.log(`Seeding ${CLINICS.length} clinics as the system actor (${actor.userId}).\n`);
+
+  console.log(`Reference date: ${referenceDate.toISOString()}`);
 
   let phoneBase = 60_000_000;
   for (const clinic of CLINICS) {
@@ -78,9 +84,9 @@ async function main(): Promise<void> {
 
     // Schedule templates must already be valid when the oldest generated appointment happens,
     // hence backdating a clear margin before the 90-day history window.
-    const scheduleValidFrom = new Date(now.getTime() - 200 * 86_400_000);
+    const scheduleValidFrom = new Date(referenceDate.getTime() - 200 * 86_400_000);
     const staff = await seedStaff(clinic, actor, scheduleValidFrom);
-    const totals = await seedClinical(clinic, staff, actor, now, phoneBase);
+    const totals = await seedClinical(clinic, staff, actor, referenceDate, phoneBase);
     phoneBase += 1_000_000;
 
     const seconds = ((Date.now() - clinicStartedAt) / 1000).toFixed(1);

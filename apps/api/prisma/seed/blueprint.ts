@@ -22,6 +22,54 @@ import type { MembershipRole, ServiceType } from "../../src/generated/prisma/cli
  */
 export const SEED_PASSWORD = "dev-only-not-a-real-password";
 
+/**
+ * The instant the seeded world is generated *around*: appointments run from 90 days before it to
+ * 14 days after, and anything ending before it is treated as already happened.
+ *
+ * It is a fixed constant rather than `new Date()`, and that is the difference between a seed that
+ * is deterministic and one that merely looks it. The PRNG seed was already fixed, but the
+ * generator also reads the clock: which calendar days in the window are working days depends on
+ * what weekday the run starts on, and whether an appointment is past depends on the moment it is
+ * compared against. Two runs on different days produced different data from the same PRNG seed --
+ * which is what a seed exists to prevent. `docs/PHASE-1.md` recorded 731 visits for months while
+ * the seed was actually producing something else, and nobody had changed a line of it.
+ *
+ * ## This value is a decision, and it ages
+ *
+ * Because it is fixed, the "two upcoming weeks" of appointments stop being upcoming once real time
+ * passes it -- from mid-September 2026, a freshly seeded database has no future appointments at
+ * all, and the queue and today screens will look empty. That is a genuine cost, accepted because
+ * the alternative is data that cannot be reproduced.
+ *
+ * **Bump it deliberately when the seeded data needs to look current again**, and re-measure the
+ * counts in `docs/PHASE-1.md` in the same commit -- they will change. Do not reach for
+ * `new Date()`; `test/unit/seed-determinism.spec.ts` fails if the seed reads the clock again.
+ *
+ * For a one-off run against a different window, set `SEED_REFERENCE_DATE` in the environment to an
+ * ISO date. That is still an explicit, stateable value -- every run can say which date produced
+ * its data, which is the property that matters.
+ */
+export const SEED_REFERENCE_DATE = new Date("2026-08-25T09:00:00.000Z");
+
+/**
+ * The reference date this run will use: the constant above, or an ISO date from the environment.
+ * Rejects an unparseable value rather than silently falling back, since falling back to the
+ * default would produce data that does not match what the caller asked for and never say so.
+ */
+export function resolveReferenceDate(env: NodeJS.ProcessEnv = process.env): Date {
+  const override = env["SEED_REFERENCE_DATE"];
+  if (override === undefined || override === "") return SEED_REFERENCE_DATE;
+
+  const parsed = new Date(override);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error(
+      `SEED_REFERENCE_DATE="${override}" is not a date this can parse. Use an ISO 8601 value such ` +
+        'as "2026-08-25" or "2026-08-25T09:00:00Z". Leaving it unset uses the pinned default.',
+    );
+  }
+  return parsed;
+}
+
 /** Egypt's working week runs Sunday to Thursday. 0 = Sunday, matching JavaScript's getUTCDay(). */
 export const WORKING_WEEKDAYS = [0, 1, 2, 3, 4] as const;
 

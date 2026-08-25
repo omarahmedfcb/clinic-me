@@ -62,7 +62,7 @@ async function inChunks<T>(
   }
 }
 
-interface GeneratedPatient {
+export interface GeneratedPatient {
   id: string;
   contactId: string;
   fullName: string;
@@ -71,7 +71,7 @@ interface GeneratedPatient {
   address: string;
 }
 
-function generatePatients(clinic: ClinicBlueprint, rng: Prng, phoneBase: number): GeneratedPatient[] {
+export function generatePatients(clinic: ClinicBlueprint, rng: Prng, phoneBase: number): GeneratedPatient[] {
   const patients: GeneratedPatient[] = [];
   for (let index = 0; index < clinic.patientCount; index += 1) {
     const isMale = rng.chance(0.5);
@@ -94,7 +94,7 @@ function generatePatients(clinic: ClinicBlueprint, rng: Prng, phoneBase: number)
   return patients;
 }
 
-interface GeneratedAppointment {
+export interface GeneratedAppointment {
   id: string;
   patientId: string;
   doctorId: string;
@@ -119,16 +119,16 @@ interface GeneratedAppointment {
  * rejects an overlapping pair outright. Generating times randomly and hoping would fail the seed
  * partway through, unpredictably.
  */
-function generateAppointments(
+export function generateAppointments(
   clinic: ClinicBlueprint,
   staff: SeededStaff,
   rng: Prng,
   patients: readonly GeneratedPatient[],
-  now: Date,
+  referenceDate: Date,
 ): GeneratedAppointment[] {
   const appointments: GeneratedAppointment[] = [];
-  const firstDay = new Date(now.getTime() - APPOINTMENT_HISTORY_DAYS * 86_400_000);
-  const lastDay = new Date(now.getTime() + APPOINTMENT_FUTURE_DAYS * 86_400_000);
+  const firstDay = new Date(referenceDate.getTime() - APPOINTMENT_HISTORY_DAYS * 86_400_000);
+  const lastDay = new Date(referenceDate.getTime() + APPOINTMENT_FUTURE_DAYS * 86_400_000);
 
   for (const doctorKey of staff.doctorKeys) {
     const doctorId = staff.doctorIdByKey.get(doctorKey);
@@ -167,7 +167,7 @@ function generateAppointments(
             year, month, date, Math.floor(minutes / 60), minutes % 60, clinic.timezone,
           );
           const scheduledEnd = new Date(scheduledStart.getTime() + duration * 60_000);
-          const isPast = scheduledEnd < now;
+          const isPast = scheduledEnd < referenceDate;
           const status = isPast
             ? rng.weighted([["COMPLETED", 72], ["CANCELLED", 16], ["NO_SHOW", 12]] as const)
             : rng.weighted([["BOOKED", 60], ["CONFIRMED", 40]] as const);
@@ -207,7 +207,7 @@ export async function seedClinical(
   clinic: ClinicBlueprint,
   staff: SeededStaff,
   actor: ActorContext,
-  now: Date,
+  referenceDate: Date,
   phoneBase: number,
 ): Promise<ClinicalTotals> {
   const rng = new Prng(clinic.randomSeed);
@@ -246,7 +246,7 @@ export async function seedClinical(
     });
   });
 
-  const appointments = generateAppointments(clinic, staff, rng, patients, now);
+  const appointments = generateAppointments(clinic, staff, rng, patients, referenceDate);
 
   await inChunks(appointments, tenantId, actor, async (tx, batch) => {
     await tx.appointment.createMany({

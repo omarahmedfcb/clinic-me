@@ -128,11 +128,28 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [ ] `docker compose up` then one command starts API and web from a clean clone — **API side now true**: `npm run build && npm start` boots Nest and serves `GET /health` on port 3000 (`PORT` to override), verified from a fresh clone against an empty volume. DB side proven too (migrations + app role self-heal). Still blocked on the web side: `apps/web` does not exist yet, so there is no *one* command that starts both. Full procedure in `docs/SETUP.md`.
 - [ ] `npm test` passes with zero skipped tests — true for what exists (134 unit + 52 integration, 0 skipped); auth/permissions/audit specs don't exist yet
 - [ ] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and running on GitHub Actions against the real repo. **The earlier claim here that the pipeline had been "verified locally (env-vars-only, no `.env`, matching CI exactly)" was not accurate and has been removed.** That local verification still had `apps/api/.env` loaded via `dotenv/config` in `test/integration/setup-env.ts`, so it could not have caught a variable the workflow fails to set — and it didn't: the first three Actions runs failed on exactly that class of gap (an incomplete lockfile, then a missing `JWT_SECRET`). The claim is now a command rather than an assertion: `npm run test:integration:no-dotenv` (`apps/api/scripts/run-without-dotenv.mjs`) strips every `.env`-declared variable from the environment, blocks `dotenv` from loading the file at all, and puts back only the variables `ci.yml` provides. It reproduced the `JWT_SECRET` failure locally, identically to CI. Run it before pushing a change that touches environment handling.
-- [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names, 1,213 appointments over three months of history plus two upcoming weeks, 720 visits and 720 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Deterministic (a fixed PRNG seed), so every machine gets the same data, and re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
-  The visit and payment counts read 731 here until 2026-08-25 and were stale — the real figure is 720 (534 in
-  the Nile clinic, 186 in Shifa). Re-measured on 2026-08-25 by seeding two throwaway databases from scratch,
-  once from this branch and once from `fix/typecheck-the-write-paths`'s tip, which agreed exactly: the number
-  had drifted at some earlier commit and nothing re-read it. Appointments and patients were and are correct.
+- [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names, 1,213 appointments over three months of history plus two upcoming weeks, 721 visits and 721 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
+
+  **On the counts, and on "deterministic".** This line read 731 visits and payments until 2026-08-25.
+  A first correction that day changed it to 720 and explained it as a figure that had drifted at some
+  earlier commit — that explanation was wrong, and the real one is worse. The seed had a fixed PRNG
+  seed but also read the wall clock, in two places that both feed the data: the 104-day window is
+  relative to "now", so which days inside it are working days depends on what weekday a run starts on,
+  and an appointment is past or future depending on the instant it is compared against. **The seed
+  produced different data on different days and always had.** Fixed by pinning `SEED_REFERENCE_DATE`
+  (`apps/api/prisma/seed/blueprint.ts`); `apps/api/test/unit/seed-determinism.spec.ts` fails if the seed
+  reads the clock again, and separately fails if the reference date ever stops changing the output.
+
+  **721** is the figure at the pinned reference date `2026-08-25T09:00:00Z` — 534 in the Nile clinic,
+  187 in Shifa. Verified by seeding two throwaway databases from scratch and comparing MD5 content
+  digests of appointments, patients and payments, not just row counts: identical across both runs.
+  **This number changes if `SEED_REFERENCE_DATE` is bumped, and it must be re-measured in the same
+  commit.**
+
+  Determinism means the *shape* of the world — how many appointments, on which days, in which state,
+  for which patient and doctor — not byte-identical databases. Row ids are UUIDv7 (D6), which encodes
+  a timestamp plus randomness, so they differ on every run by design. Making them reproducible was not
+  attempted: nothing needs it, and it would mean a second id scheme alongside the one D6 mandates.
 - [ ] Founder can log in as each role and see the correct shell
 - [ ] Tenant switcher works for a user with two memberships
 - [ ] Cross-tenant access returns 404 — **verified manually, not only by test.** Deliberately still open, and it is the *404* half that is missing, not the manual half. See the two parts below.
