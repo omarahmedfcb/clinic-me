@@ -1,15 +1,24 @@
 name: CI
 
 # CI ran only on pushes to develop until 2026-08-25, which meant it could not gate anything: the
-# first report on a change arrived after the shared branch was already carrying it. Feature and fix
-# branches are included here so a branch is checked before it reaches develop, not after.
+# first report on a change arrived after the shared branch was already carrying it.
+#
+# `"**"` rather than a list of prefixes. The first attempt at this fix listed develop, feature/**
+# and fix/**, matching CLAUDE.md's branch convention -- and the very next branch was named
+# docs/..., got no run, and looked exactly like a branch whose CI had not finished yet. A gate that
+# depends on naming the branch correctly is not a gate, and its failure mode is silence, which is
+# the one this project keeps paying for. Every push is checked; nothing has to be remembered.
+#
+# The cost is accepted knowingly: a branch with an open PR runs twice per push, once from `push`
+# and once from `pull_request`. They have different refs, so a concurrency group would not collapse
+# them. That is about a minute of runner time on a private repo, against a class of silent gap.
 #
 # workflow_dispatch allows forcing a run without inventing a commit -- needed when a run failed for
 # a reason outside the code (a flaky service container, a GitHub incident) and the question is
 # whether it still fails, not what changed.
 on:
   push:
-    branches: [develop, "feature/**", "fix/**"]
+    branches: ["**"]
   pull_request:
     branches: [develop]
   workflow_dispatch:
