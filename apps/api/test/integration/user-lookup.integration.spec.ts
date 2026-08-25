@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { hashPassword } from "../../src/modules/auth/password.ts";
 import { listActiveMemberships, verifyCredentials } from "../../src/modules/auth/user-lookup.ts";
@@ -32,7 +33,7 @@ describe("user-lookup", () => {
 
     await withTenant(tenantId, actorFor(userId), async (tx) =>
       tx.membership.create({
-        data: { id: randomUUID(), userId, role: "DOCTOR", status: "ACTIVE" } as never,
+        data: injected({ id: randomUUID(), userId, role: "DOCTOR", status: "ACTIVE" }),
       }),
     );
   });
@@ -99,13 +100,13 @@ describe("user-lookup", () => {
 
     test("excludes a membership that is itself not ACTIVE", async () => {
       await withTenant(tenantId, actorFor(userId), async (tx) =>
-        tx.membership.updateMany({ where: { userId }, data: { status: "SUSPENDED" } as never }),
+        tx.membership.updateMany({ where: { userId }, data: { status: "SUSPENDED" } }),
       );
       try {
         await expect(listActiveMemberships(userId)).resolves.toHaveLength(0);
       } finally {
         await withTenant(tenantId, actorFor(userId), async (tx) =>
-          tx.membership.updateMany({ where: { userId }, data: { status: "ACTIVE" } as never }),
+          tx.membership.updateMany({ where: { userId }, data: { status: "ACTIVE" } }),
         );
       }
     });

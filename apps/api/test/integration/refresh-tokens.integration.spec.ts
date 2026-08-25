@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { verifyAccessToken } from "../../src/modules/auth/jwt.ts";
 import {
@@ -18,7 +19,7 @@ const PERMISSIONS: string[] = [];
 async function createMembership(tenantId: string, userId: string, status: "ACTIVE" | "SUSPENDED" = "ACTIVE") {
   const membershipId = randomUUID();
   await withTenant(tenantId, actorFor(userId), async (tx) =>
-    tx.membership.create({ data: { id: membershipId, userId, role: "DOCTOR", status } as never }),
+    tx.membership.create({ data: injected({ id: membershipId, userId, role: "DOCTOR", status }) }),
   );
   return membershipId;
 }

@@ -3,6 +3,7 @@ import { Client } from "pg";
 import { verifyCredentials } from "../../src/modules/auth/user-lookup.ts";
 import { systemActor } from "../../src/modules/audit/system-actor.ts";
 import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, type ClinicFixture, seedClinic, teardownClinic } from "./fixtures.ts";
 
@@ -136,13 +137,13 @@ describe("audit triggers", () => {
 
     await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
       await tx.patient.create({
-        data: {
+        data: injected({
           id: patientId,
           fullNameAr: "Audited On Create",
           phoneE164: `+2019${patientId.replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
-        } as never,
+        }),
       });
     });
 
@@ -162,13 +163,13 @@ describe("audit triggers", () => {
 
     await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
       await tx.patient.create({
-        data: {
+        data: injected({
           id: patientId,
           fullNameAr: "Audited On Delete",
           phoneE164: `+2018${patientId.replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
-        } as never,
+        }),
       });
       await tx.patient.delete({ where: { id: patientId } });
     });
@@ -204,13 +205,13 @@ describe("audit triggers", () => {
 
       await withTenant(fixture.tenantId, actor, async (tx) => {
         await tx.patient.create({
-          data: {
+          data: injected({
             id: patientId,
             fullNameAr: "Written By The Nightly Job",
             phoneE164: `+2017${patientId.replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",
-          } as never,
+          }),
         });
       });
 
