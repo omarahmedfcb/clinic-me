@@ -563,6 +563,36 @@ everyone is as wrong as hiding them. Flagged for the founder rather than
 guessed at. **Resolved immediately after, in D17 — do not read this paragraph
 as still open.**
 
+### Writing an audit_logs row: use `injectedIdOnly()`, never `injected()`
+
+**Added 2026-08-25.** `audit_logs` is registered `"nullable"` in the tenant
+scoping registry (`src/prisma/tenant-scoped-models.ts`), not `"scoped"`. The
+Prisma extension therefore supplies its `id` and deliberately does **not**
+supply its `tenantId`: on this table a null tenant is a meaningful value, not
+an omission — it is what an audit row looks like after the tenant it describes
+has been deleted (D18) — so the extension refuses to guess one and the caller
+must choose.
+
+That makes `injected()` the wrong helper here, and wrong in the quiet
+direction. `injected()` exists to remove `id` and `tenantId` from a create
+input, because for a `"scoped"` model those are the two fields the extension
+fills in and a caller must never pass. Reach for it on `audit_logs` and the
+compiler stops you from writing `tenantId` at all — and the obvious way to
+make that error go away is to delete the field, which produces a NULL-tenant
+audit row. RLS then rejects the write, so it fails rather than corrupting
+anything, but the failure arrives as a policy violation some distance from the
+line that caused it.
+
+Use **`injectedIdOnly()`** (`src/prisma/injected.ts`) for the `"nullable"`
+models — `AuditLog` and `MessageTemplate` today. It supplies the id and leaves
+`tenantId` in the type exactly as the schema declares it, so the choice stays
+visible at the call site.
+
+The rule generalises: **the helper follows the registry.** `"scoped"` →
+`injected()`. `"nullable"` or `"none"` → `injectedIdOnly()`. If you add a model
+to `TENANT_POLICY` with anything other than `"scoped"`, its writes use
+`injectedIdOnly()`.
+
 ---
 
 ## D17 — RLS on audit_logs: the unprotected mirror
