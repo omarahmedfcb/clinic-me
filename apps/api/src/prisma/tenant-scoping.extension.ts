@@ -14,8 +14,9 @@ import { isTenantScoped } from "./tenant-scoped-models.ts";
  *                          that bug instead of surfacing it.
  *   2. Id generation    -- every model's `id` is UUIDv7 with no `@default` in schema.prisma
  *                          (D6). Generate one on create when the caller didn't supply one.
- *   3. Generated-column guard -- Payment.remainingMinor is a Postgres GENERATED column (D7).
- *                          Prisma has no way to mark a field read-only, so this extension
+ *   3. Generated-column guard -- Payment.remainingMinor (D7) and Patient.nameSearchAr (D19) are
+ *                          Postgres GENERATED columns, listed in GENERATED_COLUMNS_BY_MODEL
+ *                          below. Prisma has no way to mark a field read-only, so this extension
  *                          rejects any write attempt at the application boundary, ahead of
  *                          Postgres's own "cannot insert into generated column" error.
  *
@@ -60,17 +61,71 @@ const WHERE_TARGETED_OPERATIONS = new Set([
   "groupBy",
 ]);
 
-const REMAINING_MINOR_GUARDED_MODELS = new Set<Prisma.ModelName>(["Payment"]);
+export interface GeneratedColumn {
+  /** Prisma Client field name -- what an attempted write actually carries. */
+  field: string;
+  /** Postgres column name, so the error names something greppable in prisma/sql/. */
+  column: string;
+  /** The generating expression and the decision that records it. */
+  computedFrom: string;
+}
+
+/**
+ * Every Postgres `GENERATED ALWAYS ... STORED` column, by model. This is a map rather than the
+ * single hardcoded Payment check it started as because Patient.nameSearchAr became a second one
+ * (D19) and had no guard at all -- a per-column `if` does not make it obvious that a new generated
+ * column needs registering here, and a list does.
+ *
+ * **Add a row here whenever a `GENERATED` column is added in prisma/sql/.**
+ * `test/integration/generated-columns-conformance.integration.spec.ts` enforces that: it asks
+ * Postgres which columns are actually `GENERATED ALWAYS` and fails unless this map names exactly
+ * those, so a new one cannot be added without registering it. Prisma's schema has no concept of a
+ * generated column, so the database is the only source of truth available to check against.
+ *
+ * The two entries are protected to different depths, deliberately:
+ *   - `Patient.nameSearchAr` is `@ignore`d in schema.prisma, so it is absent from the generated
+ *     client and a write is already a compile error. This is the second layer, for paths the type
+ *     checker does not see -- raw data, `createMany` over a mapped array, a future `as` cast.
+ *   - `Payment.remainingMinor` is deliberately *not* `@ignore`d: D7 requires it to stay readable
+ *     for the "who owes us money" query, and `@ignore` would remove it from reads too. It is
+ *     therefore present in the create/update inputs and writable as far as TypeScript is
+ *     concerned, which makes this check the only thing that stops it.
+ */
+export const GENERATED_COLUMNS_BY_MODEL = new Map<Prisma.ModelName, readonly GeneratedColumn[]>([
+  [
+    "Payment",
+    [
+      {
+        field: "remainingMinor",
+        column: "remaining_minor",
+        computedFrom: "amount_due_minor - amount_paid_minor (SCHEMA-DECISIONS.md D7)",
+      },
+    ],
+  ],
+  [
+    "Patient",
+    [
+      {
+        field: "nameSearchAr",
+        column: "name_search_ar",
+        computedFrom: "normalize_arabic_name(full_name_ar) (SCHEMA-DECISIONS.md D19)",
+      },
+    ],
+  ],
+]);
 
 function assertNoGeneratedColumnWrite(model: Prisma.ModelName, data: Row | Row[] | undefined): void {
-  if (!data || !REMAINING_MINOR_GUARDED_MODELS.has(model)) return;
+  const generated = GENERATED_COLUMNS_BY_MODEL.get(model);
+  if (!data || generated === undefined) return;
   for (const row of Array.isArray(data) ? data : [data]) {
-    if ("remainingMinor" in row) {
-      throw new Error(
-        `${model}.remainingMinor is a Postgres GENERATED column (SCHEMA-DECISIONS.md D7) -- it is ` +
-          "computed by the database from amountDueMinor - amountPaidMinor and can never be " +
-          "written from application code.",
-      );
+    for (const { field, column, computedFrom } of generated) {
+      if (field in row) {
+        throw new Error(
+          `${model}.${field} maps to ${column}, a Postgres GENERATED column computed from ` +
+            `${computedFrom}. It is written by the database and can never be written from ` +
+            "application code.",
+        );
+      }
     }
   }
 }
