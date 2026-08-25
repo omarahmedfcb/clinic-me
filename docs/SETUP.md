@@ -156,6 +156,23 @@ npx prisma generate
 
 `npx prisma generate` is **not optional and not automatic**. `src/generated/` is gitignored, so a fresh clone has no Prisma client at all and nothing compiles until you run it.
 
+### Coming back to a clone after a `git pull`
+
+Re-run `npx prisma generate` (and `npx prisma migrate deploy`) whenever a pull brings in a change to
+`prisma/schema.prisma`. `src/generated/` is a build artifact that no pull updates, so an existing clone keeps
+compiling against whatever schema it last generated from.
+
+This is written down because it is not self-announcing. On 2026-08-25 this machine picked up the D19 patient
+name split from a second machine, and `npm run typecheck` stayed green against a client that still had
+`full_name` — the renamed column, the two new derived columns and the stale client all agreed with each other,
+and the first symptom was a type error in a file nobody had touched. A stale client is now much more likely to
+be noisy than silent, since the write paths are type-checked (`src/prisma/injected.ts`), but the re-generate
+step is still yours to run.
+
+`npm test` now says so directly: `test/unit/generated-client-freshness.spec.ts` compares `schema.prisma`
+against the copy Prisma embeds in the client it generated, and fails with the command to run. It needs no
+database, so it works on a clone that has not reached step 6 yet.
+
 ### The two databases are migrated by two different mechanisms
 
 This is the part that surprises people, so it is spelled out:
