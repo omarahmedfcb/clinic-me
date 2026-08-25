@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import {
   actorFor,
@@ -110,13 +111,13 @@ describe("audit_logs row-level security", () => {
 
     await withTenant(clinicA.tenantId, actorFor(clinicA.userId), async (tx) => {
       await tx.patient.create({
-        data: {
+        data: injected({
           id: patientId,
           fullNameAr: "Written Under RLS",
           phoneE164: `+2015${patientId.replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
-        } as never,
+        }),
       });
     });
 
@@ -270,13 +271,13 @@ describe("audit_logs row-level security", () => {
 
       await withTenant(tenantId, actorFor(userId), async (tx) => {
         await tx.patient.create({
-          data: {
+          data: injected({
             id: patientId,
             fullNameAr: "Registered Then Removed",
             phoneE164: `+2014${patientId.replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",
-          } as never,
+          }),
         });
         await tx.patient.delete({ where: { id: patientId } });
       });

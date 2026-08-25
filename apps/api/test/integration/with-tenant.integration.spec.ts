@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
 
@@ -38,12 +39,12 @@ describe("withTenant end-to-end", () => {
   test("auto-injects id and tenantId on create, with nothing but withTenant()", async () => {
     const created = await withTenant(tenantA, actorFor(userId), async (tx) =>
       tx.patient.create({
-        data: {
+        data: injected({
           fullNameAr: "Patient A",
           phoneE164: `+2012${randomUUID().replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
-        } as never,
+        }),
       }),
     );
     expect(typeof created.id).toBe("string");
@@ -55,13 +56,18 @@ describe("withTenant end-to-end", () => {
     await expect(
       withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.patient.create({
-          data: {
+          data: injected({
             fullNameAr: "Sneaky",
             phoneE164: `+2013${randomUUID().replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",
+            // @ts-expect-error -- deliberate. injected() rejects a caller-supplied tenantId at
+            // compile time (asserted in src/prisma/injected.spec.ts); this test is about the
+            // independent runtime check in the extension, which is what still stands between the
+            // database and a write that never went through injected() at all -- a raw payload, a
+            // dynamically built object, a future code path nobody has written yet.
             tenantId: tenantB,
-          } as never,
+          }),
         }),
       ),
     ).rejects.toThrow("does not match");
@@ -70,19 +76,19 @@ describe("withTenant end-to-end", () => {
   test("rejects a write to Payment.remainingMinor before it reaches Postgres", async () => {
     const patient = await withTenant(tenantA, actorFor(userId), async (tx) =>
       tx.patient.create({
-        data: {
+        data: injected({
           fullNameAr: "Patient For Payment",
           phoneE164: `+2014${randomUUID().replace(/-/g, "").slice(0, 8)}`,
           relationshipToContact: "SELF",
           status: "ACTIVE",
-        } as never,
+        }),
       }),
     );
 
     await expect(
       withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.payment.create({
-          data: {
+          data: injected({
             patientId: patient.id,
             servicePriceMinor: 10000,
             amountDueMinor: 10000,
@@ -90,7 +96,7 @@ describe("withTenant end-to-end", () => {
             method: "CASH",
             status: "UNPAID",
             remainingMinor: 9999,
-          } as never,
+          }),
         }),
       ),
     ).rejects.toThrow("GENERATED column");
@@ -100,13 +106,16 @@ describe("withTenant end-to-end", () => {
     await expect(
       withTenant(tenantA, actorFor(userId), async (tx) =>
         tx.patient.create({
-          data: {
+          data: injected({
             fullNameAr: "Nested Patient",
             phoneE164: `+2015${randomUUID().replace(/-/g, "").slice(0, 8)}`,
             relationshipToContact: "SELF",
             status: "ACTIVE",
+            // @ts-expect-error -- deliberate, for the same reason as the tenantId case above: a
+            // nested relation write is not a valid create input, and this asserts the extension's
+            // runtime guard rejects one anyway.
             visits: { create: [{ status: "DRAFT" }] },
-          } as never,
+          }),
         }),
       ),
     ).rejects.toThrow('nested "create" is not allowed');

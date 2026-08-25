@@ -62,6 +62,10 @@ Within a phase, work in this order and stop at each checkpoint for review:
 
 Backend correctness is proven by tests, not by the founder's eyes. Frontend correctness requires his eyes. So finish and verify backend fully before touching UI — it concentrates his limited hours where they are actually needed.
 
+**Changes reach `develop` through a pull request whose CI has already passed — never a local merge.** Work on a `feature/*` or `fix/*` branch, push it, let CI run on the branch, then open the PR. The point is the order: the check has to be able to say no while saying no is still cheap. CI used to trigger only on pushes to `develop`, which meant its first word on any change arrived after `develop` was already carrying it — a report, not a gate. `.github/workflows/ci.yml` now runs on `feature/**` and `fix/**` too, and can be started by hand with `workflow_dispatch`.
+
+**Prove a guard by breaking what it guards, before trusting it.** A guard that silently does nothing looks exactly like one that works — both produce a green run. So a change whose purpose is to make some class of mistake detectable is not finished when the suite passes; it is finished when the mistake has been deliberately introduced, the tooling has been watched to fail, and the change has been reverted. Record the contrast, not the claim: "0 errors before, 18 after" is a fact, "this adds type safety" is not. This applies to every guard added from here on, without being asked.
+
 **`docs/SETUP.md` must be checked whenever a change adds a package tree, a new service, or a new required environment variable.** It went stale two commits after it was written — it still claimed `apps/web` did not exist — and nothing caught it. A setup document is only load-bearing on a machine that has never seen the project, which is exactly the machine nobody tests on.
 
 ## Ask before

@@ -1,4 +1,5 @@
 import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, createTestTenant, createTestUser, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
 
@@ -27,12 +28,12 @@ describe("tenant isolation invariants", () => {
       // written; there is no separate row to go check afterward.
       await expect(
         prisma.patient.create({
-          data: {
+          data: injected({
             fullNameAr: "Should Never Be Created",
             phoneE164: "+201000000099",
             relationshipToContact: "SELF",
             status: "ACTIVE",
-          } as never,
+          }),
         }),
       ).rejects.toThrow("no tenant bound");
     });
@@ -61,7 +62,7 @@ describe("tenant isolation invariants", () => {
     test("a findUnique-by-id for another tenant's record resolves to null, not an error and not the record", async () => {
       const patientInTenantB = await withTenant(tenantB, actorFor(userId), async (tx) =>
         tx.patient.create({
-          data: { fullNameAr: "Tenant B Patient", phoneE164: "+201000000088", relationshipToContact: "SELF", status: "ACTIVE" } as never,
+          data: injected({ fullNameAr: "Tenant B Patient", phoneE164: "+201000000088", relationshipToContact: "SELF", status: "ACTIVE" }),
         }),
       );
 

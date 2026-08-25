@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 
 /** withTenant() now requires an actor (D16); this is the one place tests build that value, always
@@ -77,41 +78,41 @@ export async function seedClinic(): Promise<ClinicFixture> {
   const { doctorId, serviceId, patientId } = await withTenant(tenantId, actorFor(userId), async (tx) => {
     const membershipId = randomUUID();
     await tx.membership.create({
-      data: { id: membershipId, userId, role: "DOCTOR", status: "ACTIVE" } as never,
+      data: injected({ id: membershipId, userId, role: "DOCTOR", status: "ACTIVE" }),
     });
 
     const doctorId = randomUUID();
     await tx.doctor.create({
-      data: {
+      data: injected({
         id: doctorId,
         membershipId,
         specialty: "General",
         licenseNumber: `LIC-${shortDigits(doctorId)}`,
         title: "Dr.",
-      } as never,
+      }),
     });
 
     const serviceId = randomUUID();
     await tx.service.create({
-      data: {
+      data: injected({
         id: serviceId,
         nameAr: "كشف",
         nameEn: "Consult",
         type: "NEW",
         durationMinutes: 30,
         priceMinor: 10000,
-      } as never,
+      }),
     });
 
     const patientId = randomUUID();
     await tx.patient.create({
-      data: {
+      data: injected({
         id: patientId,
         fullNameAr: "Test Patient",
         phoneE164: `+2011${shortDigits(patientId)}`,
         relationshipToContact: "SELF",
         status: "ACTIVE",
-      } as never,
+      }),
     });
 
     return { doctorId, serviceId, patientId };

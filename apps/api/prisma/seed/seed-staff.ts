@@ -1,6 +1,7 @@
 import { uuidv7 } from "uuidv7";
 import { prisma } from "../../src/prisma/client.ts";
 import { hashPassword } from "../../src/modules/auth/password.ts";
+import { injected } from "../../src/prisma/injected.ts";
 import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 import { type ClinicBlueprint, SEED_PASSWORD, WORKING_WEEKDAYS } from "./blueprint.ts";
 import { dateOnly, timeOnly } from "./zoned-time.ts";
@@ -49,7 +50,9 @@ async function upsertStaffUser(
   if (existing) return existing.id;
 
   const created = await prisma.user.create({
-    data: { phoneE164, email, fullName, passwordHash, status: "ACTIVE", isPlatformAdmin: false },
+    // `id` is supplied rather than left to the extension's uuidv7 injection: users are written
+    // with the plain client, and Prisma's create input requires it. Same value either way (D6).
+    data: { id: uuidv7(), phoneE164, email, fullName, passwordHash, status: "ACTIVE", isPlatformAdmin: false },
     select: { id: true },
   });
   return created.id;
@@ -71,6 +74,7 @@ export async function seedStaff(
 ): Promise<SeededStaff> {
   const tenant = await prisma.tenant.create({
     data: {
+      id: uuidv7(),
       name: clinic.name,
       slug: clinic.slug,
       phone: clinic.phone,
@@ -109,21 +113,21 @@ export async function seedStaff(
 
       const membershipId = uuidv7();
       await tx.membership.create({
-        data: { id: membershipId, userId, role: member.role, status: "ACTIVE" } as never,
+        data: injected({ id: membershipId, userId, role: member.role, status: "ACTIVE" }),
       });
 
       if (member.doctor === undefined) continue;
 
       const doctorId = uuidv7();
       await tx.doctor.create({
-        data: {
+        data: injected({
           id: doctorId,
           membershipId,
           specialty: member.doctor.specialty,
           licenseNumber: member.doctor.licenseNumber,
           title: member.doctor.title,
           isActive: true,
-        } as never,
+        }),
       });
       doctorIdByKey.set(member.key, doctorId);
       doctorKeys.push(member.key);
@@ -131,7 +135,7 @@ export async function seedStaff(
       for (const weekday of WORKING_WEEKDAYS) {
         const templateId = uuidv7();
         await tx.scheduleTemplate.create({
-          data: {
+          data: injected({
             id: templateId,
             doctorId,
             weekday,
@@ -143,16 +147,16 @@ export async function seedStaff(
               scheduleValidFrom.getUTCDate(),
             ),
             validTo: null,
-          } as never,
+          }),
         });
 
         await tx.scheduleBreak.create({
-          data: {
+          data: injected({
             scheduleTemplateId: templateId,
             startTime: timeOnly(member.doctor.break.startHour, member.doctor.break.startMinute),
             endTime: timeOnly(member.doctor.break.endHour, member.doctor.break.endMinute),
             label: member.doctor.break.label,
-          } as never,
+          }),
         });
       }
     }
@@ -160,7 +164,7 @@ export async function seedStaff(
     for (const service of clinic.services) {
       const serviceId = uuidv7();
       await tx.service.create({
-        data: {
+        data: injected({
           id: serviceId,
           nameAr: service.nameAr,
           nameEn: service.nameEn,
@@ -168,7 +172,7 @@ export async function seedStaff(
           durationMinutes: service.durationMinutes,
           priceMinor: service.priceMinor,
           isActive: true,
-        } as never,
+        }),
       });
       serviceIds.push(serviceId);
       serviceDurations.push(service.durationMinutes);

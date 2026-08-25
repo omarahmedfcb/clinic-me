@@ -69,7 +69,7 @@ describe("tenant-scoping.extension", () => {
     test("injects tenantId from tenantContext on create for a scoped model", async () => {
       const query = jest.fn(async (args) => args);
       const result = await tenantContext.run("tenant-1", async () =>
-        allOperations({ model: "Patient", operation: "create", args: { data: { fullName: "X" } }, query }),
+        allOperations({ model: "Patient", operation: "create", args: { data: { fullNameAr: "X" } }, query }),
       );
       expect(result.data.tenantId).toBe("tenant-1");
     });
@@ -77,7 +77,7 @@ describe("tenant-scoping.extension", () => {
     test("throws if tenantContext is not bound for a scoped model", async () => {
       const query = jest.fn();
       await expect(
-        allOperations({ model: "Patient", operation: "create", args: { data: { fullName: "X" } }, query }),
+        allOperations({ model: "Patient", operation: "create", args: { data: { fullNameAr: "X" } }, query }),
       ).rejects.toThrow("no tenant bound");
       expect(query).not.toHaveBeenCalled();
     });
@@ -97,7 +97,7 @@ describe("tenant-scoping.extension", () => {
           allOperations({
             model: "Patient",
             operation: "create",
-            args: { data: { fullName: "X", tenantId: "tenant-2" } },
+            args: { data: { fullNameAr: "X", tenantId: "tenant-2" } },
             query,
           }),
         ),
@@ -114,7 +114,7 @@ describe("tenant-scoping.extension", () => {
     });
   });
 
-  describe("Payment.remainingMinor guard (D7)", () => {
+  describe("generated-column guard", () => {
     test("rejects a create that sets remainingMinor", async () => {
       const query = jest.fn();
       await expect(
@@ -147,6 +147,80 @@ describe("tenant-scoping.extension", () => {
         ),
       ).resolves.toBeDefined();
     });
+
+    // Patient.nameSearchAr is the second generated column (D19) and had no guard until
+    // GENERATED_COLUMNS_BY_MODEL replaced the single hardcoded Payment check. It is `@ignore`d in
+    // schema.prisma, so a typed call site cannot reach it -- these cover the paths that are not
+    // typed: raw payloads, and anything that arrives as a plain object.
+    test("rejects a create that sets Patient.nameSearchAr", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Patient",
+            operation: "create",
+            args: { data: { fullNameAr: "محمد أحمد", nameSearchAr: "محمد احمد" } },
+            query,
+          }),
+        ),
+      ).rejects.toThrow("name_search_ar");
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    test("rejects an update that sets Patient.nameSearchAr", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Patient",
+            operation: "update",
+            args: { where: { id: "p1" }, data: { nameSearchAr: "محمد احمد" } },
+            query,
+          }),
+        ),
+      ).rejects.toThrow("GENERATED column");
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    test("rejects nameSearchAr inside one row of a createMany batch", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({
+            model: "Patient",
+            operation: "createMany",
+            args: { data: [{ fullNameAr: "أ" }, { fullNameAr: "ب", nameSearchAr: "ب" }] },
+            query,
+          }),
+        ),
+      ).rejects.toThrow("name_search_ar");
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    test("guards each model against its own columns only", async () => {
+      // remainingMinor is not a Patient column, and nameSearchAr is not a Payment one -- a map
+      // keyed by model has to stay keyed by model, not collapse into one list of field names.
+      const query = jest.fn(async (args) => args);
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({ model: "Patient", operation: "create", args: { data: { remainingMinor: 1 } }, query }),
+        ),
+      ).resolves.toBeDefined();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({ model: "Payment", operation: "create", args: { data: { nameSearchAr: "x" } }, query }),
+        ),
+      ).resolves.toBeDefined();
+    });
+
+    test("names the Postgres column and the generating expression, not just the field", async () => {
+      const query = jest.fn();
+      await expect(
+        tenantContext.run("tenant-1", async () =>
+          allOperations({ model: "Payment", operation: "create", args: { data: { remainingMinor: 1 } }, query }),
+        ),
+      ).rejects.toThrow(/remaining_minor.*amount_due_minor - amount_paid_minor/s);
+    });
   });
 
   describe("nested-write guard", () => {
@@ -157,7 +231,7 @@ describe("tenant-scoping.extension", () => {
           allOperations({
             model: "Patient",
             operation: "create",
-            args: { data: { fullName: "X", visits: { create: [{ status: "DRAFT" }] } } },
+            args: { data: { fullNameAr: "X", visits: { create: [{ status: "DRAFT" }] } } },
             query,
           }),
         ),

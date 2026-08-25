@@ -8,7 +8,12 @@ import { tenantContext } from "./tenant-context.ts";
  */
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+/**
+ * The `tx` handed to a withTenant() callback. Exported so callers -- services, and the
+ * compile-time checks in src/prisma/injected.spec.ts -- can name the type without reaching into
+ * client.ts and evaluating it.
+ */
+export type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 /**
  * Who is making this change. Required by withTenant(), never optional -- see the note on the
