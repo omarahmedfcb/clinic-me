@@ -1,4 +1,4 @@
-import type { AppointmentStatus } from "../../i18n/ar.ts";
+import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 
 /**
  * Real rows, copied out of a seeded `clinic_os_dev` on 2026-08-23 — not invented, and not lorem

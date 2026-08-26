@@ -1111,6 +1111,59 @@ medication list have genuinely different language requirements on the same
 page. Whatever governs the patient name must not silently govern the
 prescription items.
 
+### Reconciling a cached locale with the user row — added 2026-08-26
+
+**This was a gap, not a decision that was always here.** D20 as originally
+written specified a resolution *order* — URL, cache, user row, tenant default,
+Arabic — which says which value wins at load, and said nothing about what
+happens when two of them disagree afterwards. The next person reading this
+should know the difference: the order below the gap was designed; the rule in
+this subsection was added when the frontend could not be built without it.
+
+**The cached value is a bootstrap hint, not a preference store. The user row is
+authoritative for the session.**
+
+| Moment | What is available | What governs |
+|---|---|---|
+| First paint, login page | cache only — there is no user and no tenant yet | cache, else Arabic |
+| Immediately after login | the user row has arrived | **the user row**, and the cache is overwritten with it |
+| The user changes the setting | an explicit action | the user row is written, and the cache with it |
+
+The cache exists for exactly one reason, stated above: direction must be
+stamped before first paint and a database value arrives too late. That is a
+rendering concern, not a statement of preference, and treating it as
+authoritative past first paint is what creates a leak.
+
+**Why the precedence has to flip after login.** The dangerous case is not a user
+with two devices — it is the shared reception workstation, where the cache
+survives *without* a logout: a browser crash, a closed tab, a session that
+expired. Clearing the cache on logout handles the tidy path and looks like it
+is working, while the untidy path quietly carries one person's language into
+the next person's session. A partial guarantee that looks total, which is the
+failure this document keeps recording.
+
+**The accepted cost is one visible transition.** The login page paints from the
+cache, the shell paints from the user row, and those are different screens with
+a full navigation between them — so a disagreement shows up as "the next screen
+is in Arabic", not as a mid-screen lurch. It happens only on a machine where
+somebody did not log out, and it self-heals.
+
+**Two alternatives, rejected — both will be proposed again:**
+
+1. **Block first paint until the locale is known.** Trades a visible flip for a
+   visible blank, and defeats the only reason the cache exists. The cache is
+   there *because* nothing else can answer before paint.
+2. **Key the cache by user id.** There is no user to key on at the login screen,
+   which is precisely where the cache is the only available signal. Keying by
+   the *last* user id makes the first paint after any user change wrong instead,
+   which is the same flip with more machinery.
+
+**The cached value is untrusted input.** It is `localStorage` — hand-editable,
+corruptible, and older than any deploy. Anything that is not exactly `ar` or
+`en` resolves to Arabic silently, at the boundary, the same discipline as the
+CHECK constraint on `users.locale`. An unrecognised value must never reach the
+direction stamp, or the document renders in an undefined direction.
+
 **Open legal question — see `ARCHITECTURE.md` §"Parallel non-engineering
 track".** Whether Egyptian regulation mandates Arabic on prescriptions is
 unknown to us and is a question for the healthcare lawyer, not something to

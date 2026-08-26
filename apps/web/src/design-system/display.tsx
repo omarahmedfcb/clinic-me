@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx.ts";
-import type { AppointmentStatus } from "../i18n/ar.ts";
-import { APPOINTMENT_STATUS_AR } from "../i18n/ar.ts";
+import type { AppointmentStatus } from "../domain/appointment-status.ts";
+import { t } from "../i18n/strings.ts";
 
 /** Card, StatusBadge, EmptyState, DataTable — the read-only half of the design system. */
 
@@ -54,7 +54,7 @@ export function StatusBadge({ status }: { status: AppointmentStatus }) {
         STATUS_TONES[status],
       )}
     >
-      {APPOINTMENT_STATUS_AR[status]}
+      {t(`appointment.status.${status}`)}
     </span>
   );
 }
