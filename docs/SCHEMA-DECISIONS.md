@@ -943,9 +943,120 @@ renames it to `full_name_ar` in place rather than adding beside it. No data
 moves — every existing patient name is already Arabic. `users.full_name` is
 staff and is deliberately untouched; bilingual staff names are not in scope.
 
-**Still outstanding:** the seed rewrite — whether seeded patients carry English
-names, and the `name_search_latin` backfill, which cannot be written until the
-transliteration table exists.
+**Resolved 2026-08-26.** Both remaining items are done: seeded patients carry English names
+at a realistic minority rate (~22%), and the transliteration table and backfill exist. The
+decisions and their measurements are recorded below.
+
+### The transliteration table — decided 2026-08-26, with measurements
+
+**A letter-level table cannot work, and it fails in a way that looks like it works.** Arabic omits
+short vowels, so a faithful character mapping returns consonant skeletons:
+
+| Arabic | Letter mapping gives | What a receptionist types |
+|---|---|---|
+| محمد | `mhmd` | Mohamed |
+| محمود | `mhmwd` | Mahmoud |
+| شريف | `shryf` | Sherif |
+| طارق | `tark` | Tarek |
+| نرمين | `nrmyn` | Nermeen |
+
+The vowels are not in the source to map — they have to be known per name. So
+`src/modules/patients/domain/transliterate.ts` is a **word-level dictionary with no letter-level
+fallback**, which is what "roughly fifty lines covering Egyptian given names" above always meant in
+practice. It is worth stating plainly: the fifty lines are the mechanism, not a lookup table
+accelerating a general algorithm. There is no general algorithm.
+
+#### Decision 1 — an unrecognised name stores NULL, never a skeleton
+
+`nrmyn` would be unfindable by any Latin input a human would type, and indistinguishable in the
+column from a row the dictionary handled well. That is a guarantee that looks total and is not.
+
+NULL is an honest "no Latin key": `full_name_en` and the phone number remain the routes in, and
+`SELECT count(*) FROM patients WHERE name_search_latin IS NULL` becomes a real measurement of how
+much of the patient population the dictionary misses. A rising share means the table needs
+extending. **A skeleton would make that unknowable.** The backfill script prints the figure on
+every run and warns above 10%.
+
+One caveat on that metric, because it is easy to misread: a name where *some* components resolve
+keeps them — محمد مصعب الشناوي yields a key covering Mohamed and El Shennawy, with the unknown
+middle name contributing nothing. Dropping the whole name to NULL because one component is rare
+would throw away a working search key and cause the duplicate this decision exists to prevent. So
+the NULL count measures names where **nothing** was recognised; partial coverage is invisible to
+it, and `latinKeyCoverage()` reports `full` / `partial` / `none` for the admin view.
+
+#### Decision 2 — the column holds every plausible spelling, space-separated
+
+Measured with `pg_trgm` at the 0.3 threshold, over 81 cases where a receptionist types a real
+spelling other than the stored one, and over all 4,005 pairs of distinct names:
+
+| `name_search_latin` holds | Recall | False matches across 4,005 name pairs |
+|---|---|---|
+| One spelling | 63/81 (78%) | 14 |
+| **All spellings** | **81/81 (100%)** | **13** |
+
+Recall reaches 100% and the false-match count does not rise, so this is not a trade-off. The misses
+a single spelling produces are not exotic: `Mohamed`/`Muhammad` scores 0.13, `Nevine`/`Niveen` 0.08,
+`El Kady`/`El Qadi` 0.23, `Guirguis`/`Girgis` 0.25. **76 of the 90 seeded name components have more
+than one spelling in real use** — 14 have one, 71 have two, 5 have three.
+
+The first spelling of each entry is the Egyptian convention, not the scholarly transliteration.
+MSA `u` is Egyptian `o` and the article is `El`, not `Al`, so a rule-based transliterator that got
+the vowels right would still produce the wrong answer for this country:
+
+| Arabic | Egypt writes | A defensible transliteration |
+|---|---|---|
+| محمد | Mohamed | Muhammad |
+| جرجس | Guirguis | Girgis |
+| مصطفى | Mostafa | Mustafa |
+| هدى | Hoda | Huda |
+| القاضي | El Kady | El Qadi |
+
+#### Decision 3 — the similarity threshold stays at 0.3
+
+Raising it trades recall for a false-match reduction we do not need. Constraint 2 above already
+makes over-merging survivable — results display `full_name_ar` alongside phone and date of birth —
+while a miss creates a duplicate record, which splits a medical history permanently.
+
+#### The false matches, known and measured
+
+Recorded the same way as the normalisation collisions, because someone will find these and think
+they are a bug. These are pairs of **genuinely different names** that score at or above 0.3 and can
+therefore appear in the same result list:
+
+| Pair | Stored keys | Similarity |
+|---|---|---|
+| عماد / إيمان | Emad Imad / Eman Iman | **0.60** |
+| خالد / خليل | Khaled Khalid / Khalil Khaleel | 0.42 |
+| سيد / السيد | Sayed Sayyed / El Sayed Elsayed Al Sayed | 0.38 |
+| سامح / سماح | Sameh / Samah | 0.33 |
+| صلاح / سلمى | Salah / Salma | 0.33 |
+| مريم / مارينا | Mariam Maryam / Marina | 0.31 |
+| عبد العزيز / عبد الحميد | Abdelaziz… / Abdelhamid… | 0.30 |
+| الشناوي / الشربيني | El Shennawy… / El Sherbiny… | 0.30 |
+
+Thirteen such pairs exist across 4,005 comparisons. They are accepted for the same reason rules 8
+and 9 of the normalisation are: the key is never displayed and never drives an automatic merge, so
+a human choosing between two adjacent rows sees two different Arabic names, two phone numbers and
+two dates of birth. **Remove either constraint and this list becomes unsafe.**
+
+#### The nine rules now exist twice, and that is guarded
+
+`normaliseArabicName()` in `src/modules/patients/domain/normalise-arabic.ts` reimplements
+`normalize_arabic_name()` in TypeScript, because the dictionary lookup has to normalise before
+matching — otherwise أحمد and احمد are two different keys — and the SQL function cannot be called
+without a database round trip. Duplication without a guard is not acceptable here, so
+`test/integration/arabic-normalisation-parity.integration.spec.ts` runs both implementations over
+every seeded name and the edge cases of all nine rules and asserts they agree character for
+character. Verified by breaking it: dropping the teh-marbuta rule from the TypeScript side alone
+fails the test and prints each disagreement.
+
+#### Maintenance
+
+`name_search_latin` is the volatile half by design, so nothing recomputes it when the dictionary
+changes — unlike `name_search_ar`, which Postgres recomputes because it is `GENERATED`. **Run
+`npm run backfill:name-search-latin` after any change to the table.** It is idempotent, goes
+through `withTenant()` per tenant rather than connecting as the migration superuser, and leaves an
+audit row per changed patient attributed to the system actor.
 
 ---
 
