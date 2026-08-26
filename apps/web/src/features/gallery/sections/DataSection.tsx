@@ -1,6 +1,7 @@
 import { Button } from "../../../design-system/Button.tsx";
 import { Card, type Column, DataTable, EmptyState, StatusBadge } from "../../../design-system/display.tsx";
-import { ALL_APPOINTMENT_STATUSES, formatMinor } from "../../../i18n/ar.ts";
+import { ALL_APPOINTMENT_STATUSES } from "../../../domain/appointment-status.ts";
+import { formatMinor } from "../../../i18n/format.ts";
 import { CURRENCY, type PatientRow, SEEDED_PATIENTS } from "../seed-samples.ts";
 import { Row } from "../Row.tsx";
 

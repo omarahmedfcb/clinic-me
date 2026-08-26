@@ -4,7 +4,7 @@ import { Card, StatusBadge } from "../../../design-system/display.tsx";
 import { ConfirmDialog, Drawer, Modal } from "../../../design-system/overlays.tsx";
 import { Select, TextInput } from "../../../design-system/fields.tsx";
 import { useToast } from "../../../design-system/Toast.tsx";
-import { formatMinor } from "../../../i18n/ar.ts";
+import { formatMinor } from "../../../i18n/format.ts";
 import {
   COMPLAINTS,
   CURRENCY,

@@ -1,43 +1,14 @@
+import { DEFAULT_LOCALE, type Locale } from "./locale.ts";
+
 /**
- * Arabic strings. The default language, not a translation layer bolted on later.
+ * Number and currency formatting. Split out of the old flat `ar.ts` when `t()` replaced it.
  *
- * The appointment statuses mirror the `AppointmentStatus` enum in `apps/api/prisma/schema.prisma`
- * exactly — all eight, same order. If the enum gains a state, this map must gain it too; the
- * `Record<AppointmentStatus, string>` type makes that a compile error rather than an untranslated
- * value appearing on the queue board in English.
+ * The `Intl` locale is derived from the interface language rather than hardcoded to `ar-EG`: an
+ * English interface showing Arabic-Egyptian number formatting is the kind of half-switched result
+ * that makes a language toggle look broken. `en-EG` rather than `en`, because the regional half is
+ * what governs date order and grouping, and the clinic is in Egypt whichever language staff read.
  */
-
-export type AppointmentStatus =
-  | "BOOKED"
-  | "CONFIRMED"
-  | "ARRIVED"
-  | "WAITING"
-  | "IN_CONSULTATION"
-  | "COMPLETED"
-  | "CANCELLED"
-  | "NO_SHOW";
-
-export const APPOINTMENT_STATUS_AR: Record<AppointmentStatus, string> = {
-  BOOKED: "محجوز",
-  CONFIRMED: "مؤكد",
-  ARRIVED: "وصل",
-  WAITING: "في الانتظار",
-  IN_CONSULTATION: "في الكشف",
-  COMPLETED: "مكتمل",
-  CANCELLED: "ملغي",
-  NO_SHOW: "لم يحضر",
-};
-
-export const ALL_APPOINTMENT_STATUSES: readonly AppointmentStatus[] = [
-  "BOOKED",
-  "CONFIRMED",
-  "ARRIVED",
-  "WAITING",
-  "IN_CONSULTATION",
-  "COMPLETED",
-  "CANCELLED",
-  "NO_SHOW",
-];
+const INTL_LOCALE: Record<Locale, string> = { ar: "ar-EG", en: "en-EG" };
 
 /**
  * Formats integer minor units as a currency amount.
@@ -55,8 +26,8 @@ export const ALL_APPOINTMENT_STATUSES: readonly AppointmentStatus[] = [
  * any integer below 2^53, the double nearest `n / 10^k` rounds back to `n` at `k` fraction digits,
  * which is what `Intl` then formats to.
  */
-export function formatMinor(amountMinor: number, currency: string): string {
-  const format = new Intl.NumberFormat("ar-EG", {
+export function formatMinor(amountMinor: number, currency: string, locale: Locale = DEFAULT_LOCALE): string {
+  const format = new Intl.NumberFormat(INTL_LOCALE[locale], {
     style: "currency",
     currency,
     numberingSystem: "latn",
