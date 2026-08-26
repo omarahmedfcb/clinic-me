@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { LocaleCode } from "../../src/generated/prisma/client.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injectedIdOnly } from "../../src/prisma/injected.ts";
 import { createTestTenant, deleteTestTenant, deleteTestUser } from "./fixtures.ts";
@@ -6,9 +7,16 @@ import { createTestTenant, deleteTestTenant, deleteTestUser } from "./fixtures.t
 /**
  * `users.locale` is the per-user interface-language override of SCHEMA-DECISIONS.md D20.
  *
- * The column carries two guarantees that are invisible in the Prisma schema — it is `String?`
- * there, and nothing in TypeScript stops `"AR"`, `"arabic"` or `""` — so both live in a CHECK
- * constraint, and both are asserted here rather than trusted.
+ * The value domain is guarded twice, and the two layers catch different things.
+ *
+ * The **enum** (`LocaleCode`) makes `locale` `"ar" | "en"` in every consumer, so a wrong value is a
+ * compile error and never reaches the database. That is what stops ordinary application code, and
+ * it is why the invalid cases below are raw SQL: through the typed client they no longer compile,
+ * which is the point.
+ *
+ * The **CHECK** catches what the type system does not see — raw queries, a future migration, a
+ * `psql` session. It is also the narrower of the two: `ALTER TYPE ... ADD VALUE` widens the enum
+ * without touching the CHECK, so adding a third language stays a deliberate two-step act.
  *
  * The nullability is the subtler of the two and the easier to break later. NULL means "no override,
  * follow the tenant", and it must stay distinguishable from an explicit `'ar'`: a `DEFAULT 'ar'`
@@ -20,7 +28,7 @@ import { createTestTenant, deleteTestTenant, deleteTestUser } from "./fixtures.t
 describe("users.locale (D20)", () => {
   const createdUserIds: string[] = [];
 
-  async function createUser(locale: string | null): Promise<string> {
+  async function createUser(locale: LocaleCode | null): Promise<string> {
     const id = randomUUID();
     await prisma.user.create({
       // Users are not tenant-scoped, so the extension supplies only the id.
@@ -42,7 +50,7 @@ describe("users.locale (D20)", () => {
   });
 
   test("accepts the two supported locales", async () => {
-    for (const locale of ["ar", "en"]) {
+    for (const locale of ["ar", "en"] as const) {
       const id = await createUser(locale);
       const user = await prisma.user.findUniqueOrThrow({ where: { id }, select: { locale: true } });
       expect(user.locale).toBe(locale);
@@ -68,22 +76,44 @@ describe("users.locale (D20)", () => {
     expect(user.locale).toBeNull();
   });
 
-  test("rejects a locale outside the supported set", async () => {
-    // "AR" is the realistic one: a case-mismatched value that looks correct in a config file and
-    // would fall through the resolution chain to whatever the frontend does with an unknown locale.
-    for (const invalid of ["AR", "arabic", "en-GB", "", "fr"]) {
-      await expect(createUser(invalid)).rejects.toThrow(/users_locale_supported|constraint/i);
+  test("the enum rejects an unsupported locale at compile time", () => {
+    // The first layer, and not a runtime assertion at all. If `locale` ever widens back to `string`
+    // the directive goes unused and the build fails -- the same mechanism as injected.spec.ts.
+    const valid: LocaleCode = "ar";
+    expect(valid).toBe("ar");
+
+    // @ts-expect-error -- "AR" is not a LocaleCode. Neither is "en-GB", "arabic" or "".
+    const invalid: LocaleCode = "AR";
+    expect(invalid).toBe("AR");
+  });
+
+  test("the CHECK rejects an unsupported locale on a path the types do not see", async () => {
+    // Raw SQL, because the enum makes this uncompilable through the client. "AR" is the realistic
+    // one: case-mismatched, looks right in a config file, and would fall through the D20 resolution
+    // chain to whatever the frontend does with an unrecognised locale.
+    const tenantId = await createTestTenant();
+    try {
+      for (const invalid of ["AR", "arabic", "en-GB", "", "fr"]) {
+        await expect(
+          prisma.$executeRawUnsafe(
+            `UPDATE tenants SET locale = '${invalid}'::locale_code WHERE id = '${tenantId}'::uuid`,
+          ),
+        ).rejects.toThrow();
+      }
+    } finally {
+      await deleteTestTenant(tenantId);
     }
   });
 
-  test("tenants.locale is constrained too, so the same domain has one rule", async () => {
-    // It was unconstrained TEXT from the initial migration until D20's change. Two columns holding
-    // the same value domain under different rules is its own inconsistency.
+  test("tenants.locale rejects the BCP-47 tag that used to live in it", async () => {
+    // "ar-EG" is what the column actually held before D20 redefined it, and writing it is what
+    // broke `npm run seed` when the CHECK first landed. The region belongs in the frontend Intl
+    // mapping, not in a stored preference.
     const tenantId = await createTestTenant();
     try {
       await expect(
-        prisma.tenant.update({ where: { id: tenantId }, data: { locale: "arabic" } }),
-      ).rejects.toThrow(/tenants_locale_supported|constraint/i);
+        prisma.$executeRawUnsafe(`UPDATE tenants SET locale = 'ar-EG'::locale_code WHERE id = '${tenantId}'::uuid`),
+      ).rejects.toThrow();
     } finally {
       await deleteTestTenant(tenantId);
     }

@@ -1,4 +1,4 @@
-import type { MembershipRole, ServiceType } from "../../src/generated/prisma/client.ts";
+import type { LocaleCode, MembershipRole, ServiceType } from "../../src/generated/prisma/client.ts";
 
 /**
  * The static shape of the seeded world: two clinics, their staff, their services and their
@@ -106,7 +106,7 @@ export interface ClinicBlueprint {
   phone: string;
   address: string;
   timezone: string;
-  locale: string;
+  locale: LocaleCode;
   currency: string;
   /** Deterministic PRNG seed, so each clinic generates its own stable data. */
   randomSeed: number;
@@ -129,7 +129,7 @@ const NILE_FAMILY: ClinicBlueprint = {
   phone: "+20223456789",
   address: "١٢ شارع النصر، المعادي، القاهرة",
   timezone: "Africa/Cairo",
-  locale: "ar-EG",
+  locale: "ar",
   currency: "EGP",
   randomSeed: 20260823,
   patientCount: 120,
@@ -198,7 +198,7 @@ const SHIFA_DERM: ClinicBlueprint = {
   phone: "+20342345678",
   address: "٤٥ شارع فوزي معاذ، سموحة، الإسكندرية",
   timezone: "Africa/Cairo",
-  locale: "ar-EG",
+  locale: "ar",
   currency: "EGP",
   randomSeed: 77120264,
   patientCount: 80,
