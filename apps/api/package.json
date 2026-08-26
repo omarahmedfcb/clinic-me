@@ -16,7 +16,8 @@
     "test:integration": "jest --selectProjects integration --runInBand",
     "test:no-dotenv": "node scripts/run-without-dotenv.mjs unit",
     "test:integration:no-dotenv": "node scripts/run-without-dotenv.mjs integration",
-    "seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/seed/index.ts"
+    "seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/seed/index.ts",
+    "backfill:name-search-latin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/backfill/name-search-latin.ts"
   },
   "dependencies": {
     "@nestjs/common": "11.2.1",
