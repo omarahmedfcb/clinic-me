@@ -99,11 +99,13 @@ async function main(): Promise<void> {
     results.push(await backfillTenant(tenant.id, tenant.name, actor.userId));
   }
 
+  let totalPartial = 0;
   let totalNone = 0;
   let totalPatients = 0;
   for (const result of results) {
     const { full, partial, none } = result.coverage;
     const seen = full + partial + none;
+    totalPartial += partial;
     totalNone += none;
     totalPatients += seen;
     console.log(`${result.name}`);
@@ -114,12 +116,21 @@ async function main(): Promise<void> {
     console.log("");
   }
 
-  // The number worth watching. A rising share means the dictionary needs extending, and it is only
-  // measurable because an unrecognised name is stored as NULL rather than as a consonant skeleton.
-  const share = totalPatients === 0 ? 0 : (100 * totalNone) / totalPatients;
-  console.log(`No Latin key at all: ${totalNone}/${totalPatients} patients (${share.toFixed(1)}%).`);
-  if (share > 10) {
-    console.log("That is above 10%. Extend the dictionary in src/modules/patients/domain/transliterate.ts.");
+  // PARTIAL is the health signal, not NONE -- see D19. Egyptian given names are effectively a
+  // closed set and the dictionary already holds them, so a name is rarely unrecognised outright.
+  // Family names are not a closed set: new surnames arrive continuously, and a patient with a known
+  // given name and an unknown surname yields a non-NULL key that is missing the part reception most
+  // often searches by. The dictionary therefore degrades as a rising partial rate while the NULL
+  // count sits near zero, and watching NULL alone would report "fine" throughout.
+  const partialShare = totalPatients === 0 ? 0 : (100 * totalPartial) / totalPatients;
+  const noneShare = totalPatients === 0 ? 0 : (100 * totalNone) / totalPatients;
+  console.log(`Partially recognised: ${totalPartial}/${totalPatients} patients (${partialShare.toFixed(1)}%)  <-- the signal to watch`);
+  console.log(`No Latin key at all:  ${totalNone}/${totalPatients} patients (${noneShare.toFixed(1)}%)`);
+  if (partialShare > 5) {
+    console.log(
+      "\nPartial coverage is above 5%. That is almost always missing FAMILY names -- extend the " +
+        "family-name section of src/modules/patients/domain/transliterate.ts and re-run this.",
+    );
   }
 }
 

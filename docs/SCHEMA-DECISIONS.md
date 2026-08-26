@@ -971,18 +971,35 @@ accelerating a general algorithm. There is no general algorithm.
 `nrmyn` would be unfindable by any Latin input a human would type, and indistinguishable in the
 column from a row the dictionary handled well. That is a guarantee that looks total and is not.
 
-NULL is an honest "no Latin key": `full_name_en` and the phone number remain the routes in, and
-`SELECT count(*) FROM patients WHERE name_search_latin IS NULL` becomes a real measurement of how
-much of the patient population the dictionary misses. A rising share means the table needs
-extending. **A skeleton would make that unknowable.** The backfill script prints the figure on
-every run and warns above 10%.
+NULL is an honest "no Latin key": `full_name_en` and the phone number remain the routes in, and an
+unrecognised name is distinguishable from a well-handled one. **A skeleton would make that
+unknowable.**
 
-One caveat on that metric, because it is easy to misread: a name where *some* components resolve
-keeps them — محمد مصعب الشناوي yields a key covering Mohamed and El Shennawy, with the unknown
-middle name contributing nothing. Dropping the whole name to NULL because one component is rare
-would throw away a working search key and cause the duplicate this decision exists to prevent. So
-the NULL count measures names where **nothing** was recognised; partial coverage is invisible to
-it, and `latinKeyCoverage()` reports `full` / `partial` / `none` for the admin view.
+A name where *some* components resolve keeps them — محمد مصعب الشناوي yields a key covering Mohamed
+and El Shennawy, with the unknown middle name contributing nothing. Dropping the whole name to NULL
+because one component is rare would throw away a working search key and cause the duplicate this
+decision exists to prevent.
+
+#### The health signal is the PARTIAL rate, not the NULL count
+
+This correction matters more than it looks, and the first version of this section got it wrong.
+
+`SELECT count(*) FROM patients WHERE name_search_latin IS NULL` counts only the names where
+**nothing at all** was recognised. That is close to a floor, and it is not where the dictionary will
+actually fail. Egyptian **given** names are effectively a closed set — a few hundred names cover
+almost every patient, and the table already holds them. **Family names are not a closed set.** New
+surnames arrive continuously, and a patient with a known given name and an unknown surname produces
+a perfectly non-NULL key that is missing the part a receptionist most often searches by.
+
+So the dictionary degrades as a **rising `partial` rate**, with the NULL count sitting near zero
+throughout. Someone watching only the NULL count would conclude the dictionary is fine while it is
+quietly getting worse — which is the same shape as every other problem recorded in this document: a
+guarantee that looks total.
+
+**The admin view tracks the `partial` share reported by `latinKeyCoverage()`**
+(`src/modules/patients/domain/transliterate.ts`), which classifies a name as `full`, `partial` or
+`none`. The NULL count is still worth showing beside it, but as the smaller number and not as the
+signal. `npm run backfill:name-search-latin` prints all three per tenant on every run.
 
 #### Decision 2 — the column holds every plausible spelling, space-separated
 
