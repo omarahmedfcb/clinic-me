@@ -1,6 +1,6 @@
 # Setup — fresh clone to a green test suite
 
-For a machine that has never seen this project. End state: `176` unit tests and `84` integration tests passing, the demo data loaded, and the component gallery running in a browser. (Those two numbers were `134` and `52` until 2026-08-25 and had been stale for a while — if they disagree with what you see, trust your run and correct this line.)
+For a machine that has never seen this project. End state: `176` unit tests and `88` integration tests passing, the demo data loaded, and the component gallery running in a browser. (Those two numbers were `134` and `52` until 2026-08-25 and had been stale for a while — if they disagree with what you see, trust your run and correct this line.)
 
 **This whole document was rehearsed end to end**, on 2026-08-23, against commit `a3aaf1e`: a fresh `git clone` into an empty directory, a brand-new Postgres volume, no `.env` files of any kind. Every command below is one that actually ran. The two places it can go wrong on you are called out in **Step 5** and **Step 6** — read those two before you start, not after they bite.
 

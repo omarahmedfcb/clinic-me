@@ -307,6 +307,11 @@ model User {
   phoneE164       String     @unique @map("phone_e164")
   passwordHash    String     @map("password_hash")
   fullName        String     @map("full_name")
+  /// Interface-language override (SCHEMA-DECISIONS.md D20). NULL means no override -- follow the
+  /// tenant default. Deliberately nullable rather than defaulted: "never chose" and "chose Arabic"
+  /// are different facts, and the D20 resolution chain depends on telling them apart. Constrained
+  /// to 'ar' | 'en' by a CHECK in prisma/sql/11-user-locale.sql; Prisma sees a plain String.
+  locale          String?
   isPlatformAdmin Boolean    @default(false) @map("is_platform_admin")
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
   status          UserStatus
