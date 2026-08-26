@@ -23,6 +23,18 @@ datasource db {
 // Enums (authoritative — SCHEMA-DECISIONS.md D8)
 // ============================================================================
 
+/// Interface language (SCHEMA-DECISIONS.md D20). Deliberately NOT a BCP-47 tag -- the region
+/// belongs in the frontend's Intl mapping (apps/web/src/i18n/format.ts), not in a stored
+/// preference. The matching CHECK constraints stay in place alongside this type: ALTER TYPE ... ADD
+/// VALUE would widen the enum without widening them, so adding a language stays a deliberate
+/// two-step act rather than one line run while debugging.
+enum LocaleCode {
+  ar
+  en
+
+  @@map("locale_code")
+}
+
 enum MembershipRole {
   OWNER
   ADMIN
@@ -258,7 +270,7 @@ model Tenant {
   phone     String
   address   String
   timezone  String       @default("Africa/Cairo")
-  locale    String
+  locale    LocaleCode
   currency  String // ISO 4217, e.g. "EGP" — §18b
   status    TenantStatus
   settings  Json
@@ -302,36 +314,35 @@ model Tenant {
 
 // Global identity — NOT tenant-scoped.
 model User {
-  id              String     @id @db.Uuid
-  email           String?    @unique
-  phoneE164       String     @unique @map("phone_e164")
-  passwordHash    String     @map("password_hash")
-  fullName        String     @map("full_name")
+  id              String      @id @db.Uuid
+  email           String?     @unique
+  phoneE164       String      @unique @map("phone_e164")
+  passwordHash    String      @map("password_hash")
+  fullName        String      @map("full_name")
   /// Interface-language override (SCHEMA-DECISIONS.md D20). NULL means no override -- follow the
   /// tenant default. Deliberately nullable rather than defaulted: "never chose" and "chose Arabic"
-  /// are different facts, and the D20 resolution chain depends on telling them apart. Constrained
-  /// to 'ar' | 'en' by a CHECK in prisma/sql/11-user-locale.sql; Prisma sees a plain String.
-  locale          String?
-  isPlatformAdmin Boolean    @default(false) @map("is_platform_admin")
-  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  /// are different facts, and the D20 resolution chain depends on telling them apart.
+  locale          LocaleCode?
+  isPlatformAdmin Boolean     @default(false) @map("is_platform_admin")
+  lastLoginAt     DateTime?   @map("last_login_at") @db.Timestamptz(6)
   status          UserStatus
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   memberships             Membership[]
   refreshTokens           RefreshToken[]
   appointmentEventsActed  AppointmentEvent[]
   visitRevisionsActed     VisitRevision[]
   visitsCreated           Visit[]
-  appointmentsCreated     Appointment[]      @relation("AppointmentCreatedBy")
-  appointmentsUpdated     Appointment[]      @relation("AppointmentUpdatedBy")
-  paymentsCollected       Payment[]          @relation("PaymentCollectedBy")
-  paymentsConfirmed       Payment[]          @relation("PaymentConfirmedBy")
+  appointmentsCreated     Appointment[]       @relation("AppointmentCreatedBy")
+  appointmentsUpdated     Appointment[]       @relation("AppointmentUpdatedBy")
+  paymentsCollected       Payment[]           @relation("PaymentCollectedBy")
+  paymentsConfirmed       Payment[]           @relation("PaymentConfirmedBy")
   paymentAdjustmentsActed PaymentAdjustment[]
   auditLogsActed          AuditLog[]
   consentsCaptured        Consent[]
-  accessGrantsReceived    AccessGrant[]      @relation("AccessGrantGrantedTo")
-  accessGrantsApproved    AccessGrant[]      @relation("AccessGrantApprovedBy")
+  accessGrantsReceived    AccessGrant[]       @relation("AccessGrantGrantedTo")
+  accessGrantsApproved    AccessGrant[]       @relation("AccessGrantApprovedBy")
   conversationsAssigned   Conversation[]
   attachmentsUploaded     Attachment[]
 
@@ -516,10 +527,10 @@ model Patient {
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant         Tenant         @relation(fields: [tenantId], references: [id])
-  contact        Contact?       @relation(fields: [contactId], references: [id])
-  mergedInto     Patient?       @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
-  mergedFrom     Patient[]      @relation("PatientMerge")
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  contact        Contact?        @relation(fields: [contactId], references: [id])
+  mergedInto     Patient?        @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
+  mergedFrom     Patient[]       @relation("PatientMerge")
   appointments   Appointment[]
   visits         Visit[]
   prescriptions  Prescription[]
@@ -549,25 +560,25 @@ model Appointment {
   patientId                 String            @map("patient_id") @db.Uuid
   doctorId                  String            @map("doctor_id") @db.Uuid
   serviceId                 String            @map("service_id") @db.Uuid
-  scheduledStart             DateTime          @map("scheduled_start") @db.Timestamptz(6)
-  scheduledEnd               DateTime          @map("scheduled_end") @db.Timestamptz(6)
-  status                     AppointmentStatus
-  source                     AppointmentSource
-  complaintSummary           String?           @map("complaint_summary")
-  bookingNotes               String?           @map("booking_notes")
-  cancellationReason         String?           @map("cancellation_reason")
-  rescheduleCount            Int               @default(0) @map("reschedule_count")
-  createdBy                  String            @map("created_by") @db.Uuid
-  updatedBy                  String            @map("updated_by") @db.Uuid
-  arrivedAt                  DateTime?         @map("arrived_at") @db.Timestamptz(6)
-  waitingStartedAt           DateTime?         @map("waiting_started_at") @db.Timestamptz(6)
-  consultationStartedAt      DateTime?         @map("consultation_started_at") @db.Timestamptz(6)
-  consultationEndedAt        DateTime?         @map("consultation_ended_at") @db.Timestamptz(6)
-  allowOverlap               Boolean           @default(false) @map("allow_overlap")
-  overlapAuthorisedByUserId  String?           @map("overlap_authorised_by_user_id") @db.Uuid
-  overlapReason              String?           @map("overlap_reason")
-  createdAt                  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  scheduledStart            DateTime          @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd              DateTime          @map("scheduled_end") @db.Timestamptz(6)
+  status                    AppointmentStatus
+  source                    AppointmentSource
+  complaintSummary          String?           @map("complaint_summary")
+  bookingNotes              String?           @map("booking_notes")
+  cancellationReason        String?           @map("cancellation_reason")
+  rescheduleCount           Int               @default(0) @map("reschedule_count")
+  createdBy                 String            @map("created_by") @db.Uuid
+  updatedBy                 String            @map("updated_by") @db.Uuid
+  arrivedAt                 DateTime?         @map("arrived_at") @db.Timestamptz(6)
+  waitingStartedAt          DateTime?         @map("waiting_started_at") @db.Timestamptz(6)
+  consultationStartedAt     DateTime?         @map("consultation_started_at") @db.Timestamptz(6)
+  consultationEndedAt       DateTime?         @map("consultation_ended_at") @db.Timestamptz(6)
+  allowOverlap              Boolean           @default(false) @map("allow_overlap")
+  overlapAuthorisedByUserId String?           @map("overlap_authorised_by_user_id") @db.Uuid
+  overlapReason             String?           @map("overlap_reason")
+  createdAt                 DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant                Tenant             @relation(fields: [tenantId], references: [id])
   patient               Patient            @relation(fields: [patientId], references: [id])

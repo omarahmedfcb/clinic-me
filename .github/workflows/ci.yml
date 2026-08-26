@@ -98,4 +98,19 @@ jobs:
         env:
           JWT_SECRET: ci-only-jwt-secret-not-a-secret
 
+      # The seed is not covered by any test suite, and on 2026-08-26 a migration that added a CHECK
+      # constraint broke it -- `npm run seed` failed with 23514 on the first row, and nothing
+      # noticed, because CI had never run it. It is the only exercise of the full write path
+      # (extension, RLS, audit triggers, every table) against a real migrated database, and a
+      # developer whose seed does not run cannot start.
+      #
+      # It runs LAST, after the integration suite, so seeded rows cannot influence a test. It uses
+      # the same clinic_os_test database: the seed refuses to run twice, so this also proves the
+      # already-seeded path does not error.
+      - name: Seed a real database
+        run: npm run seed
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          APP_DATABASE_URL: ${{ env.TEST_APP_DATABASE_URL }}
+
       - run: npm run build
