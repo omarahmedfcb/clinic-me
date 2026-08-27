@@ -1,0 +1,287 @@
+import { uuidv7 } from "uuidv7";
+import type { PatientRelationship, PatientStatus } from "../../generated/prisma/client.ts";
+import { injected } from "../../prisma/injected.ts";
+import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
+import { latinSearchKey } from "./domain/transliterate.ts";
+
+/**
+ * Patients: search, create, read, and visit history.
+ *
+ * ## This is a service, not a controller's helper
+ *
+ * ARCHITECTURE.md §12: the AI tool layer "never touches the database — it calls the same service
+ * layer the HTTP controllers use". `find_patient_by_phone()` is a named tool in that registry, and
+ * it will call the function below. So this module has constraints that a controller-shaped service
+ * would not:
+ *
+ * - **No NestJS HTTP types.** No `Request`, no `NotFoundException`, no decorators. A thrown
+ *   `NotFoundException` reaching the WhatsApp agent is an HTTP concept arriving somewhere with no
+ *   HTTP in it, and the agent would have to catch a framework exception to learn "no such patient".
+ * - **Absence is a value, not an exception.** `getPatient()` returns `null`. The controller maps
+ *   that to 404; the AI tool maps it to "I could not find that patient". Two callers, one answer.
+ *   This is also what makes the cross-tenant 404 correct rather than merely convenient — see below.
+ * - **The caller supplies its identity.** `CallerContext` is passed in rather than read from
+ *   request-scoped storage, because the AI agent has no request. It runs as a synthetic `AI_AGENT`
+ *   actor (§12 rule 2) and must be able to say so explicitly.
+ *
+ * Writing this controller-first and refactoring in Phase 7 would mean rewriting the layer the
+ * product's differentiator depends on, at the point where it is hardest to change.
+ *
+ * ## Clinical content is not here
+ *
+ * `listVisitHistory()` returns visit **metadata** — date, doctor, service, status, follow-up date.
+ * It does not return diagnosis, examination, plan or notes, and it must never grow them. CLAUDE.md
+ * requires that separation to be enforced by separate endpoints and separate DTOs, never by
+ * filtering fields out of one response, because a filter is one refactor away from being removed.
+ * Clinical content belongs to a visits service with its own doctor-only guard.
+ */
+
+/** Who is calling, and for which tenant. Explicit because the AI agent has no HTTP request. */
+export interface CallerContext {
+  tenantId: string;
+  actor: ActorContext;
+}
+
+/**
+ * A search result.
+ *
+ * `fullNameAr`, `phoneE164` and `dateOfBirth` are **not optional and must not become optional.**
+ * D19 accepts that its Arabic normalisation knowingly merges some genuinely different names —
+ * عبده with عبدة, حسني with حسنى — and that is survivable *only* because a human choosing between
+ * two rows can see the real name alongside a phone number and a date of birth. Removing any of
+ * these three from the result shape makes those normalisation rules unsafe.
+ */
+export interface PatientSearchResult {
+  id: string;
+  fullNameAr: string;
+  fullNameEn: string | null;
+  phoneE164: string;
+  dateOfBirth: Date | null;
+  status: PatientStatus;
+}
+
+export interface PatientProfile extends PatientSearchResult {
+  secondaryPhone: string | null;
+  gender: string | null;
+  nationalId: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+  relationshipToContact: PatientRelationship;
+  mergedIntoPatientId: string | null;
+  createdAt: Date;
+}
+
+/** Visit metadata only. Deliberately no clinical fields — see the note on this module. */
+export interface VisitHistoryEntry {
+  id: string;
+  visitDate: Date;
+  doctorId: string;
+  doctorName: string | null;
+  serviceName: string | null;
+  status: string;
+  followUpDate: Date | null;
+}
+
+export interface CreatePatientInput {
+  fullNameAr: string;
+  fullNameEn?: string | null;
+  phoneE164: string;
+  secondaryPhone?: string | null;
+  gender?: string | null;
+  dateOfBirth?: Date | null;
+  nationalId?: string | null;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+  relationshipToContact: PatientRelationship;
+}
+
+/**
+ * Trigram threshold. 0.3 is `pg_trgm`'s default and the value D19's measurements were taken at.
+ *
+ * It is applied to `word_similarity`, **not** `similarity`, and that distinction is not cosmetic —
+ * see the note on `searchPatients`.
+ */
+const SIMILARITY_THRESHOLD = 0.3;
+const DEFAULT_LIMIT = 20;
+
+/**
+ * Finds patients by name or phone.
+ *
+ * Phone is matched as a substring of `phone_e164`, because the receptionist usually has the number
+ * and D19 makes phone the primary search affordance precisely because transliteration is imperfect.
+ * Names are matched by trigram similarity against both derived columns — `name_search_ar`, which
+ * Postgres generates, and `name_search_latin`, which the application maintains.
+ *
+ * The query is pushed through `latinSearchKey` so that a Latin query is compared against the same
+ * transliteration the column holds. A query typed in Arabic is compared against `name_search_ar`
+ * via `normalize_arabic_name()`, so both scripts reach the right column without the caller
+ * choosing.
+ *
+ * ## `word_similarity`, not `similarity`
+ *
+ * `similarity()` compares two strings *as wholes*, so it penalises a short query against a long
+ * name — which is every realistic search. Measured against real seeded data:
+ *
+ * ```
+ * similarity('محمد أحمد الشناوي', 'محمد')       = 0.33   -- barely over the threshold
+ * similarity('مريض العيادة الأولى', 'مريض')      = 0.28   -- UNDER it: no match at all
+ * word_similarity('محمد', 'محمد أحمد الشناوي')  = 1.00
+ * word_similarity('مريض', 'مريض العيادة الأولى') = 1.00
+ * ```
+ *
+ * A receptionist typing a first name is the ordinary case, and with `similarity()` it returns
+ * nothing for any name of three parts or more. D19 is explicit about what happens then: she
+ * concludes the patient is not registered and creates a duplicate, which splits a medical history
+ * permanently. `word_similarity(query, target)` asks how well the query matches *some portion* of
+ * the target, which is the question actually being asked.
+ *
+ * This was caught by a test searching for one word of a seeded patient's name and getting an empty
+ * result. It would have shipped otherwise, and it would have looked like "search is a bit weak"
+ * rather than like a bug.
+ *
+ * Raw SQL rather than Prisma: `name_search_ar` is `@ignore`d in schema.prisma (D19) and therefore
+ * absent from the generated client entirely, and the trigram functions have no Prisma expression.
+ * The tenant filter is still explicit here **and** enforced by RLS underneath — belt and braces,
+ * the same as everywhere else.
+ */
+export async function searchPatients(
+  ctx: CallerContext,
+  rawQuery: string,
+  limit: number = DEFAULT_LIMIT,
+): Promise<PatientSearchResult[]> {
+  const query = rawQuery.trim();
+  if (query.length === 0) return [];
+
+  const latin = latinSearchKey(query, null) ?? query.toLowerCase();
+
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) =>
+    tx.$queryRaw<PatientSearchResult[]>`
+      SELECT id,
+             full_name_ar   AS "fullNameAr",
+             full_name_en   AS "fullNameEn",
+             phone_e164     AS "phoneE164",
+             date_of_birth  AS "dateOfBirth",
+             status
+        FROM patients
+       WHERE tenant_id = ${ctx.tenantId}::uuid
+         AND status <> 'MERGED'
+         AND (
+              phone_e164 ILIKE '%' || ${query} || '%'
+           OR word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')) >= ${SIMILARITY_THRESHOLD}
+           OR word_similarity(${latin}, coalesce(name_search_latin, '')) >= ${SIMILARITY_THRESHOLD}
+         )
+       ORDER BY greatest(
+                  word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')),
+                  word_similarity(${latin}, coalesce(name_search_latin, ''))
+                ) DESC,
+                full_name_ar ASC
+       LIMIT ${limit}
+    `,
+  );
+}
+
+/**
+ * One patient, or `null`.
+ *
+ * **`null` is the whole point.** A patient belonging to another tenant is invisible to the query —
+ * the Prisma extension injects `tenantId` and RLS enforces it underneath — so this returns `null`
+ * for "no such patient" and for "that patient belongs to somebody else" identically, because at
+ * this layer those are genuinely the same fact. The controller turns `null` into 404, which is
+ * therefore the *truthful* status rather than a policy choice: there is no ownership check here
+ * that could have produced a 403, and no way to write one without reaching around the extension.
+ */
+export async function getPatient(ctx: CallerContext, patientId: string): Promise<PatientProfile | null> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    const patient = await tx.patient.findUnique({ where: { id: patientId } });
+    if (patient === null) return null;
+    return {
+      id: patient.id,
+      fullNameAr: patient.fullNameAr,
+      fullNameEn: patient.fullNameEn,
+      phoneE164: patient.phoneE164,
+      secondaryPhone: patient.secondaryPhone,
+      gender: patient.gender,
+      dateOfBirth: patient.dateOfBirth,
+      nationalId: patient.nationalId,
+      email: patient.email,
+      address: patient.address,
+      notes: patient.notes,
+      relationshipToContact: patient.relationshipToContact,
+      status: patient.status,
+      mergedIntoPatientId: patient.mergedIntoPatientId,
+      createdAt: patient.createdAt,
+    };
+  });
+}
+
+/**
+ * Creates a patient.
+ *
+ * `nameSearchLatin` is computed here rather than by the database, because it is the volatile half
+ * of D19's split — the transliteration table improves and the column is rebuilt by a backfill.
+ * `nameSearchAr` is not set at all: Postgres generates it, and the extension rejects any attempt
+ * to write it.
+ */
+export async function createPatient(ctx: CallerContext, input: CreatePatientInput): Promise<PatientProfile> {
+  const id = uuidv7();
+
+  await withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    await tx.patient.create({
+      data: injected({
+        id,
+        fullNameAr: input.fullNameAr,
+        fullNameEn: input.fullNameEn ?? null,
+        nameSearchLatin: latinSearchKey(input.fullNameAr, input.fullNameEn ?? null),
+        phoneE164: input.phoneE164,
+        secondaryPhone: input.secondaryPhone ?? null,
+        gender: input.gender ?? null,
+        dateOfBirth: input.dateOfBirth ?? null,
+        nationalId: input.nationalId ?? null,
+        email: input.email ?? null,
+        address: input.address ?? null,
+        notes: input.notes ?? null,
+        relationshipToContact: input.relationshipToContact,
+        status: "ACTIVE",
+      }),
+    });
+  });
+
+  const created = await getPatient(ctx, id);
+  // Unreachable: the row was just written in a committed transaction under this same tenant.
+  // Throwing rather than returning null keeps the signature honest for every caller.
+  if (created === null) throw new Error(`Patient ${id} was created but could not be read back.`);
+  return created;
+}
+
+/**
+ * Visit **metadata** for a patient, newest first. Never clinical content — see the module note.
+ *
+ * Returns an empty array for a patient in another tenant, for the same reason `getPatient` returns
+ * null: the rows are not visible, so there is nothing to distinguish "no visits" from "not yours".
+ * A caller that needs to tell those apart should call `getPatient` first, which is the only place
+ * that distinction is drawn — and it draws it as 404, not 403.
+ */
+export async function listVisitHistory(ctx: CallerContext, patientId: string): Promise<VisitHistoryEntry[]> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) =>
+    tx.$queryRaw<VisitHistoryEntry[]>`
+      SELECT v.id,
+             v.created_at        AS "visitDate",
+             v.doctor_id         AS "doctorId",
+             u.full_name         AS "doctorName",
+             s.name_ar           AS "serviceName",
+             v.status::text      AS status,
+             v.follow_up_date    AS "followUpDate"
+        FROM visits v
+        LEFT JOIN doctors d      ON d.id = v.doctor_id
+        LEFT JOIN memberships m  ON m.id = d.membership_id
+        LEFT JOIN users u        ON u.id = m.user_id
+        LEFT JOIN appointments a ON a.id = v.appointment_id
+        LEFT JOIN services s     ON s.id = a.service_id
+       WHERE v.tenant_id = ${ctx.tenantId}::uuid
+         AND v.patient_id = ${patientId}::uuid
+       ORDER BY v.created_at DESC
+    `,
+  );
+}

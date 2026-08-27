@@ -3,6 +3,7 @@ import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
 import { AuthModule } from "./modules/auth/auth.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
+import { PatientsModule } from "./modules/patients/patients.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
 
 /**
@@ -15,7 +16,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
  * authenticated claims, so /health and /auth/login pass straight through.
  */
 @Module({
-  imports: [PrismaModule, HealthModule, AuthModule],
+  imports: [PrismaModule, HealthModule, AuthModule, PatientsModule],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })
 export class AppModule {}
