@@ -193,17 +193,27 @@ describe("string catalogue", () => {
     }
   });
 
-  test("English is empty by decision, and a missing string falls back to its key", () => {
-    // Not to the Arabic. Arabic text inside an English page looks like a rendering bug and gets
-    // reported as one; a dotted key is unmistakably "nobody has written this yet".
+  test("a missing string falls back to its key, never to the Arabic", () => {
+    // Arabic text inside an English page looks like a rendering bug and gets reported as one; a
+    // dotted key is unmistakably "nobody has written this yet".
     expect(translate("en", "common.close")).toBe("common.close");
-
-    // English is missing *every* key, by decision — the plumbing is what was expensive to
-    // retrofit, not the translations. Asserting the exact set rather than "some are missing"
-    // means the day someone starts translating, this line is what tells them to update the
-    // decision recorded in strings.ts instead of leaving a half-English interface.
-    expect(missingKeys("en")).toEqual([...ALL_TRANSLATION_KEYS]);
     expect(missingKeys("ar")).toEqual([]);
+  });
+
+  test("English covers exactly the screens that can be switched to English, and no others", () => {
+    // The language toggle lives on the login screen only, so English covers the login screen only.
+    // A toggle on a screen with no English strings renders raw keys, which is worse than no toggle.
+    //
+    // Asserting the exact set in both directions is the point. If someone adds the toggle to
+    // another screen, the untranslated keys make this fail; if someone translates a screen, this
+    // fails too and they have to say which screens now have the toggle. Either way it is a
+    // deliberate act rather than a half-English interface nobody chose.
+    const translated = ALL_TRANSLATION_KEYS.filter((key) => !missingKeys("en").includes(key)).sort();
+    const expected = ALL_TRANSLATION_KEYS.filter(
+      (key) => key.startsWith("login.") || key.startsWith("language."),
+    ).sort();
+
+    expect(translated).toEqual(expected);
   });
 
   test("every locale in LOCALES has a catalogue, even an empty one", () => {
