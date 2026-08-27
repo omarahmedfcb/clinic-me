@@ -1,0 +1,88 @@
+import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
+import { PermissionGuard } from "../../common/permission.guard.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { TenantGuard } from "../../common/tenant.guard.ts";
+import { actorContext } from "../../common/actor-context.ts";
+import { CreatePatientDto, SearchPatientsDto } from "./patients.dto.ts";
+import {
+  createPatient,
+  getPatient,
+  listVisitHistory,
+  searchPatients,
+  type CallerContext,
+} from "./patients.service.ts";
+
+/**
+ * The HTTP face of the patients service. **Mapping only** — no business logic lives here, because
+ * the AI tool layer (ARCHITECTURE.md §12) calls the service directly and would not see it.
+ *
+ * ## The cross-tenant 404, finally
+ *
+ * PHASE-1.md §2b carried this convention forward for the first controller that could get it wrong.
+ * This is that controller.
+ *
+ * A tenant-scoped lookup returning `null` maps to `NotFoundException`. There is deliberately **no
+ * ownership check anywhere in this file** — nothing that fetches a patient, compares its `tenantId`
+ * to the caller's, and throws `ForbiddenException`. Such a check would be worse than redundant: to
+ * write it you would first have to read a row you are not entitled to see, and its 403 would
+ * confirm that the record exists, which is the exact disclosure the 404 convention prevents.
+ *
+ * By the time this method runs, the tenant-scoping extension has injected the tenant filter and
+ * Postgres RLS has enforced it underneath, so another tenant's patient is *indistinguishable from
+ * one that never existed*. 404 is therefore the truthful answer, not a diplomatic one.
+ *
+ * `patients-cross-tenant-404.integration.spec.ts` proves it over real HTTP, which is the DoD item
+ * that has been open since Phase 1.
+ */
+@Controller("patients")
+@UseGuards(AuthGuard, TenantGuard, PermissionGuard)
+export class PatientsController {
+  /** Identity for the service layer, taken only from the validated token and the bound actor. */
+  private caller(request: AuthenticatedRequest): CallerContext {
+    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+  }
+
+  @Get()
+  @RequirePermission("patients.write")
+  async search(@Req() request: AuthenticatedRequest, @Query() query: SearchPatientsDto) {
+    return searchPatients(this.caller(request), query.q, query.limit);
+  }
+
+  @Post()
+  @RequirePermission("patients.write")
+  async create(@Req() request: AuthenticatedRequest, @Body() body: CreatePatientDto) {
+    return createPatient(this.caller(request), {
+      ...body,
+      dateOfBirth: body.dateOfBirth === undefined ? null : new Date(body.dateOfBirth),
+    });
+  }
+
+  @Get(":id")
+  @RequirePermission("patients.write")
+  async byId(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    const patient = await getPatient(this.caller(request), id);
+    // The one line this convention is about. Null means "not visible to you", which covers both
+    // "does not exist" and "belongs to another tenant" -- and they are the same answer on purpose.
+    if (patient === null) throw new NotFoundException("Patient not found.");
+    return patient;
+  }
+
+  /**
+   * Visit **metadata**. Never clinical content: diagnosis, examination, plan and notes are
+   * doctor-only and belong to a separate endpoint with a separate DTO (CLAUDE.md), not to a
+   * filtered version of this one.
+   *
+   * The patient is fetched first so that an unknown or other-tenant id is a 404 rather than an
+   * empty list. An empty list would be a *different* wrong answer: it says "this patient has no
+   * visits", which is a statement about a patient the caller cannot see.
+   */
+  @Get(":id/visits")
+  @RequirePermission("visits.readIndex")
+  async visits(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    const caller = this.caller(request);
+    const patient = await getPatient(caller, id);
+    if (patient === null) throw new NotFoundException("Patient not found.");
+    return listVisitHistory(caller, id);
+  }
+}
