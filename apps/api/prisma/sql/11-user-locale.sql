@@ -44,6 +44,29 @@ COMMENT ON COLUMN users.locale IS
   'Interface language override (SCHEMA-DECISIONS.md D20). NULL means no override — follow the '
   'tenant default. Not the document language, which is tenant-level and separate.';
 
+
+-- ---------------------------------------------------------------------------------------------
+-- Normalise BEFORE constraining. This migration originally added the CHECK straight away, which
+-- made it un-runnable against any database seeded by an earlier version of this application:
+-- tenants.locale held 'ar-EG', a BCP-47 tag, because the column predates D20 and was read as an
+-- Intl locale. `prisma migrate deploy` then failed with
+--
+--   check constraint "tenants_locale_supported" of relation "tenants" is violated by some row
+--
+-- and the environment could not move forward at all. A fresh database has no rows, so CI and every
+-- test database passed -- the failure only appears where there is data, which is every environment
+-- that matters.
+--
+-- ARCHITECTURE.md §14 requires migrations to be backward-compatible for one release. A constraint
+-- that rejects data the previous release legitimately wrote is not.
+--
+-- The region belongs in the frontend's Intl mapping (apps/web/src/i18n/format.ts), not in a stored
+-- preference. A value whose language subtag is neither 'ar' nor 'en' is left alone, so the CHECK
+-- below then fails loudly on it -- that is data nobody has decided about, and guessing would be
+-- worse than stopping.
+UPDATE tenants SET locale = split_part(locale, '-', 1) WHERE locale NOT IN ('ar', 'en');
+UPDATE users   SET locale = split_part(locale, '-', 1) WHERE locale IS NOT NULL AND locale NOT IN ('ar', 'en');
+
 ALTER TABLE users
   ADD CONSTRAINT users_locale_supported CHECK (locale IS NULL OR locale IN ('ar', 'en'));
 
