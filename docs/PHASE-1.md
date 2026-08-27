@@ -212,9 +212,10 @@ GET    /health
 
 Phase 1 is complete when **all** of these are true. Not most.
 
-- [ ] `docker compose up` then one command starts API and web from a clean clone — **API side now true**: `npm run build && npm start` boots Nest and serves `GET /health` on port 3000 (`PORT` to override), verified from a fresh clone against an empty volume. DB side proven too (migrations + app role self-heal). Still blocked on the web side: `apps/web` does not exist yet, so there is no *one* command that starts both. Full procedure in `docs/SETUP.md`.
-- [ ] `npm test` passes with zero skipped tests — true for what exists (134 unit + 52 integration, 0 skipped); auth/permissions/audit specs don't exist yet
-- [ ] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and running on GitHub Actions against the real repo. **The earlier claim here that the pipeline had been "verified locally (env-vars-only, no `.env`, matching CI exactly)" was not accurate and has been removed.** That local verification still had `apps/api/.env` loaded via `dotenv/config` in `test/integration/setup-env.ts`, so it could not have caught a variable the workflow fails to set — and it didn't: the first three Actions runs failed on exactly that class of gap (an incomplete lockfile, then a missing `JWT_SECRET`). The claim is now a command rather than an assertion: `npm run test:integration:no-dotenv` (`apps/api/scripts/run-without-dotenv.mjs`) strips every `.env`-declared variable from the environment, blocks `dotenv` from loading the file at all, and puts back only the variables `ci.yml` provides. It reproduced the `JWT_SECRET` failure locally, identically to CI. Run it before pushing a change that touches environment handling.
+- [ ] `docker compose up` then one command starts API and web from a clean clone — **still false, and now for a different reason than before.** `apps/web` exists, and `docker-compose.server.yml` does start Postgres, migrations, the API and Caddy-serving-the-SPA together. But it is **not one command**: the first `up` is *expected* to fail, because `clinic_os_app` is created by migration with no password (D12/D13) and nothing sets one — so the API cannot authenticate, its health check fails, and Compose reports `dependency failed to start`. `docs/DEPLOY.md` §3 documents that as the normal path rather than a fault. Closing this item honestly means either a first-run provisioning step inside the compose flow, or accepting that the item as written describes something we chose not to build.
+- [x] `npm test` passes with zero skipped tests — **228 unit + 113 integration, 0 skipped.** The auth, permissions and audit specs the earlier note said did not exist now do. Both suites also pass with `.env` stripped (`npm run test:no-dotenv`, `npm run test:integration:no-dotenv`), which is what proves they do not depend on a file CI does not have.
+- [x] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and running on GitHub Actions against the real repo. **The earlier claim here that the pipeline had been "verified locally (env-vars-only, no `.env`, matching CI exactly)" was not accurate and has been removed.** That local verification still had `apps/api/.env` loaded via `dotenv/config` in `test/integration/setup-env.ts`, so it could not have caught a variable the workflow fails to set — and it didn't: the first three Actions runs failed on exactly that class of gap (an incomplete lockfile, then a missing `JWT_SECRET`). The claim is now a command rather than an assertion: `npm run test:integration:no-dotenv` (`apps/api/scripts/run-without-dotenv.mjs`) strips every `.env`-declared variable from the environment, blocks `dotenv` from loading the file at all, and puts back only the variables `ci.yml` provides. It reproduced the `JWT_SECRET` failure locally, identically to CI. Run it before pushing a change that touches environment handling.
+  **Closed 2026-08-27.** CI has been green on every merge to `develop`, and since 2026-08-25 it runs on *every* branch push, not only `develop` — the earlier trigger could only report after the shared branch already carried a change, which is a report rather than a gate. It now also runs `npm run seed` against a real migrated database as its last step, after a migration broke the seed and nothing noticed for a day.
 - [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names — 45 of them (22.5%) also carrying an English name, the rest NULL, which is the ratio a real Egyptian clinic has — 1,224 appointments over three months of history plus two upcoming weeks, 730 visits and 730 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
 
   **On the counts, and on "deterministic".** This line read 731 visits and payments until 2026-08-25.
@@ -244,15 +245,17 @@ Phase 1 is complete when **all** of these are true. Not most.
   for which patient and doctor — not byte-identical databases. Row ids are UUIDv7 (D6), which encodes
   a timestamp plus randomness, so they differ on every run by design. Making them reproducible was not
   attempted: nothing needs it, and it would mean a second id scheme alongside the one D6 mandates.
-- [ ] Founder can log in as each role and see the correct shell
-- [ ] Tenant switcher works for a user with two memberships
+- [ ] Founder can log in as each role and see the correct shell — **the only item left that nobody but the founder can tick.** The shell exists and the four roles genuinely differ: `test/unit/shell-navigation.spec.ts` asserts the sidebar against the §8 matrix (reception sees Payments and not Visits; the doctor the reverse, which is CLAUDE.md's doctor-only rule), and all four seeded accounts were exercised through the API. What has not happened is the founder sitting in front of it as each role. That is the whole point of the item — frontend correctness requires his eyes — so it stays open until he does it, not because anything is known to be wrong.
+- [x] Tenant switcher works for a user with two memberships — دينا كريم القاضي (`+201001234567`) holds memberships in both seeded clinics. Exercised end to end through the browser's own path: `/auth/me` reports عيادة النيل لطب الأسرة before the switch and مركز الشفاء للجلدية والتجميل after it. The header reads that value, so if the clinic name does not change the switch did not happen.
 - [ ] Cross-tenant access returns 404 — **verified manually, not only by test.** Deliberately still open, and it is the *404* half that is missing, not the manual half. See the two parts below.
   - [x] **Manual verification at the data layer — done 2026-08-23, against seeded data.** Connected with `psql` as `clinic_os_app` (confirmed `rolsuper = f`, `rolbypassrls = f`), bound `app.current_tenant_id` to clinic A, and went after clinic B's real seeded rows by their actual ids. Control first: bound to B, all three ids resolve — so the ids are genuine, and a later empty result cannot be a typo. Then, from inside A: reading B's patient, appointment and visit each returned **0 rows**; counting B's rows by `tenant_id` returned **0 / 0 / 0** while A's own 120 patients stayed visible; `UPDATE` on B's patient and on B's visit diagnosis returned **UPDATE 0**; `DELETE` of B's patient and of all 315 of B's appointments returned **DELETE 0**; and `INSERT` of a patient carrying B's `tenant_id` was refused outright with `new row violates row-level security policy for table "patients"`. Re-checked afterwards as the superuser: B's patient name, B's diagnosis and all 315 appointments unchanged, zero planted rows. A session with **no** tenant bound sees 0 patients, 0 appointments, 0 visits — it fails closed, not open.
+  - [ ] **The HTTP 404 itself — closing in Phase 2, first patients controller.** This is the last thing carried out of Phase 1 into Phase 2, and it is deliberately the *first* requirement on the patients backend rather than something to retrofit: the convention in §2b (a tenant-scoped lookup returning `null` maps to `NotFoundException`, never a separate ownership check producing `ForbiddenException`) has to be in the first controller that could get it wrong, proven over real HTTP. Original note follows.
+
   - [ ] **The HTTP 404 itself — cannot be verified yet.** There is no controller to verify it against: the API serves only `GET /health`, and Patients/appointments/visits CRUD is explicitly out of scope for Phase 1 (§2). The behaviour proven above is the necessary foundation — a cross-tenant row is *indistinguishable from one that never existed*, which is exactly what makes 404 the truthful status and 403 impossible to return by accident — but "returns 404" is a statement about an HTTP response, and there is no HTTP response to observe. Ticking this now would record a claim nobody has seen. It stays open until Phase 2's first real resource controller exists, at which point §2b's convention applies: a tenant-scoped lookup returning `null` maps to `NotFoundException`, never a separate ownership check producing `ForbiddenException`.
 - [x] A test asserts the runtime connection role has `rolsuper = false` and `rolbypassrls = false` — `connection-security.integration.spec.ts`
 - [x] Every RLS isolation test connects as `clinic_os_app`, not `clinic_os` — enforced structurally: `test/integration/setup-env.ts` overrides `APP_DATABASE_URL` before any spec imports `client.ts`
 - [x] A deliberately wrong database password is REJECTED — `connection-security.integration.spec.ts`
-- [ ] Component gallery reviewed and RTL issues fixed
+- [x] Component gallery reviewed and RTL issues fixed — reviewed by the founder; two real bugs came out of it and were fixed (the `Select` chevron on a hardcoded physical side, and a minor-unit exponent derived from a hardcoded 100 rather than from the currency). `test/unit/web-logical-properties.spec.ts` now fails the build on any physical `left`/`right` in `apps/web`, because that class of bug is *accidentally correct* while direction is frozen and only appears in the language nobody was testing.
 - [x] `.env.example` matches every variable the code reads
 - [x] No secret in Git history — checked against every real credential generated this session, zero matches
 - [x] Setup is documented and reproducible on a machine that has never seen the project — `docs/SETUP.md`, linked from `README.md`. Ten numbered steps, rehearsed end to end on 2026-08-23 against commit `a3aaf1e` from a fresh clone, an empty Postgres volume and no `.env` files; four items it could not exercise on this machine are marked UNVERIFIED in §9 rather than presented as tested. Ticked for the documentation itself, which exists and has been rehearsed; **independent validation — someone else running it on a second machine — is still outstanding**, and if it fails this box comes back off. Written as `docs/SETUP.md` rather than inside `README.md` because it outgrew a readme section; `README.md` is the short front door that points at it.
@@ -325,3 +328,71 @@ Stop and wait for review at each:
 ## 7. Open question to resolve during this phase
 
 Before Phase 4 begins, one real doctor must confirm he will type clinical notes during a consultation. This costs one conversation and can invalidate three weeks of Phase 4 work. Phase 1 is the right time to ask, because nothing depends on the answer yet.
+
+---
+
+## 8. Phase 1 closing summary — 2026-08-27
+
+### What shipped
+
+**Database.** All 35 tables from ARCHITECTURE.md §4 and §4b, in 13 migrations. RLS on 30 tables,
+33 append-only and audit triggers, 2 Postgres `GENERATED` columns, UUIDv7 ids with no `@default`,
+money as integer minor units throughout.
+
+**Tenant isolation, in three independent layers.** A Prisma client extension injecting `tenantId`
+from request context; Postgres RLS reading a session variable the extension knows nothing about;
+and a model registry that fails at boot if a model is classified as neither scoped nor unscoped.
+Verified by hand against seeded data with `psql` as `clinic_os_app`, and by
+`tenant-isolation-invariants.integration.spec.ts`.
+
+**Audit as a database guarantee (D16/D17).** Triggers, not an interceptor, so a write leaves a
+trail whether or not it came through the application. `audit_logs` carries its own RLS.
+
+**Auth.** Five endpoints, Argon2id, rotating refresh tokens with family revocation on reuse, JWT
+with permissions derived at the guard rather than carried in the token, and rate limiting in two
+independent buckets — per identifier and per IP, because either alone fails.
+
+**Frontend.** Component gallery, login screen, authenticated shell with tenant switcher, Arabic
+RTL throughout with English on the two screens that carry the language toggle.
+
+**Deployment artefacts.** Multi-stage Dockerfiles with a separate migrator image, a server compose
+file, Caddy for TLS and same-origin proxying, and `docs/DEPLOY.md` as a contractor brief.
+
+**341 tests** (228 unit, 113 integration), zero skipped, green on CI on every branch push.
+
+### The honest part: what has only ever run on two Windows machines
+
+Everything above was built and verified on Windows, against Docker Desktop, in Chrome. That is one
+operating system, one container runtime, and one browser engine. The following are **marked done and
+have never run anywhere else**:
+
+| Marked done | Never actually run on |
+|---|---|
+| `docs/SETUP.md`, "reproducible on a machine that has never seen the project" | A non-Windows machine. Rehearsed twice, both times on Windows |
+| The three Docker images | A Linux host. Built and run only on Docker Desktop for Windows |
+| The server compose stack, `/health` through Caddy | A real server, a real hostname, or a real certificate. `SITE_ADDRESS=:80`, no TLS ever obtained |
+| The restore drill (§7 of DEPLOY.md) | A cron schedule. Run by hand, once, on a laptop |
+| The whole frontend | Safari, any iPhone, any Android device. Chrome on Windows only |
+| The Arabic RTL layout | Any WebKit browser. Blink only |
+
+**Two of those are load-bearing for the pilot.** The founder expects doctors on iPhone, and no line
+of this application has been rendered by WebKit. And a deployment brief that has never met a Linux
+host is a document, not a procedure — DEPLOY.md's own status table says so, row by row.
+
+Nothing here is known to be broken. The point is that "done" in this phase means "done on Windows,
+in Chrome", and the next phase should not inherit the assumption that it means more than that.
+
+### Carried into Phase 2
+
+1. **The cross-tenant 404 over HTTP** — the last open DoD item with a technical cause. §2b's
+   convention lands in the first patients controller.
+2. **`own`-scoped routes ship with a test that the query is scoped**, not that the guard allowed
+   the request. The guard has never seen a `doctorId`.
+3. **ESLint**, still blocked upstream on TypeScript 7 (typescript-eslint #10940).
+4. **Jest does not exit cleanly** after the integration suite. Still untriaged.
+5. **The super admin console**, deferred after Phase 5, for recorded reasons.
+6. **PWA manifest and service worker**, deliberately absent; no install prompt will ever exist on
+   iPhone.
+7. **D21 password reset**, designed and approved, not built — needs Redis and an approved WhatsApp
+   template.
+8. **Hosting provider**, still ARCHITECTURE.md §14's open decision, waiting on quotes.
