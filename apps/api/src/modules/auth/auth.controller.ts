@@ -1,0 +1,236 @@
+import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
+import { ThrottlerGuard } from "@nestjs/throttler";
+import type { Request, Response } from "express";
+import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
+import { permissionSummary } from "../../common/permissions.ts";
+import { prisma } from "../../prisma/client.ts";
+import { LoginDto, SwitchTenantDto } from "./auth.dto.ts";
+import { normalisePhone } from "./phone.ts";
+import {
+  MembershipNotActiveError,
+  RefreshTokenExpiredError,
+  RefreshTokenInvalidError,
+  RefreshTokenReuseDetectedError,
+  issueSession,
+  revokeFamilyForToken,
+  rotateRefreshToken,
+  switchTenant,
+} from "./refresh-tokens.ts";
+import { listActiveMemberships, verifyCredentials } from "./user-lookup.ts";
+
+/**
+ * The auth endpoints (PHASE-1 §3).
+ *
+ * ## One response, and one code path, for every failure
+ *
+ * `verifyCredentials()` returns null identically for "no such user", "wrong password" and "not
+ * ACTIVE", and it verifies against a cached dummy hash in the first case so all three cost the same
+ * Argon2 work. **This controller must not undo either half**, and undoing the timing half is the
+ * easier mistake: an early `return` for an identifier that will not parse as a phone number never
+ * reaches the hash, so the fast path becomes an oracle for "that account does not exist" even
+ * though the response body is identical.
+ *
+ * So `login()` has no early returns before `verifyCredentials()`. An unparseable identifier falls
+ * through as the raw string, the lookup finds nothing, the dummy hash is verified anyway.
+ * `auth-endpoints.integration.spec.ts` asserts this structurally -- that `verifyPasswordHash` is
+ * called for a nonexistent identifier -- rather than by measuring wall-clock time, which would be
+ * flaky in CI and would end up loosened until it proved nothing.
+ *
+ * ## The refresh token is a cookie; the access token is not
+ *
+ * The refresh token is `httpOnly; Secure; SameSite=Strict`, so no script can read it and theft via
+ * XSS is not immediately a session takeover. The access token is returned in the body because the
+ * SPA must attach it to requests, which means it must be readable -- its fifteen-minute lifetime is
+ * what limits that exposure, not secrecy.
+ */
+
+const REFRESH_COOKIE = "clinic_os_refresh";
+const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const COOKIE_PATH = "/api/auth";
+
+/** The same message for every authentication failure. Callers must not be able to tell them apart. */
+const INVALID_CREDENTIALS = "Invalid credentials.";
+
+/**
+ * Country hint for parsing a typed phone number. From the environment, not hardcoded: CLAUDE.md
+ * forbids assuming +20, and at login there is no tenant yet to read a country from -- discovering
+ * which tenants a user belongs to is what logging in is for.
+ */
+function loginCountry(): "EG" | "SA" | "AE" {
+  const configured = process.env["DEFAULT_PHONE_COUNTRY"];
+  return configured === "SA" || configured === "AE" ? configured : "EG";
+}
+
+function setRefreshCookie(response: Response, token: string): void {
+  response.cookie(REFRESH_COOKIE, token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    path: COOKIE_PATH,
+    maxAge: REFRESH_TTL_MS,
+  });
+}
+
+function clearRefreshCookie(response: Response): void {
+  response.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure: true, sameSite: "strict", path: COOKIE_PATH });
+}
+
+function readRefreshCookie(request: Request): string {
+  const token = (request.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
+  if (typeof token !== "string" || token.length === 0) throw new UnauthorizedException("Not authenticated.");
+  return token;
+}
+
+/** Client facts a session is stamped with. `ip` is the real client only because of `trust proxy`. */
+function clientFacts(request: Request): { ip: string; userAgent: string } {
+  return { ip: request.ip ?? "unknown", userAgent: request.get("user-agent") ?? "unknown" };
+}
+
+/** Maps every refresh-token failure to one response. The distinctions matter to us, not to callers. */
+function sessionEnded(): UnauthorizedException {
+  return new UnauthorizedException("Session is no longer valid. Please log in again.");
+}
+
+@Controller("auth")
+export class AuthController {
+  @Post("login")
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  async login(
+    @Body() body: LoginDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ accessToken: string; memberships: unknown[] }> {
+    // No early return. See the note on this class: falling through with the raw string keeps one
+    // code path, so an unparseable identifier costs the same Argon2 verify as a real one.
+    const identifier = normalisePhone(body.identifier, loginCountry()) ?? body.identifier;
+
+    const user = await verifyCredentials(identifier, body.password);
+    if (!user) throw new UnauthorizedException(INVALID_CREDENTIALS);
+
+    const memberships = await listActiveMemberships(user.id);
+    const first = memberships[0];
+    // A real account with no active membership gets the same answer as a wrong password. Whether an
+    // account exists but is unattached is not something an unauthenticated caller should learn.
+    if (!first) throw new UnauthorizedException(INVALID_CREDENTIALS);
+
+    const facts = clientFacts(request);
+    const pair = await issueSession(user.id, first.membershipId, facts.ip, facts.userAgent);
+
+    setRefreshCookie(response, pair.refreshToken);
+    return { accessToken: pair.accessToken, memberships };
+  }
+
+  /** Rotates the refresh token. Reuse of a consumed token revokes the family -- see refresh-tokens.ts. */
+  @Post("refresh")
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ accessToken: string }> {
+    const presented = readRefreshCookie(request);
+    const facts = clientFacts(request);
+
+    try {
+      const pair = await rotateRefreshToken(presented, facts.ip, facts.userAgent);
+      setRefreshCookie(response, pair.refreshToken);
+      return { accessToken: pair.accessToken };
+    } catch (error) {
+      // Every failure clears the cookie. A client holding a token that has been revoked -- including
+      // one revoked because somebody else replayed it -- must stop presenting it immediately.
+      clearRefreshCookie(response);
+      if (
+        error instanceof RefreshTokenInvalidError ||
+        error instanceof RefreshTokenReuseDetectedError ||
+        error instanceof RefreshTokenExpiredError ||
+        error instanceof MembershipNotActiveError
+      ) {
+        throw sessionEnded();
+      }
+      throw error;
+    }
+  }
+
+  /** Revokes the presented token's whole family. Idempotent: no cookie is still a successful logout. */
+  @Post("logout")
+  @HttpCode(204)
+  async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<void> {
+    const presented = (request.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
+    if (typeof presented === "string" && presented.length > 0) {
+      await revokeFamilyForToken(presented, "logout");
+    }
+    clearRefreshCookie(response);
+  }
+
+  /**
+   * Switches into another of the user's memberships. The target is validated against the
+   * memberships the *presented token's user* holds, so a membershipId belonging to somebody else is
+   * refused rather than honoured.
+   */
+  @Post("switch-tenant")
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  async switchTenant(
+    @Body() body: SwitchTenantDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ accessToken: string }> {
+    const presented = readRefreshCookie(request);
+    const facts = clientFacts(request);
+
+    try {
+      const pair = await switchTenant(presented, body.membershipId, facts.ip, facts.userAgent);
+      setRefreshCookie(response, pair.refreshToken);
+      return { accessToken: pair.accessToken };
+    } catch (error) {
+      if (error instanceof MembershipNotActiveError) {
+        // Deliberately not "no such membership": a membership the user does not hold and one that
+        // does not exist must be the same answer, or this endpoint enumerates membership ids. The
+        // session itself is still valid, so the cookie is left alone.
+        throw new UnauthorizedException("That workspace is not available for this account.");
+      }
+      clearRefreshCookie(response);
+      if (
+        error instanceof RefreshTokenInvalidError ||
+        error instanceof RefreshTokenReuseDetectedError ||
+        error instanceof RefreshTokenExpiredError
+      ) {
+        throw sessionEnded();
+      }
+      throw error;
+    }
+  }
+
+  /** The current session, from the validated access token. Never from anything the client sent. */
+  @Get("me")
+  @UseGuards(AuthGuard)
+  async me(@Req() request: AuthenticatedRequest): Promise<unknown> {
+    const claims = request.authClaims;
+
+    const user = await prisma.user.findUnique({
+      where: { id: claims.sub },
+      select: { id: true, fullName: true, phoneE164: true, email: true, locale: true },
+    });
+    if (!user) throw new UnauthorizedException("Not authenticated.");
+
+    return {
+      user,
+      membershipId: claims.membershipId,
+      tenantId: claims.tenantId,
+      role: claims.role,
+      memberships: await listActiveMemberships(claims.sub),
+
+      // DISPLAY HINT ONLY -- for hiding controls the user cannot use. It is derived server-side
+      // from `role` on every request, so it cannot disagree with enforcement at the moment it is
+      // produced, but it is sent to a client and is therefore a claim the client can modify.
+      //
+      // Nothing may authorise from it: not the client, and not a future server-side caller reading
+      // it back. Authorisation is @RequirePermission(capability, level) on the route, evaluated per
+      // request against the role in the validated token. A caller that branches on this for
+      // anything but rendering is a bug -- test/unit/permission-summary-is-display-only.spec.ts
+      // enumerates who may even import it.
+      permissions: permissionSummary(claims.role),
+    };
+  }
+}

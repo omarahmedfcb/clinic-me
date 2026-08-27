@@ -1,8 +1,21 @@
 import { Module } from "@nestjs/common";
+import { APP_INTERCEPTOR } from "@nestjs/core";
+import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
+import { AuthModule } from "./modules/auth/auth.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
 
+/**
+ * ActorContextInterceptor is registered globally, not per-route.
+ *
+ * It binds the actor every tenant-scoped write needs (SCHEMA-DECISIONS.md D16), and the failure
+ * mode of registering it per-route is that the route which forgot it fails at the database with an
+ * opaque "Audit: refusing to write ... with no actor bound" -- correct, but a long way from the
+ * missing decorator. Global means a new controller cannot forget. It is a no-op on routes with no
+ * authenticated claims, so /health and /auth/login pass straight through.
+ */
 @Module({
-  imports: [PrismaModule, HealthModule],
+  imports: [PrismaModule, HealthModule, AuthModule],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })
 export class AppModule {}

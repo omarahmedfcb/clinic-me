@@ -6,10 +6,26 @@ export interface AccessTokenClaims {
   membershipId: string;
   tenantId: string;
   role: MembershipRole;
-  /** Computed by the permission matrix -- Checkpoint 3 step (c). Threaded through as a plain
-   * value here so JWT mechanics stay decoupled from how permissions are derived. */
-  permissions: string[];
 }
+
+/**
+ * There is deliberately no `permissions` claim, and that was a decision rather than an omission.
+ *
+ * Permissions are derived from `role` through the §8 matrix (common/permissions.ts), so putting the
+ * derived list in the token would create a second copy of an answer the server can compute in a map
+ * lookup -- with its own lifetime, and no way for a reader to tell that a token is describing an
+ * older matrix than the one now in force. A permission change would take up to fifteen minutes to
+ * take effect and would do so invisibly.
+ *
+ * The level that settles it is `own` (ARCHITECTURE.md §8). A doctor's access to schedules is
+ * own-scoped, and a flat string list cannot say *whose* without encoding the scope into the text --
+ * at which point `"schedules:own"` is a two-field record with a colon in it and every consumer
+ * becomes a parser. `permissionLevel(role, capability)` returns `full | own | none` as a value, and
+ * `@RequirePermission("schedules", "own")` asks for it directly.
+ *
+ * `GET /auth/me` returns the derived list for the UI to hide controls with. That is a display hint,
+ * computed server-side per request, and it authorises nothing.
+ */
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const ALGORITHM = "HS256";
@@ -30,7 +46,6 @@ export async function issueAccessToken(claims: AccessTokenClaims): Promise<strin
     membershipId: claims.membershipId,
     tenantId: claims.tenantId,
     role: claims.role,
-    permissions: claims.permissions,
   })
     .setProtectedHeader({ alg: ALGORITHM })
     .setSubject(claims.sub)
@@ -52,7 +67,6 @@ export async function verifyAccessToken(token: string): Promise<AccessTokenClaim
       membershipId: payload["membershipId"] as string,
       tenantId: payload["tenantId"] as string,
       role: payload["role"] as MembershipRole,
-      permissions: payload["permissions"] as string[],
     };
   } catch (err) {
     if (err instanceof joseErrors.JWTExpired) {
