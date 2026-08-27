@@ -1,0 +1,128 @@
+import { useState } from "react";
+import { Button } from "../../design-system/Button.tsx";
+import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
+import { LanguageToggle } from "../auth/LanguageToggle.tsx";
+import { useSession } from "../auth/session.tsx";
+import { visibleNavItems } from "./navigation.ts";
+
+/**
+ * The authenticated shell: sidebar, header, tenant switcher, logout.
+ *
+ * The last screen in Phase 1, and the one that proves the auth work is real — a session that
+ * survives, a clinic name that changes when you switch, and a sidebar that differs by role.
+ *
+ * Nothing here sets a direction. The document carries `dir` and every rule is a logical property,
+ * so the English toggle mirrors the whole layout with no second stylesheet
+ * (`web-logical-properties.spec.ts` enforces that repo-wide).
+ */
+
+/** Maps a role to its Arabic/English label, falling back to the raw role rather than to nothing. */
+function roleLabel(role: string, t: (key: TranslationKey) => string): string {
+  const key = `shell.role.${role}` as TranslationKey;
+  const label = t(key);
+  return label === key ? role : label;
+}
+
+export function AppShell() {
+  const { t } = useLocale();
+  const { me, logout, switchTenant } = useSession();
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState(false);
+
+  const items = visibleNavItems(me.permissions);
+  const current = me.memberships.find((m) => m.membershipId === me.membershipId);
+  const others = me.memberships.filter((m) => m.membershipId !== me.membershipId);
+
+  async function onSwitch(membershipId: string): Promise<void> {
+    if (switching) return;
+    setSwitching(true);
+    setSwitchError(false);
+    const ok = await switchTenant(membershipId);
+    if (!ok) setSwitchError(true);
+    setSwitching(false);
+  }
+
+  return (
+    <div className="min-h-dvh bg-surface-sunken text-ink flex">
+      <aside className="hidden w-60 shrink-0 border-e border-border bg-surface md:flex md:flex-col">
+        <div className="px-5 py-4 border-b border-border">
+          <span className="text-lg font-semibold">Clinic OS</span>
+        </div>
+
+        <nav aria-label={t("shell.nav.sectionLabel")} className="flex-1 overflow-y-auto p-3">
+          <ul className="flex flex-col gap-1">
+            {items.map((item) => (
+              <li key={item.key}>
+                {/*
+                  A <span aria-disabled>, not an <a href="#">. None of these screens exist yet, and a
+                  link that goes nowhere is a bug report: the reviewer clicks it, nothing happens,
+                  and they cannot tell "not built" from "broken". The "قريبًا" badge says which.
+                */}
+                <span
+                  aria-disabled="true"
+                  className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-subtle cursor-default select-none"
+                >
+                  {t(item.key)}
+                  <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-[10px] text-ink-muted">
+                    {t("shell.nav.comingSoon")}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
+          <div className="min-w-0">
+            {/* The clinic name is the thing that must visibly change when the tenant switches. */}
+            <p className="truncate text-sm font-semibold">{current?.tenantName ?? "—"}</p>
+            <p className="truncate text-xs text-ink-muted">
+              {me.user.fullName} · {roleLabel(me.role, t)}
+            </p>
+          </div>
+
+          <div className="ms-auto flex items-center gap-2">
+            {others.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="hidden text-xs text-ink-muted sm:inline">{t("shell.switchClinic")}</span>
+                {others.map((membership) => (
+                  <Button
+                    key={membership.membershipId}
+                    variant="secondary"
+                    size="sm"
+                    loading={switching}
+                    onClick={() => void onSwitch(membership.membershipId)}
+                  >
+                    {membership.tenantName}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            <LanguageToggle inline />
+
+            <Button variant="ghost" size="sm" onClick={() => void logout()}>
+              {t("shell.logout")}
+            </Button>
+          </div>
+        </header>
+
+        {switchError && (
+          <p role="alert" className="border-b border-border bg-danger-soft px-4 py-2 text-sm text-danger">
+            {t("shell.switchClinic.failed")}
+          </p>
+        )}
+
+        <main className="flex-1 p-6">
+          <div className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8 text-center">
+            <h1 className="text-lg font-semibold">{t("shell.placeholder.title")}</h1>
+            <p className="mt-2 text-sm text-ink-muted">{t("shell.placeholder.body")}</p>
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
