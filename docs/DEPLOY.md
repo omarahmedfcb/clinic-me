@@ -1,0 +1,364 @@
+# Deploy — a brief for whoever stands up the server
+
+For a contractor with a fresh Linux VM and this repository. End state: the app reachable over HTTPS
+at a real hostname, seeded with synthetic data, backed up nightly, with a restore that has been
+tested rather than assumed.
+
+**This is not `docs/SETUP.md`.** That document is for a developer's laptop and is rehearsed on a
+clean machine. This one is for a server with a public IP, where several of SETUP.md's steps are
+actively wrong. Where they disagree, this document wins for servers and SETUP.md wins for laptops.
+
+**Status — what has actually been exercised, and what has not.** Be precise about this rather than
+trusting the document: a setup document is only load-bearing on a machine that has never seen the
+project, and this one has not met that machine yet.
+
+| | |
+|---|---|
+| The three images build | ✅ all three, on 2026-08-27 |
+| The stack starts, and `/health` answers through Caddy | ✅ `{"status":"ok","database":"reachable"}`, plus the SPA and a deep link at 200 |
+| Caddy sets `X-Forwarded-For` to the client address | ✅ upstream saw the client's address while the connection arrived from Caddy's |
+| Express resolves that header into `req.ip`, and that value reaches `audit_logs` | ✅ `forwarded-ip-audit.integration.spec.ts` |
+| An HTTP request end-to-end producing an audit row | ❌ **not possible yet** — no controller writes anything; `GET /health` is the only route. Closes with the auth endpoints |
+| The migrator applies migrations to an empty database, as a non-root user | ✅ 13 migrations, uid 1000 |
+| `clinic_os_app` is `rolsuper=f`, `rolbypassrls=f` after provisioning | ✅ |
+| The API container never receives `DATABASE_URL`, and no database port is published | ✅ both confirmed on the running stack |
+| TLS against a real hostname and a real Let's Encrypt certificate | ❌ **not verified** — the local run uses `SITE_ADDRESS=:80` |
+| Any of it on a Linux host, or on the eventual provider | ❌ **not verified** |
+| The backup script and the restore drill in §7 | ❌ **written, never run** |
+
+Nothing here is marked verified until it has been watched to happen. Treat
+step timings as estimates, and report anything that does not match — including the parts marked
+verified.
+
+---
+
+## 1. What you are deploying
+
+Four containers, defined in `docker-compose.server.yml`:
+
+| Service | Image | Role |
+|---|---|---|
+| `postgres` | `postgres:16` | The database. **No published ports** — reachable only inside the Docker network |
+| `migrate` | built, `migrator` target | Runs `prisma migrate deploy` and exits. The only thing that connects as the superuser |
+| `api` | built, `runtime` target | NestJS on :3000, internal only |
+| `web` | built, Caddy | Serves the SPA, proxies `/api`, terminates TLS. The only service on :80/:443 |
+
+Redis is deliberately absent. Nothing in Phase 1 reads `REDIS_PASSWORD`; BullMQ arrives in Phase 6.
+
+The SPA and API are **same-origin** — Caddy serves both under one hostname. That is why CORS stays
+off and why the refresh cookie is same-site by construction rather than by configuration.
+
+---
+
+## 2. Before you start
+
+- A Linux host with Docker Engine and the Compose plugin. 2 vCPU / 4 GB is comfortable.
+- A DNS `A` record pointing at the host **before first start**. Caddy requests a certificate on
+  boot; if the name does not resolve to this machine, the request fails and Let's Encrypt rate
+  limits repeated failures.
+- Ports 80 and 443 reachable from the internet. Port 80 is not optional — the ACME HTTP challenge
+  uses it even though nothing is served there afterwards.
+- **Nothing else.** Do not install Node, Postgres or `psql` on the host. Everything runs in
+  containers, and every `psql` command below runs *inside* one via `docker compose exec`.
+
+---
+
+## 3. ⚠ The trap: `clinic_os_app` has no password until you set one
+
+**This is the step most likely to cost you an afternoon.** Read it before you start, not after.
+
+The migration that creates the `clinic_os_app` role creates it **with no password**, deliberately —
+a password in a checked-in migration file is a committed secret (SCHEMA-DECISIONS.md D12/D13). On a
+laptop the integration suite's `globalSetup.ts` sets one on every test run, so a developer never
+sees this. **On a server nothing does it**, and the symptom is not "no password": it is the API
+failing to authenticate against its own database with a message that reads like a wrong credential.
+
+So after the first `migrate` run and before the API starts:
+
+```bash
+# The password must be byte-identical to the one inside APP_DATABASE_URL.
+#
+# `-e PGPASSWORD` is not optional, and omitting it is the second half of this trap. The compose
+# file sets --auth-local=scram-sha-256 (SCHEMA-DECISIONS.md D13), so Postgres demands a password
+# even for a connection made inside the container over its own local socket. Without it, psql waits
+# at an interactive "Password for user clinic_os:" prompt — which through `exec -T` looks like a
+# hang rather than a prompt. This document's first draft left it out, and running the brief is how
+# that was found.
+docker compose -f docker-compose.server.yml exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -c "ALTER ROLE clinic_os_app WITH PASSWORD '<the password from APP_DATABASE_URL>';"
+```
+
+Then confirm the role is what it must be — an ordinary role, not a superuser:
+
+```bash
+docker compose -f docker-compose.server.yml exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -c "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'clinic_os_app';"
+```
+
+`rolsuper` and `rolbypassrls` must both be `f`. If either is `t`, **stop** — every row-level
+security policy in the system is a no-op and the deployment is not safe to continue.
+
+---
+
+## 4. Secrets
+
+Four values, generated **on the server**, never on a laptop and never pasted into a chat, ticket or
+commit:
+
+```bash
+# database and app-role passwords (run twice)
+openssl rand -base64 36 | tr '+/' '-_' | tr -d '='
+# JWT signing secret (once, longer)
+openssl rand -base64 48 | tr '+/' '-_' | tr -d '='
+```
+
+The `tr` is not decoration: these values go inside connection-string URLs, and `+`, `/` or `@` in a
+password corrupts the URL and produces a failure that looks like a database problem.
+
+| Variable | Value |
+|---|---|
+| `POSTGRES_USER` | `clinic_os` |
+| `POSTGRES_PASSWORD` | secret 1 |
+| `POSTGRES_DB` | `clinic_os` |
+| `DATABASE_URL` | `postgresql://clinic_os:<secret 1>@postgres:5432/clinic_os?schema=public` |
+| `APP_DATABASE_URL` | `postgresql://clinic_os_app:<secret 2>@postgres:5432/clinic_os?schema=public` |
+| `JWT_SECRET` | secret 3 |
+| `SITE_ADDRESS` | the public hostname, e.g. `staging.example.com` |
+
+Note the host is `postgres`, not `localhost` — these are container-to-container connections.
+
+Secrets 1 and 2 must be **different from each other**. That separation is the entire point of the
+two roles: the app connects as `clinic_os_app`, never as the `DATABASE_URL` superuser.
+
+Put them in a file the compose command reads (`--env-file`), owned by root, mode `600`, outside the
+repository checkout. Do not commit it. `.gitignore` already covers `.env`, but a file named
+something else is not covered by anything.
+
+---
+
+## 5. First deploy
+
+**The first `up` is expected to fail, once.** It is not a mistake and not a broken compose file:
+the API cannot authenticate until §3 has been done, its health check fails, and Compose reports
+`dependency failed to start: container ... is unhealthy`. Do §3, then bring it up again. This is
+written out because the failure looks alarming and is the normal path.
+
+```bash
+git clone <repo> && cd clinic-os && git checkout develop
+
+# 1. Build, start Postgres, run migrations. The API will start and then fail its health check --
+#    expected, see above.
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env up -d --build
+
+# 2. The step nothing else does — see §3. Set the clinic_os_app password, then bring the stack
+#    up again: the API reconnects with a working credential and `web` starts behind it.
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env restart api
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env up -d
+
+# 3. Synthetic data. ARCHITECTURE.md §14: staging is synthetic only, never a production copy.
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
+  run --rm -e APP_DATABASE_URL -e DATABASE_URL migrate npm run seed
+```
+
+Verify:
+
+```bash
+curl -fsS https://<SITE_ADDRESS>/api/health && echo OK
+```
+
+Then open `https://<SITE_ADDRESS>` on a phone. That is the whole point of this environment.
+
+---
+
+## 6. Deploying a change
+
+Migrations run as a separate step **before** the new image goes live, and every migration must stay
+backward-compatible for one release (ARCHITECTURE.md §14, expand → migrate → contract). The compose
+file encodes the ordering; you only need to rebuild.
+
+```bash
+git pull
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env up -d --build
+```
+
+If `migrate` fails, the API does not start and the previous container keeps serving. That is
+intended: `depends_on: service_completed_successfully` is the gate.
+
+---
+
+## 7. Backups — what, how often, and how a restore is tested
+
+**This is the section that did not exist before, and the one to get right.** ARCHITECTURE.md §15
+sets the requirements; this is the concrete implementation for a single-host deployment.
+
+### What backs up
+
+| | |
+|---|---|
+| **Postgres** | The whole cluster. Everything of value is in it |
+| **Caddy's `/data` volume** | Certificates and the ACME account key. Not critical — re-issuable — but losing it means re-issuing on every restart, which Let's Encrypt rate-limits |
+| **The env file** | Separately, by whatever holds your other credentials. **Never into the same bucket as the database dump** — an attacker who gets the dump should not also get the key to everything else |
+| Application images | Nothing. They rebuild from Git |
+
+### How often
+
+For **staging**, which holds synthetic data only:
+
+- **Nightly `pg_dump`**, retained 7 days. That is proportionate: the data is regenerable with
+  `npm run seed`, and the thing being protected is the *procedure*, not the rows.
+
+For **production**, §15 requires more and the difference is not optional: continuous WAL archiving
+plus a nightly base backup, 30-day point-in-time recovery, encrypted at rest, **stored in a separate
+failure domain from the primary**. A nightly dump sitting on the same VM as the database is not a
+backup — one failed disk loses both.
+
+```bash
+#!/bin/sh
+# /usr/local/bin/clinic-os-backup — run from cron at 02:30, output to a log
+set -eu
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+DEST=/var/backups/clinic-os
+mkdir -p "$DEST"
+
+docker compose -f /opt/clinic-os/docker-compose.server.yml --env-file /etc/clinic-os.env \
+  exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom \
+  | gzip > "$DEST/clinic-os-$STAMP.dump.gz"
+
+# Fail loudly on an empty or absurdly small dump rather than retaining a file that is not a backup.
+SIZE=$(stat -c %s "$DEST/clinic-os-$STAMP.dump.gz")
+[ "$SIZE" -gt 100000 ] || { echo "Backup is only $SIZE bytes — refusing to treat this as a backup" >&2; exit 1; }
+
+find "$DEST" -name 'clinic-os-*.dump.gz' -mtime +7 -delete
+echo "$STAMP ok ($SIZE bytes)"
+```
+
+**Copy it off the host.** Whatever object storage the provider offers, with a lifecycle rule
+matching the retention above. A backup that never leaves the machine it protects is a snapshot.
+
+### How a restore is tested
+
+§15 requires **monthly restore drills, with the recovery time recorded**. An untested backup is not
+a backup. The drill restores into a scratch database on the same host — never over the live one:
+
+```bash
+# 1. Note the start time. The number you are measuring is how long recovery takes.
+date -u +%H:%M:%S
+
+# 2. Create a scratch database and restore the most recent dump into it.
+LATEST=$(ls -1t /var/backups/clinic-os/*.dump.gz | head -1)
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d postgres -c 'DROP DATABASE IF EXISTS restore_drill;'
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d postgres -c 'CREATE DATABASE restore_drill;'
+gunzip -c "$LATEST" | docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
+  exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres pg_restore -U "$POSTGRES_USER" -d restore_drill --no-owner
+
+# 3. Assert the restore is real, not merely successful.
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d restore_drill -c \
+  "SELECT (SELECT count(*) FROM tenants) AS tenants,
+          (SELECT count(*) FROM patients) AS patients,
+          (SELECT count(*) FROM appointments) AS appointments;"
+
+# 4. Note the finish time, then drop the scratch database.
+```
+
+**What "assert the restore is real" means.** `pg_restore` exiting 0 is not the check — it will
+happily restore an empty schema. Compare the counts against the live database. On a seeded staging
+environment they should be `2 / 200 / 1224` (`docs/PHASE-1.md` records the current figures; if they
+disagree, trust the live database and correct the document).
+
+**Record each drill** — date, dump timestamp, elapsed time, row counts, and anything that went
+wrong — in a running log. The elapsed time is the deliverable: it is the answer to "how long are we
+down", and nobody knows it until it has been measured.
+
+**One thing a `pg_dump` restore does not prove.** It restores schema and rows. It does not restore
+role passwords — `clinic_os_app` will exist without one in a fresh cluster, so a real recovery
+includes §3 again. Put that in the drill so it is not discovered during an outage.
+
+---
+
+## 7b. Two things that will bite you when you change dependencies
+
+Both were found by building these images rather than by reasoning about them, and both fail in
+ways that do not look like their cause.
+
+**Run `npm install` on Linux, not on Windows.** Adding `class-validator` and `class-transformer`
+from a Windows shell produced a `package-lock.json` that `npm ci` refuses on Linux — the
+`@emnapi/*` transitive dependencies of `@node-rs/argon2` resolved to different versions. The
+message is `EUSAGE ... package.json and package-lock.json are not in sync`, which reads like a
+mistake in `package.json` and is not. CI would have caught it (it runs `npm ci` on Ubuntu), but
+after a wasted build cycle. The fix, from the repo root:
+
+```bash
+docker run --rm -v "$PWD/apps/api:/w" -w /w node:24.13.0-bookworm-slim   npm install --package-lock-only
+```
+
+Then commit the lockfile. It stays valid on Windows — npm records every platform's optional
+dependencies — so this is a one-way improvement, not a trade.
+
+**`.dockerignore` is load-bearing, not tidiness.** Without it the build context was 432 MB and took
+82 seconds, because it carried both trees' `node_modules`. The real problem is subtler: the build
+stage runs `npm ci` and *then* `COPY apps/api/ ./`, so a `node_modules` in the context overwrites
+the freshly installed Linux dependencies with the host's — on Windows, native binaries that cannot
+execute in the image. The image builds successfully and fails at runtime. If you add a directory to
+either tree, check whether it belongs in `.dockerignore` first.
+
+---
+
+## 8. What you must not do
+
+Non-negotiable, each for a specific reason.
+
+**Production secrets never pass through a chat session, a ticket, or a commit.** Generate them on
+the server. If a value has been pasted into any of those, it is burned — rotate it rather than
+reason about who saw it.
+
+**The application never connects as `DATABASE_URL`.** That role is the migration superuser and has
+`BYPASSRLS`, which turns every row-level security policy in the system into a no-op. `client.ts`
+throws on startup rather than falling back to it, and the `migrate` container is separate from the
+`api` container specifically so the long-running process cannot hold that connection string. If you
+find yourself putting `DATABASE_URL` into the `api` service to fix something, the fix is wrong.
+
+**Never run `npm audit fix --force`.** It proposes `prisma@6.12.0`, a major downgrade that breaks
+the exact-version pin SCHEMA-DECISIONS.md D10 requires. The three advisories are known, accepted,
+and documented in SETUP.md; the remediation is an upstream bump, not a local flag.
+
+**Staging never holds a copy of production data** (ARCHITECTURE.md §14). Not a subset, not
+"anonymised", not for one afternoon of debugging. Staging has weaker access control by design, and
+the data is patient records under PDPL. Use `npm run seed`, which produces 200 realistic synthetic
+patients for exactly this.
+
+**Do not publish 5432 or 6379.** `docker-compose.yml` — the laptop file — does, because a developer
+needs them from the host. `docker-compose.server.yml` does not. If you find yourself adding a
+`ports:` entry to `postgres` to debug something, use `docker compose exec` instead.
+
+**Do not run containers as root.** The API and migrator images already drop to the `node` user. The
+Caddy container is the documented exception: its official image runs as root so it can bind 80/443
+and write its certificate store, and dropping privileges there breaks ACME renewal. That container
+holds no application code and no database credentials.
+
+---
+
+## 9. Known gaps, stated rather than left to be discovered
+
+**No CI deploy step.** CI builds and tests; it does not build images or push to a registry. This
+deployment builds from source on the host, which is fine for staging and wrong for production —
+production wants an image built once, tested, and promoted, not rebuilt per environment.
+
+**Rate limiting on auth endpoints is required by PHASE-1 §1 and does not exist.** Neither do the
+auth endpoints yet. Both land together.
+
+**No log aggregation or alerting.** Container logs go to the Docker daemon and nothing watches
+them. Acceptable for staging; name it now so it is not mistaken for done.
+
+**No PWA.** Deliberate and deferred. Opening the site in a phone browser needs only TLS and a URL,
+which this provides. A service worker can serve stale application code, which in a clinical system
+is a design decision rather than a plugin default.
+
+**The provider is not chosen.** ARCHITECTURE.md §14 still carries "Decision required", and PDPL
+residency (§2, §5) constrains production to Egypt while staging with synthetic data is unconstrained.
+§18b's portability requirement is what makes that a deploy change rather than a rewrite: nothing
+here is provider-specific except the DNS record and the object storage the backup script writes to.
