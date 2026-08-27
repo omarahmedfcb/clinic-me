@@ -439,6 +439,19 @@ production wants an image built once, tested, and promoted, not rebuilt per envi
 **Rate limiting on auth endpoints is required by PHASE-1 §1 and does not exist.** Neither do the
 auth endpoints yet. Both land together.
 
+**Auth rate limiting counts in memory, which makes this a single-instance deployment.**
+`@nestjs/throttler`'s default store is per-process. With one API container that is correct and
+cheap. **The moment a second instance is added it silently becomes wrong**: each process keeps
+its own counters, so an attacker gets the configured limit *per instance*, and a legitimate
+user's failures scatter across processes instead of accumulating. Nothing errors; the limit
+simply stops meaning what it says — the same shape as every other defect this project has
+found.
+
+The fix when scaling out is a shared store. Redis is already a locked decision for BullMQ
+(Phase 6) and is deliberately absent from this compose file today, so the sequence is: add
+Redis, point the throttler storage at it, *then* add the second API instance. Not the other
+way round. **Do not scale `api` past one replica before that is done.**
+
 **No log aggregation or alerting.** Container logs go to the Docker daemon and nothing watches
 them. Acceptable for staging; name it now so it is not mistaken for done.
 
