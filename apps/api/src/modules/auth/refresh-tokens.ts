@@ -57,7 +57,7 @@ async function resolveActiveMembership(userId: string, membershipId: string): Pr
   return rows[0] ?? null;
 }
 
-async function revokeFamily(familyId: string, reason: string): Promise<void> {
+export async function revokeFamily(familyId: string, reason: string): Promise<void> {
   await prisma.refreshToken.updateMany({
     where: { familyId, revokedAt: null },
     data: { revokedAt: new Date(), revokedReason: reason },
@@ -71,7 +71,6 @@ async function issueTokenPair(args: {
   membership: MembershipContext;
   ipAddress: string;
   userAgent: string;
-  permissions: string[];
 }): Promise<SessionPair> {
   const refreshToken = generateOpaqueToken();
   await prisma.refreshToken.create({
@@ -93,10 +92,26 @@ async function issueTokenPair(args: {
     membershipId: args.membership.membershipId,
     tenantId: args.membership.tenantId,
     role: args.membership.role,
-    permissions: args.permissions,
   });
 
   return { accessToken, refreshToken };
+}
+
+/**
+ * Revokes the whole family a presented token belongs to. This is logout.
+ *
+ * A family, not a token: logging out on one device must end the session, and the session is the
+ * chain of rotations, not the one token the client happens to be holding. Revoking a single row
+ * would leave any already-rotated descendant usable.
+ *
+ * Silent when the token is unrecognised. Logout is idempotent by nature -- a client with a stale
+ * or already-revoked cookie is trying to reach the state it is already in -- and reporting "no such
+ * token" would tell an unauthenticated caller whether a token value exists.
+ */
+export async function revokeFamilyForToken(presentedToken: string, reason: string): Promise<void> {
+  const row = await prisma.refreshToken.findUnique({ where: { tokenHash: hashToken(presentedToken) } });
+  if (!row) return;
+  await revokeFamily(row.familyId, reason);
 }
 
 /** Starts a brand new refresh-token family -- the first token issued after a successful login. */
@@ -105,7 +120,6 @@ export async function issueSession(
   membershipId: string,
   ipAddress: string,
   userAgent: string,
-  permissions: string[],
 ): Promise<SessionPair> {
   const membership = await resolveActiveMembership(userId, membershipId);
   if (!membership) throw new MembershipNotActiveError("That membership is not active for this user.");
@@ -117,7 +131,6 @@ export async function issueSession(
     membership,
     ipAddress,
     userAgent,
-    permissions,
   });
 }
 
@@ -125,7 +138,6 @@ async function rotate(
   presentedToken: string,
   ipAddress: string,
   userAgent: string,
-  permissions: string[],
   targetMembershipId?: string,
 ): Promise<SessionPair> {
   const tokenHash = hashToken(presentedToken);
@@ -169,7 +181,6 @@ async function rotate(
     membership,
     ipAddress,
     userAgent,
-    permissions,
   });
 }
 
@@ -178,9 +189,8 @@ export async function rotateRefreshToken(
   presentedToken: string,
   ipAddress: string,
   userAgent: string,
-  permissions: string[],
 ): Promise<SessionPair> {
-  return rotate(presentedToken, ipAddress, userAgent, permissions);
+  return rotate(presentedToken, ipAddress, userAgent);
 }
 
 /**
@@ -195,7 +205,6 @@ export async function switchTenant(
   targetMembershipId: string,
   ipAddress: string,
   userAgent: string,
-  permissions: string[],
 ): Promise<SessionPair> {
-  return rotate(presentedToken, ipAddress, userAgent, permissions, targetMembershipId);
+  return rotate(presentedToken, ipAddress, userAgent, targetMembershipId);
 }

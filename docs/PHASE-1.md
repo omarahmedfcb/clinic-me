@@ -79,6 +79,23 @@ No `PHASE-2.md` exists yet — this section exists so these aren't lost before i
 
 ---
 
+- **Any route granted at `"own"` ships with a test that the QUERY is scoped, not that the guard
+  allowed the request.** `@RequirePermission(capability, "own")` is an authorisation *floor*: it
+  decides whether the request may proceed, and it structurally cannot know which rows belong to the
+  caller. `PermissionGuard` reads a role from a token; it has never seen a `doctorId`.
+
+  So a doctor granted `"own"` access to schedules passes the guard for *every* schedule in the
+  tenant, and only the route's own `where` clause stops them reading a colleague's. If that clause
+  is missing, every test still passes: the guard allows the request because it is supposed to, the
+  response is a 200 because nothing errored, and the rows are somebody else's.
+
+  The assertion must therefore be **"the query returns nothing"**, not "the guard rejects". Two
+  actors, each with their own rows, and actor A's request for actor B's data comes back empty --
+  the same shape as `tenant-isolation-invariants.integration.spec.ts` uses one level up. Recorded
+  here now, while the reasoning is fresh, because the first such route does not exist yet: this is a
+  note for whoever writes it in Phase 2, and a comment on the decorator is the weakest guard this
+  project has used.
+
 ## 3. Endpoints
 
 ```

@@ -2,6 +2,7 @@ import "reflect-metadata";
 import "dotenv/config";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import cookieParser from "cookie-parser";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.ts";
 
@@ -53,6 +54,13 @@ async function bootstrap(): Promise<void> {
   if (corsOrigins.length > 0) {
     app.enableCors({ origin: corsOrigins, credentials: true });
   }
+
+  /**
+   * The refresh token is an httpOnly cookie, and Express 5 does not parse cookies on its own -- a
+   * request would arrive with `req.cookies` undefined and every refresh would read as "not
+   * authenticated". Registered before the routes so it applies to all of them.
+   */
+  app.use(cookieParser());
 
   /**
    * DTO validation at the boundary (CLAUDE.md, ARCHITECTURE.md §17). Global, so it cannot be

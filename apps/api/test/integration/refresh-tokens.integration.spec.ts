@@ -14,7 +14,6 @@ import { actorFor, createTestTenant, createTestUser, deleteTestTenant, deleteTes
 
 const IP = "127.0.0.1";
 const USER_AGENT = "jest";
-const PERMISSIONS: string[] = [];
 
 async function createMembership(tenantId: string, userId: string, status: "ACTIVE" | "SUSPENDED" = "ACTIVE") {
   const membershipId = randomUUID();
@@ -62,8 +61,8 @@ describe("refresh-tokens", () => {
   });
 
   test("issueSession then rotateRefreshToken produces a working new pair", async () => {
-    const session = await issueSession(userId, membershipA, IP, USER_AGENT, PERMISSIONS);
-    const rotated = await rotateRefreshToken(session.refreshToken, IP, USER_AGENT, PERMISSIONS);
+    const session = await issueSession(userId, membershipA, IP, USER_AGENT);
+    const rotated = await rotateRefreshToken(session.refreshToken, IP, USER_AGENT);
 
     const claims = await verifyAccessToken(rotated.accessToken);
     expect(claims.sub).toBe(userId);
@@ -72,25 +71,25 @@ describe("refresh-tokens", () => {
   });
 
   test("a consumed refresh token, replayed, revokes the entire family", async () => {
-    const session = await issueSession(userId, membershipA, IP, USER_AGENT, PERMISSIONS);
-    const rotatedOnce = await rotateRefreshToken(session.refreshToken, IP, USER_AGENT, PERMISSIONS);
+    const session = await issueSession(userId, membershipA, IP, USER_AGENT);
+    const rotatedOnce = await rotateRefreshToken(session.refreshToken, IP, USER_AGENT);
 
     // Replaying the already-consumed original token is the attack this defends against.
-    await expect(rotateRefreshToken(session.refreshToken, IP, USER_AGENT, PERMISSIONS)).rejects.toBeInstanceOf(
+    await expect(rotateRefreshToken(session.refreshToken, IP, USER_AGENT)).rejects.toBeInstanceOf(
       RefreshTokenReuseDetectedError,
     );
 
     // The requirement that matters: the family is revoked, not just the replayed token. The
     // *next* legitimate token in the chain -- otherwise perfectly valid, unexpired, never
     // presented before this point -- must also now be unusable.
-    await expect(rotateRefreshToken(rotatedOnce.refreshToken, IP, USER_AGENT, PERMISSIONS)).rejects.toBeInstanceOf(
+    await expect(rotateRefreshToken(rotatedOnce.refreshToken, IP, USER_AGENT)).rejects.toBeInstanceOf(
       RefreshTokenReuseDetectedError,
     );
   });
 
   test("switchTenant issues a token for a membership the user actually has", async () => {
-    const session = await issueSession(userId, membershipA, IP, USER_AGENT, PERMISSIONS);
-    const switched = await switchTenant(session.refreshToken, membershipB, IP, USER_AGENT, PERMISSIONS);
+    const session = await issueSession(userId, membershipA, IP, USER_AGENT);
+    const switched = await switchTenant(session.refreshToken, membershipB, IP, USER_AGENT);
 
     const claims = await verifyAccessToken(switched.accessToken);
     expect(claims.membershipId).toBe(membershipB);
@@ -98,22 +97,22 @@ describe("refresh-tokens", () => {
   });
 
   test("switchTenant refuses a membership the user does not have", async () => {
-    const session = await issueSession(userId, membershipA, IP, USER_AGENT, PERMISSIONS);
+    const session = await issueSession(userId, membershipA, IP, USER_AGENT);
     const someoneElsesMembershipId = randomUUID();
 
     await expect(
-      switchTenant(session.refreshToken, someoneElsesMembershipId, IP, USER_AGENT, PERMISSIONS),
+      switchTenant(session.refreshToken, someoneElsesMembershipId, IP, USER_AGENT),
     ).rejects.toBeInstanceOf(MembershipNotActiveError);
   });
 
   test("switchTenant refuses a tenant the user has no membership in at all", async () => {
-    const session = await issueSession(userId, membershipA, IP, USER_AGENT, PERMISSIONS);
+    const session = await issueSession(userId, membershipA, IP, USER_AGENT);
     const otherUserId = await createTestUser();
     const otherUsersMembershipInTenantC = await createMembership(tenantC, otherUserId);
 
     try {
       await expect(
-        switchTenant(session.refreshToken, otherUsersMembershipInTenantC, IP, USER_AGENT, PERMISSIONS),
+        switchTenant(session.refreshToken, otherUsersMembershipInTenantC, IP, USER_AGENT),
       ).rejects.toBeInstanceOf(MembershipNotActiveError);
     } finally {
       await withTenant(tenantC, actorFor(otherUserId), async (tx) => tx.membership.deleteMany({ where: { userId: otherUserId } }));
@@ -122,16 +121,16 @@ describe("refresh-tokens", () => {
   });
 
   test("a revoked membership cannot be switched to", async () => {
-    const session = await issueSession(userId, membershipA, IP, USER_AGENT, PERMISSIONS);
+    const session = await issueSession(userId, membershipA, IP, USER_AGENT);
 
     await expect(
-      switchTenant(session.refreshToken, membershipDSuspended, IP, USER_AGENT, PERMISSIONS),
+      switchTenant(session.refreshToken, membershipDSuspended, IP, USER_AGENT),
     ).rejects.toBeInstanceOf(MembershipNotActiveError);
   });
 
   test("issueSession refuses a membership that is not active", async () => {
     await expect(
-      issueSession(userId, membershipDSuspended, IP, USER_AGENT, PERMISSIONS),
+      issueSession(userId, membershipDSuspended, IP, USER_AGENT),
     ).rejects.toBeInstanceOf(MembershipNotActiveError);
   });
 });

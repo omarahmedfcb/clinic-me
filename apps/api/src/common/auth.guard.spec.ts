@@ -10,7 +10,6 @@ const CLAIMS = {
   membershipId: "membership-1",
   tenantId: "tenant-1",
   role: "DOCTOR" as const,
-  permissions: [],
 };
 
 function fakeContext(headers: Record<string, string | undefined>): {
@@ -48,7 +47,6 @@ describe("AuthGuard", () => {
       membershipId: CLAIMS.membershipId,
       tenantId: CLAIMS.tenantId,
       role: CLAIMS.role,
-      permissions: CLAIMS.permissions,
     })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(CLAIMS.sub)

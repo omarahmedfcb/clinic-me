@@ -74,3 +74,30 @@ export function permissionLevel(role: MembershipRole, capability: Capability): P
 export function hasAnyAccess(role: MembershipRole, capability: Capability): boolean {
   return permissionLevel(role, capability) !== NONE;
 }
+
+/**
+ * Every capability with the level this role holds for it. **A display hint, and nothing else.**
+ *
+ * Returned by `GET /auth/me` so the UI can hide controls a user cannot use. It is computed
+ * server-side per request from the same matrix `PermissionGuard` reads, so it cannot disagree with
+ * enforcement at the moment it is produced -- but it is sent to the client, and anything sent to a
+ * client is a claim the client can modify.
+ *
+ * **Never authorise from this.** Not on the server, obviously; but also not by reasoning "the UI
+ * hides the button, so the endpoint is safe". Authorisation is `@RequirePermission()` on the route,
+ * evaluated per request against the role in the validated token.
+ *
+ * **If this function ever gains a caller that branches on its result for anything but rendering,
+ * that is a bug in the caller.** It has exactly one legitimate consumer -- `GET /auth/me` -- and
+ * `permission-summary-is-display-only.spec.ts` asserts that, by scanning the source for any other
+ * import. A guard, a service, or a controller reading it is the shape of a permission check that
+ * looks present and enforces nothing.
+ *
+ * A map rather than a flat list because the middle level is real: `{ schedules: "own" }` says what
+ * `["schedules"]` cannot, and says it without encoding a scope into a string.
+ */
+export function permissionSummary(role: MembershipRole): Record<Capability, PermissionLevel> {
+  const summary = {} as Record<Capability, PermissionLevel>;
+  for (const capability of CAPABILITIES) summary[capability] = permissionLevel(role, capability);
+  return summary;
+}

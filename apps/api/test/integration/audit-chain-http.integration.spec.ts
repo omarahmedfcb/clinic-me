@@ -108,7 +108,6 @@ describe("the audit chain closes over a real HTTP request", () => {
       membershipId: randomUUID(),
       tenantId: fixture.tenantId,
       role: "DOCTOR",
-      permissions: [],
     });
   });
 
@@ -147,8 +146,19 @@ describe("the audit chain closes over a real HTTP request", () => {
   });
 
   test("a client cannot forge its address by prepending one to the header", async () => {
-    // "forged, real" -- with one trusted hop, the rightmost untrusted entry wins. Without the hop
-    // count (trust proxy: true) the forged value would be written to an append-only table.
+    // The more important of the two break-proofs on this file, and the reason `trust proxy` takes a
+    // hop count rather than `true`.
+    //
+    // X-Forwarded-For is a client-supplied header. With `trust proxy: true`, Express believes the
+    // LEFTMOST entry -- so a caller sending "203.0.113.5, <their real address>" has the address of
+    // their choosing written into audit_logs. That table is append-only by trigger (D5): there is
+    // no UPDATE and no DELETE, for any role, ever. A forged entry is therefore not a wrong value
+    // that can be corrected later; it is a permanently corrupted audit trail, and it is
+    // indistinguishable from a true one after the fact.
+    //
+    // With one trusted hop, the rightmost untrusted entry wins -- the address the trusted proxy
+    // actually observed -- and anything the client prepended is discarded. Verified by breaking it:
+    // switching this app to `trust proxy: true` makes this test receive 203.0.113.5.
     const patientId = randomUUID();
     expect(await postPatient(patientId, `203.0.113.5, ${CLIENT_IP}`)).toBe(201);
     expect(await auditIpFor(patientId)).toBe(CLIENT_IP);
