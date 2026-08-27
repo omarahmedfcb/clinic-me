@@ -24,7 +24,9 @@ project, and this one has not met that machine yet.
 | The API container never receives `DATABASE_URL`, and no database port is published | ✅ both confirmed on the running stack |
 | TLS against a real hostname and a real Let's Encrypt certificate | ❌ **not verified** — the local run uses `SITE_ADDRESS=:80` |
 | Any of it on a Linux host, or on the eventual provider | ❌ **not verified** |
-| The backup script and the restore drill in §7 | ❌ **written, never run** |
+| The restore drill in §7 | ✅ run 2026-08-27 — 5s, counts identical to live |
+| Recovery into a *fresh* cluster (§7c) | ✅ proven, including that the obvious order silently half-restores |
+| The nightly backup script on a cron | ❌ **written, never scheduled** — the drill was run by hand |
 
 Nothing here is marked verified until it has been watched to happen. Treat
 step timings as estimates, and report anything that does not match — including the parts marked
@@ -158,8 +160,13 @@ docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env restar
 docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env up -d
 
 # 3. Synthetic data. ARCHITECTURE.md §14: staging is synthetic only, never a production copy.
+#
+#    --entrypoint is NOT optional. Without it the arguments are APPENDED to the image's entrypoint,
+#    producing `npx prisma migrate deploy npm run seed`, which prisma ignores: it prints "No
+#    pending migrations to apply", exits 0, and seeds nothing. The first draft of this document had
+#    it wrong, and the failure looked exactly like success.
 docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
-  run --rm -e APP_DATABASE_URL -e DATABASE_URL migrate npm run seed
+  run --rm --entrypoint npm -e APP_DATABASE_URL -e DATABASE_URL migrate run seed
 ```
 
 Verify:
@@ -274,9 +281,70 @@ disagree, trust the live database and correct the document).
 wrong — in a running log. The elapsed time is the deliverable: it is the answer to "how long are we
 down", and nobody knows it until it has been measured.
 
-**One thing a `pg_dump` restore does not prove.** It restores schema and rows. It does not restore
-role passwords — `clinic_os_app` will exist without one in a fresh cluster, so a real recovery
-includes §3 again. Put that in the drill so it is not discovered during an outage.
+### Drill result — run 2026-08-27
+
+First actual run, against the local stack seeded with `npm run seed`.
+
+| | |
+|---|---|
+| Dump size | 489,926 bytes gzipped (size guard passed) |
+| **Elapsed, dump to verified restore** | **5 seconds** |
+| Live | 2 tenants, 200 patients, 1,224 appointments, 5,469 audit_logs |
+| Restored into `restore_drill` | identical on all four |
+
+Five seconds is not a useful prediction for production — 200 patients on a laptop. It is a
+*procedure* that has now been executed, which is the thing that did not exist before.
+
+---
+
+## 7c. Recovering into a fresh cluster — the order matters, and the obvious order is wrong
+
+The drill above restores into a scratch database **in the same cluster**, so the `clinic_os_app`
+role is already there. A real recovery is onto a new machine, and that is a different problem.
+
+**What a `pg_dump` restore brings back, verified by doing it:** the schema, every row, **30 RLS
+policies, 30 tables with RLS enabled, 33 triggers** (audit and append-only) and **2 generated
+columns**. The security configuration survives intact — which is worth knowing, because the
+opposite would be a silent security regression on recovery.
+
+**What it does not bring back: the role.** An earlier draft of this document said `clinic_os_app`
+"will exist without a password". That was wrong, and the truth is worse: roles are cluster-level and
+a database dump contains none, so **the role does not exist at all**. `pg_restore` reports 42
+failures, all of them `role "clinic_os_app" does not exist` on `GRANT` statements, and then the
+application cannot start:
+
+```
+psql: error: ... FATAL:  role "clinic_os_app" does not exist
+```
+
+**Do not fix this by migrating first and restoring data only.** It is the obvious move — run
+`prisma migrate deploy` to create the role and grants, then `pg_restore --data-only` — and it fails
+in the worst available way. Tried on 2026-08-27: **13 errors**, foreign keys violated by COPY
+ordering and duplicate keys in `_prisma_migrations`, leaving **2 tenants, 0 patients and 5,469
+audit_logs**. Not a clean failure — a partially populated database that answers queries and looks
+alive.
+
+**Create the role first, then restore everything.** Verified: **0 errors**, all four counts correct,
+3 seconds, and the application role connects with RLS failing closed.
+
+```bash
+# 1. On the new cluster, before restoring anything. NOSUPERUSER and NOBYPASSRLS are not optional:
+#    a recovered database whose app role bypasses RLS is a tenant-isolation failure, not a recovery.
+psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c   "CREATE ROLE clinic_os_app WITH LOGIN PASSWORD '<secret 2>' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;"
+
+# 2. Restore the whole dump. The GRANTs now find their role and it completes cleanly.
+gunzip -c <dump> | pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner
+
+# 3. Prove the recovery, do not assume it. Counts against what the dump should hold, and then the
+#    check that matters: RLS still refuses an unbound session.
+psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c   "SELECT (SELECT count(*) FROM pg_policies WHERE schemaname='public') AS policies,
+          (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal) AS triggers;"
+PGPASSWORD='<secret 2>' psql -U clinic_os_app -d "$POSTGRES_DB" -c "SELECT count(*) FROM patients;"
+```
+
+That last query must return **0**. It is the whole tenant-isolation model answering: no tenant bound,
+no rows. A non-zero count means RLS did not come back and the recovered database is not safe to
+serve.
 
 ---
 
@@ -308,7 +376,8 @@ not accepted by the newer. Upgrading npm inside the container first produced a l
 accept:
 
 ```bash
-docker run --rm -v "$PWD/apps/api:/w" -w /w node:24.13.0-bookworm-slim \n  sh -c 'npm i -g npm@latest && npm install --package-lock-only --include=optional'
+docker run --rm -v "$PWD/apps/api:/w" -w /w node:24.13.0-bookworm-slim \
+  sh -c 'npm i -g npm@latest && npm install --package-lock-only --include=optional'
 ```
 
 Verify with a real `npm ci` rather than `--dry-run`. The dry-run passed on the version that CI

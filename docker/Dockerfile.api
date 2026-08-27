@@ -56,7 +56,23 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./prisma.config.ts
+
+# `src/` is here because this image also runs the seed, and prisma/seed/ imports the real
+# application code -- src/prisma/client.ts, withTenant(), the tenant-scoping extension. That is
+# deliberate on the seed's part (there is no seed-only write path, SCHEMA-DECISIONS.md D16) and it
+# means the seed cannot run from an image carrying only prisma/. Without this the seed fails with
+# ERR_MODULE_NOT_FOUND on file:///app/src/prisma/client.ts.
+COPY --from=build /app/src ./src
+
 USER node
+
+# The default is migrations. The seed overrides it:
+#   docker compose run --rm --entrypoint npm migrate run seed
+#
+# Overriding the ENTRYPOINT is not optional. `run migrate npm run seed` APPENDS to the entrypoint,
+# producing `npx prisma migrate deploy npm run seed` -- which prisma ignores. It prints "No pending
+# migrations to apply", exits 0, and seeds nothing. A command that silently does the wrong thing and
+# reports success is worse than one that fails, so it is spelled out here and in DEPLOY.md §5.
 ENTRYPOINT ["npx", "prisma", "migrate", "deploy"]
 
 
