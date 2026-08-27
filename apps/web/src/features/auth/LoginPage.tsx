@@ -5,6 +5,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "./LanguageToggle.tsx";
 import { login } from "./login-api.ts";
+import { fetchMe, type CurrentUser } from "./session.tsx";
 
 /**
  * The login screen. One screen: identifier, password, submit, error, loading. Nothing else.
@@ -42,7 +43,7 @@ function fieldErrors(identifier: string, password: string): { identifier?: Trans
   };
 }
 
-export function LoginPage() {
+export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: CurrentUser) => void }) {
   // Reactive, not the module-level `t`: that one is bound to Arabic at import time, so the toggle
   // would flip the direction and leave every string in the language it started in.
   const { t } = useLocale();
@@ -81,12 +82,19 @@ export function LoginPage() {
     try {
       const result = await login(identifier, password);
       if (result.ok) {
-        // The shell is the next screen and is not built yet. Deliberately nothing here beyond
-        // clearing the password: leaving it in a field after a successful login is a shoulder-
-        // surfing problem on a shared reception workstation.
+        // Cleared before anything else: leaving a password in a field after a successful sign-in is
+        // a shoulder-surfing problem on a shared reception workstation.
         setPassword("");
+
+        const me = await fetchMe(result.data.accessToken);
+        if (me === null) {
+          // A token that will not identify itself is not a session. Treat it as a server problem
+          // rather than dropping the user into a shell with an empty header.
+          setFormError("login.error.server");
+          return;
+        }
         setFormError(undefined);
-        window.alert(t("login.success"));
+        onSignedIn(result.data.accessToken, me);
         return;
       }
       setFormError(result.messageKey);

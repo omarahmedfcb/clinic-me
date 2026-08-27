@@ -210,7 +210,7 @@ describe("string catalogue", () => {
     // deliberate act rather than a half-English interface nobody chose.
     const translated = ALL_TRANSLATION_KEYS.filter((key) => !missingKeys("en").includes(key)).sort();
     const expected = ALL_TRANSLATION_KEYS.filter(
-      (key) => key.startsWith("login.") || key.startsWith("language."),
+      (key) => key.startsWith("login.") || key.startsWith("language.") || key.startsWith("shell."),
     ).sort();
 
     expect(translated).toEqual(expected);

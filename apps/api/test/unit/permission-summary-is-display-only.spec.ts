@@ -26,6 +26,12 @@ const ALLOWED = new Set([
   path.join("src", "common", "permissions.ts"),
   path.join("src", "common", "permissions.spec.ts"),
   path.join("test", "unit", "permission-summary-is-display-only.spec.ts"),
+
+  // Added 2026-08-27, and worth justifying rather than waving through: this spec asserts that the
+  // shell's SIDEBAR follows the matrix instead of a second hand-kept copy of it. That is display
+  // behaviour being tested against the matrix -- the legitimate use -- not authorisation. It would
+  // not be legitimate for a file that decided whether a request may proceed.
+  path.join("test", "unit", "shell-navigation.spec.ts"),
 ]);
 
 const API_ROOT = path.resolve(__dirname, "..", "..");
