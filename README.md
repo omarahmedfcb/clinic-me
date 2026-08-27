@@ -53,6 +53,7 @@ There is no root `package.json` and no npm workspace; all Node commands run from
 | | |
 |---|---|
 | [`docs/SETUP.md`](docs/SETUP.md) | Getting it running on a new machine |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Standing up a server — containers, TLS, backups, restore drills |
 | [`CLAUDE.md`](CLAUDE.md) | Working agreement, locked decisions, rules that are never broken |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Full design, schema, state machines, security model |
 | [`docs/SCHEMA-DECISIONS.md`](docs/SCHEMA-DECISIONS.md) | Numbered record of every schema decision and why |
