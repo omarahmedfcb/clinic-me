@@ -299,6 +299,25 @@ docker run --rm -v "$PWD/apps/api:/w" -w /w node:24.13.0-bookworm-slim   npm ins
 Then commit the lockfile. It stays valid on Windows — npm records every platform's optional
 dependencies — so this is a one-way improvement, not a trade.
 
+**And use a current npm when you do, because the npm version matters too.** The first attempt at
+this fix regenerated the lockfile with the npm bundled in `node:24.13.0-bookworm-slim` (11.6.2),
+and CI — whose `setup-node` installs a newer npm — still rejected it, asking for
+`@emnapi/core@1.11.3` where the lockfile recorded `1.10.0`. Two npm versions resolve the optional
+peer dependencies of `@node-rs/argon2` differently, and the lockfile written by the older one is
+not accepted by the newer. Upgrading npm inside the container first produced a lockfile that both
+accept:
+
+```bash
+docker run --rm -v "$PWD/apps/api:/w" -w /w node:24.13.0-bookworm-slim \n  sh -c 'npm i -g npm@latest && npm install --package-lock-only --include=optional'
+```
+
+Verify with a real `npm ci` rather than `--dry-run`. The dry-run passed on the version that CI
+then rejected.
+
+The reason this is recoverable rather than dangerous is that **CI runs `npm ci` on Linux**, so this
+class of problem is always caught before a merge. It caught it twice here. What it costs is a
+round trip, which is why the recipe is written down.
+
 **`.dockerignore` is load-bearing, not tidiness.** Without it the build context was 432 MB and took
 82 seconds, because it carried both trees' `node_modules`. The real problem is subtler: the build
 stage runs `npm ci` and *then* `COPY apps/api/ ./`, so a `node_modules` in the context overwrites
