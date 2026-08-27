@@ -79,6 +79,45 @@ No `PHASE-2.md` exists yet — this section exists so these aren't lost before i
 
 ---
 
+- **The super admin console is deferred on purpose, and this is the decision rather than the
+  omission.** It appears in §2's out-of-scope list, which reads like everything else there —
+  something that has not been reached yet. It is not: it is something we have decided not to build
+  for a while, for reasons that will still hold when somebody next asks.
+
+  **Tenant creation stays a script until there are more than ten clinics.** ARCHITECTURE.md §18
+  already says so ("create tenants with a script until there are more than ten"); restating it here
+  is to make it read as a choice. Ten clinics is perhaps twenty minutes of running a script in
+  total, against a screen that needs a form, validation, an audit path and a review. The script is
+  also the safer instrument while the shape of a tenant is still moving.
+
+  **The console's real job is subscription state** — who is trialling, who is active, who is past
+  due, and what plan limits apply. `subscriptions`, `usage_records`, `usage_alerts` and `invoices`
+  all exist and are all empty (PHASE-1 §1 creates them deliberately). **A console built today would
+  show two clinics and a create button**, which is a screen that looks like a product and answers no
+  question anybody has.
+
+  **It is scheduled after Phase 5, not before.** It serves the founder; the clinic-facing work
+  serves the customer, and the customer is what stands between this and a pilot. Building the
+  founder's dashboard before the clinic's queue board is the kind of ordering that feels productive
+  and delays revenue.
+
+  **Two things it must have on the day it is built**, from ARCHITECTURE.md §6's Super Admin
+  isolation — both are stricter than "we will be careful":
+
+  1. **A platform admin has no default read access to clinical data.** Not "should not" — does not.
+     Reaching it requires an `access_grants` row carrying a written reason and an expiry of at most
+     24 hours, an `audit_logs` entry at grant time *and on every subsequent clinical read*, and
+     notification to the clinic owner. Metadata, subscription state and aggregate usage are
+     unrestricted; patient records never are.
+  2. **`BREAK_GLASS_ACCESS` already exists in `AuditAction` and is still emitted by nothing.** It
+     was added for exactly this and remains unused, which is the correct state today and would be a
+     defect the moment a support path exists without it. The same applies to D21's platform-admin
+     password recovery, which is the other user of that action.
+
+  Both belong to a broader property the founder needs to be able to state honestly in a sales or
+  PDPL conversation: **our staff cannot read your records.** A console that quietly makes that false
+  is a worse outcome than not having a console.
+
 - **Any route granted at `"own"` ships with a test that the QUERY is scoped, not that the guard
   allowed the request.** `@RequirePermission(capability, "own")` is an authorisation *floor*: it
   decides whether the request may proceed, and it structurally cannot know which rows belong to the
