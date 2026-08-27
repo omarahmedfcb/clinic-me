@@ -79,6 +79,37 @@ No `PHASE-2.md` exists yet — this section exists so these aren't lost before i
 
 ---
 
+- **What clinics actually run, and what that means for the PWA.** Clinic staff use a **browser** —
+  Chrome or Safari, on Windows, macOS, iPhone or Android. Nothing is installed at a clinic, and
+  patients install nothing at all. Linux appears throughout `docs/DEPLOY.md` because it is the
+  *server's* operating system; no clinic ever sees it. Reception is typically a Windows desktop;
+  the founder expects doctors on **iPhone first**, Android later.
+
+  **No install prompt will ever appear on iPhone, and that is Apple's decision, not a gap in our
+  work.** Safari does not implement `beforeinstallprompt` — there is no event to intercept and no
+  button we can render that triggers installation. On iOS the user taps **Share → Add to Home
+  Screen**, by hand. On Android Chrome the prompt does fire and can be handled normally, so the two
+  platforms will behave differently forever and no amount of engineering closes that.
+
+  **So iPhone installation is an onboarding and training step, not an engineering one.** It belongs
+  on the pilot onboarding checklist — a person showing a doctor the three taps, once — alongside
+  the WhatsApp number connection. Treating it as a bug to be fixed later would mean waiting for
+  something that is never going to arrive.
+
+  **The manifest still matters on iOS, even with no prompt.** Once a page is added to the home
+  screen, the manifest controls the icon, the short name under it, and whether it opens standalone
+  or inside browser chrome. Without one, a doctor gets a screenshot-thumbnail icon, the `<title>`
+  as a label, and Safari's address bar on every launch — which reads as "a bookmark", not "an app".
+
+  **We deliberately have neither a manifest nor a service worker today**, and the reason is the
+  service worker rather than the manifest. **A service worker can serve stale application code**,
+  and in a clinical system that is a design decision rather than a plugin default: a cached bundle
+  from before a fix means a doctor sees old behaviour with no indication that they are looking at
+  yesterday's build. Adding one requires deciding the cache strategy first — what may be served
+  stale, what must never be, and how a client is forced forward — and that is a Phase 2+ decision
+  with a review, not a `vite-plugin-pwa` line. The manifest alone is small and could ship earlier;
+  it just buys little on its own until installation is part of onboarding.
+
 - **The super admin console is deferred on purpose, and this is the decision rather than the
   omission.** It appears in §2's out-of-scope list, which reads like everything else there —
   something that has not been reached yet. It is not: it is something we have decided not to build

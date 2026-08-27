@@ -52,6 +52,24 @@ off and why the refresh cookie is same-site by construction rather than by confi
 
 ---
 
+## 1b. Linux is the server's operating system. No clinic ever sees it.
+
+Stated explicitly because this document talks about Linux on almost every page and a reader
+skimming it could reasonably infer that a clinic needs one. **They do not.** Nothing is installed at
+a clinic at all.
+
+| | |
+|---|---|
+| **The server** | One Linux host, running Docker. Reachable only by the contractor and by HTTPS |
+| **The clinic** | A web browser. Chrome or Safari, on Windows, macOS, iPhone or Android |
+| **The patient** | Nothing. Patients install nothing (CLAUDE.md) |
+
+Reception typically has a Windows desktop; doctors are expected to use iPhone first and Android
+later. The only clinic-side requirements are a modern browser and internet during clinic hours
+(ARCHITECTURE.md §19 lists that second one as an assumption the pilot depends on).
+
+---
+
 ## 2. Before you start
 
 - A Linux host with Docker Engine and the Compose plugin. 2 vCPU / 4 GB is comfortable.
@@ -455,7 +473,7 @@ way round. **Do not scale `api` past one replica before that is done.**
 **No log aggregation or alerting.** Container logs go to the Docker daemon and nothing watches
 them. Acceptable for staging; name it now so it is not mistaken for done.
 
-**No PWA.** Deliberate and deferred. Opening the site in a phone browser needs only TLS and a URL,
+**No PWA.** Deliberate and deferred — see the carry-forward note in  §2b for the full reasoning, including why no install prompt will ever appear on iPhone. Opening the site in a phone browser needs only TLS and a URL,
 which this provides. A service worker can serve stale application code, which in a clinical system
 is a design decision rather than a plugin default.
 
