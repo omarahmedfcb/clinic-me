@@ -32,6 +32,34 @@ const AR = {
   "appointment.status.CANCELLED": "ملغي",
   "appointment.status.NO_SHOW": "لم يحضر",
 
+  // ---- login -------------------------------------------------------------------------------
+  "login.title": "تسجيل الدخول",
+  "login.subtitle": "ادخل بياناتك للدخول إلى نظام العيادة",
+  "login.phone.label": "رقم الموبايل",
+  "login.phone.hint": "اكتب رقم الموبايل المسجّل — مثال: 01001234567",
+  "login.password.label": "كلمة المرور",
+  "login.submit": "دخول",
+  "login.submitting": "جارٍ الدخول",
+
+  // One message for a wrong password AND for an account that does not exist. The API returns the
+  // same 401 for both on purpose; a distinct message here would hand back exactly what it hides.
+  "login.error.invalid": "رقم الموبايل أو كلمة المرور غير صحيحة",
+  "login.error.rateLimited": "محاولات دخول كثيرة. من فضلك انتظر ربع ساعة ثم حاول مرة أخرى، أو تواصل مع مسؤول العيادة",
+  "login.error.network": "تعذّر الاتصال بالخادم. تحقّق من الاتصال ثم حاول مرة أخرى",
+  "login.error.server": "حدث خطأ غير متوقع. حاول مرة أخرى",
+  "login.error.phoneRequired": "اكتب رقم الموبايل",
+  "login.error.passwordRequired": "اكتب كلمة المرور",
+  "login.success": "تم تسجيل الدخول",
+
+  // Plain text, not a link. There is no self-service reset yet: admin-initiated reset arrives
+  // with the users screen in Phase 2, and the OTP path in D21 waits on WhatsApp in Phase 6. A
+  // link to a flow that does not exist is worse than a sentence telling you who to ask.
+  "login.forgotPassword": "نسيت كلمة المرور؟ تواصل مع مسؤول العيادة",
+
+  "language.toggle.toEnglish": "EN",
+  "language.toggle.toArabic": "ع",
+  "language.toggle.label": "تغيير اللغة",
+
   "common.close": "إغلاق",
   "common.cancel": "إلغاء",
   "common.confirm": "تأكيد",
@@ -46,9 +74,46 @@ export type TranslationKey = keyof typeof AR;
  * Catalogues by locale. `en` is intentionally empty — see the note above. Typed as a partial map so
  * that adding an English string later is an ordinary edit rather than a change of shape.
  */
+/**
+ * English, for the login screen only.
+ *
+ * Deliberately partial. The language toggle on the login page would otherwise render raw keys —
+ * `login.title` instead of a heading — and a switcher that produces keys is worse than no switcher.
+ * So the screen that has the toggle is translated, and nothing else is, and this comment is the
+ * record of that being a decision rather than an unfinished job.
+ *
+ * **Adding a toggle to any other screen means translating that screen first.** The test in
+ * `test/unit/web-locale.spec.ts` asserts exactly which keys English has, so extending it is a
+ * deliberate act with a failing test in the way.
+ */
+const EN: Partial<Record<TranslationKey, string>> = {
+  "login.title": "Sign in",
+  "login.subtitle": "Enter your details to access the clinic system",
+  "login.phone.label": "Mobile number",
+  "login.phone.hint": "Enter your registered mobile number — for example 01001234567",
+  "login.password.label": "Password",
+  "login.submit": "Sign in",
+  "login.submitting": "Signing in",
+
+  // One message for a wrong password AND for an account that does not exist, in both languages.
+  "login.error.invalid": "The mobile number or password is incorrect",
+  "login.error.rateLimited":
+    "Too many sign-in attempts. Please wait fifteen minutes and try again, or contact your clinic administrator",
+  "login.error.network": "Could not reach the server. Check your connection and try again",
+  "login.error.server": "Something went wrong. Please try again",
+  "login.error.phoneRequired": "Enter your mobile number",
+  "login.error.passwordRequired": "Enter your password",
+  "login.success": "Signed in",
+  "login.forgotPassword": "Forgotten your password? Contact your clinic administrator",
+
+  "language.toggle.toEnglish": "EN",
+  "language.toggle.toArabic": "ع",
+  "language.toggle.label": "Change language",
+};
+
 const CATALOGUES: Record<Locale, Partial<Record<TranslationKey, string>>> = {
   ar: AR,
-  en: {},
+  en: EN,
 };
 
 /**

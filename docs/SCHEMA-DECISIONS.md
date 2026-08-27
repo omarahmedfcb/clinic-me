@@ -1176,3 +1176,195 @@ option, not a rebuilt document pipeline.
 ## Standing instruction
 
 Continue stopping at ambiguities rather than assuming. Four of the nine questions above were real defects in the architecture document; guessing at them would have cost a migration against live patient data. Flagging beats guessing every time, even when it feels slow.
+
+---
+
+## D21 — Password reset: OTP to the user, notification to the clinic admin
+
+**Designed 2026-08-27. NOT IMPLEMENTED. Nothing in this section exists in code.**
+This is a proposal for the founder to accept, amend or reject. It is written up
+rather than built because the security properties differ sharply depending on
+answers that look like details, and picking one quietly would be the expensive
+kind of mistake.
+
+### The question that has to be settled first
+
+**Is the clinic admin's email a second factor, or a notification?** The founder
+asked for both an OTP to the user's phone and an email to the clinic admin.
+Those are two different systems:
+
+| | **Notification** (recommended) | **Second factor** |
+|---|---|---|
+| Reset completes when | the user enters the OTP | the user enters the OTP **and** the admin approves |
+| Protects against | a stolen phone being used *unnoticed* | a stolen phone at all |
+| Fails when | nothing — the reset works, the email is a record | the admin is asleep, on leave, or the mailbox is wrong |
+| Receptionist locked out at 8am | back in within a minute | waits for the clinic owner to wake up |
+
+**Recommendation: notification, not a second factor.** The threat it defends
+against is an attacker holding the user's phone. Requiring admin approval does
+stop that — but it converts every ordinary forgotten password into a two-person
+workflow, in a clinic where the person who forgot is the receptionist and the
+approver is a doctor currently seeing a patient. The predictable outcome is that
+the admin approves without reading, which is a second factor in form and not in
+substance, or that staff route around the system by sharing accounts. Shared
+accounts destroy the audit trail D16 and D17 exist to produce, so a control that
+encourages them is worse than the risk it removes.
+
+The email is therefore a **detection** control rather than a preventive one: it
+makes an illegitimate reset visible, quickly, to somebody who would notice —
+which is what actually catches a stolen phone. It must say what happened, when,
+from which IP, and how to revoke the session. Not merely "a password was reset".
+
+**One exception worth accepting:** require approval for OWNER and ADMIN resets.
+Those accounts can add users, change permissions and read the audit log; the
+population is tiny; and the people who must approve are each other. The cost
+falls on the two roles least likely to be locked out mid-clinic.
+
+### The attack that matters is not the money
+
+Read this before the cost table, because somebody reading only the money will
+under-protect this endpoint.
+
+An unlimited reset endpoint lets an attacker **spam a real person's phone until
+they block the clinic's WhatsApp number.** That is worse than any bill. A
+blocked number breaks appointment reminders for *every patient of that clinic*,
+it is the clinic's own WABA so the block is against their brand, and the clinic
+cannot easily undo it — the patient has to unblock, one patient at a time.
+
+Making the clinic pay for messages is the second attack and the cheaper one to
+recover from: an invoice can be credited. A destroyed messaging channel cannot.
+The rate limits below exist for the first reason; the spend cap is a bonus.
+
+### Delivery cost, and who pays
+
+Checked 2026-08-27. Rates move — Meta updates its card quarterly.
+
+| Channel | Cost per OTP | Notes |
+|---|---|---|
+| WhatsApp authentication template, Egypt | **$0.0130** | Meta's Egypt authentication rate, billed per delivered template message since July 2025 |
+| SMS via an Egyptian A2P provider | **$0.009 – $0.012** (~EGP 0.10 – 0.13) | Direct routes to Vodafone/Orange/Etisalat/WE, NTRA-registered, volume discounts |
+
+They are within a fraction of a cent of each other, so **cost does not decide
+this** — which is itself the useful finding. What decides it:
+
+- **WhatsApp is the clinic's own WABA.** ARCHITECTURE.md §11 has each clinic
+  connect its own number through Embedded Signup, so a WhatsApp OTP is **billed
+  to the clinic**, lands on their Meta invoice, and is a message from their own
+  brand to their own staff.
+- **SMS would be billed to us**, on our provider account, unless we build
+  per-clinic SMS billing — a commercial subsystem nobody has asked for.
+- WhatsApp needs an approved authentication template per language, and it fails
+  for a staff member who does not use WhatsApp. Uncommon in Egypt, not zero.
+
+**Recommendation: WhatsApp first, SMS as fallback, and we absorb the SMS.**
+Fallback volume is a rounding error — only staff without WhatsApp, only when
+they forget a password — and metering it per clinic would cost more to build
+than the messages cost to send. Revisit if fallback exceeds a few percent.
+
+**This is a cost the clinic did not previously carry.** At ~$0.013 a reset and a
+handful of staff it is cents per year, but it belongs in the contract anyway: a
+surprise line on a Meta invoice is a support conversation.
+
+### Rate limiting — the part with real money attached
+
+An unlimited reset endpoint is two attacks at once: **make a clinic pay for
+messages**, and **spam a real person's phone until they block the clinic's
+WhatsApp number**. The second is worse. A blocked number breaks appointment
+reminders for every patient of that clinic, and the clinic cannot easily undo it.
+
+Reuse the two-bucket design already built for login (`auth-throttle.ts`), plus a
+third bucket login does not need:
+
+| Bucket | Limit | Why |
+|---|---|---|
+| Per identifier | 3/hour, 5/day | Somebody who has forgotten a password does not need a fourth code within the hour |
+| Per IP | 20/hour | Catches enumeration across many identifiers from one host |
+| **Per tenant** | 20/day | **The spend cap.** Neither other bucket bounds what one clinic can be made to pay; this does, and it is what makes the billing risk finite |
+
+Four details that matter more than the numbers:
+
+- **Resend is a separate, slower limit** — one per 60 seconds — and it must
+  re-send the *existing* code rather than mint a new one. Minting on resend
+  turns an impatient user into a message generator.
+- **Single-use code, 5-minute TTL, 5 verification attempts**, then dead. A
+  long-lived code is a standing credential sitting in a chat history.
+- **Identical response whether or not the identifier exists**, on the same
+  reasoning as login — otherwise password reset becomes the account-enumeration
+  oracle that login deliberately refuses to be. An unknown number therefore
+  consumes rate-limit budget and sends nothing.
+- **The reset endpoint MUST NOT ship on the in-memory throttler.** Not "should
+  use Redis eventually" — must not ship. `@nestjs/throttler`'s default store is
+  per-process, so a second API replica gives each process its own counters: the
+  per-tenant cap of 20/day silently becomes 40/day at two replicas, 60 at three.
+  Nothing errors and no log line appears. **A cap that looks total and is not is
+  exactly the failure this project keeps finding**, and here it is attached to
+  somebody else's phone number and somebody else's invoice.
+
+  Redis is already a locked decision for BullMQ (Phase 6); this pulls it
+  earlier, and DEPLOY.md §9 records the same limitation for login. Login can
+  live with it because its limit protects a password, which does not get more
+  guessable when the bucket doubles. A spend cap does.
+
+### When the clinic admin's email is wrong, or that person has left
+
+A recovery path depending on one mailbox has a single point of failure, and in a
+small clinic that mailbox belongs to somebody who may have resigned.
+
+1. **The address is a property of the tenant, not of a user.** Set by the
+   platform admin at contract time, changeable only by the platform admin
+   through an audited action. On a user row it would leave with that user.
+2. **Bounce handling is not optional.** A hard bounce marks the address
+   unverified and raises an operational alert on our side. Silently failing to
+   notify is the failure that looks like everything working.
+3. **A reset does not block on the notification.** If the email fails the reset
+   still completes, and the failure is recorded on the audit row. Blocking would
+   let a stale mailbox lock a clinic out of its own accounts, which is worse
+   than a delayed notification.
+4. **Two addresses, not one.** The contract should capture a second contact.
+   Storing it costs nothing and removes the single point of failure.
+5. **If both are dead, the path is the platform admin** — below — not a support
+   inbox making a judgement call about who is entitled to a clinic's data.
+
+### Platform-admin reset: break-glass, audited like one
+
+Yes, the platform admin can reset for a clinic. There is no alternative: a
+clinic whose only OWNER has lost their phone has no other route, and "lose your
+patient records" is not one.
+
+D17 already establishes the pattern — a privileged, audited function reachable
+only through a named path, never through ordinary application code. Reuse it:
+
+- **The platform admin issues a recovery link. They never set a password.**
+  Not a policy — a capability the code must not have. The link is single-use and
+  short-lived, goes to the tenant's registered address, and the user chooses
+  their own password, which the platform admin never sees and never sets.
+
+  This is what keeps **"our staff cannot read your records"** honestly true. It
+  is a sentence the founder will have to say in sales conversations and in a
+  PDPL conversation, and it stops being true the moment a platform admin can set
+  a password and log in as a doctor. Any future convenience feature that would
+  let them do so — "just reset it for them, they are on the phone right now" —
+  is this decision being reversed, and must be argued as such.
+- **A written reason is required**, stored on the audit row — the same
+  discipline as `payment_adjustments.reason`, not free text nobody reads.
+- **`AuditAction` already has `BREAK_GLASS_ACCESS`**, currently emitted by
+  nothing. This is its first genuine use.
+- **The clinic is told, on both addresses, at the time.** Not in a monthly
+  report: a break-glass action the customer discovers later is indistinguishable
+  from one they were never meant to see.
+- **Rate-limited to the point of friction**, and surfaced on an internal
+  dashboard. This path should be used a handful of times a year; more is either
+  an attack or a product failure to fix instead.
+
+### What this needs before anyone writes code
+
+1. The founder's answer on **notification versus second factor** — recommendation
+   above is notification, with approval required for OWNER/ADMIN only.
+2. **Redis**, so the rate limiter is genuinely a spend cap. Already a locked
+   decision for Phase 6; this pulls it earlier.
+3. An **approved WhatsApp authentication template** per language. Review lead
+   time, not an engineering task.
+4. A **contract change** capturing two admin addresses and the reset-cost note.
+5. **Phase placement.** Not Phase 1 — PHASE-1.md §2 puts MFA and public signup
+   out of scope for the same reason. This belongs with the users management
+   screen.
