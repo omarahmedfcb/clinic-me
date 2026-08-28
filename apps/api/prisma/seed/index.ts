@@ -85,7 +85,7 @@ async function main(): Promise<void> {
     // Schedule templates must already be valid when the oldest generated appointment happens,
     // hence backdating a clear margin before the 90-day history window.
     const scheduleValidFrom = new Date(referenceDate.getTime() - 200 * 86_400_000);
-    const staff = await seedStaff(clinic, actor, scheduleValidFrom);
+    const staff = await seedStaff(clinic, actor, scheduleValidFrom, referenceDate);
     const totals = await seedClinical(clinic, staff, actor, referenceDate, phoneBase);
     phoneBase += 1_000_000;
 

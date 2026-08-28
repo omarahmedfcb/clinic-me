@@ -71,6 +71,9 @@ export async function seedStaff(
   clinic: ClinicBlueprint,
   actor: ActorContext,
   scheduleValidFrom: Date,
+  /** SEED_REFERENCE_DATE. Passed in rather than derived from scheduleValidFrom's offset, which
+   * would make the two silently drift if that margin ever changed. */
+  referenceDate: Date,
 ): Promise<SeededStaff> {
   const tenant = await prisma.tenant.create({
     data: {
@@ -177,6 +180,41 @@ export async function seedStaff(
       serviceIds.push(serviceId);
       serviceDurations.push(service.durationMinutes);
       servicePrices.push(service.priceMinor);
+    }
+
+    /**
+     * One-off schedule changes. Dates are derived from `scheduleValidFrom`'s own reference rather
+     * than from the clock, so a seeded database is the same on any day it is built -- the same
+     * rule the rest of this file follows (SEED_REFERENCE_DATE, blueprint.ts).
+     *
+     * `doctorKey: null` writes a clinic-wide row (`doctor_id IS NULL`), which is what makes
+     * HOLIDAY distinct from BLOCKED and is the only way to express "the clinic is closed" without
+     * one row per doctor.
+     */
+    for (const exception of clinic.exceptions) {
+      const doctorId = exception.doctorKey === null ? null : doctorIdByKey.get(exception.doctorKey);
+      if (doctorId === undefined) {
+        throw new Error(
+          `seedStaff: clinic "${clinic.slug}" has an exception for unknown doctor key ` +
+            `"${exception.doctorKey}". Blueprint keys and staff keys have drifted apart.`,
+        );
+      }
+
+      const when = new Date(referenceDate.getTime() + exception.dayOffset * 86_400_000);
+      await tx.scheduleException.create({
+        data: injected({
+          doctorId,
+          date: dateOnly(when.getUTCFullYear(), when.getUTCMonth() + 1, when.getUTCDate()),
+          type: exception.type,
+          startTime:
+            exception.startHour === null
+              ? null
+              : timeOnly(exception.startHour, exception.startMinute ?? 0),
+          endTime:
+            exception.endHour === null ? null : timeOnly(exception.endHour, exception.endMinute ?? 0),
+          reason: exception.reason,
+        }),
+      });
     }
   });
 

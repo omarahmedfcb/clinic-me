@@ -75,7 +75,7 @@ Also approved: **`MembershipRole.AI_AGENT`** as a fifth enum value now, while it
 
 All eighteen approved as proposed, **with one overrule: Q8.** Its reasoning is kept below rather than replaced, because the overrule is the more instructive half.
 
-One question is deliberately still open — **Q8b**, which day a post-midnight slot belongs to. It is an engine question, not a schema one, so it is ruled at checkpoint 2 and does not block the migration.
+**Q8b** — which day a post-midnight slot belongs to — was left open for checkpoint 2 and is now ruled: **by session**. See Q8 below.
 
 ### Time
 
@@ -139,6 +139,12 @@ It is also how a clinic describes itself — "the Thursday night clinic" — and
 **Q17 — Appointments crossing the day boundary.** Fetch by **range overlap** (`scheduled_start < rangeEnd AND scheduled_end > rangeStart`), never by start-of-day equality. Under Q8 the engine now creates such appointments routinely, so this stops being a defensive measure: the occupancy fetch spans **the previous local day 00:00 to the next local day 24:00**, a three-day-wide window. That is always sufficient because §6's `start_time <> end_time` bounds a template below 24 hours, and it is cheap because it is a range scan on the existing `(tenant_id, doctor_id, scheduled_start)` index. The service cannot compute a tighter range without doing the expansion the engine exists to do.
 
 ### Occupancy, duration, output
+
+**What the conformance test proves, and what it does not.** It proves the TypeScript predicate and the SQL predicate **agree**. It does not prove the constraint is **correct** — and those are different claims.
+
+The distinction is not theoretical. While proving the test by breaking it, the constraint was restored on `clinic_os_test` from a hand-written `ALTER` that dropped `tenant_id WITH =` from the exclusion key. That constraint is wrong: it blocks overlapping appointments for the same `doctor_id` **across tenants**, so one clinic's booking could refuse another clinic's — a cross-tenant leak expressed as an error rather than as data, and one the 404 convention could not hide. **The conformance test passed against it**, because it exercises the `WHERE` predicate and the key is not part of the predicate. What caught it was comparing `pg_get_constraintdef()` byte-for-byte against `clinic_os_dev`.
+
+So the test's guarantee is narrow by construction, and the fix is to widen it rather than to remember the limit: the spec now also pins the full definition, key and all. The general shape is the one this project keeps meeting — a green run carried no information about the half nobody was looking at.
 
 **Q16 — Overlap-authorised appointments.** ⚠️ They **occupy** time for the engine, even though the database ignores them for the exclusion constraint. This refines Q15 rather than contradicting it: there are two related predicates, and pretending they are one is what would drift.
 
@@ -219,20 +225,24 @@ generateSlots(input: {
 }): Slot[]
 ```
 
-**Generating one day requires the previous day's templates.** This is Q8's second condition and it is stated in the signature rather than left to the caller to discover: a template whose `end_time` is less than its `start_time` crosses midnight, so a session that began on `date − 1` can still be running on `date`. A caller that passes only `date`'s templates gets a silently short morning. The service's fetch therefore spans two weekdays of templates and three local days of appointments (Q17), and a test asserts that an engine given only one day's templates produces a *different, smaller* result — because a contract that nothing checks is a comment.
+**Q8's second condition, as it turned out.** The contract originally said generating one day requires the previous day's templates, and Q8b then made that false — noticed while implementing, not while writing. Under session anchoring a session belongs to the day it *began* on, so a 22:00–02:00 Thursday clinic is returned whole when Thursday is queried and not at all when Friday is. The previous day's templates have nothing to contribute, and a service fetching two weekdays of them would have been doing it for no reason.
+
+**Appointments are the exception and still need the wider net** (Q17): one booked in Wednesday night's tail occupies real time on Thursday's calendar date, so occupancy is fetched by range overlap across the surrounding days, never by `scheduled_start` falling on `date`.
 
 **Order of operations**, correcting §9's prose in the same PR:
 
-1. Resolve the weekday of `date` **and of `date − 1`** in `timezone` (Q5, Q8)
-2. Expand templates valid on either day into wall-clock windows, each **anchored to the date its session began on**; a window whose `end_time <= start_time` runs into the following day. Union overlaps (Q6, Q7, Q8)
+1. Resolve the weekday of `date` in `timezone` (Q5)
+2. Expand templates valid on `date` into wall-clock windows **anchored to `date`**; a window whose `end_time <= start_time` runs past midnight into the next calendar day but still belongs to this session. Union overlaps (Q6, Q7, Q8)
 3. Union in `EXTRA_AVAILABILITY` windows, same anchoring (Q14)
 4. Subtract breaks (Q10)
 5. Subtract `BLOCKED` and `HOLIDAY` — these win, and they apply to the session's **anchor** date (Q12, Q8b)
-6. Keep only windows anchored to `date` (Q8b — the session reading, pending ruling at checkpoint 2)
-7. Subtract occupied ranges under `engineOccupies` (Q15, Q16, Q20)
-8. Convert the resulting free windows to instants through `timezone`, applying Q3's nonexistent/ambiguous rules (Q3)
+6. Keep only windows anchored to `date` (Q8b, ruled)
+7. Convert the resulting free windows to instants through `timezone`, applying Q3's nonexistent/ambiguous rules (Q3)
+8. Subtract occupied ranges under `engineOccupies`, **in instant space** (Q15, Q16, Q20)
 9. From each window start, step by `granularityMinutes` (Q19); keep `[t, t + duration]` **only if it fits entirely inside that window**
 10. Drop any slot starting at or before `now + leadMinutes` (Q21, Q22)
+
+**Steps 7 and 8 are in this order deliberately, and were written the other way round first.** Subtracting occupancy before converting to instants is a bug: on the evening the clocks go back, an appointment at 23:30 EEST and another at 23:30 EET are an hour apart in real time and *identical* in wall clock, so a wall-clock subtraction removes both occurrences when only one is booked — silently deleting a bookable half hour on the one night of the year hardest to notice it. Occupancy is instants; it is subtracted as instants.
 
 Step 9 is where §9 as written is wrong: slots have no length before the service is applied, and "chop into granularity-sized pieces, discard the short ones" gives different results for any duration that is not a multiple of the granularity.
 
@@ -292,6 +302,7 @@ These are red until step 2 and step 8 of §7 exist. That is the point: they spec
 
 **Occupancy**
 - `constraintOccupies` asserted against the `no_double_booking` predicate read from `pg_constraint`, not against a copy of the SQL pasted into the test
+- The **whole** constraint definition asserted, exclusion key included — see below for why the predicate alone is not enough
 - `engineOccupies` differs from it on exactly the `allow_overlap` case, and a test says so
 
 **Concurrency — the phase gate**
@@ -315,23 +326,23 @@ These are red until step 2 and step 8 of §7 exist. That is the point: they spec
 
 Phase 2 is complete when **all** of these are true. Not most.
 
-- [ ] Migration applied; every §6 change present, with each `CHECK` constraint proven by an insert that violates it
-- [ ] `generateSlots()` contains no I/O, no clock read, and no timezone literal — proven by the source scan, and the scan proven by breaking it four ways
-- [ ] Slot engine suite exhaustive, green, and runnable with no database and no `.env`
-- [ ] The two DST tests were **committed red, before the cross-midnight feature**, and the commit history shows it
-- [ ] A 22:00–02:00 template is representable, bookable, and correct across both 2026 Egyptian transitions
-- [ ] An engine given only one day's templates demonstrably returns less than one given two — the §7 contract has a test, not a comment
-- [ ] Boot fails if `Africa/Cairo` resolves to UTC
-- [ ] `constraintOccupies` verified against the live constraint predicate read from Postgres
-- [ ] Concurrency test: N parallel bookings, exactly one winner, losers get 409
-- [ ] A doctor cannot read or edit another doctor's schedule — 404, tested on the query
-- [ ] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's
-- [ ] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md`
-- [ ] `ARCHITECTURE.md` §9's slot-engine signature and order of operations corrected in the same PR that implements them
-- [ ] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant**, so a scoping bug cannot hide behind equal numbers
-- [ ] Every endpoint in §8 returns 404, not 403, for a cross-tenant id
+- [x] Migration applied; every §6 change present, with each `CHECK` constraint proven by an insert that violates it — verified on a scratch database, then applied to dev and CI
+- [x] `generateSlots()` contains no I/O, no clock read, and no timezone literal — proven by the source scan, and the scan proven by breaking it four ways (prisma import, `@nestjs` import, `new Date()`, `"Africa/Cairo"`): 26 passed → 1 failed each time, all reverted
+- [x] Slot engine suite exhaustive, green, and runnable with no database and no `.env` — 406 unit tests via `npm run test:no-dotenv`
+- [x] The two DST tests were **committed red, before the cross-midnight feature**, and the commit history shows it — `44461be` (7 failed) then `1c6f239` (green), with no existing assertion edited
+- [x] A 22:00–02:00 template is representable, bookable, and correct across both 2026 Egyptian transitions — and away from them (`slot-engine-boundaries.spec.ts`)
+- [x] A post-midnight slot belongs to the session that began it, not to the calendar day it falls in — asserted for both DST dates and for an ordinary week (Q8b)
+- [x] Boot fails if `Africa/Cairo` resolves to UTC — `assertTimezoneDataAvailable()`, called before any port is bound. Two branches, because either alone is passable: a runtime resolving the zone to UTC, and one reporting the same offset in January and July. A container serving wrong times is worse than one that will not start
+- [x] `constraintOccupies` verified against the live constraint predicate read from Postgres — `pg_get_constraintdef()` supplies the `WHERE` tail, **Postgres evaluates it** over every status × `allow_overlap` pair, and the truth table is compared with the TypeScript one. Proven by breaking both sides: dropping `NO_SHOW` from the TypeScript set failed 2 of 3, and rewriting the SQL to `status <> 'CANCELLED'` failed the same 2. **This establishes that the two predicates agree, not that the constraint is right** — the exclusion key is asserted by a separate check, added after a wrong constraint passed this one (§4/Q16)
+- [x] Concurrency test: N parallel bookings, exactly one winner, losers get 409 — `booking-concurrency.integration.spec.ts`, 8 in flight via `Promise.all`, stable over three consecutive runs. Losers are asserted to fail for the *right* reason (`SLOT_TAKEN`), and a second test books a different slot so a constraint that rejected everything could not pass
+- [x] A doctor cannot read or edit another doctor's schedule — 404, tested on the query. `schedules-own-scope.integration.spec.ts` asserts *indistinguishability*: a colleague's id and an id that never existed return identical responses. Proven by deleting the membership comparison — 11 passed → 2 failed → 11 passed. This closes PHASE-1's carried-forward item 2
+- [x] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's — `slot-token.spec.ts`, including an edited payload with the original signature, and a valid token presented for another tenant
+- [x] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md` — and in `ci.yml` and the `run-without-dotenv` CI-parity list, without which the integration suite passes locally and cannot load on CI
+- [x] `ARCHITECTURE.md` §9's slot-engine signature and order of operations corrected in the same PR that implements them
+- [x] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant** (2/1 doctors, 4/3 services, 10/5 templates, 4/2 exceptions). Exceptions were added because both clinics had zero, which meant the engine's `BLOCKED` / `HOLIDAY` / `EXTRA_AVAILABILITY` handling and Q13's clinic-wide `doctor_id IS NULL` had never run against a real database
+- [x] Every endpoint in §8 returns 404, not 403, for a cross-tenant id — enumerated rather than sampled, and list endpoints asserted not to leak either
 - [ ] Founder reviews the schedule editor and the day view, one screen at a time
-- [ ] CI green on the branch before the PR opens
+- [x] CI green on the branch before the PR opens — and on every commit since; PR #22 has never been opened or updated on a red branch
 
 ---
 
@@ -344,7 +355,62 @@ Stop and wait for review at each:
 3. **Endpoints** — including the concurrency gate
 4. **Frontend** — schedule editor first, day view second, reviewed separately
 
+**Checkpoint 2 reached 2026-08-28.** `domain/` is complete — `day-plan` (the shared computation), `generate-slots`, `describe-day`, `transition`, `occupancy`, `interval`, `zoned-time`, `types`. Eight files, largest 201 lines, importing nothing outside the directory. 406 unit tests and 130 integration tests green. No endpoint, controller, service or DTO exists yet, by design.
+
 Checkpoint 2 is deliberately its own stop. The engine is the only part of this phase whose correctness is provable without the founder's eyes, and it is the part everything else inherits.
+
+---
+
+## 11b. Two findings from checkpoint 3
+
+**`tenants` is scoped by neither layer of tenant isolation.** The scoping extension classifies
+`Tenant` as `"none"` — it has no `tenant_id` column, because it *is* the tenant — and it carries no
+RLS policy. So an unfiltered `tenant.findMany()` inside `withTenant()` returns **every clinic in
+the database**: 173 rows, in the test database, from a call that looked correctly scoped because it
+was inside the sanctioned wrapper.
+
+The service now reads it with `findUnique({ where: { id: tenantId } })`, the id coming from the
+validated JWT and nowhere else. What makes this worth recording is the failure mode avoided: taking
+`[0]` from that list would have applied a stranger's slot granularity, lead times and no-show grace
+period to this clinic — a cross-tenant read producing numbers that still look like numbers, which
+no assertion about slot counts would ever have caught. It surfaced only because the code asserted
+the row count instead of trusting it.
+
+**The Prisma error shape for `23P01` is not what the documentation suggests.** Prisma 7 with the
+`pg` adapter raises `PrismaClientKnownRequestError` with its own `code` of `P2039`, and buries the
+Postgres code at `meta.driverAdapterError.cause.code`. The first implementation checked
+`error.code` and `error.meta.code`, matched neither, and rethrew.
+
+That one failed loudly, but only because a concurrency test existed. Nothing else in the suite
+reaches that branch, so without the phase gate every loser of a booking race would have become a
+500 in production while CI stayed green. The check now also matches the **constraint name**: `23P01`
+only means "some exclusion constraint refused this row", and a future one — a room or a device —
+reported to a patient as "that time was just taken" would be a confident lie.
+
+---
+
+## 11c. Checkpoint 3, and what enabling RLS on `tenants` pulled in
+
+Adding the D22 policy made `audit-triggers.integration.spec.ts` fail, and that was the conformance
+test doing its job. It derives its expectation structurally — *every table with RLS carries a
+`<table>_audit` trigger* — so enabling RLS silently created an obligation, and the test noticed a
+decision being made by omission.
+
+The right answer was to audit the table rather than add an exception. `tenants` holds the clinic's
+name, phone, address, status and, since this phase, its scheduling policy: changing
+`no_show_grace_minutes` changes when patients are marked absent, and changing `status` suspends a
+clinic. Those are the administrative acts §8 restricts to OWNER and ADMIN.
+
+Two constraints shaped how: `audit_row_change()` reads `NEW.tenant_id`, which this table does not
+have, so it needed its own function using `NEW.id`; and the trigger fires on **UPDATE only**,
+because creating a clinic is structurally unbound and an actor-requiring trigger would make the
+seed, the fixtures and any future provisioning script impossible.
+
+It immediately caught a real unbound write — an existing test suspending a tenant through a bare
+`prisma.tenant.update()` — which now binds an actor like every other tenant-scoped write.
+
+The audit trigger count in that spec moved from 29 to 30. That number is the point of the test: it
+is the thing that fails when someone adds a table and forgets the trigger list.
 
 ---
 

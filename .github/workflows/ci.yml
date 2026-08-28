@@ -97,6 +97,7 @@ jobs:
       - run: npm run test:integration
         env:
           JWT_SECRET: ci-only-jwt-secret-not-a-secret
+          SLOT_TOKEN_SECRET: ci-only-slot-token-secret-not-a-secret
 
       # The seed is not covered by any test suite, and on 2026-08-26 a migration that added a CHECK
       # constraint broke it -- `npm run seed` failed with 23514 on the first row, and nothing

@@ -5,6 +5,7 @@ import { NestFactory } from "@nestjs/core";
 import cookieParser from "cookie-parser";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.ts";
+import { assertTimezoneDataAvailable } from "./common/timezone-support.ts";
 
 /**
  * Reads a boolean-ish environment variable. Anything other than an explicit truthy value is false,
@@ -16,6 +17,15 @@ function envFlag(name: string): boolean {
 }
 
 async function bootstrap(): Promise<void> {
+  /**
+   * Before anything else, and before any port is bound. A runtime without IANA timezone data does
+   * not fail on an unknown zone -- it silently resolves it to UTC, and every appointment would be
+   * booked one or two hours off with nothing anywhere reporting an error. Refusing to start is the
+   * only honest response: a container that serves wrong times is worse than one that does not
+   * start, because the second kind gets noticed.
+   */
+  assertTimezoneDataAvailable();
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   /**

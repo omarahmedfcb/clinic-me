@@ -1368,3 +1368,94 @@ only through a named path, never through ordinary application code. Reuse it:
 5. **Phase placement.** Not Phase 1 — PHASE-1.md §2 puts MFA and public signup
    out of scope for the same reason. This belongs with the users management
    screen.
+
+---
+
+## D22 — `tenants` is scoped by neither layer, and an unfiltered read inside `withTenant()` looks correct
+
+**Date:** 28 August 2026
+**Status:** Decided and implemented — `prisma/sql/14-tenants-rls.sql`, `tenants-rls.integration.spec.ts`.
+
+D15 extended RLS to every tenant-scoped table and deliberately excluded three, `tenants` among them, with this reasoning:
+
+> Tenant, User, and RefreshToken are NOT included here. They are genuinely cross-tenant by design (Tenant IS a tenant …)
+
+That is a correct explanation of why the **scoping extension** cannot filter this table: there is no `tenant_id` column to filter on, which is exactly why `tenant-scoped-models.ts` classifies `Tenant` as `"none"`. But it silently also answered a question nobody had asked — *may a session bound to tenant A read tenant B's row?* — and the answer it implied was wrong.
+
+### The dangerous part is not the missing policy
+
+It is that **an unfiltered read inside `withTenant()` looked correct.**
+
+`withTenant()` is the one construct in this codebase that is supposed to make scoping automatic, and for every other table it does: reach for `tx.patient.findMany()` with no `where` and you get your own clinic's patients, because the extension injects the filter and RLS enforces it underneath. Reach for `tx.tenant.findMany()` in exactly the same place, in exactly the same style, and you got **173 rows** — every clinic in the test database. Nothing in the type, the wrapper, or any comment distinguished the two calls.
+
+The near-miss was concrete. `appointments.service.ts` reads `slot_granularity_minutes`, both booking lead times and `no_show_grace_minutes` from this row. A `findMany` followed by `[0]` — the obvious way to write it — would have applied a stranger's scheduling policy to a clinic. It would have produced numbers that still look like numbers: no assertion about slot counts, no cross-tenant 404 test, and no isolation test would have caught it. It surfaced only because the code asserted the row count instead of trusting it, and threw.
+
+### Decision: yes, `tenants` gets a policy — an inverted one
+
+```sql
+CREATE POLICY tenant_self_isolation ON tenants
+  USING (
+    NULLIF(current_setting('app.current_tenant_id', true), '') IS NULL
+    OR id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
+  )
+  WITH CHECK ( … same … );
+```
+
+**This is inverted relative to every other policy in the schema and that must not be "tidied up" later.** All the others fail *closed* when the session variable is unset — `tenant_id = NULL` is never true, so an unbound session sees nothing. Correct for those tables, because no legitimate operation on them is unbound. This one permits an unbound session and constrains a bound one.
+
+Three operations are structurally unbound, not sloppily so:
+
+1. **Creating a tenant.** There is no tenant to bind before the row exists. No session variable can solve that ordering — the same shape of problem D15 hit with membership lookup.
+2. **`prisma/backfill/name-search-latin.ts`**, which walks every tenant by design.
+3. **The seed** — `index.ts` lists existing clinics to decide whether to re-run, `seed-staff.ts` creates them.
+
+### The login path was the suspected blocker and is not one
+
+Worth recording because it is the first thing anyone will ask. `list_active_memberships_for_user()` and `resolve_active_membership()` both `JOIN tenants`, and both are `SECURITY DEFINER` owned by the migration superuser (`04-membership-lookup-functions.sql`). They execute with the owner's privileges and bypass RLS on every table they touch, this one included. Adding this policy does not narrow them, and login, `/auth/me` and tenant switching are unaffected.
+
+The alternative — fail closed, plus a fourth `SECURITY DEFINER` function for tenant creation — was considered and rejected as more machinery than the exposure justifies. This row holds clinic directory data (name, phone, address, timezone, scheduling policy), not clinical or financial records.
+
+### What is still true after this
+
+An unbound code path can still read every tenant. That weakness is stated rather than hidden, and it is bounded: **every request-serving path in this application runs inside `withTenant()`**, so for anything reachable by an authenticated request the variable is always bound. What is closed is the case that actually occurred.
+
+Proven by disabling the policy and watching 3 of the 5 assertions fail, then re-enabling.
+
+---
+
+## D23 — Prisma does not surface `23P01` where the obvious check looks for it
+
+**Date:** 28 August 2026
+**Status:** Recorded. Implemented in `appointments.service.ts`.
+
+`no_double_booking` is the arbiter of every booking (§9), so the application must recognise its violation and turn it into an ordinary "that slot was taken" answer rather than a 500. The obvious way to write that check does not work, and fails in a way nothing routine would reveal.
+
+**Prisma 7 with the `pg` adapter raises a `PrismaClientKnownRequestError` whose own `code` is `P2039`.** The Postgres SQLSTATE is nested two levels down:
+
+```
+{ code: "P2039",
+  meta: {
+    modelName: "Appointment",
+    driverAdapterError: {
+      cause: {
+        code: "23P01",
+        originalCode: "23P01",
+        message: 'conflicting key value violates exclusion constraint "no_double_booking"'
+      } } } }
+```
+
+So the path is **`error.meta.driverAdapterError.cause.code`**. Anyone writing `error.code === '23P01'` — which is what the documentation and every search result suggest — writes a branch that never fires.
+
+### Why this is worse than an ordinary bug
+
+The branch is only reachable when two bookings genuinely race. Nothing in a normal test suite reaches it; nothing in manual testing reaches it. A wrong check therefore passes CI, passes review, and passes a founder clicking through the app — and then, in a real clinic with two receptionists, every loser of a race becomes an unhandled 500 that says the system is broken when the world merely moved on.
+
+It was caught here only because ARCHITECTURE.md §20 makes "double-booking verified under concurrency" a phase gate. Without that test the first version of this check would have shipped.
+
+### Match the constraint name too, not just the SQLSTATE
+
+`23P01` means "*some* exclusion constraint refused this row". Today `appointments` has one, but a later one — a treatment room, a device — would raise the same code, and reporting that to a patient as "that time was just taken" would be a confident lie. The check requires both the code and `no_double_booking` in the message; anything else is rethrown.
+
+### The general rule
+
+**Do not guess a driver's error shape from documentation — provoke the error and read it.** The shape above was obtained by deliberately inserting two conflicting rows and printing the caught object. That took two minutes and replaced an assumption that had already been written into code twice.

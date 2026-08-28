@@ -90,11 +90,21 @@ describe("user-lookup", () => {
     });
 
     test("excludes a membership whose tenant is not ACTIVE", async () => {
-      await prisma.tenant.update({ where: { id: tenantId }, data: { status: "SUSPENDED" } });
+      // Through withTenant() rather than a bare prisma.tenant.update(): since D22 the `tenants`
+      // table carries an audit trigger, and the trigger refuses any write with no actor bound
+      // (D16). That is the trigger working -- suspending a clinic is exactly the administrative
+      // act the audit trail exists to record -- so the test binds an actor like every other
+      // tenant-scoped write in the codebase does.
+      const setStatus = (status: "ACTIVE" | "SUSPENDED"): Promise<unknown> =>
+        withTenant(tenantId, { userId, ip: "127.0.0.1", userAgent: "jest-integration-tests" }, (tx) =>
+          tx.tenant.update({ where: { id: tenantId }, data: { status } }),
+        );
+
+      await setStatus("SUSPENDED");
       try {
         await expect(listActiveMemberships(userId)).resolves.toHaveLength(0);
       } finally {
-        await prisma.tenant.update({ where: { id: tenantId }, data: { status: "ACTIVE" } });
+        await setStatus("ACTIVE");
       }
     });
 

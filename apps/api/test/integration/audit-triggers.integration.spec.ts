@@ -263,6 +263,10 @@ describe("audit triggers", () => {
       SELECT count(*) AS n FROM pg_trigger
       WHERE NOT tgisinternal AND tgname LIKE '%\\_audit'
     `;
-    expect(Number(counted[0]?.n)).toBe(29);
+    // 30 since D22: the 29 tenant-scoped tables plus `tenants` itself, which gained RLS and
+    // therefore -- by this test's own rule -- an audit trigger. Its trigger fires on UPDATE only,
+    // because creating a clinic is structurally unbound and an actor-requiring trigger would make
+    // it impossible; see prisma/sql/15-tenants-audit.sql.
+    expect(Number(counted[0]?.n)).toBe(30);
   });
 });

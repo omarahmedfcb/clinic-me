@@ -1,0 +1,174 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import { actorContext } from "../../common/actor-context.ts";
+import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
+import { PermissionGuard } from "../../common/permission.guard.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { TenantGuard } from "../../common/tenant.guard.ts";
+import {
+  AvailabilityQueryDto,
+  CancelAppointmentDto,
+  CreateAppointmentDto,
+  DayViewQueryDto,
+  RescheduleAppointmentDto,
+} from "./appointments.dto.ts";
+import {
+  bookAppointment,
+  changeAppointmentStatus,
+  describeDoctorDay,
+  findAvailableSlots,
+  rescheduleAppointment,
+  type CallerContext,
+} from "./appointments.service.ts";
+
+/**
+ * The HTTP face of the appointments service. **Mapping only.**
+ *
+ * No business logic lives here, because the AI tool layer (ARCHITECTURE.md §12) calls the service
+ * directly and would not see it. Every method does three things: build a `CallerContext` from the
+ * validated token, call one service function, and translate its result into a status code.
+ *
+ * ## The status codes, and why `SLOT_TAKEN` is 409 rather than 500
+ *
+ * Losing the race for a slot is the design working. The engine offers, the exclusion constraint
+ * decides, and someone else may book in between — so a `23P01` arriving thirty seconds after a
+ * slot was offered is an ordinary outcome that the caller can act on by asking for availability
+ * again. A 500 would say the server is broken; 409 says the world moved.
+ *
+ * ## No ownership checks
+ *
+ * A tenant-scoped lookup returning `NOT_FOUND` becomes 404, never 403 — the convention from
+ * PHASE-1 §2b. Writing an ownership check would mean first reading a row the caller is not
+ * entitled to see, and its 403 would confirm the record exists.
+ */
+@Controller()
+@UseGuards(AuthGuard, TenantGuard, PermissionGuard)
+export class AppointmentsController {
+  private caller(request: AuthenticatedRequest): CallerContext {
+    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+  }
+
+  /**
+   * `find_available_slots()` over HTTP.
+   *
+   * The channel is **derived from the caller's role, not accepted from the request.** A staff
+   * lead time of zero is the right answer for a receptionist booking a walk-in for right now, and
+   * the wrong one for a remote self-service channel (Q22) — so letting a caller name its own
+   * channel would let the strictest limit be opted out of by the party it exists to limit.
+   */
+  @Get("availability")
+  @RequirePermission("appointments.write")
+  async availability(@Req() request: AuthenticatedRequest, @Query() query: AvailabilityQueryDto) {
+    const result = await findAvailableSlots(this.caller(request), {
+      doctorId: query.doctorId,
+      serviceId: query.serviceId,
+      date: query.date,
+      channel: "STAFF",
+      now: new Date(),
+    });
+
+    if (!result.ok) {
+      if (result.reason === "OUTSIDE_HORIZON") throw new BadRequestException(result.detail);
+      throw new NotFoundException(result.detail);
+    }
+    return { slots: result.slots };
+  }
+
+  @Get("schedule/day")
+  @RequirePermission("appointments.write")
+  async day(@Req() request: AuthenticatedRequest, @Query() query: DayViewQueryDto) {
+    const description = await describeDoctorDay(this.caller(request), query.doctorId, query.date);
+    if (description === null) throw new NotFoundException("No such doctor.");
+    return description;
+  }
+
+  @Post("appointments")
+  @RequirePermission("appointments.write")
+  async create(@Req() request: AuthenticatedRequest, @Body() body: CreateAppointmentDto) {
+    const result = await bookAppointment(this.caller(request), {
+      slotToken: body.slotToken,
+      patientId: body.patientId,
+      source: body.source,
+      complaintSummary: body.complaintSummary ?? null,
+      bookingNotes: body.bookingNotes ?? null,
+      now: new Date(),
+    });
+
+    if (result.ok) return result;
+
+    switch (result.reason) {
+      case "SLOT_TAKEN":
+        throw new ConflictException(result.detail);
+      case "UNKNOWN_PATIENT":
+        throw new NotFoundException(result.detail);
+      default:
+        // INVALID_TOKEN and EXPIRED_TOKEN. Both are 400: the request is not something this server
+        // ever offered, and repeating it unchanged will not help.
+        throw new BadRequestException(result.detail);
+    }
+  }
+
+  @Patch("appointments/:id/reschedule")
+  @RequirePermission("appointments.write")
+  async reschedule(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: RescheduleAppointmentDto,
+  ) {
+    const result = await rescheduleAppointment(this.caller(request), id, body.slotToken, new Date());
+    if (result.ok) return result;
+
+    switch (result.reason) {
+      case "SLOT_TAKEN":
+        throw new ConflictException(result.detail);
+      case "NOT_FOUND":
+        throw new NotFoundException(result.detail);
+      default:
+        throw new BadRequestException(result.detail);
+    }
+  }
+
+  @Patch("appointments/:id/cancel")
+  @RequirePermission("appointments.write")
+  async cancel(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: CancelAppointmentDto,
+  ) {
+    const result = await changeAppointmentStatus(this.caller(request), id, "CANCEL", {
+      reason: body.reason,
+      now: new Date(),
+    });
+
+    if (result.ok) return result;
+    if (result.reason === "NOT_FOUND") throw new NotFoundException(result.detail);
+    // An illegal transition is a conflict with the record's current state, not a malformed
+    // request: cancelling an already-completed appointment is a well-formed thing to ask.
+    throw new ConflictException(result.detail);
+  }
+
+  @Patch("appointments/:id/confirm")
+  @RequirePermission("appointments.write")
+  async confirm(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    const result = await changeAppointmentStatus(this.caller(request), id, "CONFIRM", {
+      now: new Date(),
+    });
+
+    if (result.ok) return result;
+    if (result.reason === "NOT_FOUND") throw new NotFoundException(result.detail);
+    throw new ConflictException(result.detail);
+  }
+}

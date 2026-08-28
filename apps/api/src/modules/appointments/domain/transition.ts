@@ -1,0 +1,182 @@
+/**
+ * The appointment state machine — ARCHITECTURE.md §9, as a pure total function.
+ *
+ * `transition(current, event, context) -> next | Refusal`. It decides; it never writes. The caller
+ * persists the new status and the `appointment_events` row, inside the same transaction.
+ *
+ * ## Why a refusal is a value, not an exception
+ *
+ * The same reasoning as `patients.service.ts`: this is called by an HTTP controller *and* by the
+ * AI tool layer (ARCHITECTURE.md §12), and the agent has no HTTP in it to catch a framework error
+ * with. A refusal carries a machine-readable `reason` so the controller can map it to a status
+ * code and the agent can turn it into a sentence, from the same value.
+ *
+ * ## Why the grace period lives in here
+ *
+ * §9 makes `no_show` reachable "only after `scheduled_start + grace_period`". That is a rule about
+ * whether the transition is *legal*, so it belongs with the other legality rules rather than in a
+ * caller that also has to remember it. "When can this become NO_SHOW" is then answerable by
+ * reading one function. The period is a parameter (from `tenants.no_show_grace_minutes`) and `now`
+ * is a parameter, for the same reason they are parameters everywhere else in `domain/`.
+ *
+ * ## Written whole, exposed in part
+ *
+ * The queue transitions belong to Phase 3 and `NO_SHOW` needs the nightly job, but the machine is
+ * implemented and tested across the complete matrix now, because it is pure and cheap and a
+ * half-written state machine is worse than none — it looks total. Phase 2's endpoints reach only
+ * CONFIRM and CANCEL.
+ */
+
+export type AppointmentStatus =
+  | "BOOKED"
+  | "CONFIRMED"
+  | "ARRIVED"
+  | "WAITING"
+  | "IN_CONSULTATION"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "NO_SHOW";
+
+export type AppointmentEvent =
+  | "CONFIRM"
+  | "ARRIVE"
+  | "MARK_WAITING"
+  | "START_CONSULTATION"
+  | "COMPLETE"
+  | "CANCEL"
+  | "MARK_NO_SHOW";
+
+export interface TransitionContext {
+  /** Required for CANCEL. §9: "Requires a reason." */
+  reason?: string | null;
+  /** Instant the transition is being attempted at. Never read from the clock. */
+  now?: Date;
+  scheduledStart?: Date;
+  /** From `tenants.no_show_grace_minutes`. §9's "clinic-configurable, default 30 min". */
+  noShowGraceMinutes?: number;
+}
+
+export type TransitionRefusalReason =
+  | "ILLEGAL_TRANSITION"
+  | "TERMINAL_STATUS"
+  | "REASON_REQUIRED"
+  | "GRACE_PERIOD_NOT_ELAPSED"
+  | "MISSING_CONTEXT";
+
+export type TransitionResult =
+  | { ok: true; next: AppointmentStatus }
+  | { ok: false; reason: TransitionRefusalReason; detail: string };
+
+/** §9's terminal states. `COMPLETED` re-opening is an admin action writing a visit revision. */
+const TERMINAL: ReadonlySet<AppointmentStatus> = new Set(["COMPLETED", "CANCELLED", "NO_SHOW"]);
+
+/**
+ * The legal edges, transcribed from §9's diagram as data rather than as nested conditionals —
+ * the same treatment `common/permissions.ts` gives the §8 matrix, for the same reason.
+ *
+ * CANCEL is reachable from BOOKED, CONFIRMED, ARRIVED and WAITING — notably **not** from
+ * IN_CONSULTATION, where the visit has already begun and the record is what matters.
+ * MARK_NO_SHOW is reachable from BOOKED and CONFIRMED only: a patient who arrived cannot later
+ * be marked absent.
+ */
+const EDGES: Readonly<Record<AppointmentEvent, ReadonlyArray<AppointmentStatus>>> = {
+  CONFIRM: ["BOOKED"],
+  ARRIVE: ["BOOKED", "CONFIRMED"],
+  MARK_WAITING: ["ARRIVED"],
+  START_CONSULTATION: ["WAITING"],
+  COMPLETE: ["IN_CONSULTATION"],
+  CANCEL: ["BOOKED", "CONFIRMED", "ARRIVED", "WAITING"],
+  MARK_NO_SHOW: ["BOOKED", "CONFIRMED"],
+};
+
+const TARGET: Readonly<Record<AppointmentEvent, AppointmentStatus>> = {
+  CONFIRM: "CONFIRMED",
+  ARRIVE: "ARRIVED",
+  MARK_WAITING: "WAITING",
+  START_CONSULTATION: "IN_CONSULTATION",
+  COMPLETE: "COMPLETED",
+  CANCEL: "CANCELLED",
+  MARK_NO_SHOW: "NO_SHOW",
+};
+
+export function transition(
+  current: AppointmentStatus,
+  event: AppointmentEvent,
+  context: TransitionContext = {},
+): TransitionResult {
+  // Checked before the edge table so a terminal status gives a specific answer rather than the
+  // generic one. "That appointment is already cancelled" is a different conversation from "you
+  // cannot do that from here", and the agent has to say one of them to a patient.
+  if (TERMINAL.has(current)) {
+    return {
+      ok: false,
+      reason: "TERMINAL_STATUS",
+      detail: `${current} is terminal; no event moves an appointment out of it. Re-opening a ` +
+        `COMPLETED appointment is an admin action that writes a visit_revisions row (§9).`,
+    };
+  }
+
+  if (!EDGES[event].includes(current)) {
+    return {
+      ok: false,
+      reason: "ILLEGAL_TRANSITION",
+      detail: `${event} is not legal from ${current}. Legal from: ${EDGES[event].join(", ")}.`,
+    };
+  }
+
+  if (event === "CANCEL" && (context.reason ?? "").trim() === "") {
+    return {
+      ok: false,
+      reason: "REASON_REQUIRED",
+      detail: "§9: cancelling requires a reason. It is written to appointment_events.",
+    };
+  }
+
+  if (event === "MARK_NO_SHOW") {
+    const { now, scheduledStart, noShowGraceMinutes } = context;
+    if (now === undefined || scheduledStart === undefined || noShowGraceMinutes === undefined) {
+      return {
+        ok: false,
+        reason: "MISSING_CONTEXT",
+        detail:
+          "MARK_NO_SHOW needs now, scheduledStart and noShowGraceMinutes. The grace period is " +
+          "part of whether this transition is legal, so it is decided here rather than by a " +
+          "caller that also has to remember it.",
+      };
+    }
+    const eligibleAt = scheduledStart.getTime() + noShowGraceMinutes * 60_000;
+    if (now.getTime() < eligibleAt) {
+      return {
+        ok: false,
+        reason: "GRACE_PERIOD_NOT_ELAPSED",
+        detail:
+          `Not markable as NO_SHOW until ${new Date(eligibleAt).toISOString()} ` +
+          `(scheduled start plus ${noShowGraceMinutes} minutes).`,
+      };
+    }
+  }
+
+  return { ok: true, next: TARGET[event] };
+}
+
+/** Every status, for exhaustive tests. Kept beside the machine so it cannot fall out of step. */
+export const ALL_STATUSES: ReadonlyArray<AppointmentStatus> = [
+  "BOOKED",
+  "CONFIRMED",
+  "ARRIVED",
+  "WAITING",
+  "IN_CONSULTATION",
+  "COMPLETED",
+  "CANCELLED",
+  "NO_SHOW",
+];
+
+export const ALL_EVENTS: ReadonlyArray<AppointmentEvent> = [
+  "CONFIRM",
+  "ARRIVE",
+  "MARK_WAITING",
+  "START_CONSULTATION",
+  "COMPLETE",
+  "CANCEL",
+  "MARK_NO_SHOW",
+];
