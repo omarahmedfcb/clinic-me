@@ -4,6 +4,9 @@ import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
 import { AuthModule } from "./modules/auth/auth.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
 import { AppointmentsModule } from "./modules/appointments/appointments.module.ts";
+import { DoctorsModule } from "./modules/doctors/doctors.module.ts";
+import { SchedulesModule } from "./modules/schedules/schedules.module.ts";
+import { ServicesModule } from "./modules/services/services.module.ts";
 import { PatientsModule } from "./modules/patients/patients.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
 
@@ -17,7 +20,16 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
  * authenticated claims, so /health and /auth/login pass straight through.
  */
 @Module({
-  imports: [PrismaModule, HealthModule, AuthModule, PatientsModule, AppointmentsModule],
+  imports: [
+    PrismaModule,
+    HealthModule,
+    AuthModule,
+    PatientsModule,
+    DoctorsModule,
+    ServicesModule,
+    SchedulesModule,
+    AppointmentsModule,
+  ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })
 export class AppModule {}

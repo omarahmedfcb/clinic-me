@@ -113,6 +113,28 @@ export interface ClinicBlueprint {
   patientCount: number;
   staff: StaffBlueprint[];
   services: ServiceBlueprint[];
+  /**
+   * One-off schedule changes, relative to SEED_REFERENCE_DATE so they stay put across runs.
+   *
+   * Seeded because until now both clinics had zero, which meant the slot engine's whole exception
+   * pipeline -- BLOCKED, HOLIDAY, EXTRA_AVAILABILITY, and Q13's clinic-wide `doctorId: null` --
+   * was exercised only by unit tests with hand-built inputs and never against a real database.
+   * The counts differ between clinics on purpose, like every other fixture count here.
+   */
+  exceptions: ScheduleExceptionBlueprint[];
+}
+
+export interface ScheduleExceptionBlueprint {
+  /** Days from SEED_REFERENCE_DATE. Negative is history, positive is upcoming. */
+  dayOffset: number;
+  type: "BLOCKED" | "HOLIDAY" | "EXTRA_AVAILABILITY";
+  /** `null` targets every doctor in the clinic -- the Q13 case. Otherwise a staff blueprint key. */
+  doctorKey: string | null;
+  startHour: number | null;
+  startMinute: number | null;
+  endHour: number | null;
+  endMinute: number | null;
+  reason: string;
 }
 
 /**
@@ -190,6 +212,53 @@ const NILE_FAMILY: ClinicBlueprint = {
     { nameAr: "متابعة ضغط وسكر", nameEn: "Chronic care follow-up", type: "FOLLOW_UP", durationMinutes: 20, priceMinor: 18000 },
     { nameAr: "تطعيم", nameEn: "Vaccination", type: "PROCEDURE", durationMinutes: 15, priceMinor: 12000 },
   ],
+  exceptions: [
+    // Clinic-wide, whole day: the Q13 case that `doctor_id NULL` exists for. Before D22's
+    // migration this could only be expressed as one row per doctor, and the doctor hired next
+    // month inherited none of them.
+    {
+      dayOffset: 9,
+      type: "HOLIDAY",
+      doctorKey: null,
+      startHour: null,
+      startMinute: null,
+      endHour: null,
+      endMinute: null,
+      reason: "إجازة رسمية",
+    },
+    // One doctor, part of a day.
+    {
+      dayOffset: 4,
+      type: "BLOCKED",
+      doctorKey: "doctor-hisham",
+      startHour: 11,
+      startMinute: 0,
+      endHour: 13,
+      endMinute: 0,
+      reason: "مؤتمر طبي",
+    },
+    // Extra hours on a day the template does not cover, which is what EXTRA_AVAILABILITY is for.
+    {
+      dayOffset: 6,
+      type: "EXTRA_AVAILABILITY",
+      doctorKey: "doctor-hisham",
+      startHour: 18,
+      startMinute: 0,
+      endHour: 21,
+      endMinute: 0,
+      reason: "عيادة مسائية إضافية",
+    },
+    {
+      dayOffset: -12,
+      type: "BLOCKED",
+      doctorKey: "doctor-shared",
+      startHour: null,
+      startMinute: null,
+      endHour: null,
+      endMinute: null,
+      reason: "إجازة",
+    },
+  ],
 };
 
 const SHIFA_DERM: ClinicBlueprint = {
@@ -236,6 +305,28 @@ const SHIFA_DERM: ClinicBlueprint = {
     { nameAr: "كشف جلدية", nameEn: "Dermatology consultation", type: "NEW", durationMinutes: 30, priceMinor: 40000 },
     { nameAr: "متابعة علاج", nameEn: "Treatment follow-up", type: "FOLLOW_UP", durationMinutes: 20, priceMinor: 20000 },
     { nameAr: "جلسة ليزر", nameEn: "Laser session", type: "PROCEDURE", durationMinutes: 45, priceMinor: 90000 },
+  ],
+  exceptions: [
+    {
+      dayOffset: 11,
+      type: "BLOCKED",
+      doctorKey: "doctor-shared",
+      startHour: 10,
+      startMinute: 0,
+      endHour: 12,
+      endMinute: 0,
+      reason: "صيانة الجهاز",
+    },
+    {
+      dayOffset: 2,
+      type: "EXTRA_AVAILABILITY",
+      doctorKey: "doctor-shared",
+      startHour: 16,
+      startMinute: 0,
+      endHour: 19,
+      endMinute: 0,
+      reason: "عيادة إضافية",
+    },
   ],
 };
 

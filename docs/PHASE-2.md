@@ -332,15 +332,15 @@ Phase 2 is complete when **all** of these are true. Not most.
 - [x] The two DST tests were **committed red, before the cross-midnight feature**, and the commit history shows it — `44461be` (7 failed) then `1c6f239` (green), with no existing assertion edited
 - [x] A 22:00–02:00 template is representable, bookable, and correct across both 2026 Egyptian transitions — and away from them (`slot-engine-boundaries.spec.ts`)
 - [x] A post-midnight slot belongs to the session that began it, not to the calendar day it falls in — asserted for both DST dates and for an ordinary week (Q8b)
-- [ ] Boot fails if `Africa/Cairo` resolves to UTC
+- [x] Boot fails if `Africa/Cairo` resolves to UTC — `assertTimezoneDataAvailable()`, called before any port is bound. Two branches, because either alone is passable: a runtime resolving the zone to UTC, and one reporting the same offset in January and July. A container serving wrong times is worse than one that will not start
 - [x] `constraintOccupies` verified against the live constraint predicate read from Postgres — `pg_get_constraintdef()` supplies the `WHERE` tail, **Postgres evaluates it** over every status × `allow_overlap` pair, and the truth table is compared with the TypeScript one. Proven by breaking both sides: dropping `NO_SHOW` from the TypeScript set failed 2 of 3, and rewriting the SQL to `status <> 'CANCELLED'` failed the same 2. **This establishes that the two predicates agree, not that the constraint is right** — the exclusion key is asserted by a separate check, added after a wrong constraint passed this one (§4/Q16)
 - [x] Concurrency test: N parallel bookings, exactly one winner, losers get 409 — `booking-concurrency.integration.spec.ts`, 8 in flight via `Promise.all`, stable over three consecutive runs. Losers are asserted to fail for the *right* reason (`SLOT_TAKEN`), and a second test books a different slot so a constraint that rejected everything could not pass
-- [ ] A doctor cannot read or edit another doctor's schedule — 404, tested on the query
-- [ ] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's
+- [x] A doctor cannot read or edit another doctor's schedule — 404, tested on the query. `schedules-own-scope.integration.spec.ts` asserts *indistinguishability*: a colleague's id and an id that never existed return identical responses. Proven by deleting the membership comparison — 11 passed → 2 failed → 11 passed. This closes PHASE-1's carried-forward item 2
+- [x] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's — `slot-token.spec.ts`, including an edited payload with the original signature, and a valid token presented for another tenant
 - [x] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md` — and in `ci.yml` and the `run-without-dotenv` CI-parity list, without which the integration suite passes locally and cannot load on CI
 - [x] `ARCHITECTURE.md` §9's slot-engine signature and order of operations corrected in the same PR that implements them
-- [ ] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant**, so a scoping bug cannot hide behind equal numbers
-- [ ] Every endpoint in §8 returns 404, not 403, for a cross-tenant id
+- [x] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant** (2/1 doctors, 4/3 services, 10/5 templates, 4/2 exceptions). Exceptions were added because both clinics had zero, which meant the engine's `BLOCKED` / `HOLIDAY` / `EXTRA_AVAILABILITY` handling and Q13's clinic-wide `doctor_id IS NULL` had never run against a real database
+- [x] Every endpoint in §8 returns 404, not 403, for a cross-tenant id — enumerated rather than sampled, and list endpoints asserted not to leak either
 - [ ] Founder reviews the schedule editor and the day view, one screen at a time
 - [ ] CI green on the branch before the PR opens
 
@@ -386,6 +386,31 @@ reaches that branch, so without the phase gate every loser of a booking race wou
 500 in production while CI stayed green. The check now also matches the **constraint name**: `23P01`
 only means "some exclusion constraint refused this row", and a future one — a room or a device —
 reported to a patient as "that time was just taken" would be a confident lie.
+
+---
+
+## 11c. Checkpoint 3, and what enabling RLS on `tenants` pulled in
+
+Adding the D22 policy made `audit-triggers.integration.spec.ts` fail, and that was the conformance
+test doing its job. It derives its expectation structurally — *every table with RLS carries a
+`<table>_audit` trigger* — so enabling RLS silently created an obligation, and the test noticed a
+decision being made by omission.
+
+The right answer was to audit the table rather than add an exception. `tenants` holds the clinic's
+name, phone, address, status and, since this phase, its scheduling policy: changing
+`no_show_grace_minutes` changes when patients are marked absent, and changing `status` suspends a
+clinic. Those are the administrative acts §8 restricts to OWNER and ADMIN.
+
+Two constraints shaped how: `audit_row_change()` reads `NEW.tenant_id`, which this table does not
+have, so it needed its own function using `NEW.id`; and the trigger fires on **UPDATE only**,
+because creating a clinic is structurally unbound and an actor-requiring trigger would make the
+seed, the fixtures and any future provisioning script impossible.
+
+It immediately caught a real unbound write — an existing test suspending a tenant through a bare
+`prisma.tenant.update()` — which now binds an actor like every other tenant-scoped write.
+
+The audit trigger count in that spec moved from 29 to 30. That number is the point of the test: it
+is the thing that fails when someone adds a table and forgets the trigger list.
 
 ---
 
