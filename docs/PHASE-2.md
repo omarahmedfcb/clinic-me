@@ -342,7 +342,7 @@ Phase 2 is complete when **all** of these are true. Not most.
 - [x] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant** (2/1 doctors, 4/3 services, 10/5 templates, 4/2 exceptions). Exceptions were added because both clinics had zero, which meant the engine's `BLOCKED` / `HOLIDAY` / `EXTRA_AVAILABILITY` handling and Q13's clinic-wide `doctor_id IS NULL` had never run against a real database
 - [x] Every endpoint in §8 returns 404, not 403, for a cross-tenant id — enumerated rather than sampled, and list endpoints asserted not to leak either
 - [ ] Founder reviews the schedule editor and the day view, one screen at a time
-- [ ] CI green on the branch before the PR opens
+- [x] CI green on the branch before the PR opens — and on every commit since; PR #22 has never been opened or updated on a red branch
 
 ---
 
