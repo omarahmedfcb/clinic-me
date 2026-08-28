@@ -1,0 +1,355 @@
+# Phase 2 — Scheduling and the Slot Engine
+
+**Goal:** a clinic can describe when its doctors work, and the system can answer "when is this doctor free for this service" correctly, deterministically, and identically for a receptionist and for the WhatsApp agent. Appointments can be booked against those answers, and the database — not the application — is what makes double-booking impossible.
+
+**Estimate:** 3–4 calendar weeks at 10–15 hrs/week.
+
+**Gate (`ARCHITECTURE.md` §20):** slot engine suite exhaustive; double-booking verified under concurrency.
+
+**Why this phase is scoped before a line is written:** `find_available_slots()` is the tool the entire WhatsApp product rests on (§12 rule 1 — "hallucinated availability is architecturally impossible"). That claim is only true if the engine's contract is decided before its callers exist. Written controller-first and adapted in Phase 7, it would be rewritten at the point where it is hardest to change.
+
+---
+
+## 1. Scope
+
+### Clinic configuration
+- Doctors: create, list, edit, deactivate
+- Services: create, list, edit, deactivate — `duration_minutes`, `price_minor`, `buffer_minutes`
+- Schedule templates per doctor: weekday, hours, validity window
+- Schedule breaks within a template
+- Schedule exceptions: `BLOCKED`, `HOLIDAY`, `EXTRA_AVAILABILITY`
+
+### The slot engine — `modules/appointments/domain/`
+- `generateSlots()` — pure, deterministic, zero I/O
+- `describeDay()` — the same computation, rendered as free/busy for the reception day view
+- `transition()` — the §9 appointment state machine, pure, exhaustive
+- `occupancy.ts` — the single shared definition of "this time is taken"
+- A slot token: opaque, signed, minted only by the engine's service layer
+
+### Appointments
+- Book, reschedule, cancel
+- Overlap override (`allow_overlap`) with recorded authoriser and reason
+- Every transition writes an `appointment_events` row
+
+### Frontend
+- Doctors and services management screens
+- Schedule editor per doctor
+- **Day view** — the reception-facing calendar for one day
+
+---
+
+## 2. Out of scope
+
+Queue and check-in · walk-in registration · no-show marking and the nightly job · visit screen · prescriptions · payments · reports · public booking page · WhatsApp · the AI tool layer
+
+**Two boundary calls that are judgement, not omission:**
+
+**`transition()` is written in full, but only part of it is reachable.** The queue transitions (`ARRIVED`, `WAITING`, `IN_CONSULTATION`) belong to Phase 3, and `NO_SHOW` needs the nightly job. The function is nonetheless implemented and tested over the complete matrix, because it is pure and cheap, and a half-written state machine is worse than none — it looks total. Phase 2's endpoints expose only `CONFIRMED` and `CANCELLED`.
+
+**Booking is in Phase 2, not Phase 3.** The phase gate requires double-booking verified under concurrency, which cannot be demonstrated without inserting real appointments. Booking, rescheduling and cancelling therefore ship here; everything that happens to an appointment *after the patient arrives* ships in Phase 3.
+
+---
+
+## 3. Settled decisions
+
+Ruled by the founder, 2026-08-28, before the schema checkpoint. Numbering follows the scoping questions.
+
+| # | Question | Ruling |
+|---|---|---|
+| **Q1** | Is timezone a parameter? | **Yes.** `CLAUDE.md` wins; §9's signature is incomplete and its prose is corrected in the same PR. Source is `tenants.timezone`, threaded through, **never defaulted** |
+| **Q2** | What is `date`? | A **`YYYY-MM-DD` string**, timezone supplied separately. A `Date` carries an instant and the caller's convention, which nothing enforces |
+| **Q5** | Weekday numbering | **JS `getDay()`: Sunday = 0.** Derived in the tenant's timezone. Pinned in a comment **and** a test, because the seed would otherwise pin it by accident |
+| **Q12** | Exception precedence | **`BLOCKED` and `HOLIDAY` always win over `EXTRA_AVAILABILITY`** — stated as a rule, not inferred from step order. Step order gets refactored; rules don't |
+| **Q13** | `HOLIDAY` vs `BLOCKED` | `ScheduleException.doctorId` becomes **nullable — null means all doctors in the tenant.** `HOLIDAY` stays distinct: clinic-wide versus one doctor. A holiday re-entered per doctor is a holiday someone works by accident |
+| **Q15** | "Occupied" | **One exported predicate**, shared by the query and the engine, asserted against the constraint's SQL text in a test. Two definitions drift silently in both directions |
+| **Q18** | `granularityMinutes` | **Server-resolved from tenant settings. The caller cannot override it.** A caller-chosen granularity of 1 enumerates a doctor's day minute by minute |
+| **Q19** | Grid anchor | **Window start, not the hour.** A window starting 09:07 emits 09:07. Hour-anchoring silently discards the first fragment and interacts badly with DST |
+| **Q22** | Minimum lead time | **Per-source, therefore an engine parameter, not a post-filter.** Reception booking a walk-in for now is legitimate; the agent doing it is not |
+| **Q24** | Slot identity | **An opaque token minted by `find_available_slots()`.** This is what makes §12's claim structurally true rather than a statement about model behaviour. Designed now, consumer in Phase 7 |
+
+Also approved: **`MembershipRole.AI_AGENT`** as a fifth enum value now, while it is free; and **`audit_logs.message_id`** as a real column rather than JSONB.
+
+---
+
+## 4. The remaining eighteen — ruled 2026-08-28
+
+All eighteen approved as proposed, **with one overrule: Q8.** Its reasoning is kept below rather than replaced, because the overrule is the more instructive half.
+
+One question is deliberately still open — **Q8b**, which day a post-midnight slot belongs to. It is an engine question, not a schema one, so it is ruled at checkpoint 2 and does not block the migration.
+
+### Time
+
+**Q3 — DST.** Expand templates in **wall-clock local time**, then convert each boundary to an instant through the tenant timezone. Two explicit rules: a **nonexistent** local time produces no slot; an **ambiguous** local time produces two distinct instants and **both are emitted**, each carrying its UTC offset so they are distinguishable.
+
+The reason to look this up rather than reason about it: under the rule Egypt reinstated in 2023, the transitions fall at **midnight**, not at 02:00. Measured against this machine's tz database rather than derived — `Intl.DateTimeFormat` with `timeZone: 'Africa/Cairo'`, printed either side of each transition:
+
+| Instant (UTC) | Cairo local | |
+|---|---|---|
+| `2026-04-23T21:59Z` | 23:59 EET, 23 Apr | spring forward: local **00:00–01:00 on 24 April does not exist** |
+| `2026-04-23T22:00Z` | 01:00 EEST, 24 Apr | |
+| `2026-10-29T20:30Z` | 23:30 EEST, 29 Oct | fall back: local **23:00–24:00 on 29 October occurs twice** |
+| `2026-10-29T21:30Z` | 23:30 EET, 29 Oct | |
+
+Both transitions lie outside ordinary clinic hours, and a cross-midnight template is the only thing that can reach them. **Q8 permits exactly that, so these are live cases rather than defensive ones**, and by Q8's third condition the two tests are written *before* the cross-midnight feature, against an engine that cannot yet pass them. Phase 2's own calendar contains 29 October. The tests pin the four instants above.
+
+**Q4 — Determinism versus the tz database.** **Accept the dependency and make it loud rather than pinning it.** The engine is deterministic *given its inputs and the IANA tz rules in effect* — stated in that form, because pinning a tzdb version means a real government change silently produces wrong appointment times, which is worse than a changed test fixture. Egypt has altered its DST rule twice in three years and has suspended it during Ramadan before. Two things follow: the Q3 tests assert real instants, so a tzdb update that moves Egypt's transitions fails the suite and a human looks; and a **boot-time assertion** that `Africa/Cairo` resolves to an offset differing from UTC in July, because a runtime without full ICU resolves unknown zones to UTC silently — precisely the failure shape this project keeps finding.
+
+**Q21 — "In the past".** **Fold it into Q22.** With a per-source lead time, "drop slots in the past" stops being a separate rule: a slot is dropped when its **start** is at or before `now + leadMinutes`. Staff lead time is 0, so a slot starting exactly now is offered and one that started four minutes ago is not. One rule instead of two, and no second place for the boundary to be wrong.
+
+**Q23 — Booking horizon.** A per-tenant `booking_horizon_days`, default 90, enforced **in the service, not the engine** — the engine stays date-agnostic and pure. A request beyond the horizon returns a distinguishable "outside horizon" result rather than an empty list, because the agent needs to say "we don't book that far ahead", which an empty array cannot express.
+
+### Templates, breaks, exceptions
+
+The recurring principle across Q6, Q10 and Q17: **the engine is tolerant of whatever the database contains; the write path is strict.** A pure function that throws on real production data makes a doctor's whole day un-bookable at 9am because of one bad row entered last month. Rejection belongs at the moment the row is written, where a human is present to fix it.
+
+**Q6 — Overlapping templates.** Engine **unions** them. The write path **rejects** an overlapping template for the same doctor, weekday and validity window, with a message naming the conflicting row. Tests on both halves.
+
+**Q7 — `valid_from` / `valid_to`.** **Both inclusive**, interpreted in the tenant's timezone. A human writing "valid to 30 September" means the 30th is a working day; half-open is defensible and is the convention people get wrong. Boundary tests on both ends.
+
+**Q8 — Cross-midnight templates. RULED: supported, properly, in Phase 2.** My proposal was to reject them with a `CHECK (start_time < end_time)`. **Overruled 2026-08-28**, and the reasoning is recorded here because it is the more important half of the decision:
+
+> The proposal optimised for the engine's simplicity over the clinic's reality. Evening clinics running past midnight are ordinary in Egypt, and a `CHECK` means the first clinic working 22:00–01:00 cannot describe its hours at all — and discovers that during onboarding, in front of the founder. A day's availability depending on the previous day's templates is complexity we can carry; a clinic whose real schedule the system refuses to represent is a lost customer.
+
+Half-support remains worse than either, so the decision comes with three conditions:
+
+1. **Supported in Phase 2, not deferred.** No `CHECK`, no follow-up ticket.
+2. **The engine's contract states explicitly that generating a day requires the previous day's templates too** (§7).
+3. **The Q3 DST tests are written first, before the feature.** A cross-midnight template is the only thing that can reach Egypt's midnight transitions, so 24 April and 29 October stop being defensive tests and become the specification. They are written against an engine that cannot yet pass them.
+
+`start_time < end_time` is therefore not a valid constraint. `start_time <> end_time` still is, and is proposed in §6 in its place: a zero-length window is meaningless under either reading, and a template that neither starts nor ends is not a night shift.
+
+**Q8b — which day a post-midnight slot belongs to. RULED: by session.** A slot at 01:30 from a Thursday 22:00–02:00 template is a **Thursday** slot, not a Friday one.
+
+The alternative was to anchor by instant — a slot belongs to the calendar day its start falls in. What decides it is what each reading does to `BLOCKED`. Under session anchoring, a `BLOCKED` on Thursday cancels the whole Thursday night session including its post-midnight tail, which is plainly what the person entering that row meant. Under instant anchoring, closing a night clinic for one evening takes two rows on two dates, and the founder's ruling on that is the operative sentence: **they won't remember the second one.**
+
+It is also how a clinic describes itself — "the Thursday night clinic" — and therefore how the day view must group.
+
+**Q9 — Breaks can only hang off a template.** **Accept for Phase 2.** A doctor working an `EXTRA_AVAILABILITY` day expresses a lunch break as two exception rows (09:00–12:00 and 13:00–17:00) rather than one row with a break. It is expressible, only less tidy, and a nullable second FK on `schedule_breaks` is schema surface for an uncommon path. Recorded as known ergonomics debt, not as a gap nobody noticed.
+
+**Q10 — Malformed breaks.** Engine **unions** overlapping breaks and **ignores** portions falling outside their template's window; subtraction is idempotent, so this is harmless. The write path rejects a break lying **entirely** outside its template, which is unambiguously a data-entry error.
+
+**Q11 — Exception time nullability.** A database `CHECK`, not an application convention — the D5 argument: a comment is not a guarantee.
+
+- `BLOCKED` / `HOLIDAY`: both times null (whole day) **or** both non-null (partial day)
+- `EXTRA_AVAILABILITY`: **both non-null, always** — a null window is not "all day available", it is meaningless, because there is no working day to add to
+- Where both are present: `start_time <> end_time`, not `<`. Q8 permits a window crossing midnight, and an exception has to be able to describe the session it is modifying
+
+**Q14 — Does `EXTRA_AVAILABILITY` add or replace?** **Adds** (union) — and this composes with Q12 to give both behaviours without a mode flag. "I work only 18:00–21:00 today, not my usual hours" is a whole-day `BLOCKED` plus an `EXTRA_AVAILABILITY` window: the union adds the evening, Q12's precedence removes the rest. Two rows, no second concept.
+
+**Q17 — Appointments crossing the day boundary.** Fetch by **range overlap** (`scheduled_start < rangeEnd AND scheduled_end > rangeStart`), never by start-of-day equality. Under Q8 the engine now creates such appointments routinely, so this stops being a defensive measure: the occupancy fetch spans **the previous local day 00:00 to the next local day 24:00**, a three-day-wide window. That is always sufficient because §6's `start_time <> end_time` bounds a template below 24 hours, and it is cheap because it is a range scan on the existing `(tenant_id, doctor_id, scheduled_start)` index. The service cannot compute a tighter range without doing the expansion the engine exists to do.
+
+### Occupancy, duration, output
+
+**Q16 — Overlap-authorised appointments.** ⚠️ They **occupy** time for the engine, even though the database ignores them for the exclusion constraint. This refines Q15 rather than contradicting it: there are two related predicates, and pretending they are one is what would drift.
+
+```ts
+// occupancy.ts — one file, two predicates, and the reason they differ
+constraintOccupies(a)  // mirrors no_double_booking exactly; asserted against the live predicate
+engineOccupies(a)      // constraintOccupies(a) || a.allowOverlap
+```
+
+The constraint answers *may this row be inserted*; the engine answers *should we offer this*. An override was a deliberate act by an admin with a recorded reason (D3) — re-offering that time to the WhatsApp agent would double-book by design. Both are exported from one file with the difference documented, and each has its own test.
+
+**Q20 — Buffer between appointments.** Add `services.buffer_minutes INT NOT NULL DEFAULT 0` in this migration. The **occupied footprint** of an existing appointment becomes `[start, end + buffer]`; the **bookable slot** remains `[start, start + duration]`. Two consequences worth stating: the buffer belongs to the *preceding* appointment's service, not the one being booked, so the occupancy fetch must join each appointment's own service; and the buffer need not fit inside the template window — a 15-minute service at 16:45 in a window closing at 17:00 is bookable, the buffer merely separates it from a next patient who cannot exist. Default 0 means nothing changes until a clinic sets it.
+
+**Q25 — Free slots only, or every slot with a reason?** **Two functions over one computation.** `generateSlots()` returns bookable slots; `describeDay()` returns the day's working windows with their occupied blocks, for the reception day view. Both are built from the same intermediate free/busy interval list, so they cannot disagree. Merging them would put render-only data in the agent's list and mint Q24 tokens for slots that are not bookable.
+
+**Q26 — Multi-doctor.** The **engine is single-doctor**; the service loops and merges. Ordering is **by start instant, then by doctor id ascending** — deterministic, and explicitly **no load balancing** in V1. Distributing patients across doctors by workload is a policy decision with clinic politics inside it, and it is not one the slot engine should make silently.
+
+**Q27 — Input ordering.** The engine **sorts every input array itself**, by an explicit total order, as its first step. Prisma returns rows in whatever order Postgres gives, which is stable in practice and guaranteed nowhere. A test feeds shuffled inputs — shuffled with an explicit seed, next to an explicit reference date — and asserts identical output.
+
+**Q28 — Inactive doctors and services.** Filtered in the **service** at fetch time (`isActive: true`); the engine documents that it assumes active inputs and does not re-check. Additionally: an unknown or inactive doctor returns **`null`, not `[]`** — the same absence-is-a-value pattern as `getPatient()`. The controller maps null to 404; the agent says "that doctor isn't available" instead of "no slots". An empty array erases a distinction both callers need.
+
+---
+
+## 5. The slot token (Q24)
+
+**Stateless, HMAC-signed, short-lived.** Payload: `{ tenantId, doctorId, serviceId, startInstant, endInstant, expiresAt, nonce }`, signed with `SLOT_TOKEN_SECRET`, TTL 10 minutes.
+
+Booking takes the token and **uses the token's values, never the request's**. Verification rejects a bad signature, an expired token, and a token whose `tenantId` is not the caller's. A time that was never offered has no valid token, so §12 rule 1 stops being a claim about how the model behaves and becomes a property of the system.
+
+**Stateless rather than a table**, deliberately: no rows, no cleanup job, and the TTL bounds the exposure. The trade is that a token cannot be revoked when the slot is taken in the meantime — which is acceptable *because the token was never the availability guarantee*. The `no_double_booking` constraint is. The token guarantees only "we offered this"; the constraint independently guarantees "this is still free". Two claims, two mechanisms, neither standing in for the other.
+
+New environment variable → `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md` all updated in the same PR.
+
+---
+
+## 6. Schema changes — checkpoint 1
+
+| Change | Source |
+|---|---|
+| `schedule_exceptions.doctor_id` → nullable; null = all doctors | Q13 (ruled) |
+| `CHECK` on `schedule_exceptions`: time nullability by type, and `start_time <> end_time` | Q11 |
+| `CHECK (start_time <> end_time)` on `schedule_templates` — **not** `<`, see Q8 | Q8 (ruled) |
+| `services.buffer_minutes INT NOT NULL DEFAULT 0` | Q20 |
+| `MembershipRole.AI_AGENT` | ruled |
+| `audit_logs.message_id UUID NULL` → `messages(id)`, `ON DELETE RESTRICT` | ruled |
+| Scheduling settings as **real columns on `tenants`** | Q18/Q22/Q23 (proposed — see below) |
+
+**Scheduling settings are columns, not JSONB.** `tenants.settings` is `Json` and every seeded tenant carries `{}` — no shape has ever been defined. Putting granularity and lead times there would be exactly the loose-type-plus-runtime-guard shape this project has already rejected once. Proposed columns:
+
+```
+slot_granularity_minutes       INT NOT NULL DEFAULT 15
+booking_lead_minutes_staff     INT NOT NULL DEFAULT 0
+booking_lead_minutes_patient   INT NOT NULL DEFAULT 120
+booking_horizon_days           INT NOT NULL DEFAULT 90
+no_show_grace_minutes          INT NOT NULL DEFAULT 30
+```
+
+Two classes rather than five sources for lead time: the real distinction is **a human standing in the clinic** (`RECEPTION`, `DOCTOR`, `WALK_IN`) versus **a remote self-service channel** (`WHATSAPP`, `ONLINE`). Five columns tracking five enum values would be four opportunities for them to disagree about the same policy. `no_show_grace_minutes` is §9's clinic-configurable grace period, given a home now rather than invented in Phase 3.
+
+`settings` stays, and nothing scheduling-related goes into it.
+
+---
+
+## 7. The engine's contract
+
+```ts
+generateSlots(input: {
+  timezone: string;                 // Q1 — from tenants.timezone, never defaulted
+  date: string;                     // Q2 — YYYY-MM-DD, read in `timezone`
+  templates: ScheduleTemplateRow[];       // Q8 — MUST cover `date` AND the day before it
+  breaks: ScheduleBreakRow[];
+  exceptions: ScheduleExceptionRow[];     // Q8 — likewise both days
+  existingAppointments: OccupancyRow[];   // Q20 — each carries its own service buffer
+  service: { durationMinutes: number; bufferMinutes: number };
+  granularityMinutes: number;       // Q18 — server-resolved
+  leadMinutes: number;              // Q22 — per source
+  now: Date;                        // never read from the clock
+}): Slot[]
+```
+
+**Generating one day requires the previous day's templates.** This is Q8's second condition and it is stated in the signature rather than left to the caller to discover: a template whose `end_time` is less than its `start_time` crosses midnight, so a session that began on `date − 1` can still be running on `date`. A caller that passes only `date`'s templates gets a silently short morning. The service's fetch therefore spans two weekdays of templates and three local days of appointments (Q17), and a test asserts that an engine given only one day's templates produces a *different, smaller* result — because a contract that nothing checks is a comment.
+
+**Order of operations**, correcting §9's prose in the same PR:
+
+1. Resolve the weekday of `date` **and of `date − 1`** in `timezone` (Q5, Q8)
+2. Expand templates valid on either day into wall-clock windows, each **anchored to the date its session began on**; a window whose `end_time <= start_time` runs into the following day. Union overlaps (Q6, Q7, Q8)
+3. Union in `EXTRA_AVAILABILITY` windows, same anchoring (Q14)
+4. Subtract breaks (Q10)
+5. Subtract `BLOCKED` and `HOLIDAY` — these win, and they apply to the session's **anchor** date (Q12, Q8b)
+6. Keep only windows anchored to `date` (Q8b — the session reading, pending ruling at checkpoint 2)
+7. Subtract occupied ranges under `engineOccupies` (Q15, Q16, Q20)
+8. Convert the resulting free windows to instants through `timezone`, applying Q3's nonexistent/ambiguous rules (Q3)
+9. From each window start, step by `granularityMinutes` (Q19); keep `[t, t + duration]` **only if it fits entirely inside that window**
+10. Drop any slot starting at or before `now + leadMinutes` (Q21, Q22)
+
+Step 9 is where §9 as written is wrong: slots have no length before the service is applied, and "chop into granularity-sized pieces, discard the short ones" gives different results for any duration that is not a multiple of the granularity.
+
+Steps 2 and 8 are where the DST cases live, and they are deliberately far apart: expansion is pure wall-clock arithmetic that cannot fail, and every timezone hazard is concentrated in one conversion step that the Q3 tests target directly.
+
+**Forbidden inside `domain/`:** any import from `src/prisma/`, any `@nestjs/*`, `node:fs`, `new Date(`, `Date.now(`, and the literal `Africa/Cairo`. Enforced by a source-scanning spec, and proven by breaking it (§10).
+
+---
+
+## 8. Endpoints
+
+```
+GET    /doctors
+POST   /doctors
+PATCH  /doctors/:id
+GET    /services
+POST   /services
+PATCH  /services/:id
+
+GET    /doctors/:id/schedule                       templates + breaks + exceptions
+PUT    /doctors/:id/schedule/templates
+POST   /doctors/:id/schedule/exceptions
+DELETE /doctors/:id/schedule/exceptions/:exId
+
+GET    /availability      ?doctorId&serviceId&date        → Slot[] with tokens
+GET    /schedule/day      ?date[&doctorId]                → describeDay()
+
+POST   /appointments                                       takes a slot token
+PATCH  /appointments/:id/reschedule                        takes a slot token
+PATCH  /appointments/:id/cancel                            requires a reason
+GET    /appointments      ?date&doctorId
+```
+
+`GET /availability` and `POST /appointments` are the two that Phase 7 wraps as `find_available_slots()` and `create_appointment()`. Neither controller may contain logic the tool layer would not see.
+
+---
+
+## 9. Required tests
+
+**Written first, before the cross-midnight feature** (Q8, condition 3)
+- 2026-04-24, nonexistent local hour: a 22:00–02:00 template on 23 April yields **no** slot in 00:00–01:00, and the session resumes at 01:00 EEST
+- 2026-10-29, ambiguous local hour: a 22:00–02:00 template on 29 October yields **two** distinct instants for each wall-clock time in 23:00–24:00, distinguishable by offset
+- Both assert the UTC instants in §4/Q3, not local strings — a local string is exactly what cannot tell the two 23:30s apart
+
+These are red until step 2 and step 8 of §7 exist. That is the point: they specify the feature rather than defending it afterwards.
+
+**Slot engine — blocks the phase if red**
+- Exhaustive table-driven cases over §7's ten steps
+- **Cross-midnight**: a session spanning midnight produces a continuous run of slots; a `BLOCKED` on the anchor date removes the post-midnight tail too; an engine given only one day's templates produces a smaller result than one given two (the §7 contract, asserted rather than commented)
+- Weekday convention: Sunday = 0, derived in the tenant timezone, for a tenant not in UTC
+- Shuffled inputs produce identical output (Q27)
+- Every boundary: slot ending exactly at window close, break touching a window edge, `valid_to` on both sides
+
+**Purity — blocks the phase if red**
+- Source scan of `domain/` for every forbidden import and literal in §7
+- Every `domain/` spec passes under `npm run test:no-dotenv`
+
+**Occupancy**
+- `constraintOccupies` asserted against the `no_double_booking` predicate read from `pg_constraint`, not against a copy of the SQL pasted into the test
+- `engineOccupies` differs from it on exactly the `allow_overlap` case, and a test says so
+
+**Concurrency — the phase gate**
+- N parallel bookings of one slot: exactly one succeeds; the rest receive `23P01`, mapped to 409, never a 500
+
+**Permissions and scoping**
+- Cross-tenant 404 on every new endpoint
+- **`own`-scoped routes are tested on the query, not the guard** — a DOCTOR editing another doctor's schedule gets 404. This is Phase 1's carried-forward item 2, and Phase 2 is the first phase with a real `own` resource
+- `appointments.overrideSlotConflict` is `own` for DOCTOR, and the override records authoriser and reason (D3)
+
+**Slot token**
+- Forged signature, expired token, and a token minted for another tenant are all rejected
+- Booking uses the token's values, not the request body's — verified by sending a body that disagrees
+
+**State machine**
+- Every cell of `AppointmentStatus × event`, including the illegal ones
+
+---
+
+## 10. Definition of Done
+
+Phase 2 is complete when **all** of these are true. Not most.
+
+- [ ] Migration applied; every §6 change present, with each `CHECK` constraint proven by an insert that violates it
+- [ ] `generateSlots()` contains no I/O, no clock read, and no timezone literal — proven by the source scan, and the scan proven by breaking it four ways
+- [ ] Slot engine suite exhaustive, green, and runnable with no database and no `.env`
+- [ ] The two DST tests were **committed red, before the cross-midnight feature**, and the commit history shows it
+- [ ] A 22:00–02:00 template is representable, bookable, and correct across both 2026 Egyptian transitions
+- [ ] An engine given only one day's templates demonstrably returns less than one given two — the §7 contract has a test, not a comment
+- [ ] Boot fails if `Africa/Cairo` resolves to UTC
+- [ ] `constraintOccupies` verified against the live constraint predicate read from Postgres
+- [ ] Concurrency test: N parallel bookings, exactly one winner, losers get 409
+- [ ] A doctor cannot read or edit another doctor's schedule — 404, tested on the query
+- [ ] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's
+- [ ] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md`
+- [ ] `ARCHITECTURE.md` §9's slot-engine signature and order of operations corrected in the same PR that implements them
+- [ ] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant**, so a scoping bug cannot hide behind equal numbers
+- [ ] Every endpoint in §8 returns 404, not 403, for a cross-tenant id
+- [ ] Founder reviews the schedule editor and the day view, one screen at a time
+- [ ] CI green on the branch before the PR opens
+
+---
+
+## 11. Checkpoints
+
+Stop and wait for review at each:
+
+1. **Schema** — the §6 migration, before any service code
+2. **Slot engine** — `domain/` complete with its suite green, before any endpoint exists
+3. **Endpoints** — including the concurrency gate
+4. **Frontend** — schedule editor first, day view second, reviewed separately
+
+Checkpoint 2 is deliberately its own stop. The engine is the only part of this phase whose correctness is provable without the founder's eyes, and it is the part everything else inherits.
+
+---
+
+## 12. Flagged, not absorbed
+
+1. **`AI_AGENT` as a `MembershipRole` needs a permission row.** `permissions.ts` is keyed by `MembershipRole`, so adding the enum value forces a decision on all twenty capabilities. §12 rule 2 says only "strictly narrower than a receptionist's" — the actual column is a Phase 7 conversation, but the enum lands here and the matrix will not compile without it.
+2. **Reads are not audited — settled, not carried.** §12 rule 3 said "every tool call is written to `audit_logs`", and that was already false: D16's triggers fire on INSERT/UPDATE/DELETE, so `find_available_slots()` has never left a row. Ruled 2026-08-28: **availability lookups are not audited**, and §12 rule 3 is amended to "every tool call that writes". Auditing every availability query would produce more rows than the appointments themselves, for a read that discloses nothing a patient could not learn by phoning the clinic. The AI's **writes** must carry `message_id`, and that is the part worth having. The amendment is in `ARCHITECTURE.md` §12 — rule 3 is no longer aspirational.
+3. **Phase 1's loose ends are inherited unchanged:** ESLint still blocked on TypeScript 7, Jest still not exiting cleanly after the integration suite, and the entire frontend still never rendered by WebKit — which the founder's iPhone-first expectation makes the largest of the three.

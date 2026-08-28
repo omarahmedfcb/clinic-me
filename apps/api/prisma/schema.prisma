@@ -35,11 +35,18 @@ enum LocaleCode {
   @@map("locale_code")
 }
 
+// AI_AGENT is the synthetic actor of ARCHITECTURE.md §12 rule 2 -- "its own permission set,
+// strictly narrower than a receptionist's". It is added in Phase 2 while the enum is cheap to
+// extend, not because anything runs as it yet: nothing authenticates as AI_AGENT until Phase 7.
+// Its row in common/permissions.ts is therefore NONE across all twenty capabilities, and a test
+// asserts that. See PHASE-2.md §12 item 2 -- granting a capability to a role nobody holds is a
+// capability nobody reviews, and the empty row makes Phase 7 have the conversation deliberately.
 enum MembershipRole {
   OWNER
   ADMIN
   DOCTOR
   RECEPTIONIST
+  AI_AGENT
 }
 
 enum MembershipStatus {
@@ -277,6 +284,25 @@ model Tenant {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  // Scheduling policy (PHASE-2.md §6). Real columns rather than keys inside `settings`, which is
+  // Json and has never had a defined shape: putting them there would be a loose type defended by
+  // a runtime guard, which this project has already decided against once (D20).
+  //
+  // slotGranularityMinutes is server-resolved and NOT caller-overridable (PHASE-2.md Q18) -- a
+  // caller-chosen granularity of 1 enumerates a doctor's whole day minute by minute.
+  //
+  // Two lead-time columns rather than five, one per AppointmentSource: the real distinction is a
+  // human standing in the clinic (RECEPTION, DOCTOR, WALK_IN) versus a remote self-service channel
+  // (WHATSAPP, ONLINE). Five columns tracking five enum values would be four chances for them to
+  // disagree about one policy.
+  slotGranularityMinutes    Int @default(15) @map("slot_granularity_minutes")
+  bookingLeadMinutesStaff   Int @default(0) @map("booking_lead_minutes_staff")
+  bookingLeadMinutesPatient Int @default(120) @map("booking_lead_minutes_patient")
+  bookingHorizonDays        Int @default(90) @map("booking_horizon_days")
+  // ARCHITECTURE.md §9's clinic-configurable no-show grace period, given a home now rather than
+  // invented in Phase 3 when the nightly job needs it.
+  noShowGraceMinutes        Int @default(30) @map("no_show_grace_minutes")
+
   memberships              Membership[]
   doctors                  Doctor[]
   services                 Service[]
@@ -407,6 +433,12 @@ model Service {
   nameEn          String      @map("name_en")
   type            ServiceType
   durationMinutes Int         @map("duration_minutes")
+  // Turnaround after an appointment of this service (PHASE-2.md Q20). It widens the OCCUPIED
+  // footprint of an existing appointment to [start, end + buffer]; the BOOKABLE slot stays
+  // [start, start + duration]. The buffer belongs to the PRECEDING appointment's service, not the
+  // one being booked, so occupancy queries must join each appointment's own service. Default 0
+  // means nothing changes until a clinic sets it.
+  bufferMinutes   Int         @default(0) @map("buffer_minutes")
   priceMinor      Int         @map("price_minor")
   isActive        Boolean     @default(true) @map("is_active")
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -459,19 +491,27 @@ model ScheduleBreak {
 model ScheduleException {
   id        String                @id @db.Uuid
   tenantId  String                @map("tenant_id") @db.Uuid
-  doctorId  String                @map("doctor_id") @db.Uuid
+  // NULL means every doctor in the tenant (PHASE-2.md Q13). A public holiday that has to be
+  // entered once per doctor is a holiday someone works by accident -- and the doctor hired next
+  // month inherits nothing. This is what keeps HOLIDAY meaningfully distinct from BLOCKED:
+  // clinic-wide versus one doctor, rather than two names for the same behaviour.
+  doctorId  String?               @map("doctor_id") @db.Uuid
   date      DateTime              @db.Date
   type      ScheduleExceptionType
+  // Nullability is constrained by type in SQL, not by convention -- see prisma/sql/13-*.sql.
+  // BLOCKED/HOLIDAY: both NULL (whole day) or both set (partial day). EXTRA_AVAILABILITY: both
+  // always set, because a null window is not "all day available", it is meaningless.
   startTime DateTime?             @map("start_time") @db.Time(0)
   endTime   DateTime?             @map("end_time") @db.Time(0)
   reason    String?
   createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id])
-  doctor Doctor @relation(fields: [doctorId], references: [id])
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  doctor Doctor? @relation(fields: [doctorId], references: [id])
 
   @@index([tenantId])
+  @@index([tenantId, date])
   @@map("schedule_exceptions")
 }
 
@@ -804,17 +844,32 @@ model AuditLog {
   newState      Json?       @map("new_state")
   ipAddress     String      @map("ip_address")
   userAgent     String      @map("user_agent")
+  // The WhatsApp message that triggered this action, for a write made by the AI agent
+  // (ARCHITECTURE.md §12 rule 3). A real column rather than a key inside `newState`: it is a
+  // foreign key with referential integrity, it is indexable, and "which actions did this message
+  // cause" is a question an incident review will actually ask. NULL for every action with a human
+  // behind it, which is all of them until Phase 7.
+  //
+  // WRITES only, by decision rather than by omission. §12 rule 3 originally read "every tool call
+  // is written to audit_logs", which was already false: D16's triggers fire on INSERT/UPDATE/
+  // DELETE, so find_available_slots() has never left a row. Amended 2026-08-28 to "every tool call
+  // that writes" -- auditing every availability lookup would outnumber the appointments themselves,
+  // for a read that discloses nothing a patient could not learn by phoning the clinic.
+  messageId     String?     @map("message_id") @db.Uuid
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   // onDelete: Restrict is explicit because Prisma's default for an optional relation is SetNull,
   // and SetNull is an UPDATE, which the D5 append-only trigger refuses unconditionally. Leaving
   // the default in place made deleting a tenant fail with "Table audit_logs is append-only"
-  // instead of a foreign-key violation. See SCHEMA-DECISIONS.md D18.
-  tenant    Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  actorUser User    @relation(fields: [actorUserId], references: [id])
+  // instead of a foreign-key violation. See SCHEMA-DECISIONS.md D18. The same reasoning applies
+  // to `message` below, and for the same reason it is spelled out rather than defaulted.
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actorUser User     @relation(fields: [actorUserId], references: [id])
+  message   Message? @relation(fields: [messageId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, entityType, entityId])
   @@index([tenantId, createdAt])
+  @@index([messageId])
   @@map("audit_logs")
 }
 
@@ -1082,6 +1137,10 @@ model Message {
   conversation Conversation     @relation(fields: [conversationId], references: [id])
   contact      Contact          @relation(fields: [contactId], references: [id])
   template     MessageTemplate? @relation(fields: [templateId], references: [id])
+  // Every action the AI agent took because of this message (§12 rule 3). ON DELETE RESTRICT on
+  // the audit side means a message that caused an audited action can no longer be deleted, which
+  // is the correct direction for an append-only trail: the evidence outlives the convenience.
+  auditLogs    AuditLog[]
 
   @@unique([tenantId, externalMessageId])
   @@index([tenantId, conversationId, createdAt])

@@ -13,6 +13,25 @@ import type { MembershipRole } from "../generated/prisma/client.ts";
  * here -- ARCHITECTURE.md calls it "a per-membership override for edge cases" without specifying
  * a shape, and none of the required guard tests exercise it. Flagged, not silently implemented on
  * a guess: PermissionGuard currently checks the role's base matrix entry only.
+ *
+ * ## AI_AGENT holds nothing, and that is the decision
+ *
+ * ARCHITECTURE.md §12 rule 2 says the AI agent runs "under a synthetic AI_AGENT actor with its own
+ * permission set -- strictly narrower than a receptionist's", and says nothing further. The enum
+ * value lands in Phase 2 because extending a Postgres enum is cheap now and awkward against a
+ * table holding real memberships (PHASE-2.md §6); the permission set is a Phase 7 conversation.
+ *
+ * So every cell in the AI_AGENT column is NONE, and `permissions-ai-agent-holds-nothing.spec.ts`
+ * asserts it. That is not a placeholder to be quietly filled in. Nothing authenticates as
+ * AI_AGENT until the tool registry exists, and a capability granted to a role nobody holds is a
+ * capability nobody reviews -- it would sit here looking considered, having been guessed. The
+ * failing test is the point: the first person to grant AI_AGENT anything has to delete an
+ * assertion that says why they should not, which is where the conversation belongs.
+ *
+ * Note also that `patients.write` is too coarse for that eventual conversation. §12's registry
+ * needs `find_patient_by_phone()` -- a read -- but this capability currently guards search, create
+ * and read together, so granting the read would grant creation. Splitting it is Phase 7's problem,
+ * recorded here because that is where someone will hit it.
  */
 export const CAPABILITIES = [
   "clinicSettings.manage",
@@ -45,26 +64,26 @@ const OWN: PermissionLevel = "own";
 const NONE: PermissionLevel = "none";
 
 const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
-  "clinicSettings.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE },
-  "users.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE },
-  "doctorSchedules.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE },
-  "services.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE },
-  "patients.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL },
-  "patients.merge": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE },
-  "appointments.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL },
-  "appointments.overrideSlotConflict": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE },
-  "appointments.queueActions": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL },
-  "visits.readIndex": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL },
-  "visits.readContent": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE },
-  "prescriptions.readExistence": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL },
-  "prescriptions.readItems": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE },
-  "followup.readDueDate": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL },
-  "visits.write": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE },
-  "prescriptions.write": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE },
-  "payments.record": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: FULL },
-  "payments.adjust": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE },
-  "reports.financial": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE },
-  "auditLog.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE },
+  "clinicSettings.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "users.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "doctorSchedules.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "services.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "patients.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "patients.merge": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "appointments.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "appointments.overrideSlotConflict": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "appointments.queueActions": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "visits.readIndex": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "visits.readContent": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "prescriptions.readExistence": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "prescriptions.readItems": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "followup.readDueDate": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "visits.write": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "prescriptions.write": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "payments.record": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "payments.adjust": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "reports.financial": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "auditLog.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
 };
 
 export function permissionLevel(role: MembershipRole, capability: Capability): PermissionLevel {

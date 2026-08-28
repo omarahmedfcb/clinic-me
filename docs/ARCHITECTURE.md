@@ -474,16 +474,25 @@ Application-level checks race under concurrency; this constraint cannot be bypas
 
 ### Slot engine
 
-Pure, deterministic, zero I/O:
+Pure, deterministic, zero I/O. **Corrected 2026-08-28 — `PHASE-2.md` §4 and §7 are authoritative where this section is thinner.** The version below carried three errors: it omitted `timezone`, which `CLAUDE.md` requires to be a parameter; it left `date` as an unspecified type; and its last two steps described an algorithm that produces wrong results.
 
 ```
 generateSlots(input: {
-  templates, breaks, exceptions,
-  existingAppointments, service, date, granularityMinutes, now
+  timezone,                          // tenants.timezone. Never defaulted, never a literal
+  date,                              // "YYYY-MM-DD", read in `timezone`
+  templates, breaks, exceptions,     // covering `date` AND the day before it
+  existingAppointments,              // each carrying its own service's buffer
+  service, granularityMinutes, leadMinutes, now
 }) → Slot[]
 ```
 
-Order of operations: expand template for weekday → apply `extra_availability` exceptions → subtract breaks → subtract `blocked`/`holiday` → subtract occupied ranges → step by granularity → drop slots shorter than `service.duration_minutes` → drop slots in the past. Timezone `Africa/Cairo`, stored as `TIMESTAMPTZ`, computed in UTC, rendered locally.
+Order of operations: resolve the weekday of `date` and of `date − 1` in `timezone` → expand templates valid on either day into wall-clock windows anchored to the date their session began → union `extra_availability` → subtract breaks → subtract `blocked`/`holiday`, which always win → keep windows anchored to `date` → subtract occupied ranges → convert to instants through `timezone` → step by `granularityMinutes` from each window start, keeping `[t, t + duration]` only where it fits entirely inside that window → drop slots starting at or before `now + leadMinutes`.
+
+Three corrections worth naming, because the original wording invites the bug:
+
+- **"Drop slots shorter than `service.duration_minutes`" describes nothing real.** Slots have no length before the service is applied. Chopping a window into granularity-sized pieces and discarding the short ones gives different results from the step above for any duration that is not a multiple of the granularity.
+- **A template may cross midnight** (`end_time < start_time`), so generating one day requires the previous day's templates. Egyptian evening clinics running past midnight are ordinary, and refusing to represent them was considered and rejected (`PHASE-2.md` §4/Q8).
+- **`Africa/Cairo` is not a property of this engine.** It appears in seed data only. Times are stored as `TIMESTAMPTZ`, computed in UTC, and rendered in the tenant's timezone — which is a column, not a constant. Egypt observes DST at **midnight**, which only a cross-midnight template can reach; the two 2026 transitions are pinned by test.
 
 ---
 
@@ -568,7 +577,7 @@ Patient message
 **Non-negotiable rules:**
 1. `find_available_slots()` is the only source of availability. The model is never asked to reason about times; it selects from a returned list. Hallucinated availability is architecturally impossible.
 2. Every tool call runs under a synthetic `AI_AGENT` actor with its own permission set — strictly narrower than a receptionist's. It cannot read clinical records, merge patients, or touch payments.
-3. Every tool call is written to `audit_logs` with the triggering message ID.
+3. Every tool call **that writes** is written to `audit_logs` with the triggering message ID (`audit_logs.message_id`, added in Phase 2). **Reads are not audited, and that is a decision rather than a gap** — amended 28 August 2026, because the original wording said "every tool call" and was already false: D16's audit triggers fire on INSERT/UPDATE/DELETE, so `find_available_slots()` has never left a row and never would without an explicit application-level write. Auditing availability lookups would produce more rows than the appointments themselves, for a read that discloses nothing a patient could not learn by asking the clinic. The writes are the part worth having, and they carry the message that caused them.
 4. `LLMProvider` is an interface. Swapping vendors is a config change.
 5. **Medical safety:** a classifier runs before intent extraction. Anything resembling a medical question, symptom description requiring judgement, or urgency signal is routed to a configurable escalation template and handed to a human. The AI does not diagnose, does not advise on medication, and does not interpret symptoms — not even to reassure.
 
