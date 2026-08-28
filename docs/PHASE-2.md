@@ -75,7 +75,7 @@ Also approved: **`MembershipRole.AI_AGENT`** as a fifth enum value now, while it
 
 All eighteen approved as proposed, **with one overrule: Q8.** Its reasoning is kept below rather than replaced, because the overrule is the more instructive half.
 
-One question is deliberately still open — **Q8b**, which day a post-midnight slot belongs to. It is an engine question, not a schema one, so it is ruled at checkpoint 2 and does not block the migration.
+**Q8b** — which day a post-midnight slot belongs to — was left open for checkpoint 2 and is now ruled: **by session**. See Q8 below.
 
 ### Time
 
@@ -219,12 +219,14 @@ generateSlots(input: {
 }): Slot[]
 ```
 
-**Generating one day requires the previous day's templates.** This is Q8's second condition and it is stated in the signature rather than left to the caller to discover: a template whose `end_time` is less than its `start_time` crosses midnight, so a session that began on `date − 1` can still be running on `date`. A caller that passes only `date`'s templates gets a silently short morning. The service's fetch therefore spans two weekdays of templates and three local days of appointments (Q17), and a test asserts that an engine given only one day's templates produces a *different, smaller* result — because a contract that nothing checks is a comment.
+**Q8's second condition, as it turned out.** The contract originally said generating one day requires the previous day's templates, and Q8b then made that false — noticed while implementing, not while writing. Under session anchoring a session belongs to the day it *began* on, so a 22:00–02:00 Thursday clinic is returned whole when Thursday is queried and not at all when Friday is. The previous day's templates have nothing to contribute, and a service fetching two weekdays of them would have been doing it for no reason.
+
+**Appointments are the exception and still need the wider net** (Q17): one booked in Wednesday night's tail occupies real time on Thursday's calendar date, so occupancy is fetched by range overlap across the surrounding days, never by `scheduled_start` falling on `date`.
 
 **Order of operations**, correcting §9's prose in the same PR:
 
-1. Resolve the weekday of `date` **and of `date − 1`** in `timezone` (Q5, Q8)
-2. Expand templates valid on either day into wall-clock windows, each **anchored to the date its session began on**; a window whose `end_time <= start_time` runs into the following day. Union overlaps (Q6, Q7, Q8)
+1. Resolve the weekday of `date` in `timezone` (Q5)
+2. Expand templates valid on `date` into wall-clock windows **anchored to `date`**; a window whose `end_time <= start_time` runs past midnight into the next calendar day but still belongs to this session. Union overlaps (Q6, Q7, Q8)
 3. Union in `EXTRA_AVAILABILITY` windows, same anchoring (Q14)
 4. Subtract breaks (Q10)
 5. Subtract `BLOCKED` and `HOLIDAY` — these win, and they apply to the session's **anchor** date (Q12, Q8b)
@@ -317,19 +319,19 @@ These are red until step 2 and step 8 of §7 exist. That is the point: they spec
 
 Phase 2 is complete when **all** of these are true. Not most.
 
-- [ ] Migration applied; every §6 change present, with each `CHECK` constraint proven by an insert that violates it
-- [ ] `generateSlots()` contains no I/O, no clock read, and no timezone literal — proven by the source scan, and the scan proven by breaking it four ways
-- [ ] Slot engine suite exhaustive, green, and runnable with no database and no `.env`
-- [ ] The two DST tests were **committed red, before the cross-midnight feature**, and the commit history shows it
-- [ ] A 22:00–02:00 template is representable, bookable, and correct across both 2026 Egyptian transitions
-- [ ] An engine given only one day's templates demonstrably returns less than one given two — the §7 contract has a test, not a comment
+- [x] Migration applied; every §6 change present, with each `CHECK` constraint proven by an insert that violates it — verified on a scratch database, then applied to dev and CI
+- [x] `generateSlots()` contains no I/O, no clock read, and no timezone literal — proven by the source scan, and the scan proven by breaking it four ways (prisma import, `@nestjs` import, `new Date()`, `"Africa/Cairo"`): 26 passed → 1 failed each time, all reverted
+- [x] Slot engine suite exhaustive, green, and runnable with no database and no `.env` — 406 unit tests via `npm run test:no-dotenv`
+- [x] The two DST tests were **committed red, before the cross-midnight feature**, and the commit history shows it — `44461be` (7 failed) then `1c6f239` (green), with no existing assertion edited
+- [x] A 22:00–02:00 template is representable, bookable, and correct across both 2026 Egyptian transitions — and away from them (`slot-engine-boundaries.spec.ts`)
+- [x] A post-midnight slot belongs to the session that began it, not to the calendar day it falls in — asserted for both DST dates and for an ordinary week (Q8b)
 - [ ] Boot fails if `Africa/Cairo` resolves to UTC
-- [ ] `constraintOccupies` verified against the live constraint predicate read from Postgres
+- [x] `constraintOccupies` verified against the live constraint predicate read from Postgres — `pg_get_constraintdef()` supplies the `WHERE` tail, **Postgres evaluates it** over every status × `allow_overlap` pair, and the truth table is compared with the TypeScript one. Proven by breaking both sides: dropping `NO_SHOW` from the TypeScript set failed 2 of 3, and rewriting the SQL to `status <> 'CANCELLED'` failed the same 2. Both reverted, constraint compared byte-for-byte against `clinic_os_dev`
 - [ ] Concurrency test: N parallel bookings, exactly one winner, losers get 409
 - [ ] A doctor cannot read or edit another doctor's schedule — 404, tested on the query
 - [ ] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's
 - [ ] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md`
-- [ ] `ARCHITECTURE.md` §9's slot-engine signature and order of operations corrected in the same PR that implements them
+- [x] `ARCHITECTURE.md` §9's slot-engine signature and order of operations corrected in the same PR that implements them
 - [ ] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant**, so a scoping bug cannot hide behind equal numbers
 - [ ] Every endpoint in §8 returns 404, not 403, for a cross-tenant id
 - [ ] Founder reviews the schedule editor and the day view, one screen at a time
@@ -345,6 +347,8 @@ Stop and wait for review at each:
 2. **Slot engine** — `domain/` complete with its suite green, before any endpoint exists
 3. **Endpoints** — including the concurrency gate
 4. **Frontend** — schedule editor first, day view second, reviewed separately
+
+**Checkpoint 2 reached 2026-08-28.** `domain/` is complete — `day-plan` (the shared computation), `generate-slots`, `describe-day`, `transition`, `occupancy`, `interval`, `zoned-time`, `types`. Eight files, largest 201 lines, importing nothing outside the directory. 406 unit tests and 130 integration tests green. No endpoint, controller, service or DTO exists yet, by design.
 
 Checkpoint 2 is deliberately its own stop. The engine is the only part of this phase whose correctness is provable without the founder's eyes, and it is the part everything else inherits.
 

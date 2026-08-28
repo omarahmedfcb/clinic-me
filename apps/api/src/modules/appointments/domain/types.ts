@@ -1,3 +1,5 @@
+import type { Interval } from "./interval.ts";
+
 /**
  * The slot engine's contract — PHASE-2.md §7, correcting ARCHITECTURE.md §9.
  *
@@ -114,14 +116,20 @@ export interface Slot {
 }
 
 /**
- * Everything `generateSlots()` needs. Assembled by the service layer; the engine fetches nothing.
+ * The schedule half of the engine's input. Assembled by the service layer; nothing here is fetched.
  *
- * **`templates` and `exceptions` must cover `date` AND the day before it.** A session that began
- * on `date - 1` can still be running on `date`, so a caller passing one day's rows gets a
- * silently short morning. This is stated in the type rather than left to be discovered, and
- * asserted by a test rather than left as a comment.
+ * **`templates` and `exceptions` are for `date` only** — and that is a consequence of Q8b worth
+ * spelling out, because the contract said the opposite before Q8b was ruled. Under session
+ * anchoring a session belongs to the day it *began* on, so a 22:00–02:00 Thursday clinic is
+ * returned in full when Thursday is queried, tail included, and does not appear at all when
+ * Friday is queried. There is nothing for the previous day's templates to contribute.
+ *
+ * **`existingAppointments` is different and still needs a wider net** (Q17): an appointment booked
+ * in Wednesday night's tail occupies real time that falls on Thursday's calendar date, so the
+ * service fetches by range overlap across the surrounding days rather than by `scheduled_start`
+ * falling on `date`.
  */
-export interface GenerateSlotsInput {
+export interface DayPlanInput {
   /** IANA zone from `tenants.timezone`. Never defaulted, never a literal (CLAUDE.md). */
   timezone: string;
   date: CalendarDate;
@@ -130,6 +138,37 @@ export interface GenerateSlotsInput {
   breaks: ScheduleBreakRow[];
   exceptions: ScheduleExceptionRow[];
   existingAppointments: OccupancyRow[];
+}
+
+/**
+ * One appointment's footprint on the day view, buffer included.
+ *
+ * Carries `appointmentId` because the reception day view has to be clickable — a busy block the
+ * user cannot open is a wall, not a calendar.
+ */
+export interface BusyBlock {
+  start: Date;
+  end: Date;
+  appointmentId: string;
+}
+
+/**
+ * The shared intermediate that `generateSlots()` and `describeDay()` are both derived from.
+ *
+ * PHASE-2.md Q25: two functions, one computation. A day view that recomputed availability by its
+ * own route is how the calendar and the booking flow end up disagreeing — the calendar showing a
+ * gap the booking endpoint refuses, with no way to tell which one is wrong.
+ */
+export interface DayPlan {
+  /** Working sessions, after breaks and blocks, before occupancy. What the day view draws. */
+  working: Interval[];
+  /** Time taken by appointments, including each one's own service buffer. */
+  busy: BusyBlock[];
+  /** `working` minus `busy`. What slots are cut from. */
+  free: Interval[];
+}
+
+export interface GenerateSlotsInput extends DayPlanInput {
   service: SlotEngineService;
   /** Server-resolved from `tenants.slot_granularity_minutes`. Never caller-supplied (Q18). */
   granularityMinutes: number;

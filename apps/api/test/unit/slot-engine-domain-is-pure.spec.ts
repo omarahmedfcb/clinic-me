@@ -76,9 +76,12 @@ describe("appointments/domain is pure", () => {
    */
   it("is actually scanning the engine", () => {
     expect(domainFiles.sort()).toEqual([
+      "day-plan.ts",
+      "describe-day.ts",
       "generate-slots.ts",
       "interval.ts",
       "occupancy.ts",
+      "transition.ts",
       "types.ts",
       "zoned-time.ts",
     ]);

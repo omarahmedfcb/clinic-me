@@ -486,7 +486,7 @@ generateSlots(input: {
 }) → Slot[]
 ```
 
-Order of operations: resolve the weekday of `date` and of `date − 1` in `timezone` → expand templates valid on either day into wall-clock windows anchored to the date their session began → union `extra_availability` → subtract breaks → subtract `blocked`/`holiday`, which always win → keep windows anchored to `date` → **convert to instants through `timezone`** → subtract occupied ranges, in instant space → step by `granularityMinutes` from each window start, keeping `[t, t + duration]` only where it fits entirely inside that window → drop slots starting at or before `now + leadMinutes`.
+Order of operations: resolve the weekday of `date` in `timezone` → expand templates valid on `date` into wall-clock windows anchored to it, a window whose `end_time <= start_time` running past midnight but still belonging to that session → union `extra_availability` → subtract breaks → subtract `blocked`/`holiday`, which always win → keep windows anchored to `date` → **convert to instants through `timezone`** → subtract occupied ranges, in instant space → step by `granularityMinutes` from each window start, keeping `[t, t + duration]` only where it fits entirely inside that window → drop slots starting at or before `now + leadMinutes`.
 
 The conversion sits **before** the occupancy subtraction, not after. Wall clock is ambiguous for one hour each autumn — two appointments an hour apart in real time read as the same local time — so subtracting occupancy in wall-clock space removes both occurrences when one is booked.
 
