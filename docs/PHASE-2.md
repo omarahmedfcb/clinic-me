@@ -334,10 +334,10 @@ Phase 2 is complete when **all** of these are true. Not most.
 - [x] A post-midnight slot belongs to the session that began it, not to the calendar day it falls in — asserted for both DST dates and for an ordinary week (Q8b)
 - [ ] Boot fails if `Africa/Cairo` resolves to UTC
 - [x] `constraintOccupies` verified against the live constraint predicate read from Postgres — `pg_get_constraintdef()` supplies the `WHERE` tail, **Postgres evaluates it** over every status × `allow_overlap` pair, and the truth table is compared with the TypeScript one. Proven by breaking both sides: dropping `NO_SHOW` from the TypeScript set failed 2 of 3, and rewriting the SQL to `status <> 'CANCELLED'` failed the same 2. **This establishes that the two predicates agree, not that the constraint is right** — the exclusion key is asserted by a separate check, added after a wrong constraint passed this one (§4/Q16)
-- [ ] Concurrency test: N parallel bookings, exactly one winner, losers get 409
+- [x] Concurrency test: N parallel bookings, exactly one winner, losers get 409 — `booking-concurrency.integration.spec.ts`, 8 in flight via `Promise.all`, stable over three consecutive runs. Losers are asserted to fail for the *right* reason (`SLOT_TAKEN`), and a second test books a different slot so a constraint that rejected everything could not pass
 - [ ] A doctor cannot read or edit another doctor's schedule — 404, tested on the query
 - [ ] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's
-- [ ] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md`
+- [x] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md` — and in `ci.yml` and the `run-without-dotenv` CI-parity list, without which the integration suite passes locally and cannot load on CI
 - [x] `ARCHITECTURE.md` §9's slot-engine signature and order of operations corrected in the same PR that implements them
 - [ ] Seed produces schedules, services and appointments for both tenants — **with different counts per tenant**, so a scoping bug cannot hide behind equal numbers
 - [ ] Every endpoint in §8 returns 404, not 403, for a cross-tenant id
@@ -358,6 +358,34 @@ Stop and wait for review at each:
 **Checkpoint 2 reached 2026-08-28.** `domain/` is complete — `day-plan` (the shared computation), `generate-slots`, `describe-day`, `transition`, `occupancy`, `interval`, `zoned-time`, `types`. Eight files, largest 201 lines, importing nothing outside the directory. 406 unit tests and 130 integration tests green. No endpoint, controller, service or DTO exists yet, by design.
 
 Checkpoint 2 is deliberately its own stop. The engine is the only part of this phase whose correctness is provable without the founder's eyes, and it is the part everything else inherits.
+
+---
+
+## 11b. Two findings from checkpoint 3
+
+**`tenants` is scoped by neither layer of tenant isolation.** The scoping extension classifies
+`Tenant` as `"none"` — it has no `tenant_id` column, because it *is* the tenant — and it carries no
+RLS policy. So an unfiltered `tenant.findMany()` inside `withTenant()` returns **every clinic in
+the database**: 173 rows, in the test database, from a call that looked correctly scoped because it
+was inside the sanctioned wrapper.
+
+The service now reads it with `findUnique({ where: { id: tenantId } })`, the id coming from the
+validated JWT and nowhere else. What makes this worth recording is the failure mode avoided: taking
+`[0]` from that list would have applied a stranger's slot granularity, lead times and no-show grace
+period to this clinic — a cross-tenant read producing numbers that still look like numbers, which
+no assertion about slot counts would ever have caught. It surfaced only because the code asserted
+the row count instead of trusting it.
+
+**The Prisma error shape for `23P01` is not what the documentation suggests.** Prisma 7 with the
+`pg` adapter raises `PrismaClientKnownRequestError` with its own `code` of `P2039`, and buries the
+Postgres code at `meta.driverAdapterError.cause.code`. The first implementation checked
+`error.code` and `error.meta.code`, matched neither, and rethrew.
+
+That one failed loudly, but only because a concurrency test existed. Nothing else in the suite
+reaches that branch, so without the phase gate every loser of a booking race would have become a
+500 in production while CI stayed green. The check now also matches the **constraint name**: `23P01`
+only means "some exclusion constraint refused this row", and a future one — a room or a device —
+reported to a patient as "that time was just taken" would be a confident lie.
 
 ---
 

@@ -44,8 +44,13 @@ const repoRoot = resolve(apiDir, "../..");
  */
 const PROVIDED_BY_CI = {
   // TEST_DATABASE_URL / TEST_APP_DATABASE_URL are job-level, so every step sees them; JWT_SECRET
-  // is set on the integration step only.
-  integration: ["TEST_DATABASE_URL", "TEST_APP_DATABASE_URL", "JWT_SECRET"],
+  // and SLOT_TOKEN_SECRET are set on the integration step only.
+  integration: [
+    "TEST_DATABASE_URL",
+    "TEST_APP_DATABASE_URL",
+    "JWT_SECRET",
+    "SLOT_TOKEN_SECRET",
+  ],
 
   // The unit project gets the job-level pair and nothing else. It should not need even those: a
   // unit spec that reads a database URL has imported something it should not have. They are listed

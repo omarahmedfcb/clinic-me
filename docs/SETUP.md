@@ -99,6 +99,7 @@ APP_DATABASE_URL="postgresql://clinic_os_app:<secret 2>@localhost:5432/clinic_os
 TEST_DATABASE_URL="postgresql://clinic_os:<secret 1>@localhost:5432/clinic_os_test?schema=public"
 TEST_APP_DATABASE_URL="postgresql://clinic_os_app:<secret 2>@localhost:5432/clinic_os_test?schema=public"
 JWT_SECRET="<the 48-byte secret>"
+SLOT_TOKEN_SECRET="<a second 48-byte secret>"
 ```
 
 Leave `SHADOW_DATABASE_URL` commented out. You only need it if the migration role lacks `CREATEDB`, which is not the case here.
@@ -111,6 +112,7 @@ Which secret goes where:
 | **2** | `APP_DATABASE_URL` + `TEST_APP_DATABASE_URL` | `clinic_os_app` — the application, RLS-enforced |
 | **3** | root `.env` as `REDIS_PASSWORD` | Redis. Nothing in Phase 1 reads it yet |
 | **4** | `apps/api/.env` as `JWT_SECRET` | Access-token signing |
+| **5** | `apps/api/.env` as `SLOT_TOKEN_SECRET` | Signing appointment slot tokens. Minimum 32 characters; the API refuses to mint or verify one without it |
 
 Secret 1 and secret 2 must be **different from each other** — that separation is the entire point of the two roles (`CLAUDE.md`: the app connects as `clinic_os_app`, never as the `DATABASE_URL` superuser, because a superuser bypasses every RLS policy).
 

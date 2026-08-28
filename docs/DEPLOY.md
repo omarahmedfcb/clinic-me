@@ -145,6 +145,7 @@ password corrupts the URL and produces a failure that looks like a database prob
 | `DATABASE_URL` | `postgresql://clinic_os:<secret 1>@postgres:5432/clinic_os?schema=public` |
 | `APP_DATABASE_URL` | `postgresql://clinic_os_app:<secret 2>@postgres:5432/clinic_os?schema=public` |
 | `JWT_SECRET` | secret 3 |
+| `SLOT_TOKEN_SECRET` | secret 4 — a distinct value, minimum 32 characters |
 | `SITE_ADDRESS` | the public hostname, e.g. `staging.example.com` |
 
 Note the host is `postgres`, not `localhost` — these are container-to-container connections.
