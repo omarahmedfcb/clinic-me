@@ -125,6 +125,39 @@ describe("engine occupancy matches the database constraint", () => {
   });
 
   /**
+   * The **whole** constraint, key included — not just the predicate the tests above compare.
+   *
+   * This exists because of a real miss. While proving those tests by breaking them, the
+   * constraint was restored on the test database from a hand-written `ALTER` that dropped
+   * `tenant_id WITH =` from the exclusion key. Everything above passed: the predicate was
+   * untouched, and the key is not part of the predicate. But the constraint was wrong in a way
+   * that matters more than any status list — without `tenant_id`, it blocks overlapping
+   * appointments for the same `doctor_id` **across tenants**, so one clinic's booking can refuse
+   * another clinic's. That is a cross-tenant leak expressed as an error rather than as data, and
+   * the 404 convention cannot hide it because the row was never read.
+   *
+   * The gap was found by comparing `pg_get_constraintdef()` against the dev database by hand. A
+   * comparison a human has to remember to run is not a guard, so it is pinned here.
+   *
+   * The two claims are worth keeping apart: the tests above prove the two predicates **agree**;
+   * this one proves the constraint is **the one we designed**. Neither implies the other.
+   */
+  test("the exclusion key is tenant, doctor and time range — in that order", async () => {
+    const rows = await prisma.$queryRaw<{ def: string }[]>`
+      SELECT pg_get_constraintdef(c.oid) AS def
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      WHERE t.relname = 'appointments' AND c.conname = 'no_double_booking'
+    `;
+    expect(rows[0]?.def).toBe(
+      'EXCLUDE USING gist (tenant_id WITH =, doctor_id WITH =, ' +
+        'tstzrange(scheduled_start, scheduled_end) WITH &&) ' +
+        'WHERE (((status <> ALL (ARRAY[\'CANCELLED\'::"AppointmentStatus", ' +
+        '\'NO_SHOW\'::"AppointmentStatus"])) AND (allow_overlap = false)))',
+    );
+  });
+
+  /**
    * The predicate is meant to be about these two statuses. Asserted separately from the truth
    * table because the table would still pass if someone changed the SQL and the TypeScript
    * together — which is exactly the drift a reviewer would want flagged rather than absorbed.

@@ -140,6 +140,12 @@ It is also how a clinic describes itself — "the Thursday night clinic" — and
 
 ### Occupancy, duration, output
 
+**What the conformance test proves, and what it does not.** It proves the TypeScript predicate and the SQL predicate **agree**. It does not prove the constraint is **correct** — and those are different claims.
+
+The distinction is not theoretical. While proving the test by breaking it, the constraint was restored on `clinic_os_test` from a hand-written `ALTER` that dropped `tenant_id WITH =` from the exclusion key. That constraint is wrong: it blocks overlapping appointments for the same `doctor_id` **across tenants**, so one clinic's booking could refuse another clinic's — a cross-tenant leak expressed as an error rather than as data, and one the 404 convention could not hide. **The conformance test passed against it**, because it exercises the `WHERE` predicate and the key is not part of the predicate. What caught it was comparing `pg_get_constraintdef()` byte-for-byte against `clinic_os_dev`.
+
+So the test's guarantee is narrow by construction, and the fix is to widen it rather than to remember the limit: the spec now also pins the full definition, key and all. The general shape is the one this project keeps meeting — a green run carried no information about the half nobody was looking at.
+
 **Q16 — Overlap-authorised appointments.** ⚠️ They **occupy** time for the engine, even though the database ignores them for the exclusion constraint. This refines Q15 rather than contradicting it: there are two related predicates, and pretending they are one is what would drift.
 
 ```ts
@@ -296,6 +302,7 @@ These are red until step 2 and step 8 of §7 exist. That is the point: they spec
 
 **Occupancy**
 - `constraintOccupies` asserted against the `no_double_booking` predicate read from `pg_constraint`, not against a copy of the SQL pasted into the test
+- The **whole** constraint definition asserted, exclusion key included — see below for why the predicate alone is not enough
 - `engineOccupies` differs from it on exactly the `allow_overlap` case, and a test says so
 
 **Concurrency — the phase gate**
@@ -326,7 +333,7 @@ Phase 2 is complete when **all** of these are true. Not most.
 - [x] A 22:00–02:00 template is representable, bookable, and correct across both 2026 Egyptian transitions — and away from them (`slot-engine-boundaries.spec.ts`)
 - [x] A post-midnight slot belongs to the session that began it, not to the calendar day it falls in — asserted for both DST dates and for an ordinary week (Q8b)
 - [ ] Boot fails if `Africa/Cairo` resolves to UTC
-- [x] `constraintOccupies` verified against the live constraint predicate read from Postgres — `pg_get_constraintdef()` supplies the `WHERE` tail, **Postgres evaluates it** over every status × `allow_overlap` pair, and the truth table is compared with the TypeScript one. Proven by breaking both sides: dropping `NO_SHOW` from the TypeScript set failed 2 of 3, and rewriting the SQL to `status <> 'CANCELLED'` failed the same 2. Both reverted, constraint compared byte-for-byte against `clinic_os_dev`
+- [x] `constraintOccupies` verified against the live constraint predicate read from Postgres — `pg_get_constraintdef()` supplies the `WHERE` tail, **Postgres evaluates it** over every status × `allow_overlap` pair, and the truth table is compared with the TypeScript one. Proven by breaking both sides: dropping `NO_SHOW` from the TypeScript set failed 2 of 3, and rewriting the SQL to `status <> 'CANCELLED'` failed the same 2. **This establishes that the two predicates agree, not that the constraint is right** — the exclusion key is asserted by a separate check, added after a wrong constraint passed this one (§4/Q16)
 - [ ] Concurrency test: N parallel bookings, exactly one winner, losers get 409
 - [ ] A doctor cannot read or edit another doctor's schedule — 404, tested on the query
 - [ ] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's
