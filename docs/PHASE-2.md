@@ -228,11 +228,13 @@ generateSlots(input: {
 3. Union in `EXTRA_AVAILABILITY` windows, same anchoring (Q14)
 4. Subtract breaks (Q10)
 5. Subtract `BLOCKED` and `HOLIDAY` — these win, and they apply to the session's **anchor** date (Q12, Q8b)
-6. Keep only windows anchored to `date` (Q8b — the session reading, pending ruling at checkpoint 2)
-7. Subtract occupied ranges under `engineOccupies` (Q15, Q16, Q20)
-8. Convert the resulting free windows to instants through `timezone`, applying Q3's nonexistent/ambiguous rules (Q3)
+6. Keep only windows anchored to `date` (Q8b, ruled)
+7. Convert the resulting free windows to instants through `timezone`, applying Q3's nonexistent/ambiguous rules (Q3)
+8. Subtract occupied ranges under `engineOccupies`, **in instant space** (Q15, Q16, Q20)
 9. From each window start, step by `granularityMinutes` (Q19); keep `[t, t + duration]` **only if it fits entirely inside that window**
 10. Drop any slot starting at or before `now + leadMinutes` (Q21, Q22)
+
+**Steps 7 and 8 are in this order deliberately, and were written the other way round first.** Subtracting occupancy before converting to instants is a bug: on the evening the clocks go back, an appointment at 23:30 EEST and another at 23:30 EET are an hour apart in real time and *identical* in wall clock, so a wall-clock subtraction removes both occurrences when only one is booked — silently deleting a bookable half hour on the one night of the year hardest to notice it. Occupancy is instants; it is subtracted as instants.
 
 Step 9 is where §9 as written is wrong: slots have no length before the service is applied, and "chop into granularity-sized pieces, discard the short ones" gives different results for any duration that is not a multiple of the granularity.
 
