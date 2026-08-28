@@ -577,7 +577,7 @@ Patient message
 **Non-negotiable rules:**
 1. `find_available_slots()` is the only source of availability. The model is never asked to reason about times; it selects from a returned list. Hallucinated availability is architecturally impossible.
 2. Every tool call runs under a synthetic `AI_AGENT` actor with its own permission set — strictly narrower than a receptionist's. It cannot read clinical records, merge patients, or touch payments.
-3. Every tool call is written to `audit_logs` with the triggering message ID.
+3. Every tool call **that writes** is written to `audit_logs` with the triggering message ID (`audit_logs.message_id`, added in Phase 2). **Reads are not audited, and that is a decision rather than a gap** — amended 28 August 2026, because the original wording said "every tool call" and was already false: D16's audit triggers fire on INSERT/UPDATE/DELETE, so `find_available_slots()` has never left a row and never would without an explicit application-level write. Auditing availability lookups would produce more rows than the appointments themselves, for a read that discloses nothing a patient could not learn by asking the clinic. The writes are the part worth having, and they carry the message that caused them.
 4. `LLMProvider` is an interface. Swapping vendors is a config change.
 5. **Medical safety:** a classifier runs before intent extraction. Anything resembling a medical question, symptom description requiring judgement, or urgency signal is routed to a configurable escalation template and handed to a human. The AI does not diagnose, does not advise on medication, and does not interpret symptoms — not even to reassure.
 

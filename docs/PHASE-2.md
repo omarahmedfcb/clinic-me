@@ -118,12 +118,11 @@ Half-support remains worse than either, so the decision comes with three conditi
 
 `start_time < end_time` is therefore not a valid constraint. `start_time <> end_time` still is, and is proposed in §6 in its place: a zero-length window is meaningless under either reading, and a template that neither starts nor ends is not a night shift.
 
-**Which day does a post-midnight slot belong to?** Two readings, and this needs a ruling at checkpoint 2 — it does not block the schema:
+**Q8b — which day a post-midnight slot belongs to. RULED: by session.** A slot at 01:30 from a Thursday 22:00–02:00 template is a **Thursday** slot, not a Friday one.
 
-- **(a) By instant** — a slot at 01:30 belongs to the calendar day 01:30 falls in.
-- **(b) By session** — a slot at 01:30 from a Thursday 22:00–02:00 template belongs to **Thursday**.
+The alternative was to anchor by instant — a slot belongs to the calendar day its start falls in. What decides it is what each reading does to `BLOCKED`. Under session anchoring, a `BLOCKED` on Thursday cancels the whole Thursday night session including its post-midnight tail, which is plainly what the person entering that row meant. Under instant anchoring, closing a night clinic for one evening takes two rows on two dates, and the founder's ruling on that is the operative sentence: **they won't remember the second one.**
 
-**I propose (b).** It is how a clinic describes itself ("the Thursday night clinic"), it is how the day view should group, and it makes exceptions compose without a special case: a `BLOCKED` on Thursday cancels the whole Thursday session including its post-midnight tail, which is plainly what someone entering that row means. Under (a), blocking a night clinic requires two rows on two dates and nobody will remember the second.
+It is also how a clinic describes itself — "the Thursday night clinic" — and therefore how the day view must group.
 
 **Q9 — Breaks can only hang off a template.** **Accept for Phase 2.** A doctor working an `EXTRA_AVAILABILITY` day expresses a lunch break as two exception rows (09:00–12:00 and 13:00–17:00) rather than one row with a break. It is expressible, only less tidy, and a nullable second FK on `schedule_breaks` is schema surface for an uncommon path. Recorded as known ergonomics debt, not as a gap nobody noticed.
 
@@ -351,7 +350,6 @@ Checkpoint 2 is deliberately its own stop. The engine is the only part of this p
 
 ## 12. Flagged, not absorbed
 
-1. **Q8b — which day a post-midnight slot belongs to — is open**, and is the one open question inside the engine's contract. Proposed as session-anchored (§4/Q8); ruled at checkpoint 2.
-2. **`AI_AGENT` as a `MembershipRole` needs a permission row.** `permissions.ts` is keyed by `MembershipRole`, so adding the enum value forces a decision on all twenty capabilities. §12 rule 2 says only "strictly narrower than a receptionist's" — the actual column is a Phase 7 conversation, but the enum lands here and the matrix will not compile without it.
-3. **A read is not audited.** §12 rule 3 wants every tool call in `audit_logs`, but `find_available_slots()` is a read and D16's triggers fire on writes. Either the AI path writes an explicit audit row — breaking the "same code path" symmetry in a small, honest way — or availability lookups go unaudited. Not a Phase 2 blocker; it is a Phase 2 *decision*, because `message_id` is being added now.
-4. **Phase 1's loose ends are inherited unchanged:** ESLint still blocked on TypeScript 7, Jest still not exiting cleanly after the integration suite, and the entire frontend still never rendered by WebKit — which the founder's iPhone-first expectation makes the largest of the three.
+1. **`AI_AGENT` as a `MembershipRole` needs a permission row.** `permissions.ts` is keyed by `MembershipRole`, so adding the enum value forces a decision on all twenty capabilities. §12 rule 2 says only "strictly narrower than a receptionist's" — the actual column is a Phase 7 conversation, but the enum lands here and the matrix will not compile without it.
+2. **Reads are not audited — settled, not carried.** §12 rule 3 said "every tool call is written to `audit_logs`", and that was already false: D16's triggers fire on INSERT/UPDATE/DELETE, so `find_available_slots()` has never left a row. Ruled 2026-08-28: **availability lookups are not audited**, and §12 rule 3 is amended to "every tool call that writes". Auditing every availability query would produce more rows than the appointments themselves, for a read that discloses nothing a patient could not learn by phoning the clinic. The AI's **writes** must carry `message_id`, and that is the part worth having. The amendment is in `ARCHITECTURE.md` §12 — rule 3 is no longer aspirational.
+3. **Phase 1's loose ends are inherited unchanged:** ESLint still blocked on TypeScript 7, Jest still not exiting cleanly after the integration suite, and the entire frontend still never rendered by WebKit — which the founder's iPhone-first expectation makes the largest of the three.

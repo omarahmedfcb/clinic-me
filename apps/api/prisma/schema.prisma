@@ -850,10 +850,11 @@ model AuditLog {
   // cause" is a question an incident review will actually ask. NULL for every action with a human
   // behind it, which is all of them until Phase 7.
   //
-  // NOTE (PHASE-2.md §12 item 3): this covers WRITES only. find_available_slots() is a read, and
-  // D16's audit triggers fire on INSERT/UPDATE/DELETE, so an availability lookup leaves no row
-  // here. §12 rule 3 says EVERY tool call is audited; closing that gap needs an explicit
-  // application-level write on the AI path. Open decision, flagged rather than assumed.
+  // WRITES only, by decision rather than by omission. §12 rule 3 originally read "every tool call
+  // is written to audit_logs", which was already false: D16's triggers fire on INSERT/UPDATE/
+  // DELETE, so find_available_slots() has never left a row. Amended 2026-08-28 to "every tool call
+  // that writes" -- auditing every availability lookup would outnumber the appointments themselves,
+  // for a read that discloses nothing a patient could not learn by phoning the clinic.
   messageId     String?     @map("message_id") @db.Uuid
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 

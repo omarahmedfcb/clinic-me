@@ -175,10 +175,10 @@ ALTER TABLE audit_logs
 CREATE INDEX audit_logs_message_id_idx ON audit_logs (message_id);
 
 COMMENT ON COLUMN audit_logs.message_id IS
-  'The WhatsApp message that triggered this action (ARCHITECTURE.md §12 rule 3). Covers WRITES '
-  'only: find_available_slots() is a read, and D16''s audit triggers fire on INSERT/UPDATE/DELETE, '
-  'so an availability lookup leaves no row here. Closing that needs an explicit application-level '
-  'write on the AI path -- PHASE-2.md §12 item 3, open.';
+  'The WhatsApp message that triggered this action. WRITES only, by decision: ARCHITECTURE.md '
+  '§12 rule 3 was amended on 2026-08-28 to "every tool call that writes", because reads leave no '
+  'row here (D16 triggers fire on INSERT/UPDATE/DELETE) and auditing every availability lookup '
+  'would outnumber the appointments themselves for a read that discloses nothing.';
 
 
 -- ============================================================================
