@@ -419,3 +419,89 @@ is the thing that fails when someone adds a table and forgets the trigger list.
 1. **`AI_AGENT` as a `MembershipRole` needs a permission row.** `permissions.ts` is keyed by `MembershipRole`, so adding the enum value forces a decision on all twenty capabilities. §12 rule 2 says only "strictly narrower than a receptionist's" — the actual column is a Phase 7 conversation, but the enum lands here and the matrix will not compile without it.
 2. **Reads are not audited — settled, not carried.** §12 rule 3 said "every tool call is written to `audit_logs`", and that was already false: D16's triggers fire on INSERT/UPDATE/DELETE, so `find_available_slots()` has never left a row. Ruled 2026-08-28: **availability lookups are not audited**, and §12 rule 3 is amended to "every tool call that writes". Auditing every availability query would produce more rows than the appointments themselves, for a read that discloses nothing a patient could not learn by phoning the clinic. The AI's **writes** must carry `message_id`, and that is the part worth having. The amendment is in `ARCHITECTURE.md` §12 — rule 3 is no longer aspirational.
 3. **Phase 1's loose ends are inherited unchanged:** ESLint still blocked on TypeScript 7, Jest still not exiting cleanly after the integration suite, and the entire frontend still never rendered by WebKit — which the founder's iPhone-first expectation makes the largest of the three.
+
+---
+
+## 13. Handoff — state as of 2026-08-28
+
+Written for a session starting cold. Read `CLAUDE.md` and §7 of this document first; everything below assumes them.
+
+### What is merged on `develop`
+
+| PR | What landed |
+|---|---|
+| #21 | Phase 2 scope, the §6 migration, `ARCHITECTURE.md` §9 corrections |
+| #22 | The slot engine, the appointments service and endpoints, doctors/services/schedules endpoints, D22 and D23 |
+
+`develop` is at `253fad7`. **424 unit + 150 integration tests**, green with `.env` stripped. CI green on every commit.
+
+Backend Phase 2 is complete. The Definition of Done has **one** unticked item, and it is the founder's review of two screens.
+
+### ⚠️ PR #20 is open, conflicting, and duplicates work
+
+**`feature/doctors-services-schedules`**, opened 27 August by an earlier session, titled "Doctors, services and schedules — with own-level scoping in the query". It was CI-green when opened and is now `CONFLICTING` / `DIRTY`.
+
+It solves the same problem as checkpoint 3 by a **different structure**, and the two cannot both land:
+
+| | PR #20 | merged in #22 |
+|---|---|---|
+| Module layout | one `modules/scheduling/` | `modules/doctors/`, `modules/services/`, `modules/schedules/` |
+| Own-scoping test | `schedules-own-scoping.integration.spec.ts` | `schedules-own-scope.integration.spec.ts` |
+| SQL slot | claims `prisma/sql/13-service-type-consultation.sql` | `13-` is taken by `13-scheduling-and-ai-actor.sql` |
+
+It also carries something #22 does **not**: a migration adding a `CONSULTATION` value to `ServiceType`. That change may still be wanted on its own.
+
+**This is a decision for the founder, not a cleanup task.** Do not close or force-merge it. The options are to salvage the `ServiceType` change as a fresh migration (`16-`) and close #20, or to review both implementations and pick one deliberately. Whoever picks it up should read #20's diff before assuming #22 superseded it — the duplication happened because neither session knew about the other's branch.
+
+### Where the calendar UI starts
+
+Checkpoint 4. **Schedule editor first, day view second, reviewed separately** — the founder reviews one screen at a time, so do not build both and present them together.
+
+Everything the frontend needs already exists and is tested. No backend work should be necessary; if a screen seems to need a new endpoint, that is a finding worth raising rather than quietly adding one.
+
+**Screen 1 — the schedule editor**, per doctor.
+
+```
+GET    /doctors                                   list, for the picker
+GET    /doctors/:doctorId/schedule                templates + breaks + exceptions
+PUT    /doctors/:doctorId/schedule/templates      replaces the whole set
+POST   /doctors/:doctorId/schedule/exceptions     body doctorId:null = clinic-wide
+DELETE /doctors/:doctorId/schedule/exceptions/:exceptionId
+```
+
+Four things the UI has to get right, all of them consequences of decisions already made:
+
+1. **Weekday is JS `getDay()`, Sunday = 0** (Q5). The Egyptian week starts Saturday, so the *display* order is Saturday-first while the *value* is unchanged. Do not renumber.
+2. **`endTime` may be earlier than `startTime`** — that is a session crossing midnight (Q8), not a validation error. The editor must let a user enter 22:00–02:00 and should show it as spanning two days. Only `start == end` is refused.
+3. **Templates are replaced as a set**, because overlap is a property of the set. The editor holds a working copy and PUTs all of it.
+4. **A clinic-wide exception is `doctorId: null`** (Q13), and a DOCTOR-role user cannot create one — the API answers 404, so the UI should not offer the control to them.
+
+**Screen 2 — the day view.**
+
+```
+GET /schedule/day?doctorId&date        working windows, busy blocks, free gaps
+GET /availability?doctorId&serviceId&date   bookable slots, each with a token
+POST /appointments                     takes slotToken + patientId
+PATCH /appointments/:id/cancel         requires a reason
+PATCH /appointments/:id/reschedule     takes a slotToken
+PATCH /appointments/:id/confirm
+```
+
+`describeDay()` returns `working`, `busy` (with `appointmentId`, so blocks are clickable), `free`, and `fullyBooked` — that last one distinguishes "the doctor is fully booked" from "the doctor does not work today", which an empty list cannot.
+
+Two rules the booking flow must not break:
+
+- **Book with the token, never with a time.** `POST /appointments` has no field naming a start, a doctor or a service; they come from inside the token. Do not add one.
+- **A 409 is normal.** Someone else took the slot between the offer and the booking. Refresh availability and let the user pick again — this is not an error dialog.
+
+**Rendering times.** Every slot carries `utcOffsetMinutes`. On the evening the clocks go back, two slots share a wall-clock label an hour apart; without showing the offset (or a "second occurrence" marker) they look like a duplicate. This is rare — one evening a year, and only for a clinic working past 23:00 — but the data is there because the engine emits both.
+
+**RTL and logical properties.** `test/unit/web-logical-properties.spec.ts` fails the build on any physical `left`/`right` in `apps/web`. That is deliberate; write `inline-start`/`inline-end`.
+
+### One local-environment note
+
+The dev database will not show the newly seeded schedule exceptions: the seed detects existing clinics and stops, and append-only audit rows make the tenants undeletable. Seeing them needs `docker compose down -v`, `npx prisma migrate deploy`, `npm run seed`. Verified on a throwaway database instead — 4 and 2, all three types, one clinic-wide.
+
+### Inherited loose ends, unchanged
+
+ESLint still blocked on TypeScript 7; Jest still does not exit cleanly after the integration suite; the frontend has still never been rendered by WebKit, which the iPhone-first expectation makes the largest of the three.
