@@ -62,7 +62,12 @@ function sourceFiles(dir: string): string[] {
 /** The tokens the stylesheet defines: `--color-primary-soft: #f0fdfa;` yields `primary-soft`. */
 function definedTokens(): Set<string> {
   const css = readFileSync(THEME_FILE, "utf8");
-  return new Set([...css.matchAll(/--color-([a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+  const names: string[] = [];
+  for (const match of css.matchAll(/--color-([a-z0-9-]+)\s*:/g)) {
+    const name = match[1];
+    if (name !== undefined) names.push(name);
+  }
+  return new Set(names);
 }
 
 /**
@@ -76,16 +81,17 @@ function tokenOf(rawToken: string): string | null {
   const match = /^-?([a-z]+)-(.+)$/.exec(utility);
   if (match === null) return null;
 
-  const [, prefix, rest] = match;
+  const prefix = match[1];
+  const rest = match[2];
+  if (prefix === undefined || rest === undefined) return null;
   if (!COLOUR_PREFIXES.includes(prefix)) return null;
 
   // `border-t-primary` and `border-e-border` colour one side. Drop the side, keep the colour;
   // a bare side (`border-b`) carries no colour at all and falls out as an empty value below.
-  const sided = SIDE_SEGMENTS.has(rest.split("-")[0])
-    ? rest.slice(rest.indexOf("-") + 1 || rest.length)
-    : rest;
+  const head = rest.split("-")[0] ?? "";
+  const sided = SIDE_SEGMENTS.has(head) ? rest.slice(head.length + 1) : rest;
 
-  const value = sided.split("/")[0];
+  const value = sided.split("/")[0] ?? "";
   if (value === "" || value.startsWith("[")) return null;
   // A trailing number is Tailwind's own palette or a numeric scale, not one of our tokens.
   if (/(^|-)\d+$/.test(value)) return null;
