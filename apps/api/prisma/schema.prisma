@@ -89,8 +89,13 @@ enum InvoiceStatus {
   PAST_DUE
 }
 
+// D8 amendment (2026-08-27): four types, not three. Order matters and is not alphabetical --
+// Postgres sorts enum columns by declared order, so CONSULTATION sits after NEW to give the
+// clinical sequence a receptionist expects. Enum order cannot be changed later without recreating
+// the type. See prisma/sql/16-service-type-consultation.sql.
 enum ServiceType {
   NEW
+  CONSULTATION
   FOLLOW_UP
   PROCEDURE
 }

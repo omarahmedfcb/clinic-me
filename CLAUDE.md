@@ -53,6 +53,29 @@ Built by a solo non-developer founder with ~10–15 hours a week, working with C
 - Commits: `feat(appointments): add slot generation`. Small and logical. Never one giant commit.
 - Branches: `main` ← `develop` ← `feature/*`
 
+## Start of every session
+
+**Run `gh pr list` and `git branch -r` before doing anything else.** Not as a formality — as the
+first two commands of the session, before reading the phase document.
+
+This exists because it already failed. On 27 and 28 August 2026 two sessions built the same
+doctors/services/schedules backend independently, with different module layouts, both green, both
+opened as pull requests. Neither knew the other's branch existed, and the second one only found
+out at merge time — by which point the first had also claimed a `prisma/sql/` number that the
+second had taken, so the two could not both land.
+
+Nothing about that was a mistake in either session's work. It is a property of a project where
+context does not survive between sessions and branches do: **a session that does not look cannot
+know.** The founder's own words on it — "that's a process gap, not a mistake — and it will happen
+again."
+
+What to look for in the output: an open PR touching the area about to be worked on, a remote
+branch whose name overlaps the current task, and a migration or `prisma/sql/` number already
+claimed on an unmerged branch. Any of those is a question for the founder before writing code, not
+something to resolve by picking one silently.
+
+---
+
 ## Workflow
 
 One phase at a time. The current phase is defined in `docs/PHASE-N.md` with a Definition of Done checklist. **Do not start work outside the current phase**, even if it seems small and related.
