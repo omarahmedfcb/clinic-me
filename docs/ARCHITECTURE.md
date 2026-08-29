@@ -66,7 +66,7 @@ A **modular monolith**, not microservices.
 | DB | PostgreSQL 16 | `btree_gist` for exclusion constraints, RLS, JSONB for flexible clinical fields. |
 | ORM | **Prisma** | Best-in-class migrations and type safety; Client Extensions give us automatic tenant scoping. |
 | Jobs | BullMQ + Redis | Reminders, follow-up recall, WhatsApp retries, report pre-computation. |
-| Realtime | Server-Sent Events | Queue board only needs server→client push. Simpler and more proxy-friendly than WebSocket. |
+| Realtime | **Polling. Not SSE, not WebSocket** | Corrected 2026-08-29: this row said Server-Sent Events, while `CLAUDE.md` and the Reception row below both said polling. Two of three agreed and **this table is the one people read first**, so it was the stale line that mattered. Notifications poll at 15s; the queue at 5s while the tab is visible, paused when hidden (`PHASE-3.md` Q1). SSE is reconsidered only against a measurement, not a preference. |
 | Auth | Custom JWT + rotating refresh tokens | Needed for the multi-clinic membership model; off-the-shelf auth does not model it well. |
 | Files | S3-compatible (MinIO self-hosted option) | Keeps attachments in-country if required. |
 
@@ -711,7 +711,7 @@ The cut is not arbitrary. Every removed item fails one of two tests: *does a cli
 | **Attachments** | Upload photo/PDF to patient file, view inline | No imaging viewer, no OCR |
 | Prescriptions | Create, print A5/A4 | No drug database, no interaction checks |
 | Payments | Record, discount, partial, remaining balance | No refunds screen — adjustments via admin |
-| Numbers | Three figures on the dashboard: today's patients, today's revenue, outstanding balance | **No reports screen** |
+| Numbers | Phase 3 ships the five the queue can answer: booked today, checked in, still waiting, completed, current longest wait. Today's revenue and outstanding balance join them in Phase 4, with payments (`PHASE-3.md` Q10) | **No reports screen** |
 | Audit | Full server-side logging | No audit viewing UI |
 
 ### Cut from the pilot — and why
