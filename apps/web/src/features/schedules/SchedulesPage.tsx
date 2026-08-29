@@ -417,27 +417,6 @@ export function SchedulesPage() {
         timeZone="Africa/Cairo"
       />
 
-      {!readOnly && pattern !== null && applied !== null && (
-        <PatternEditor
-          pattern={pattern}
-          onChange={(next) => {
-            setPattern(next);
-            setDirty(true);
-          }}
-          preserved={preserved}
-          resetOverrides={resetOverrides}
-          onResetOverridesChange={(reset) => {
-            setResetOverrides(reset);
-            setDirty(true);
-          }}
-          workingDayCount={applied.workingDays.length}
-          disabled={saving}
-          saving={saving}
-          dirty={dirty}
-          onSave={() => void onSave()}
-        />
-      )}
-
       {/*
         The settings toggle. It sits at the INLINE START of its row -- the right in Arabic, the
         left in English -- which `justify-start` gives without naming a physical side.
@@ -459,6 +438,27 @@ export function SchedulesPage() {
         <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent print:hidden">
           {t("schedules.settings.firstTime")}
         </p>
+      )}
+
+      {settingsOpen === true && !readOnly && pattern !== null && applied !== null && (
+        <PatternEditor
+          pattern={pattern}
+          onChange={(next) => {
+            setPattern(next);
+            setDirty(true);
+          }}
+          preserved={preserved}
+          resetOverrides={resetOverrides}
+          onResetOverridesChange={(reset) => {
+            setResetOverrides(reset);
+            setDirty(true);
+          }}
+          workingDayCount={applied.workingDays.length}
+          disabled={saving}
+          saving={saving}
+          dirty={dirty}
+          onSave={() => void onSave()}
+        />
       )}
 
       {settingsOpen === true && (

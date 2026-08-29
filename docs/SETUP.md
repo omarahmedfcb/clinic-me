@@ -367,6 +367,22 @@ Ranked by how likely they are to cost you the evening.
 
 4. **`cp` on the second machine.** Verified in Git Bash on the second machine. `cp` is a Git Bash / macOS command; in PowerShell it is `Copy-Item`, which PowerShell aliases `cp` to, so it works there too.
 
+
+### Reviewing a screen
+
+```bash
+cd apps/web && npm run review        # typecheck, build, then serve on http://localhost:4173
+```
+
+**Use this, not `npm run preview`.** `vite preview` serves whatever is already in `dist/` and does
+not rebuild — so a screen edited since the last build is served stale, and it looks exactly like a
+change that was never made. That cost this project two review cycles: work was reported done, and
+the founder looked at the previous build and reported it undone. The one command removes the gap
+between "built" and "served".
+
+`npm run dev` (port 5173) is the hot-reloading server and is the right tool while writing code —
+but see the loose end in `docs/PHASE-2.md` about `@vitejs/plugin-react` peers before relying on it.
+
 ---
 
 ## 12. Things this document deliberately does not tell you to do
