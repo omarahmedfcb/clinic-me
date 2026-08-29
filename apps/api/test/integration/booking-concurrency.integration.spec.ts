@@ -100,9 +100,16 @@ describe("booking under concurrency", () => {
     const N = 8;
     const [tokens, patients] = await Promise.all([offeredTokens(N), extraPatients(N)]);
 
-    // Promise.all, not a loop: these must be in flight together, or the test proves only that
-    // sequential inserts work — which they trivially do.
-    const results = await Promise.all(
+    // In flight together, or the test proves only that sequential inserts work — which they
+    // trivially do.
+    //
+    // `allSettled`, not `all`, and the reason is a defect this suite has actually hit. Under
+    // `Promise.all` a `bookAppointment` that *throws* rejects the whole array, and jest reports
+    // the await on this line with no trace of what was thrown — which is exactly what happened on
+    // CI run 33256221701 and on roughly one local run in ten. Booking is supposed to return
+    // `SLOT_TAKEN` rather than throw, so a rejection here is a real finding and the test must be
+    // able to say what it was rather than swallowing it into a bare stack.
+    const settled = await Promise.allSettled(
       tokens.map((slotToken, i) =>
         bookAppointment(caller, {
           slotToken,
@@ -112,6 +119,28 @@ describe("booking under concurrency", () => {
         }),
       ),
     );
+
+    const thrown = settled
+      .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+      .map((r) => {
+        const e = r.reason as { name?: string; code?: string; message?: string; meta?: unknown };
+        return {
+          name: e?.name,
+          code: e?.code,
+          message: String(e?.message ?? "").slice(0, 300),
+          meta: JSON.stringify(e?.meta ?? null).slice(0, 300),
+        };
+      });
+
+    // Reported as data, so the next occurrence names its own cause instead of costing another
+    // afternoon of re-running the suite to catch it.
+    expect({ threw: thrown.length, errors: thrown }).toEqual({ threw: 0, errors: [] });
+
+    const results = settled
+      .filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof bookAppointment>>> =>
+        r.status === "fulfilled",
+      )
+      .map((r) => r.value);
 
     const winners = results.filter((r) => r.ok);
     const losers = results.filter((r) => !r.ok);
