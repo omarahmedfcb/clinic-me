@@ -417,3 +417,25 @@ Stated because a flagged question costs five minutes.
 - **The estimate.** `ARCHITECTURE.md` says 2–3 weeks. Given that the state machine, the four queue
   timestamps and the grace column already exist, and that §5 is now empty, this should be smaller.
   Said as an expectation, not a promise.
+
+---
+
+## 10. Where things stand — 2026-08-29
+
+For a session starting cold. **Run `gh pr list` and `git branch -r` first anyway** — this paragraph
+is a snapshot and branches outlive snapshots.
+
+**Done and on `develop`:** Phase 2 complete except the founder's visual review of the schedule
+editor and the day view. This document, ruled.
+
+**Done and awaiting merge:** `feature/queue-service` — checkpoint 3. The queue service, the two
+pure domain functions (ordering, no-show candidacy), and their tests. CI green. No HTTP, no UI.
+
+**Next:** checkpoint 4, the endpoints — `/queue/today`, the four `PATCH` moves, `/no-shows/pending`
+— plus tenant-isolation and permission tests. Then the queue screen, which is a founder review.
+
+**Not yet started:** walk-in registration (§6, checkpoint 6) and the today dashboard (checkpoint 7).
+
+**Carried, and the one to read first:** `PHASE-2.md` §17 — `bookAppointment` throws instead of
+returning `SLOT_TAKEN` about one run in ten. Open, reproducing, and on the path a real clinic hits
+when two receptionists book at once. The next red run on that spec is the starting point.
