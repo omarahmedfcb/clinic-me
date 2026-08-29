@@ -166,6 +166,11 @@ const AR = {
   "schedules.day.onceOn": "مرة واحدة يوم",
   "schedules.day.onceFailed": "تعذّرت الإضافة",
 
+  "schedules.settings.open": "إعدادات ساعات العمل",
+  "schedules.settings.close": "إخفاء الإعدادات",
+  "schedules.settings.firstTime": "لم تُحدَّد ساعات عمل بعد — ابدأ من هنا",
+  "schedules.export.calendarFile": "تصدير للتقويم",
+
   "schedules.weekday.0": "الأحد",
   "schedules.weekday.1": "الاثنين",
   "schedules.weekday.2": "الثلاثاء",

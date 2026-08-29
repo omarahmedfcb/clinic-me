@@ -1,6 +1,7 @@
 import {
   applyPattern,
   inferPattern,
+  initialSettingsOpen,
   isOverride,
   nextOccurrence,
   oneOffBlockedWindows,
@@ -220,5 +221,29 @@ describe("next occurrence of a weekday", () => {
   it("finds the next one otherwise", () => {
     expect(nextOccurrence(4, "2026-09-04")).toBe("2026-09-10");
     expect(nextOccurrence(0, "2026-09-03")).toBe("2026-09-06");
+  });
+});
+
+/**
+ * When the working-hours settings start open.
+ *
+ * Tested as a predicate rather than by screenshotting the page, because the rule is a rule and a
+ * screenshot proves one instance of it. The condition the founder set is the first-time case: a
+ * doctor with no saved schedule must land with the settings already open, since that is the one
+ * moment the screen has to explain where hours are set.
+ */
+describe("settings panel opens for a first-time doctor", () => {
+  it("opens when the doctor has no saved schedule", () => {
+    expect(initialSettingsOpen(null, 0)).toBe(true);
+  });
+
+  it("stays collapsed when a schedule already exists", () => {
+    expect(initialSettingsOpen(null, 5)).toBe(false);
+  });
+
+  /** A refresh after saving must not slam the panel shut under someone who opened it. */
+  it("keeps an explicit choice, in both directions", () => {
+    expect(initialSettingsOpen(true, 5)).toBe(true);
+    expect(initialSettingsOpen(false, 0)).toBe(false);
   });
 });

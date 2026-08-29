@@ -16,8 +16,8 @@
  * memory for the life of the document, which on a screen a receptionist keeps open all day is a
  * slow leak rather than a harmless one.
  */
-export function downloadCsv(filename: string, csv: string): void {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+export function downloadFile(filename: string, contents: string, mime: string): void {
+  const blob = new Blob([contents], { type: mime });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -27,3 +27,7 @@ export function downloadCsv(filename: string, csv: string): void {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+/** The spreadsheet's mime type, kept at the call site's convenience. */
+export const downloadCsv = (filename: string, csv: string): void =>
+  downloadFile(filename, csv, "text/csv;charset=utf-8");

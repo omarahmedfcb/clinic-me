@@ -6,12 +6,13 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
-import { downloadCsv } from "./download.ts";
+import { downloadCsv, downloadFile } from "./download.ts";
 import { scheduleToCsv } from "./export-spreadsheet.ts";
 import { ExceptionList } from "./ExceptionList.tsx";
 import {
   applyPattern,
   inferPattern,
+  initialSettingsOpen,
   nextOccurrence,
 
   oneOffBlockedWindows,
@@ -19,6 +20,7 @@ import {
 } from "./pattern.ts";
 import { PatternEditor } from "./PatternEditor.tsx";
 import { BreaksSection } from "./BreaksSection.tsx";
+import { weekToIcs } from "./export-calendar.ts";
 import { WeeklyTemplates, type DayMode } from "./WeeklyTemplates.tsx";
 import { WeekGrid } from "./WeekGrid.tsx";
 import {
@@ -80,6 +82,16 @@ export function SchedulesPage() {
   const [manual, setManual] = useState<Record<number, Partial<ScheduleTemplate>>>({});
   /** Per changed day: does it repeat, or happen once? Recorded here, applied on save. */
   const [dayMode, setDayMode] = useState<Record<number, DayMode>>({});
+  /**
+   * Whether the working-hours settings are showing.
+   *
+   * `null` until the schedule has loaded, because the answer depends on what came back: a doctor
+   * with no saved schedule gets them **open**. That is the one moment the screen has to explain
+   * itself — a first-time doctor must not have to find a button to discover where hours are set.
+   * Once a schedule exists, the settings are a thing you occasionally revisit, and the day-to-day
+   * work is the week and the unavailable times, so they collapse.
+   */
+  const [settingsOpen, setSettingsOpen] = useState<boolean | null>(null);
   const [onceDate, setOnceDate] = useState<Record<number, string>>({});
   const [exceptions, setExceptions] = useState<ScheduleException[]>([]);
   const [pattern, setPattern] = useState<WorkingHoursPattern | null>(null);
@@ -130,6 +142,9 @@ export function SchedulesPage() {
       try {
         const schedule = await loadSchedule(authFetch, id);
         setBaseline(schedule.templates);
+        // Only decided on the first load for a doctor: reopening it on every refresh would slam
+        // the panel shut under someone who had deliberately opened it and just pressed save.
+        setSettingsOpen((current) => initialSettingsOpen(current, schedule.templates.length));
         setManual({});
         setDayMode({});
         setOnceDate({});
@@ -140,6 +155,7 @@ export function SchedulesPage() {
         // A 404 is the `own` rule, not a fault: this doctor may not see that schedule, and the
         // server will not say whether it exists. Empty and read-only is the truthful render.
         setBaseline([]);
+        setSettingsOpen(false);
         setManual({});
         setExceptions([]);
         setPattern(null);
@@ -149,8 +165,28 @@ export function SchedulesPage() {
     [authFetch],
   );
 
+  /**
+   * Switching doctor clears the derived state **synchronously**, before the fetch starts.
+   *
+   * Without this there is a window between choosing a doctor and their schedule arriving in which
+   * the screen shows the NEW doctor's name above the PREVIOUS doctor's hours — and a save in that
+   * window writes one doctor's working week onto another's record. That is not hypothetical: it
+   * happened during verification, and `audit_logs` caught it — a doctor seeded at 10:00-14:00 came
+   * back rewritten to 09:00-14:00 with a sixth working day, by a DOCTOR-role save rather than by
+   * the seed.
+   *
+   * Clearing here means the editor renders nothing until real data arrives (`pattern === null`
+   * hides it) and `onSave` cannot run, because it returns early on a null pattern.
+   */
   useEffect(() => {
     if (doctorId === null) return;
+    setBaseline([]);
+    setPattern(null);
+    setManual({});
+    setDayMode({});
+    setOnceDate({});
+    setSettingsOpen(null);
+    setSaveError(null);
     void refresh(doctorId);
   }, [doctorId, refresh]);
 
@@ -267,6 +303,18 @@ export function SchedulesPage() {
     setDirty(true);
   };
 
+  function onExportCalendar(): void {
+    if (doctor === null) return;
+    const ics = weekToIcs({
+      days: week,
+      doctorName: `${doctor.title} ${doctor.fullName}`,
+      clinicName: me.memberships.find((m) => m.membershipId === me.membershipId)?.tenantName ?? "",
+      busyLabel: t("schedules.week.appointments").replace("{n} ", ""),
+      generatedAt: new Date(),
+    });
+    downloadFile(`${t("schedules.export.filename")}-${weekStart}.ics`, ics, "text/calendar;charset=utf-8");
+  }
+
   function onExport(): void {
     if (pattern === null || doctor === null) return;
     const weekdayNames = [0, 1, 2, 3, 4, 5, 6].map((d) =>
@@ -334,6 +382,14 @@ export function SchedulesPage() {
           <Button variant="secondary" size="sm" disabled={readOnly} onClick={onExport}>
             {t("schedules.export.spreadsheet")}
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={week.length === 0}
+            onClick={onExportCalendar}
+          >
+            {t("schedules.export.calendarFile")}
+          </Button>
         </div>
       </div>
 
@@ -362,6 +418,27 @@ export function SchedulesPage() {
       />
 
       {!readOnly && pattern !== null && applied !== null && (
+        <div className="print:hidden">
+          {settingsOpen === true ? (
+            <div className="flex flex-col gap-2">
+              {baseline.length === 0 && (
+                <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent">
+                  {t("schedules.settings.firstTime")}
+                </p>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(false)}>
+                {t("schedules.settings.close")}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
+              {t("schedules.settings.open")}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!readOnly && pattern !== null && applied !== null && settingsOpen === true && (
         <PatternEditor
           pattern={pattern}
           onChange={(next) => {

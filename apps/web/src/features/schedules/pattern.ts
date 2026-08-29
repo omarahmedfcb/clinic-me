@@ -189,3 +189,19 @@ export function nextOccurrence(weekday: number, from: string): string {
   at.setUTCDate(at.getUTCDate() + shift);
   return at.toISOString().slice(0, 10);
 }
+
+/**
+ * Should the working-hours settings start open?
+ *
+ * **Open when the doctor has no saved schedule.** That is the one moment the screen has to explain
+ * itself: a first-time doctor must not have to find a button to discover where hours are set. Once
+ * a schedule exists the settings are something you revisit occasionally, and the day-to-day work is
+ * the week and the unavailable times, so they collapse.
+ *
+ * `previous` is the panel's current state and wins when it is not null, so a refresh after saving
+ * does not slam the panel shut under someone who deliberately opened it. It is reset to null when
+ * the selected doctor changes, so the next doctor is judged on their own rows.
+ */
+export function initialSettingsOpen(previous: boolean | null, savedTemplateCount: number): boolean {
+  return previous ?? savedTemplateCount === 0;
+}
