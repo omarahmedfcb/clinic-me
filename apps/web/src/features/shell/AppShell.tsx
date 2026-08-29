@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { cx } from "../../lib/cx.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
+import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
 
@@ -24,8 +26,36 @@ function roleLabel(role: string, t: (key: TranslationKey) => string): string {
   return label === key ? role : label;
 }
 
+/**
+ * Path-based navigation, without a router dependency.
+ *
+ * `App.tsx` said routing "should be introduced by the change that needs it, with its own review" —
+ * this is that change, deliberately at its smallest. `pushState` plus a `popstate` listener gives
+ * real URLs and a working back button in about fifteen lines. When a second and third screen land
+ * and this starts wanting nested routes or params, that is the moment to weigh `react-router`, and
+ * it is a dependency decision to bring to the founder rather than take here.
+ */
+function useCurrentPath(): [string, (path: string) => void] {
+  const [path, setPath] = useState(() => window.location.pathname);
+
+  useEffect(() => {
+    const onPop = (): void => setPath(window.location.pathname);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const navigate = (next: string): void => {
+    if (next === window.location.pathname) return;
+    window.history.pushState(null, "", next);
+    setPath(next);
+  };
+
+  return [path, navigate];
+}
+
 export function AppShell() {
   const { t } = useLocale();
+  const [path, navigate] = useCurrentPath();
   const { me, logout, switchTenant } = useSession();
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
@@ -55,19 +85,40 @@ export function AppShell() {
             {items.map((item) => (
               <li key={item.key}>
                 {/*
-                  A <span aria-disabled>, not an <a href="#">. None of these screens exist yet, and a
-                  link that goes nowhere is a bug report: the reviewer clicks it, nothing happens,
-                  and they cannot tell "not built" from "broken". The "قريبًا" badge says which.
+                  A real <a> once the screen exists; otherwise a <span aria-disabled>. A link that
+                  goes nowhere is a bug report -- the reviewer clicks it, nothing happens, and they
+                  cannot tell "not built" from "broken". The "قريبًا" badge says which.
                 */}
-                <span
-                  aria-disabled="true"
-                  className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-subtle cursor-default select-none"
-                >
-                  {t(item.key)}
-                  <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-[10px] text-ink-muted">
-                    {t("shell.nav.comingSoon")}
+                {item.path === undefined ? (
+                  <span
+                    aria-disabled="true"
+                    className="flex items-center justify-between rounded-lg px-3 py-2 text-sm text-ink-subtle cursor-default select-none"
+                  >
+                    {t(item.key)}
+                    <span className="rounded bg-surface-sunken px-1.5 py-0.5 text-[10px] text-ink-muted">
+                      {t("shell.nav.comingSoon")}
+                    </span>
                   </span>
-                </span>
+                ) : (
+                  <a
+                    href={item.path}
+                    aria-current={path === item.path ? "page" : undefined}
+                    onClick={(event) => {
+                      // Left-click only, and no modifier: ctrl/cmd-click must still open a tab.
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                      event.preventDefault();
+                      navigate(item.path as string);
+                    }}
+                    className={cx(
+                      "flex items-center justify-between rounded-lg px-3 py-2 text-sm",
+                      path === item.path
+                        ? "bg-surface-sunken font-medium text-ink"
+                        : "text-ink-subtle hover:bg-surface-sunken",
+                    )}
+                  >
+                    {t(item.key)}
+                  </a>
+                )}
               </li>
             ))}
           </ul>
@@ -117,10 +168,14 @@ export function AppShell() {
         )}
 
         <main className="flex-1 p-6">
-          <div className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8 text-center">
-            <h1 className="text-lg font-semibold">{t("shell.placeholder.title")}</h1>
-            <p className="mt-2 text-sm text-ink-muted">{t("shell.placeholder.body")}</p>
-          </div>
+          {path === "/schedules" ? (
+            <SchedulesPage />
+          ) : (
+            <div className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8 text-center">
+              <h1 className="text-lg font-semibold">{t("shell.placeholder.title")}</h1>
+              <p className="mt-2 text-sm text-ink-muted">{t("shell.placeholder.body")}</p>
+            </div>
+          )}
         </main>
       </div>
     </div>
