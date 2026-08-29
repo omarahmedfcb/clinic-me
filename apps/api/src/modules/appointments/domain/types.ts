@@ -150,6 +150,15 @@ export interface BusyBlock {
   start: Date;
   end: Date;
   appointmentId: string;
+  /**
+   * The appointment's status, so a calendar can colour the block.
+   *
+   * Only ever one of the six statuses that occupy time. `CANCELLED` and `NO_SHOW` release the slot
+   * (see `occupancy.ts`), so they are filtered out before a block is built and can never reach a
+   * day view -- which is why the red pair's distinction is carried by the badge in a list, not by
+   * anything on the timeline.
+   */
+  status: string;
 }
 
 /**

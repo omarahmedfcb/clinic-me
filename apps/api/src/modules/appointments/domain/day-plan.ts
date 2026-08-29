@@ -60,7 +60,12 @@ export function planDay(input: DayPlanInput): DayPlan {
     .filter((a) => a.doctorId === doctorId && engineOccupies(a))
     .map((a) => {
       const footprint = occupiedFootprint(a);
-      return { start: new Date(footprint.start), end: new Date(footprint.end), appointmentId: a.id };
+      return {
+        start: new Date(footprint.start),
+        end: new Date(footprint.end),
+        appointmentId: a.id,
+        status: a.status,
+      };
     })
     .filter((b) => working.some((w) => b.start.getTime() < w.end && b.end.getTime() > w.start))
     .sort((a, b) => a.start.getTime() - b.start.getTime());

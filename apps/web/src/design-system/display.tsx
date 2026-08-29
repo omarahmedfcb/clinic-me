@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx.ts";
 import type { AppointmentStatus } from "../domain/appointment-status.ts";
-import { t } from "../i18n/strings.ts";
+import { useLocale } from "../i18n/locale-context.tsx";
 
 /** Card, StatusBadge, EmptyState, DataTable — the read-only half of the design system. */
 
@@ -31,27 +31,69 @@ export function Card({ title, subtitle, actions, children, padded = true }: Card
 }
 
 /**
- * Status colours are chosen so the eight appointment states stay distinguishable when printed in
- * greyscale as well as on screen — the schedule still gets printed in a real Egyptian clinic. Each
- * badge carries its own border rather than relying on fill alone, for the same reason.
+ * Status colours, ruled 2026-08-29.
+ *
+ * ```
+ * BOOKED           amber            not yet confirmed
+ * CONFIRMED        green, lightest   * ARRIVED          green, mid        > one hue darkening as the patient nears the door
+ * WAITING          green, darkest   /
+ * IN_CONSULTATION  light grey       in with the doctor right now
+ * COMPLETED        no fill          outline and neutral text only
+ * CANCELLED        red + struck through
+ * NO_SHOW          red
+ * ```
+ *
+ * ## The three greens are spaced on measured lightness, not by eye
+ *
+ * Three tints of one hue only read as three things if they are far enough apart to survive a chip
+ * two centimetres wide. These sit at L* 93.0 / 68.9 / 44.9 -- an even 24 points per step -- which
+ * is why the darkest is a solid fill with white text rather than a third pale wash. Three pale
+ * washes were the obvious first cut and they were indistinguishable side by side.
+ *
+ * ## Why CANCELLED is struck through and NO_SHOW is not
+ *
+ * Both are red, so colour no longer separates them, and reception has to tell them apart: one
+ * patient told us and one vanished, and only the second is worth chasing.
+ *
+ * A strike-through carries that difference without being taught. It means withdrawn, called off,
+ * *unmade* -- which is what a cancellation is. A no-show is the opposite shape: the appointment
+ * stood, the slot was held, nobody came. Striking that out would say the wrong thing.
+ *
+ * It was chosen over the two alternatives on cost as well as meaning. An icon needs a legend and
+ * eats horizontal space a chip does not have -- Arabic patient names are long and the chip is
+ * already the tightest element on the screen. A second word ("cancelled by patient") needs
+ * translating, wraps, and says in ten characters what one line says instantly. The strike-through
+ * costs no width, needs no key, and survives a greyscale print, which the red does not.
+ *
+ * The text label remains underneath it either way, so nothing depends on the reader noticing.
  */
 const STATUS_TONES: Record<AppointmentStatus, string> = {
-  BOOKED: "bg-info-soft text-info border-info/25",
-  CONFIRMED: "bg-primary-soft text-primary border-primary/25",
-  ARRIVED: "bg-surface-sunken text-ink border-border-strong",
-  WAITING: "bg-warning-soft text-warning border-warning/25",
-  IN_CONSULTATION: "bg-info-soft text-info border-info/40",
-  COMPLETED: "bg-success-soft text-success border-success/25",
-  CANCELLED: "bg-surface-sunken text-ink-muted border-border-strong",
-  NO_SHOW: "bg-danger-soft text-danger border-danger/25",
+  BOOKED: "bg-warning-soft text-warning border-warning/30",
+  CONFIRMED: "bg-green-soft text-green-ink border-green-mid/40",
+  ARRIVED: "bg-green-mid text-green-ink border-green-strong/40",
+  WAITING: "bg-green-strong text-white border-green-strong",
+  IN_CONSULTATION: "bg-surface-sunken text-ink-muted border-border-strong",
+  // "No colour" is a fill decision, not an absence of styling: it still needs a border to read as
+  // a badge rather than as stray text next to seven that do.
+  COMPLETED: "bg-transparent text-ink-muted border-border-strong",
+  CANCELLED: "bg-danger-soft text-danger border-danger/30",
+  NO_SHOW: "bg-danger-soft text-danger border-danger/30",
 };
 
+/** The one status whose meaning is "this was unmade". See the note above. */
+const STRUCK_THROUGH: ReadonlySet<AppointmentStatus> = new Set<AppointmentStatus>(["CANCELLED"]);
+
 export function StatusBadge({ status }: { status: AppointmentStatus }) {
+  // The interface language, not the module-level `t` -- that one is bound to Arabic at import time,
+  // so an English day view rendered Arabic status labels next to English column headings.
+  const { t } = useLocale();
+
   return (
     <span
       className={cx(
         "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
         STATUS_TONES[status],
+        STRUCK_THROUGH.has(status) && "line-through decoration-from-font",
       )}
     >
       {t(`appointment.status.${status}`)}

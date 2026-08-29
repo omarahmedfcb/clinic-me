@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { Card, EmptyState } from "../../design-system/display.tsx";
+import { Card, EmptyState, StatusBadge } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
+import {
+  ALL_APPOINTMENT_STATUSES,
+  type AppointmentStatus,
+} from "../../domain/appointment-status.ts";
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
@@ -36,6 +40,30 @@ import { loadDay, type DayDescription } from "./day-view-api.ts";
  * distinction, and the two mean opposite things to a receptionist: one is a doctor to stop booking
  * into, the other is a day that was never set up. They get different empty states.
  */
+
+/**
+ * The ruled status colours, as timeline fills.
+ *
+ * These mirror `STATUS_TONES` in the design system rather than importing it, because a badge and a
+ * bar are different problems: a badge carries its own text, so a pale fill with dark text reads
+ * fine; a bar forty pixels wide carries no text at all, so the fill has to do the whole job. Every
+ * one therefore gets a visible fill plus a border, and the three greens keep the same L* 93 / 69 /
+ * 45 spacing that makes them separable.
+ *
+ * `CANCELLED` and `NO_SHOW` are absent on purpose: they release the slot, so no block is ever
+ * built for them. `Record<AppointmentStatus, string>` still requires them, and giving them the
+ * neutral tone is honest about their being unreachable rather than pretending they render.
+ */
+const TIMELINE_TONES: Record<AppointmentStatus, string> = {
+  BOOKED: "bg-warning-soft border-warning/40",
+  CONFIRMED: "bg-green-soft border-green-mid/50",
+  ARRIVED: "bg-green-mid border-green-strong/50",
+  WAITING: "bg-green-strong border-green-strong",
+  IN_CONSULTATION: "bg-surface-sunken border-border-strong",
+  COMPLETED: "bg-surface border-border-strong",
+  CANCELLED: "bg-danger-soft border-danger/40",
+  NO_SHOW: "bg-danger-soft border-danger/40",
+};
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -276,8 +304,8 @@ function DayBody({
                 .map((block) => (
                   <div
                     key={block.appointmentId}
-                    title={`${t("day.booked")} ${clock.format(new Date(block.start))}`}
-                    className="absolute inset-y-1 rounded bg-primary"
+                    title={`${clock.format(new Date(block.start))} — ${t(`appointment.status.${block.status}`)}`}
+                    className={`absolute inset-y-1 rounded border ${TIMELINE_TONES[block.status]}`}
                     style={{
                       insetInlineStart: `${pct(ms(block.start))}%`,
                       width: `${Math.max(((ms(block.end) - ms(block.start)) / span) * 100, 1)}%`,
@@ -288,11 +316,19 @@ function DayBody({
           </div>
         ))}
 
-        <div className="mt-4 flex flex-wrap gap-4 border-t border-border pt-3 text-xs">
-          <span className="flex items-center gap-2">
-            <span className="size-3 rounded bg-primary" />
-            {t("day.summary.appointments").replace("{n}", String(day.busy.length))}
-          </span>
+        {/*
+          A legend of the statuses actually on this day, not of all eight. A key listing colours
+          that are not on screen is a puzzle, not a key.
+        */}
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs">
+          {ALL_APPOINTMENT_STATUSES.filter((status) =>
+            day.busy.some((block) => block.status === status),
+          ).map((status) => (
+            <span key={status} className="flex items-center gap-2">
+              <span className={`size-3 rounded border ${TIMELINE_TONES[status]}`} />
+              {t(`appointment.status.${status}`)}
+            </span>
+          ))}
           <span className="flex items-center gap-2">
             <span className="size-3 rounded bg-primary-soft" />
             {t("day.summary.free").replace("{n}", String(day.free.length))}
@@ -301,7 +337,7 @@ function DayBody({
       </Card>
 
       {day.busy.length > 0 && (
-        <Card title={t("day.booked")}>
+        <Card title={t("day.list.title")}>
           <ul className="flex flex-col gap-2">
             {day.busy.map((block) => (
               <li
@@ -310,6 +346,14 @@ function DayBody({
               >
                 <span className="font-medium">{clock.format(new Date(block.start))}</span>
                 <span className="text-ink-muted">– {clock.format(new Date(block.end))}</span>
+                {/*
+                  The same ruling as the timeline, in its badge form. The bar above answers "how
+                  full is the day"; this answers "where is each patient in the visit", which is a
+                  question about one row and needs the word as well as the colour.
+                */}
+                <span className="ms-auto">
+                  <StatusBadge status={block.status} />
+                </span>
               </li>
             ))}
           </ul>

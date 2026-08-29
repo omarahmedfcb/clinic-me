@@ -16,10 +16,18 @@ export interface DayWindow {
   utcOffsetMinutes: number;
 }
 
+import type { AppointmentStatus } from "../../domain/appointment-status.ts";
+
 export interface DayBusyBlock {
   start: string;
   end: string;
   appointmentId: string;
+  /**
+   * Only ever one of the six statuses that occupy time. `CANCELLED` and `NO_SHOW` release the
+   * slot, so they never reach a timeline -- which is why the strike-through that separates them
+   * lives on the badge in a list, and there is nothing to draw for them here.
+   */
+  status: AppointmentStatus;
 }
 
 export interface DayDescription {
