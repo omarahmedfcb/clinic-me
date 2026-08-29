@@ -4,6 +4,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
+import { NotificationBell } from "../notifications/NotificationBell.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
@@ -152,6 +153,9 @@ export function AppShell() {
                 ))}
               </div>
             )}
+
+            {/* Only for roles that can see a booking -- the same capability the API guards on. */}
+            {me.permissions["appointments.write"] !== "none" && <NotificationBell />}
 
             <LanguageToggle inline />
 

@@ -57,6 +57,8 @@ const TENANT_POLICY = {
   Message: "scoped",
   FollowupTask: "scoped",
   Attachment: "scoped",
+  Notification: "scoped",
+  NotificationRead: "scoped",
 } satisfies Record<Prisma.ModelName, TenantPolicy>;
 
 export function tenantPolicyOf(model: Prisma.ModelName): TenantPolicy {

@@ -263,6 +263,17 @@ enum AuditAction {
   BREAK_GLASS_ACCESS
 }
 
+/**
+ * What a notification is about. A CLOSED set, deliberately: adding a kind should be a decision,
+ * not a side effect of some new write path. Queue movement, schedule edits and anything clinical
+ * are excluded — see PHASE-2.md §16 for why each.
+ */
+enum NotificationKind {
+  APPOINTMENT_BOOKED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_RESCHEDULED
+}
+
 enum AttachmentCategory {
   LAB
   IMAGING
@@ -339,6 +350,8 @@ model Tenant {
   messageTemplates         MessageTemplate[]
   followupTasks            FollowupTask[]
   attachments              Attachment[]
+  notifications            Notification[]
+  notificationReads        NotificationRead[]
 
   @@map("tenants")
 }
@@ -376,6 +389,7 @@ model User {
   accessGrantsApproved    AccessGrant[]       @relation("AccessGrantApprovedBy")
   conversationsAssigned   Conversation[]
   attachmentsUploaded     Attachment[]
+  notifications           Notification[]
 
   @@map("users")
 }
@@ -391,10 +405,11 @@ model Membership {
   createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user          User           @relation(fields: [userId], references: [id])
-  tenant        Tenant         @relation(fields: [tenantId], references: [id])
-  doctor        Doctor?
-  refreshTokens RefreshToken[]
+  user              User               @relation(fields: [userId], references: [id])
+  tenant            Tenant             @relation(fields: [tenantId], references: [id])
+  doctor            Doctor?
+  refreshTokens     RefreshToken[]
+  notificationReads NotificationRead[]
 
   @@unique([userId, tenantId])
   @@index([tenantId])
@@ -513,7 +528,11 @@ model ScheduleException {
   updatedAt DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant Tenant  @relation(fields: [tenantId], references: [id])
-  doctor Doctor? @relation(fields: [doctorId], references: [id])
+  // onDelete spelled out because Prisma's default for an OPTIONAL relation is SetNull, while the
+  // database has RESTRICT -- migration 14 made this column nullable without saying so, and the two
+  // then disagreed. Restrict is also the right answer: a doctor with a one-off closure recorded
+  // against them should not be deletable, and doctors are deactivated rather than deleted anyway.
+  doctor Doctor? @relation(fields: [doctorId], references: [id], onDelete: Restrict)
 
   @@index([tenantId])
   @@index([tenantId, date])
@@ -584,6 +603,7 @@ model Patient {
   treatmentPlans TreatmentPlan[]
   followupTasks  FollowupTask[]
   attachments    Attachment[]
+  notifications  Notification[]
 
   // dateOfBirth, gender, emergencyContact made nullable per founder instruction (21 Aug 2026) — a walk-in
   // registration will not have a date of birth, and a required field here means staff invent one.
@@ -635,6 +655,7 @@ model Appointment {
   visits                Visit[]
   payments              Payment[]
   followupTasksResolved FollowupTask[]
+  notifications         Notification[]
 
   @@index([tenantId, doctorId, scheduledStart])
   @@index([tenantId, scheduledStart, status])
@@ -1234,6 +1255,69 @@ model RefreshToken {
 // ============================================================================
 // Attachments — tenant-scoped, RLS-protected, never hard-deleted
 // ============================================================================
+
+/**
+ * A notification. Its own table rather than a view over `audit_logs` — PHASE-2.md §16.
+ * Four reasons in short: `audit_logs` is append-only so read state cannot live there; it is written
+ * by a trigger that knows a row changed but not *why* (a reschedule and a cancellation are both
+ * UPDATE on appointments); its JSONB snapshots carry clinical content; and its retention is a
+ * compliance question while notifications are prunable UI state.
+ * Written by the appointments service in the SAME transaction as the change it describes, so a
+ * booking that rolls back cannot leave a notification claiming it happened.
+ */
+model Notification {
+  id            String            @id @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  kind          NotificationKind
+  appointmentId String?           @map("appointment_id") @db.Uuid
+  patientId     String?           @map("patient_id") @db.Uuid
+  actorUserId   String            @map("actor_user_id") @db.Uuid
+  /**
+   * Where the change came from — reception, the doctor, or the WhatsApp agent.
+   */
+  source        AppointmentSource
+  occurredAt    DateTime          @map("occurred_at") @db.Timestamptz(6)
+  /**
+   * Only what the list renders: a patient's display name, a time. NEVER clinical content — this is
+   * read by reception, and CLAUDE.md separates clinical content by endpoint and DTO rather than by
+   * remembering to leave it out.
+   */
+  payload       Json
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id])
+  appointment Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  patient     Patient?           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  actorUser   User               @relation(fields: [actorUserId], references: [id])
+  reads       NotificationRead[]
+
+  @@index([tenantId, occurredAt])
+  @@map("notifications")
+}
+
+/**
+ * Who has read what. **Per membership, not per user.**
+ * A person can hold memberships in two clinics (§4 — the seeded دينا does), so per-user read state
+ * would mark a notification read at one clinic by reading it at the other.
+ * A table rather than a column on `notifications`, because one notification has many recipients —
+ * reception, admin and the doctor may all see one booking — and a single column cannot hold three
+ * people's read state.
+ */
+model NotificationRead {
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  notificationId String   @map("notification_id") @db.Uuid
+  membershipId   String   @map("membership_id") @db.Uuid
+  readAt         DateTime @default(now()) @map("read_at") @db.Timestamptz(6)
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+
+  @@unique([notificationId, membershipId])
+  @@index([tenantId, membershipId])
+  @@map("notification_reads")
+}
 
 model Attachment {
   id               String             @id @db.Uuid

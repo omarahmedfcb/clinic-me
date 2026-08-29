@@ -6,6 +6,7 @@ import { generateSlots } from "./domain/generate-slots.ts";
 import { transition, type AppointmentEvent } from "./domain/transition.ts";
 import type { DayPlanInput, Slot } from "./domain/types.ts";
 import { addDays, loadContext, loadDayInput, loadWeekInput } from "./appointments.fetch.ts";
+import { recordNotification } from "../notifications/notifications.service.ts";
 import { mintSlotToken, verifySlotToken } from "./slot-token.ts";
 
 /**
@@ -347,6 +348,24 @@ export async function bookAppointment(
         }),
       });
 
+      // In this transaction, not after it: a booking that rolls back must not leave a
+      // notification claiming it happened (PHASE-2.md §16).
+      await recordNotification(tx, caller.actor.userId, {
+        kind: "APPOINTMENT_BOOKED",
+        appointmentId: created.id,
+        patientId: input.patientId,
+        source: input.source,
+        // `input.now`, not the row's created_at. All three kinds must stamp occurredAt from the
+        // same source or they sort against each other unpredictably -- and CLAUDE.md's rule is
+        // that the instant is a parameter, never read from the clock, precisely so an ordering
+        // like this is reproducible in a test.
+        occurredAt: input.now,
+        payload: {
+          patientName: patient.fullNameAr,
+          start: created.scheduledStart.toISOString(),
+        },
+      });
+
       return {
         ok: true as const,
         appointmentId: created.id,
@@ -430,6 +449,20 @@ export async function rescheduleAppointment(
         }),
       });
 
+      const patient = await tx.patient.findFirst({ where: { id: existing.patientId } });
+      await recordNotification(tx, caller.actor.userId, {
+        kind: "APPOINTMENT_RESCHEDULED",
+        appointmentId,
+        patientId: existing.patientId,
+        source: existing.source,
+        occurredAt: now,
+        payload: {
+          patientName: patient?.fullNameAr ?? null,
+          from: existing.scheduledStart.toISOString(),
+          start: updated.scheduledStart.toISOString(),
+        },
+      });
+
       return {
         ok: true as const,
         appointmentId,
@@ -504,6 +537,25 @@ export async function changeAppointmentStatus(
         actorUserId: caller.actor.userId,
       }),
     });
+
+    // Only CANCEL. The queue transitions are excluded on purpose: reception is watching the queue
+    // board when they happen, so a notification for something already on screen is noise by
+    // construction (PHASE-2.md §16).
+    if (event === "CANCEL") {
+      const patient = await tx.patient.findFirst({ where: { id: appointment.patientId } });
+      await recordNotification(tx, caller.actor.userId, {
+        kind: "APPOINTMENT_CANCELLED",
+        appointmentId,
+        patientId: appointment.patientId,
+        source: appointment.source,
+        occurredAt: options.now,
+        payload: {
+          patientName: patient?.fullNameAr ?? null,
+          start: appointment.scheduledStart.toISOString(),
+          reason: options.reason ?? null,
+        },
+      });
+    }
 
     return { ok: true as const, status: decision.next };
   });

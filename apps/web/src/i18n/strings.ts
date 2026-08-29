@@ -166,6 +166,21 @@ const AR = {
   "schedules.day.onceOn": "مرة واحدة يوم",
   "schedules.day.onceFailed": "تعذّرت الإضافة",
 
+  // ---- notifications -------------------------------------------------------------------------
+  "notifications.title": "الإشعارات",
+  "notifications.open": "الإشعارات",
+  "notifications.empty": "لا توجد إشعارات",
+  "notifications.markAllRead": "علّم الكل كمقروء",
+  "notifications.unread": "غير مقروء",
+  "notifications.kind.APPOINTMENT_BOOKED": "حجز جديد",
+  "notifications.kind.APPOINTMENT_CANCELLED": "إلغاء موعد",
+  "notifications.kind.APPOINTMENT_RESCHEDULED": "تغيير موعد",
+  "notifications.source.WHATSAPP": "واتساب",
+  "notifications.source.RECEPTION": "الاستقبال",
+  "notifications.source.DOCTOR": "الطبيب",
+  "notifications.source.ONLINE": "الموقع",
+  "notifications.source.WALK_IN": "بدون موعد",
+
   "schedules.settings.open": "إعدادات أوقات الدوام",
   "schedules.settings.close": "إعدادات أوقات الدوام",
   "schedules.settings.firstTime": "لم تُحدَّد ساعات عمل بعد — ابدأ من هنا",
