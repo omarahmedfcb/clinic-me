@@ -252,6 +252,14 @@ describe("audit triggers", () => {
         -- audited itself would recurse, and it is append-only, so the only operation there is to
         -- audit is the INSERT the trigger would have been making.
         AND c.relname <> 'audit_logs'
+        -- notification_reads carries RLS but is deliberately NOT audited (PHASE-2.md §16 and
+        -- prisma/sql/17-notifications.sql). Marking something read is a write, and D16 audits
+        -- every write without degrading -- so opening the bell would insert an audit row per
+        -- notification per glance, and a receptionist opening it twenty times a day would generate
+        -- more audit traffic than the clinic's clinical work, burying the trail this project keeps
+        -- precisely so it can be read. Same reasoning as audit_logs itself: this table records that
+        -- someone LOOKED, not that anything changed.
+        AND c.relname <> 'notification_reads'
         AND NOT EXISTS (
           SELECT 1 FROM pg_trigger t
           WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgname = c.relname || '_audit'
@@ -263,10 +271,12 @@ describe("audit triggers", () => {
       SELECT count(*) AS n FROM pg_trigger
       WHERE NOT tgisinternal AND tgname LIKE '%\\_audit'
     `;
-    // 30 since D22: the 29 tenant-scoped tables plus `tenants` itself, which gained RLS and
+    // 31: the 29 tenant-scoped tables, plus `tenants` (D22), plus `notifications`. Not
+    // `notification_reads`, which is RLS-protected but deliberately unaudited -- see above.
+    // Previously 30 since D22: the 29 tenant-scoped tables plus `tenants` itself, which gained RLS and
     // therefore -- by this test's own rule -- an audit trigger. Its trigger fires on UPDATE only,
     // because creating a clinic is structurally unbound and an actor-requiring trigger would make
     // it impossible; see prisma/sql/15-tenants-audit.sql.
-    expect(Number(counted[0]?.n)).toBe(30);
+    expect(Number(counted[0]?.n)).toBe(31);
   });
 });

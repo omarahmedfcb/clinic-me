@@ -5,6 +5,7 @@ import { AuthModule } from "./modules/auth/auth.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
 import { AppointmentsModule } from "./modules/appointments/appointments.module.ts";
 import { DoctorsModule } from "./modules/doctors/doctors.module.ts";
+import { NotificationsModule } from "./modules/notifications/notifications.module.ts";
 import { SchedulesModule } from "./modules/schedules/schedules.module.ts";
 import { ServicesModule } from "./modules/services/services.module.ts";
 import { PatientsModule } from "./modules/patients/patients.module.ts";
@@ -29,6 +30,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     ServicesModule,
     SchedulesModule,
     AppointmentsModule,
+    NotificationsModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })

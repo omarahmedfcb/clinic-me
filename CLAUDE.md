@@ -76,6 +76,24 @@ something to resolve by picking one silently.
 
 ---
 
+## Browser testing
+
+**Never drive a browser against the founder's dev database.** Stand up a throwaway, seed it, point
+the API at that, and drive the browser against it — the same discipline every migration in Phase 2
+used, applied to the one place it was not.
+
+**A browser session against a live database is a WRITE session, not a read.** Coordinate-based
+clicking cannot be assumed to be safe: a click lands where the pixels are, not where the intent
+was, and "take a screenshot to check the layout" ends with rows in the database. On 29 August 2026
+a verification session added a sixth `schedule_template` to a seeded doctor and two reasonless
+`BLOCKED` exceptions, and the founder then spent a review cycle testing against data that had been
+corrupted underneath him — which made a real bug look like several.
+
+Both rules exist because the pattern was already established and simply not carried across. Assume
+any click may write, and put a disposable database behind it before the first one.
+
+---
+
 ## Workflow
 
 One phase at a time. The current phase is defined in `docs/PHASE-N.md` with a Definition of Done checklist. **Do not start work outside the current phase**, even if it seems small and related.

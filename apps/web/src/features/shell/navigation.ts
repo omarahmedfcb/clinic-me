@@ -22,6 +22,11 @@ export interface NavItem {
   key: TranslationKey;
   /** The §8 capability that makes this section visible. Undefined means everyone sees it. */
   capability?: string;
+  /**
+   * The path this section lives at, once it exists. Absent means "not built yet", which is what
+   * renders the disabled span and the قريبًا badge rather than a link that goes nowhere.
+   */
+  path?: string;
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -33,7 +38,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.visits", capability: "visits.readContent" },
   { key: "shell.nav.payments", capability: "payments.record" },
   { key: "shell.nav.reports", capability: "reports.financial" },
-  { key: "shell.nav.schedules", capability: "doctorSchedules.manage" },
+  { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules" },
   { key: "shell.nav.services", capability: "services.manage" },
   { key: "shell.nav.users", capability: "users.manage" },
   { key: "shell.nav.settings", capability: "clinicSettings.manage" },

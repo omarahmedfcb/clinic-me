@@ -134,3 +134,73 @@ body {
     transform: translateX(0);
   }
 }
+
+/*
+  Print — a schedule a clinic can pin to a wall.
+ *
+ * A stylesheet, not a library and not a second render path. The screen already has the whole
+ * arrangement on it; printing is a question of hiding the controls and letting the ink survive.
+ *
+ * `print:hidden` on the interactive parts does most of it (Tailwind's print variant). What needs
+ * saying here is what a utility class cannot reach: the page box, backgrounds that vanish because
+ * browsers drop them by default, and the two break rules that stop a doctor's Thursday being
+ * split across two sheets.
+ */
+@media print {
+  /*
+    Colour-adjust, because Chrome drops background colours when printing and every status in this
+    application is carried by one. Without it a booked slot and a free slot print identically,
+    which is worse than printing nothing: the sheet looks complete and says the wrong thing.
+  */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  @page {
+    /* Landscape: seven day-columns across a portrait page are unreadable at any font size. */
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  /* The shell's chrome is navigation, not content. */
+  aside,
+  header {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  /* A day box split across a page boundary is a schedule nobody can read. */
+  .print-keep-together,
+  li,
+  section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /*
+    Inputs print as their values. A schedule sheet full of empty-looking form boxes is the usual
+    failure of printing an editor directly, and it is why this needs a stylesheet rather than a
+    browser's default.
+  */
+  input,
+  select {
+    border: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* Links printed with their href are noise on a wall chart. */
+  a::after {
+    content: none !important;
+  }
+}

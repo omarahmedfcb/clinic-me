@@ -505,3 +505,190 @@ The dev database will not show the newly seeded schedule exceptions: the seed de
 ### Inherited loose ends, unchanged
 
 ESLint still blocked on TypeScript 7; Jest still does not exit cleanly after the integration suite; the frontend has still never been rendered by WebKit, which the iPhone-first expectation makes the largest of the three.
+
+---
+
+## 14. Calendar feed — design only, awaiting a ruling
+
+**Not built.** This section answers the three questions asked before it may be.
+
+The starting point is agreed: **not Google Calendar sync.** That is an OAuth integration with stored refresh tokens and two-way reconciliation, and more importantly it sends patient names to Google — under PDPL, health data reaching a third-party processor with no agreement in place. That is a legal question, not a feature, and it is not one engineering gets to answer.
+
+A plain `.ics` **download** is also rejected, for a different reason: it is a snapshot. Cancel an appointment and the doctor's calendar stays wrong, silently, until they notice a patient who is not coming. A calendar that is confidently out of date is worse than no calendar.
+
+So the proposal is a **subscription URL** — a secret link the doctor adds once, which their calendar re-fetches on its own schedule. No OAuth, no stored third-party tokens, and the data never leaves our infrastructure. What it costs is an unauthenticated URL that exposes a doctor's schedule, which is what the three questions below are about.
+
+### 1. The token: what it is, how it is revoked, and what it is scoped to
+
+**Per doctor, per device.** Not per doctor.
+
+A single per-doctor URL cannot be revoked without breaking every calendar that doctor has added it to — phone, laptop, the tablet at reception. In practice that means it never gets revoked, which makes "revocable" a word in a document rather than a property of the system. One row per subscription, each with its own secret, each independently killable, and the doctor sees a list of them with a last-fetched time.
+
+```
+calendar_subscriptions
+  id, tenant_id, doctor_id,
+  token_hash,            -- Argon2id, never the token itself
+  label,                 -- "iPhone", "Laptop" -- typed by the doctor when creating it
+  created_by_user_id,
+  last_fetched_at NULL, last_fetch_ip NULL,
+  revoked_at NULL,
+  created_at
+```
+
+The token is **32 random bytes, base64url**, generated server-side and shown **once**, at creation, exactly like the refresh-token family already in this codebase. Only a hash is stored — a leaked database backup must not yield working calendar URLs.
+
+`last_fetched_at` and `last_fetch_ip` exist so a doctor can look at the list and recognise a subscription they do not remember creating. That is the only detection mechanism an unauthenticated URL can have.
+
+Revocation is a row update, and a revoked token returns **404, not 403** — the same reasoning as everywhere else in this system: 403 confirms the URL was once real.
+
+**Open question for the founder:** should a subscription expire on its own, say after a year, and require re-adding? It bounds the damage of a link leaked to someone who never uses it, at the cost of a doctor's calendar quietly emptying one day. I lean towards **no expiry, but a visible list**, because a calendar that stops working without explanation is the kind of thing that makes people abandon the system.
+
+### 2. What the feed carries: busy blocks only
+
+**Agreed, and worth stating why in the form the decision should be recorded.**
+
+The feed carries `BUSY` blocks with a generic summary — "موعد" — plus start, end, and nothing else. No patient name, no phone number, no complaint, no service.
+
+Three reasons, in order of weight:
+
+1. **A leaked URL then exposes a work pattern, not a patient list.** That is the difference between an embarrassment and a PDPL notification event.
+2. **The doctor already has the names in our app.** The calendar's job is to stop them double-booking themselves at their other clinic, and a busy block does that completely.
+3. **Calendar providers cache and sync feeds to their own servers.** Whatever the feed contains ends up on Apple's or Google's infrastructure regardless of who fetches it — so the question is never "do we trust this doctor's phone", it is "what are we content to hand a third party permanently".
+
+The one thing a busy-only feed loses is the doctor glancing at their phone to see *who* is next. That is a real loss, and the answer is that the app shows that, behind a login.
+
+### 3. Rate limiting an unauthenticated, polled endpoint
+
+Calendar clients poll on their own schedule and ignore anything they are not forced to respect. Apple Calendar refreshes as often as every five minutes; Google roughly every few hours and will not be told otherwise reliably.
+
+Three layers, cheapest first:
+
+- **`Cache-Control: private, max-age=900` and a strong `ETag`** over the feed body. A polite client then sends `If-None-Match` and gets a `304` costing one hash comparison and no query. This is the layer that does most of the work, and it costs nothing.
+- **Per-token limit: 20 requests per hour**, returning `429` with `Retry-After`. Generous for any real client and far below what a scraper needs to be useful. Applied per token rather than per IP, because the token is the thing being protected and a doctor's phone changes IP constantly.
+- **Per-IP limit across all tokens: 60 per hour**, which is what stops someone enumerating tokens. Guessing a 32-byte secret is not feasible, so this is defence against a *leaked list* rather than against brute force.
+
+The existing `auth-throttle.ts` is per-identifier and per-IP already and is the right shape to extend rather than duplicate.
+
+**One thing this design does not solve:** a leaked URL is usable until someone notices and revokes it. There is no way around that for an unauthenticated feed — it is the price of the doctor not having to log in from their calendar app. The mitigations are that it exposes only a work pattern, that each device is separately revocable, and that the list shows when each was last fetched.
+
+### What would be built, if approved
+
+One migration (the table), one endpoint pair (create/revoke, authenticated), one public endpoint (`GET /calendar/:token.ics`), and an RFC 5545 serialiser — roughly 120 lines, no dependency, since the format is line-folded text and the only subtlety is `DTSTART;TZID=` versus UTC.
+
+**It stays unbuilt until the token model, the busy-only decision, and the limits above are ruled on.**
+
+---
+
+## 15. Why the weekly cards do not update until you save
+
+They look like they should. Change the working hours or the weekly day off, and the seven cards at
+the top of the schedule screen sit still until the save button is pressed. Every instinct says that
+is a missing feature, and the next person to read this file will reach for live updating as an
+obvious improvement.
+
+**It is not an improvement. It is the one change that would break the guarantee this phase spent
+its whole length protecting.**
+
+The cards render `describeDay()` output fetched from `GET /schedule/range`. The inputs above them
+write to local React state. Those are two different sources, and the server's is the authoritative
+one — it is the same computation the booking flow cuts availability from, asserted equal day by day
+by `schedule-range.integration.spec.ts`.
+
+To make the cards move before a save, there are exactly three options:
+
+1. **Add `pattern` to the fetch effect's dependencies.** This does nothing useful. The request
+   returns server state, and the server knows nothing about unsaved changes — so the cards refetch
+   and redraw identically. It costs a request per keystroke and changes no pixel.
+2. **Compute the week in the browser** from the local template set. This works, and it is a
+   **second implementation of availability**. The moment it exists, the calendar and the booking
+   flow can disagree, with nothing on screen to say which is lying — the exact failure
+   `describeDay()` and `planDay()` were factored to prevent, and which the range endpoint's
+   conformance test exists to catch.
+3. **Post the unsaved templates to the server for a preview computation.** Correct, and honest, and
+   a new endpoint that accepts unsaved data purely to render a hint.
+
+So the screen is built on the founder's proposal — explicit save, cards reflect what was saved —
+and the reason is stronger than the simplicity that motivated it. **Option 2 is the tempting one
+and it is the one that must not be taken.** If a future reader wants live cards, option 3 is the
+only door; it is more work than it looks and buys a preview of something that is one click away.
+
+The save path is already wired for this: `onSave()` calls `refresh()`, which replaces `baseline`
+with a fresh array from the server, and the fetch effect depends on `baseline` — so a successful
+save always refetches and the cards always move. They are never stale until a manual reload.
+
+---
+
+## 16. Notifications, with sound — design only, awaiting a ruling
+
+**Not built.** Four questions, answered.
+
+### 1. Where do notifications come from?
+
+**Their own table. Not `audit_logs`.** The tempting answer is the wrong one, and it is worth saying why at length because `audit_logs` already records every mutation with an actor, a tenant and a timestamp.
+
+1. **It is append-only by trigger (D5).** Read state is a mutation, so a `read_at` column there could never be written. Read state would need a second table keyed by audit-row id — at which point the second table exists anyway, in a worse shape.
+2. **It is written by a trigger, not by application code.** The trigger knows a row changed; it does not know *why*. A reschedule and a cancellation are both `UPDATE` on `appointments`, so telling them apart means diffing `previous_state` against `new_state` — a second, weaker copy of the state machine `transition()` already owns.
+3. **It carries clinical content.** Those JSONB columns are whole-row snapshots, so a visit's `diagnosis` is in there. Anything reading `audit_logs` to render a UI is one careless `select` away from putting a diagnosis in a reception notification — the exact thing CLAUDE.md separates by endpoint and DTO rather than by filtering.
+4. **Retention differs.** Audit rows are kept because a regulator may ask. Notifications are ephemeral UI state that should be prunable. Coupling them means keeping notifications forever or making the audit trail deletable.
+
+```
+notifications
+  id, tenant_id, kind, appointment_id NULL, patient_id NULL,
+  actor_user_id, source, occurred_at, payload jsonb, created_at
+
+notification_reads
+  id, tenant_id, notification_id, membership_id, read_at
+  UNIQUE (notification_id, membership_id)
+```
+
+Written by the appointments service **in the same transaction as the change**, so a booking that rolls back cannot leave a notification claiming it happened. `payload` holds only what the list renders and never clinical content.
+
+**Read state is per membership, not per user.** A person can hold memberships in two clinics (`ARCHITECTURE.md` §4 — the seeded دينا does), so per-user read state would mark a notification read at one clinic by reading it at the other. A separate table rather than a column because one notification has many recipients — reception, admin and the doctor may all see one booking — and one column cannot hold three people's read state.
+
+**Marking read is a write, and D16 audits writes.** So `notification_reads` needs an explicit audit exemption or opening the bell buries the audit trail in UI noise. I propose exempting it, on the same reasoning that exempts `audit_logs` itself: it records that someone *looked*, not that anything changed. That is a ruling I want rather than a thing I assume.
+
+### 2. What counts as notifiable?
+
+A **closed enum**, so adding a kind is a deliberate act rather than a side effect of a new write path:
+
+| Kind | Fires when |
+|---|---|
+| `APPOINTMENT_BOOKED` | a new appointment, any source |
+| `APPOINTMENT_CANCELLED` | the `CANCEL` transition — carries the reason §9 already requires |
+| `APPOINTMENT_RESCHEDULED` | the `RESCHEDULED` event — carries the old and the new start |
+
+Deliberately excluded: **queue movement** (reception is watching the queue board when it happens — a notification for something already on screen is noise by construction), **schedule and settings edits** (made by the person who would be notified), **anything clinical**, and **`NO_SHOW`** (produced by a nightly job, so it arrives in a batch when nobody is looking, and the day view shows it the next morning).
+
+Visibility follows §8 rather than inventing a second rule: a notification is visible to a membership holding `appointments.write` in its tenant.
+
+### 3. Sound, and the autoplay problem
+
+**This is the question that makes sound different from a badge, and it has no clean answer — only an honest one.**
+
+Browsers block audio until the page has been interacted with. A notification arriving before the receptionist's first click is silent, and it is silent *without telling anyone* — `play()` returns a rejected promise that most code ignores. So the first alert of the day is exactly the one at risk, which is the worst possible one to lose.
+
+Three parts:
+
+- **Never rely on sound alone.** The badge and the title-bar count are the real notification; sound is an accelerator. If audio is blocked, nothing is lost except speed. This is the part that makes the rest acceptable.
+- **Unlock deliberately, at login.** The login button is a real user gesture, so `audio.play()` on a silent buffer at that moment satisfies the autoplay policy for the session. Reception signs in once at the start of the day, which is precisely when the unlock is needed and precisely when a gesture is guaranteed.
+- **Detect the failure and say so.** `play()` returns a promise; when it rejects, show a one-line, dismissible banner — "الصوت متوقف — اضغط لتفعيله" — with a button that retries inside a click. **Never a silent failure.** A clinic that believes it will be alerted and is not is worse off than one that knows sound is off.
+
+### 4. On by default, or off?
+
+**Off by default.** Reception is a shared, quiet, public-facing room, and a system that starts making noise on a stranger's desk is a system they will resent before they trust it. The cost of off-by-default is a clinic that never discovers the feature — which the banner in §3 addresses by making the toggle visible on the day they first want it.
+
+Persisted **per user, per device**, in `localStorage`. Not on the server: whether sound is appropriate depends on the room the browser is in, not on who the person is — the same receptionist wants sound at the front desk and silence on a laptop in a consulting room. A server-side preference would follow them into the wrong room.
+
+### 5. Delivery: polling still holds
+
+`ARCHITECTURE.md` §1 and the locked decisions in CLAUDE.md put realtime at **15-second polling, not SSE**, in V1. That still holds for notifications, and the reasoning is stronger here than for the queue board:
+
+- The bell polls one cheap count endpoint. With an `ETag`, an unchanged count is a `304` and no query.
+- SSE means a held-open connection per tab, through Caddy, with reconnection handling and a per-tenant fan-out — real infrastructure for a feature whose value is measured in seconds.
+- **The latency a receptionist would accept is not the latency of the notification, it is the latency of the patient.** A WhatsApp booking that appears within fifteen seconds is indistinguishable from instant, because nobody is standing at the desk waiting for it. The one case that feels slow — a patient physically present while reception books — is not a notification case at all, since the receptionist is the one doing the booking.
+
+So: **15-second poll of `GET /notifications/count`**, with the list fetched only when the bell is opened. If a clinic ever reports that fifteen seconds feels slow, that is a measurement worth having before spending SSE's complexity.
+
+### What this needs before code
+
+Four rulings: the notifiable set (particularly whether `NO_SHOW` belongs), the audit exemption for `notification_reads`, sound off by default, and 15-second polling. **Nothing is built until those are settled.**

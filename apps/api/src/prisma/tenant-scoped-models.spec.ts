@@ -11,7 +11,10 @@ describe("tenant-scoped-models registry", () => {
   const allModelNames = Object.values(Prisma.ModelName);
 
   test("every model in the schema has exactly one classification", () => {
-    expect(allModelNames).toHaveLength(34);
+    // 36 since Phase 2 added Notification and NotificationRead. This number is the point of the
+    // test: it fails when a model is added to schema.prisma and not classified here, which is the
+    // moment the tenant-scoping extension would otherwise start silently defaulting.
+    expect(allModelNames).toHaveLength(36);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none"]).toContain(tenantPolicyOf(name));
     }
@@ -50,11 +53,13 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 29 scoped, 2 nullable, and 3 none models (29 + 2 + 3 = 34)", () => {
+  test("has exactly 31 scoped, 2 nullable, and 3 none models (31 + 2 + 3 = 36)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
     }
-    expect(counts).toEqual({ scoped: 29, nullable: 2, none: 3 });
+    // Notification and NotificationRead are both plainly scoped: every row belongs to exactly one
+    // clinic, and neither has a nullable tenantId where null would mean something.
+    expect(counts).toEqual({ scoped: 31, nullable: 2, none: 3 });
   });
 });
