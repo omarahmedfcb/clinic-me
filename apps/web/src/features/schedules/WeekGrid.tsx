@@ -1,6 +1,7 @@
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import type { WeekDay } from "./schedules-api.ts";
@@ -36,9 +37,9 @@ interface Props {
 }
 
 export function WeekGrid({ days, loading, error, weekStart, onShiftWeek, onToday, timeZone }: Props) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
-  const hhmm = new Intl.DateTimeFormat("ar-EG", {
+  const hhmm = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone,
     hour: "2-digit",
     minute: "2-digit",
@@ -110,7 +111,7 @@ export function WeekGrid({ days, loading, error, weekStart, onShiftWeek, onToday
                         {day.busy.map((block) => (
                           <li
                             key={block.appointmentId}
-                            className="rounded bg-accent-soft px-1.5 py-1 text-[11px] text-accent"
+                            className="rounded bg-primary-soft px-1.5 py-1 text-[11px] text-primary"
                           >
                             {hhmm.format(new Date(block.start))}
                           </li>

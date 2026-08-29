@@ -16,7 +16,12 @@ import {
   readCachedLocale,
   settleLocale,
 } from "../../../web/src/i18n/locale-store.ts";
-import { ALL_TRANSLATION_KEYS, missingKeys, translate } from "../../../web/src/i18n/strings.ts";
+import {
+  ALL_TRANSLATION_KEYS,
+  missingKeys,
+  translate,
+  type TranslationKey,
+} from "../../../web/src/i18n/strings.ts";
 
 /**
  * Interface-language plumbing (SCHEMA-DECISIONS.md D20).
@@ -196,24 +201,29 @@ describe("string catalogue", () => {
   test("a missing string falls back to its key, never to the Arabic", () => {
     // Arabic text inside an English page looks like a rendering bug and gets reported as one; a
     // dotted key is unmistakably "nobody has written this yet".
-    expect(translate("en", "common.close")).toBe("common.close");
+    //
+    // Both catalogues are complete, so this needs a key that is in neither. The cast is the point
+    // of the test rather than a shortcut around it: it reproduces a key reaching translate() that
+    // the catalogues do not have, which is what a half-added string looks like at runtime.
+    const absent = "day.notAStringAnyoneWrote" as TranslationKey;
+    expect(translate("en", absent)).toBe(absent);
+    expect(translate("ar", absent)).toBe(absent);
     expect(missingKeys("ar")).toEqual([]);
   });
 
-  test("English covers exactly the screens that can be switched to English, and no others", () => {
-    // The language toggle lives on the login screen only, so English covers the login screen only.
-    // A toggle on a screen with no English strings renders raw keys, which is worse than no toggle.
+  test("English is complete, because the toggle is reachable from every screen", () => {
+    // This assertion used to be narrower: English covered `login.`, `language.` and `shell.` only,
+    // on the stated ground that "the language toggle lives on the login screen only". That ground
+    // stopped being true when the toggle was added to the authenticated shell header, and the test
+    // did not notice — it compared key sets, never where the toggle lived, so it kept passing while
+    // the thing it described had changed underneath it. The day view was built, switched to
+    // English, and rendered `day.title`, `day.fullyBooked.title` and eleven more raw keys.
     //
-    // Asserting the exact set in both directions is the point. If someone adds the toggle to
-    // another screen, the untranslated keys make this fail; if someone translates a screen, this
-    // fails too and they have to say which screens now have the toggle. Either way it is a
-    // deliberate act rather than a half-English interface nobody chose.
-    const translated = ALL_TRANSLATION_KEYS.filter((key) => !missingKeys("en").includes(key)).sort();
-    const expected = ALL_TRANSLATION_KEYS.filter(
-      (key) => key.startsWith("login.") || key.startsWith("language.") || key.startsWith("shell."),
-    ).sort();
-
-    expect(translated).toEqual(expected);
+    // A partial catalogue is only safe while something structurally confines the toggle, and
+    // nothing does. So the rule is now the simple one: the toggle is global, therefore English is
+    // complete. Adding an Arabic string without its English counterpart fails here.
+    expect(missingKeys("en")).toEqual([]);
+    expect(ALL_TRANSLATION_KEYS.length).toBeGreaterThan(100);
   });
 
   test("every locale in LOCALES has a catalogue, even an empty one", () => {

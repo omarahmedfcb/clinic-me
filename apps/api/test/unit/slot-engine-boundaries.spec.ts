@@ -318,6 +318,55 @@ describe("slot engine boundaries", () => {
       now: NOW,
     };
 
+    /**
+     * The day view colours each block by status, so the status has to survive the trip. This is
+     * asserted rather than left to typecheck: adding a field to `BusyBlock` compiles whether or not
+     * anything populates it, and an undefined status renders as an uncoloured block, which looks
+     * like a design choice rather than a bug.
+     */
+    it("carries each appointment's status onto its busy block", () => {
+      const day = describeDay({
+        ...world,
+        existingAppointments: [
+          busy("2026-09-01T07:00:00Z", "2026-09-01T07:30:00Z", { id: "a", status: "ARRIVED" }),
+          busy("2026-09-01T08:30:00Z", "2026-09-01T09:00:00Z", { id: "b", status: "IN_CONSULTATION" }),
+        ],
+      });
+
+      expect(day.busy.map((b) => ({ id: b.appointmentId, status: b.status }))).toEqual([
+        { id: "a", status: "ARRIVED" },
+        { id: "b", status: "IN_CONSULTATION" },
+      ]);
+    });
+
+    /**
+     * The claim the day view's colour map is written against: there is no such thing as a
+     * CANCELLED or NO_SHOW block. Both release the slot, so the timeline can never show the red
+     * pair — which is why the strike-through that tells them apart lives on the badge in a list.
+     *
+     * Worth asserting because the two facts live far apart. `occupancy.ts` decides it; a component
+     * three directories away depends on it and cannot see it.
+     */
+    it("never builds a block for a status that releases the slot", () => {
+      for (const status of ["CANCELLED", "NO_SHOW"]) {
+        const day = describeDay({
+          ...world,
+          existingAppointments: [
+            busy("2026-09-01T07:00:00Z", "2026-09-01T07:30:00Z", { status }),
+          ],
+        });
+
+        expect({ status, blocks: day.busy.length }).toEqual({ status, blocks: 0 });
+
+        // And the time comes back as free, rather than merely being undrawn: with nothing
+        // occupying it, free must account for the whole working window. (It is two segments, not
+        // one — the 11:00 break splits it — which is why this compares durations, not counts.)
+        const span = (xs: { start: Date; end: Date }[]): number =>
+          xs.reduce((total, x) => total + (x.end.getTime() - x.start.getTime()), 0);
+        expect({ status, free: span(day.free) }).toEqual({ status, free: span(day.working) });
+      }
+    });
+
     it("puts every slot inside a free block", () => {
       const day = describeDay(world);
       for (const slot of generateSlots(world)) {

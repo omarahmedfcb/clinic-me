@@ -4,6 +4,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
+import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { useSession } from "../auth/session.tsx";
@@ -172,7 +173,9 @@ export function AppShell() {
         )}
 
         <main className="flex-1 p-6">
-          {path === "/schedules" ? (
+          {path === "/day" ? (
+            <DayViewPage />
+          ) : path === "/schedules" ? (
             <SchedulesPage />
           ) : (
             <div className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8 text-center">

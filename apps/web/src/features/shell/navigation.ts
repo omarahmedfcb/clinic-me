@@ -30,7 +30,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { key: "shell.nav.today" },
+  { key: "shell.nav.today", path: "/day" },
   { key: "shell.nav.appointments", capability: "appointments.write" },
   { key: "shell.nav.queue", capability: "appointments.queueActions" },
   { key: "shell.nav.patients", capability: "patients.write" },
