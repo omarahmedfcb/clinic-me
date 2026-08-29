@@ -124,6 +124,42 @@ const AR = {
   "schedules.exceptions.type.HOLIDAY": "إجازة",
   "schedules.exceptions.type.EXTRA_AVAILABILITY": "ساعات إضافية",
 
+
+  // ---- working-hours pattern (checkpoint 4, revised input model) ----------------------------
+  "schedules.pattern.title": "ساعات العمل",
+  "schedules.pattern.subtitle": "نمط أسبوعي بفترة سريان — يتكرر كل أسبوع حتى تغيّره",
+  "schedules.pattern.hours": "الساعات",
+  "schedules.pattern.validity": "فترة السريان",
+  "schedules.pattern.daysOff": "الإجازة الأسبوعية",
+  "schedules.pattern.daysOffHint": "اختر الأيام التي لا يعمل فيها الطبيب",
+  "schedules.pattern.generate": "طبّق على أيام العمل",
+  "schedules.pattern.applies": "سيُطبّق على {days} يوم",
+  "schedules.pattern.keepsOverrides": "يوم له ساعات خاصة سيبقى كما هو:",
+  "schedules.pattern.resetOverrides": "أعد ضبط الأيام ذات الساعات الخاصة أيضًا",
+  "schedules.overrides.title": "ساعات خاصة ليوم",
+  "schedules.overrides.subtitle": "اختياري — للطبيب الذي ينتهي يوم الخميس عنده الساعة 18:00 بدل 21:00",
+  "schedules.overrides.badge": "ساعات خاصة",
+  "schedules.overrides.clear": "أعده للنمط العام",
+  "schedules.pattern.emptyWindow": "وقت البداية والنهاية متطابقان",
+  "schedules.unsaved": "تغييرات غير محفوظة",
+
+  // ---- weekly grid --------------------------------------------------------------------------
+  "schedules.week.title": "الأسبوع",
+  "schedules.week.prev": "الأسبوع السابق",
+  "schedules.week.next": "الأسبوع التالي",
+  "schedules.week.today": "هذا الأسبوع",
+  "schedules.week.dayOff": "إجازة",
+  "schedules.week.fullyBooked": "محجوز بالكامل",
+  "schedules.week.appointments": "{n} موعد",
+  "schedules.week.free": "{n} فراغ",
+  "schedules.week.loadFailed": "تعذّر تحميل الأسبوع",
+
+  // ---- export -------------------------------------------------------------------------------
+  "schedules.export.print": "اطبع",
+  "schedules.export.spreadsheet": "تصدير إلى Excel",
+  "schedules.export.calendar": "التقويم",
+  "schedules.export.filename": "مواعيد-العمل",
+
   "schedules.weekday.0": "الأحد",
   "schedules.weekday.1": "الاثنين",
   "schedules.weekday.2": "الثلاثاء",

@@ -3,6 +3,7 @@ import { Card } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import { isOverride, type WorkingHoursPattern } from "./pattern.ts";
 import { WEEKDAY_DISPLAY_ORDER, type ScheduleTemplate } from "./schedules-api.ts";
 
 /**
@@ -25,8 +26,11 @@ import { WEEKDAY_DISPLAY_ORDER, type ScheduleTemplate } from "./schedules-api.ts
 
 interface Props {
   templates: ScheduleTemplate[];
+  /** The pattern these days were generated from, so a day that differs can be marked as such. */
+  pattern: WorkingHoursPattern | null;
   onChange: (templates: ScheduleTemplate[]) => void;
   saving: boolean;
+  dirty: boolean;
   error: string | null;
   onSave: () => void;
   readOnly: boolean;
@@ -35,7 +39,7 @@ interface Props {
 const crossesMidnight = (t: ScheduleTemplate): boolean => t.endTime < t.startTime;
 const isEmptyWindow = (t: ScheduleTemplate): boolean => t.endTime === t.startTime;
 
-export function WeeklyTemplates({ templates, onChange, saving, error, onSave, readOnly }: Props) {
+export function WeeklyTemplates({ templates, pattern, onChange, saving, dirty, error, onSave, readOnly }: Props) {
   const { t } = useLocale();
 
   const weekdayLabel = (weekday: number): string => t(`schedules.weekday.${weekday}` as TranslationKey);
@@ -69,10 +73,16 @@ export function WeeklyTemplates({ templates, onChange, saving, error, onSave, re
 
   return (
     <Card
-      title={t("schedules.weekly.title")}
+      title={t("schedules.overrides.title")}
+      subtitle={t("schedules.overrides.subtitle")}
       actions={
         readOnly ? undefined : (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 print:hidden">
+            {dirty && (
+              <span className="rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">
+                {t("schedules.unsaved")}
+              </span>
+            )}
             <Button variant="secondary" size="sm" onClick={addDay}>
               {t("schedules.weekly.addDay")}
             </Button>
@@ -154,6 +164,24 @@ export function WeeklyTemplates({ templates, onChange, saving, error, onSave, re
                       }
                     />
                   </div>
+
+                  {pattern !== null && isOverride(template, pattern) && (
+                    <span className="rounded bg-accent-soft px-2 py-0.5 pb-1 text-xs text-accent">
+                      {t("schedules.overrides.badge")}
+                    </span>
+                  )}
+
+                  {!readOnly && pattern !== null && isOverride(template, pattern) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        update(index, { startTime: pattern.startTime, endTime: pattern.endTime })
+                      }
+                    >
+                      {t("schedules.overrides.clear")}
+                    </Button>
+                  )}
 
                   {!readOnly && (
                     <Button

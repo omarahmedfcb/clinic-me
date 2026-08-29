@@ -23,12 +23,14 @@ import {
   CancelAppointmentDto,
   CreateAppointmentDto,
   DayViewQueryDto,
+  WeekViewQueryDto,
   RescheduleAppointmentDto,
 } from "./appointments.dto.ts";
 import {
   bookAppointment,
   changeAppointmentStatus,
   describeDoctorDay,
+  describeDoctorWeek,
   findAvailableSlots,
   rescheduleAppointment,
   type CallerContext,
@@ -93,6 +95,19 @@ export class AppointmentsController {
     const description = await describeDoctorDay(this.caller(request), query.doctorId, query.date);
     if (description === null) throw new NotFoundException("No such doctor.");
     return description;
+  }
+
+  /**
+   * The weekly grid. A range rather than seven day requests — see `describeDoctorWeek` for the
+   * measured cost and, more importantly, for why seven snapshots of one week can disagree.
+   */
+  @Get("schedule/range")
+  @RequirePermission("appointments.write")
+  async range(@Req() request: AuthenticatedRequest, @Query() query: WeekViewQueryDto) {
+    const result = await describeDoctorWeek(this.caller(request), query.doctorId, query.from, query.to);
+    if (result.ok) return { days: result.days };
+    if (result.reason === "RANGE_TOO_LONG") throw new BadRequestException(result.detail);
+    throw new NotFoundException(result.detail);
   }
 
   @Post("appointments")

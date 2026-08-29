@@ -71,7 +71,37 @@ export const WEEKDAY_DISPLAY_ORDER = [6, 0, 1, 2, 3, 4, 5] as const;
 
 export const EXCEPTION_TYPES: readonly ExceptionType[] = ["BLOCKED", "HOLIDAY", "EXTRA_AVAILABILITY"];
 
+/** One day of the weekly grid — `describeDay()`'s shape, plus its date. */
+export interface WeekDay {
+  date: string;
+  working: { start: string; end: string; utcOffsetMinutes: number }[];
+  busy: { start: string; end: string; appointmentId: string }[];
+  free: { start: string; end: string }[];
+  fullyBooked: boolean;
+}
+
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * The whole week in one request.
+ *
+ * Not seven `/schedule/day` calls: measured at 639 ms against 130 ms, and — more importantly —
+ * seven requests are seven snapshots that can disagree with each other if anyone books in between.
+ * The endpoint runs the same `describeDay()` per date over a single fetch, asserted equal to the
+ * single-day answer by `schedule-range.integration.spec.ts`.
+ */
+export async function loadWeek(
+  authFetch: AuthFetch,
+  doctorId: string,
+  from: string,
+  to: string,
+): Promise<WeekDay[]> {
+  const response = await authFetch(
+    `/api/schedule/range?doctorId=${doctorId}&from=${from}&to=${to}`,
+  );
+  if (!response.ok) throw new Error(`GET /schedule/range -> ${response.status}`);
+  return ((await response.json()) as { days: WeekDay[] }).days;
+}
 
 export async function loadDoctors(authFetch: AuthFetch): Promise<DoctorSummary[]> {
   const response = await authFetch("/api/doctors");

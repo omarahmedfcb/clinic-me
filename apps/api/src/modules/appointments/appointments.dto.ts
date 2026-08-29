@@ -38,6 +38,17 @@ export class DayViewQueryDto {
  * nothing for a caller to disagree with the offer in, so ARCHITECTURE.md §12 rule 1 holds
  * structurally rather than by the model behaving well.
  */
+export class WeekViewQueryDto {
+  @IsUUID()
+  doctorId!: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "from must be YYYY-MM-DD" })
+  from!: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "to must be YYYY-MM-DD" })
+  to!: string;
+}
+
 export class CreateAppointmentDto {
   @IsString()
   @MinLength(1)

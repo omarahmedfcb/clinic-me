@@ -505,3 +505,74 @@ The dev database will not show the newly seeded schedule exceptions: the seed de
 ### Inherited loose ends, unchanged
 
 ESLint still blocked on TypeScript 7; Jest still does not exit cleanly after the integration suite; the frontend has still never been rendered by WebKit, which the iPhone-first expectation makes the largest of the three.
+
+---
+
+## 14. Calendar feed — design only, awaiting a ruling
+
+**Not built.** This section answers the three questions asked before it may be.
+
+The starting point is agreed: **not Google Calendar sync.** That is an OAuth integration with stored refresh tokens and two-way reconciliation, and more importantly it sends patient names to Google — under PDPL, health data reaching a third-party processor with no agreement in place. That is a legal question, not a feature, and it is not one engineering gets to answer.
+
+A plain `.ics` **download** is also rejected, for a different reason: it is a snapshot. Cancel an appointment and the doctor's calendar stays wrong, silently, until they notice a patient who is not coming. A calendar that is confidently out of date is worse than no calendar.
+
+So the proposal is a **subscription URL** — a secret link the doctor adds once, which their calendar re-fetches on its own schedule. No OAuth, no stored third-party tokens, and the data never leaves our infrastructure. What it costs is an unauthenticated URL that exposes a doctor's schedule, which is what the three questions below are about.
+
+### 1. The token: what it is, how it is revoked, and what it is scoped to
+
+**Per doctor, per device.** Not per doctor.
+
+A single per-doctor URL cannot be revoked without breaking every calendar that doctor has added it to — phone, laptop, the tablet at reception. In practice that means it never gets revoked, which makes "revocable" a word in a document rather than a property of the system. One row per subscription, each with its own secret, each independently killable, and the doctor sees a list of them with a last-fetched time.
+
+```
+calendar_subscriptions
+  id, tenant_id, doctor_id,
+  token_hash,            -- Argon2id, never the token itself
+  label,                 -- "iPhone", "Laptop" -- typed by the doctor when creating it
+  created_by_user_id,
+  last_fetched_at NULL, last_fetch_ip NULL,
+  revoked_at NULL,
+  created_at
+```
+
+The token is **32 random bytes, base64url**, generated server-side and shown **once**, at creation, exactly like the refresh-token family already in this codebase. Only a hash is stored — a leaked database backup must not yield working calendar URLs.
+
+`last_fetched_at` and `last_fetch_ip` exist so a doctor can look at the list and recognise a subscription they do not remember creating. That is the only detection mechanism an unauthenticated URL can have.
+
+Revocation is a row update, and a revoked token returns **404, not 403** — the same reasoning as everywhere else in this system: 403 confirms the URL was once real.
+
+**Open question for the founder:** should a subscription expire on its own, say after a year, and require re-adding? It bounds the damage of a link leaked to someone who never uses it, at the cost of a doctor's calendar quietly emptying one day. I lean towards **no expiry, but a visible list**, because a calendar that stops working without explanation is the kind of thing that makes people abandon the system.
+
+### 2. What the feed carries: busy blocks only
+
+**Agreed, and worth stating why in the form the decision should be recorded.**
+
+The feed carries `BUSY` blocks with a generic summary — "موعد" — plus start, end, and nothing else. No patient name, no phone number, no complaint, no service.
+
+Three reasons, in order of weight:
+
+1. **A leaked URL then exposes a work pattern, not a patient list.** That is the difference between an embarrassment and a PDPL notification event.
+2. **The doctor already has the names in our app.** The calendar's job is to stop them double-booking themselves at their other clinic, and a busy block does that completely.
+3. **Calendar providers cache and sync feeds to their own servers.** Whatever the feed contains ends up on Apple's or Google's infrastructure regardless of who fetches it — so the question is never "do we trust this doctor's phone", it is "what are we content to hand a third party permanently".
+
+The one thing a busy-only feed loses is the doctor glancing at their phone to see *who* is next. That is a real loss, and the answer is that the app shows that, behind a login.
+
+### 3. Rate limiting an unauthenticated, polled endpoint
+
+Calendar clients poll on their own schedule and ignore anything they are not forced to respect. Apple Calendar refreshes as often as every five minutes; Google roughly every few hours and will not be told otherwise reliably.
+
+Three layers, cheapest first:
+
+- **`Cache-Control: private, max-age=900` and a strong `ETag`** over the feed body. A polite client then sends `If-None-Match` and gets a `304` costing one hash comparison and no query. This is the layer that does most of the work, and it costs nothing.
+- **Per-token limit: 20 requests per hour**, returning `429` with `Retry-After`. Generous for any real client and far below what a scraper needs to be useful. Applied per token rather than per IP, because the token is the thing being protected and a doctor's phone changes IP constantly.
+- **Per-IP limit across all tokens: 60 per hour**, which is what stops someone enumerating tokens. Guessing a 32-byte secret is not feasible, so this is defence against a *leaked list* rather than against brute force.
+
+The existing `auth-throttle.ts` is per-identifier and per-IP already and is the right shape to extend rather than duplicate.
+
+**One thing this design does not solve:** a leaked URL is usable until someone notices and revokes it. There is no way around that for an unauthenticated feed — it is the price of the doctor not having to log in from their calendar app. The mitigations are that it exposes only a work pattern, that each device is separately revocable, and that the list shows when each was last fetched.
+
+### What would be built, if approved
+
+One migration (the table), one endpoint pair (create/revoke, authenticated), one public endpoint (`GET /calendar/:token.ics`), and an RFC 5545 serialiser — roughly 120 lines, no dependency, since the format is line-folded text and the only subtlety is `DTSTART;TZID=` versus UTC.
+
+**It stays unbuilt until the token model, the busy-only decision, and the limits above are ruled on.**

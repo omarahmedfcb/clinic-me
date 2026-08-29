@@ -1,42 +1,60 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "../../design-system/Button.tsx";
 import { EmptyState } from "../../design-system/display.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
+import { downloadCsv } from "./download.ts";
+import { scheduleToCsv } from "./export-spreadsheet.ts";
 import { ExceptionList } from "./ExceptionList.tsx";
+import { applyPattern, inferPattern, type WorkingHoursPattern } from "./pattern.ts";
+import { PatternEditor } from "./PatternEditor.tsx";
 import { WeeklyTemplates } from "./WeeklyTemplates.tsx";
+import { WeekGrid } from "./WeekGrid.tsx";
 import {
   addException,
   loadDoctors,
   loadSchedule,
+  loadWeek,
   removeException,
   saveTemplates,
   type DoctorSummary,
   type ScheduleException,
   type ScheduleTemplate,
+  type WeekDay,
 } from "./schedules-api.ts";
 
 /**
- * Checkpoint 4, screen one: the schedule editor.
+ * Checkpoint 4, screen one — the schedule editor, in the order a human actually thinks.
  *
- * ## Why the doctor list drives everything
+ * 1. Working hours — one start, one end, applied to every working day
+ * 2. Validity period — from, to (empty means ongoing)
+ * 3. Weekly day off — Friday, or Friday and Saturday
+ * 4. Per-day override — optional, and the reason the screen is not all-or-nothing
+ * 5. Breaks — added after the days exist, because a break hangs off a template
+ * 6. Exceptions — one-off dates
  *
- * A DOCTOR sees only their own schedule — the API answers 404 for a colleague's, deliberately
- * indistinguishable from a doctor who does not exist (PHASE-1's `own`-scoping rule). So the picker
- * lists every doctor the clinic has, and a doctor selecting a colleague gets an empty schedule and
- * a read-only editor rather than an error. That is the honest rendering of what the server says:
- * it will not confirm the colleague's schedule exists.
- *
- * ## The working copy
- *
- * Templates are edited locally and PUT as a whole set, because overlap is a property of the set
- * (Q6). Nothing is saved until the button is pressed, and the server is still the arbiter — its
- * 400 names the two templates that overlap, and that message is shown verbatim.
- *
- * Exceptions are the opposite: each is created or deleted immediately, because there is no set-wide
- * rule to validate and holding them locally would only invent a way to lose them.
+ * Steps 1–3 generate the set in one PUT; step 4 edits one row. The schema is unchanged: one row
+ * per weekday is still correct, because Wednesday genuinely can differ.
  */
+const today = (): string => new Date().toISOString().slice(0, 10);
+
+/** Saturday of the week containing `date` — the Egyptian week starts there. */
+function weekStartOf(date: string): string {
+  const at = new Date(`${date}T12:00:00Z`);
+  const shift = (at.getUTCDay() + 1) % 7; // Saturday = 6 -> 0
+  at.setUTCDate(at.getUTCDate() - shift);
+  return at.toISOString().slice(0, 10);
+}
+
+const addDays = (date: string, days: number): string => {
+  const at = new Date(`${date}T12:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + days);
+  return at.toISOString().slice(0, 10);
+};
+
 export function SchedulesPage() {
   const { t } = useLocale();
   const { authFetch, me } = useSession();
@@ -45,6 +63,14 @@ export function SchedulesPage() {
   const [doctorId, setDoctorId] = useState<string | null>(null);
   const [templates, setTemplates] = useState<ScheduleTemplate[]>([]);
   const [exceptions, setExceptions] = useState<ScheduleException[]>([]);
+  const [pattern, setPattern] = useState<WorkingHoursPattern | null>(null);
+  const [resetOverrides, setResetOverrides] = useState(false);
+  const [dirty, setDirty] = useState(false);
+
+  const [weekStart, setWeekStart] = useState(() => weekStartOf(today()));
+  const [week, setWeek] = useState<WeekDay[]>([]);
+  const [weekLoading, setWeekLoading] = useState(false);
+  const [weekError, setWeekError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -52,11 +78,10 @@ export function SchedulesPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [exceptionBusy, setExceptionBusy] = useState(false);
   const [exceptionError, setExceptionError] = useState<string | null>(null);
-  /** Set when the server would not show this doctor's schedule — a colleague, for a DOCTOR. */
   const [readOnly, setReadOnly] = useState(false);
 
-  // Owner and admin hold `full`; a doctor holds `own` and cannot create a clinic-wide exception.
   const canManageClinicWide = me.permissions["doctorSchedules.manage"] === "full";
+  const doctor = doctors?.find((d) => d.id === doctorId) ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -81,16 +106,20 @@ export function SchedulesPage() {
     async (id: string): Promise<void> => {
       setSaveError(null);
       setExceptionError(null);
+      setDirty(false);
+      setResetOverrides(false);
       try {
         const schedule = await loadSchedule(authFetch, id);
         setTemplates(schedule.templates);
         setExceptions(schedule.exceptions);
+        setPattern(inferPattern(schedule.templates, today()));
         setReadOnly(false);
       } catch {
-        // A 404 here is the `own` rule, not a fault: this doctor may not see that schedule, and
-        // the server will not say whether it exists. Empty and read-only is the truthful render.
+        // A 404 is the `own` rule, not a fault: this doctor may not see that schedule, and the
+        // server will not say whether it exists. Empty and read-only is the truthful render.
         setTemplates([]);
         setExceptions([]);
+        setPattern(null);
         setReadOnly(true);
       }
     },
@@ -102,6 +131,41 @@ export function SchedulesPage() {
     void refresh(doctorId);
   }, [doctorId, refresh]);
 
+  useEffect(() => {
+    if (doctorId === null) return;
+    let cancelled = false;
+    setWeekLoading(true);
+    setWeekError(null);
+    void (async () => {
+      try {
+        const days = await loadWeek(authFetch, doctorId, weekStart, addDays(weekStart, 6));
+        if (!cancelled) setWeek(days);
+      } catch {
+        if (!cancelled) {
+          setWeek([]);
+          setWeekError(t("schedules.week.loadFailed"));
+        }
+      } finally {
+        if (!cancelled) setWeekLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authFetch, doctorId, weekStart, templates, t]);
+
+  /** What applying the pattern *would* do — computed live so the summary is honest before saving. */
+  const preview = useMemo(
+    () => (pattern === null ? null : applyPattern(templates, pattern, resetOverrides)),
+    [templates, pattern, resetOverrides],
+  );
+
+  function onApplyPattern(): void {
+    if (preview === null) return;
+    setTemplates(preview.templates);
+    setDirty(true);
+  }
+
   async function onSave(): Promise<void> {
     if (doctorId === null) return;
     setSaving(true);
@@ -112,6 +176,44 @@ export function SchedulesPage() {
     setSaving(false);
   }
 
+  function onExport(): void {
+    if (pattern === null || doctor === null) return;
+    const weekdayNames = [0, 1, 2, 3, 4, 5, 6].map((d) =>
+      t(`schedules.weekday.${d}` as TranslationKey),
+    );
+    const csv = scheduleToCsv({
+      doctorName: `${doctor.title} ${doctor.fullName}`,
+      clinicName: me.memberships.find((m) => m.membershipId === me.membershipId)?.tenantName ?? "",
+      pattern,
+      templates,
+      exceptions,
+      weekdayNames,
+      generatedAt: new Date(),
+      labels: {
+        doctor: t("schedules.doctor.label"),
+        clinic: t("shell.switchClinic"),
+        pattern: t("schedules.pattern.title"),
+        validity: t("schedules.pattern.validity"),
+        from: t("schedules.weekly.from"),
+        to: t("schedules.weekly.to"),
+        daysOff: t("schedules.pattern.daysOff"),
+        weekly: t("schedules.weekly.title"),
+        day: t("schedules.weekly.day"),
+        breaks: t("schedules.breaks.title"),
+        breakLabel: t("schedules.breaks.label"),
+        exceptions: t("schedules.exceptions.title"),
+        date: t("schedules.exceptions.date"),
+        type: t("schedules.exceptions.type"),
+        scope: t("schedules.exceptions.scope"),
+        clinicWide: t("schedules.exceptions.clinicWide"),
+        reason: t("schedules.exceptions.reason"),
+        wholeDay: t("schedules.exceptions.wholeDay"),
+        generatedAt: t("schedules.export.filename"),
+      },
+    });
+    downloadCsv(`${t("schedules.export.filename")}-${doctor.fullName}-${today()}.csv`, csv);
+  }
+
   if (loading) {
     return (
       <div className="flex justify-center py-16">
@@ -120,37 +222,76 @@ export function SchedulesPage() {
     );
   }
 
-  if (loadFailed) {
-    return <EmptyState title={t("schedules.loadFailed")} message={t("schedules.loadFailed")} />;
-  }
-
+  if (loadFailed) return <EmptyState title={t("schedules.loadFailed")} message={t("schedules.loadFailed")} />;
   if (doctors === null || doctors.length === 0) {
     return <EmptyState title={t("schedules.noDoctors.title")} message={t("schedules.noDoctors.body")} />;
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-lg font-semibold">{t("schedules.title")}</h1>
-        <p className="text-sm text-ink-muted">{t("schedules.subtitle")}</p>
+      <div className="flex flex-wrap items-start gap-4">
+        <div>
+          <h1 className="text-lg font-semibold">{t("schedules.title")}</h1>
+          <p className="text-sm text-ink-muted">{t("schedules.subtitle")}</p>
+        </div>
+
+        {/* Export actions. `print:hidden` so they do not appear on the sheet they produce. */}
+        <div className="ms-auto flex items-center gap-2 print:hidden">
+          <Button variant="secondary" size="sm" onClick={() => window.print()}>
+            {t("schedules.export.print")}
+          </Button>
+          <Button variant="secondary" size="sm" disabled={readOnly} onClick={onExport}>
+            {t("schedules.export.spreadsheet")}
+          </Button>
+        </div>
       </div>
 
-      <div className="w-72">
+      <div className="w-72 print:hidden">
         <Select
           label={t("schedules.doctor.label")}
           value={doctorId ?? ""}
           onChange={(event) => setDoctorId(event.target.value)}
-          options={doctors.map((doctor) => ({
-            value: doctor.id,
-            label: `${doctor.title} ${doctor.fullName} — ${doctor.specialty}`,
-          }))}
+          options={doctors.map((d) => ({ value: d.id, label: `${d.title} ${d.fullName} — ${d.specialty}` }))}
         />
       </div>
 
+      {/* Printed sheets need to say whose schedule they are; on screen the header already does. */}
+      <p className="hidden text-sm font-medium print:block">
+        {doctor === null ? "" : `${doctor.title} ${doctor.fullName} — ${doctor.specialty}`}
+      </p>
+
+      <WeekGrid
+        days={week}
+        loading={weekLoading}
+        error={weekError}
+        weekStart={weekStart}
+        onShiftWeek={(days) => setWeekStart((current) => addDays(current, days))}
+        onToday={() => setWeekStart(weekStartOf(today()))}
+        timeZone="Africa/Cairo"
+      />
+
+      {!readOnly && pattern !== null && preview !== null && (
+        <PatternEditor
+          pattern={pattern}
+          onChange={setPattern}
+          preserved={preview.preserved}
+          resetOverrides={resetOverrides}
+          onResetOverridesChange={setResetOverrides}
+          workingDayCount={preview.workingDays.length}
+          onApply={onApplyPattern}
+          disabled={saving}
+        />
+      )}
+
       <WeeklyTemplates
         templates={templates}
-        onChange={setTemplates}
+        pattern={pattern}
+        onChange={(next) => {
+          setTemplates(next);
+          setDirty(true);
+        }}
         saving={saving}
+        dirty={dirty}
         error={saveError}
         onSave={() => void onSave()}
         readOnly={readOnly}
