@@ -692,3 +692,50 @@ So: **15-second poll of `GET /notifications/count`**, with the list fetched only
 ### What this needs before code
 
 Four rulings: the notifiable set (particularly whether `NO_SHOW` belongs), the audit exemption for `notification_reads`, sound off by default, and 15-second polling. **Nothing is built until those are settled.**
+
+---
+
+## 17. Status colours — ruled 2026-08-29
+
+```
+BOOKED           amber            not yet confirmed
+CONFIRMED        green, lightest
+ARRIVED          green, mid
+WAITING          green, darkest
+IN_CONSULTATION  light grey       in with the doctor right now
+COMPLETED        no fill          outline and neutral text only
+CANCELLED        red, struck through
+NO_SHOW          red
+```
+
+**The three greens are placed on measured lightness, not chosen by eye.** L\* 93.0 / 68.9 / 44.9 —
+an even 24 points per step — on the existing `--color-success` hue, added as `--color-green-soft`,
+`-mid`, `-strong` and `-ink`. Three pale tints was the obvious first cut and they were not
+separable at chip size, which is why the darkest step is a solid fill with white text rather than a
+third wash. The founder asked to be told if the steps could not be distinguished rather than be
+shipped three shades nobody can tell apart; widening the spacing is that answer.
+
+**CANCELLED is struck through; NO_SHOW is not.** Both are red, so colour stopped separating them,
+and reception has to: one patient told us, one vanished, and only the second is worth chasing. A
+strike-through means *unmade*, which is what a cancellation is — a no-show is the opposite shape,
+the slot stood and nobody came, so striking it out would say the wrong thing. It was also the
+cheapest of the three candidates: an icon needs a legend and eats width a chip does not have, and a
+second word needs translating and wraps. The strike-through costs no width and survives a greyscale
+print, which the red does not.
+
+**Two facts worth keeping next to each other.**
+
+`CANCELLED` and `NO_SHOW` release the slot, so no busy block is ever built for them and the red pair
+**cannot appear on a timeline at all** — the distinction only ever has to work in a list. That is
+asserted in `slot-engine-boundaries.spec.ts` rather than left as a comment, because the fact is
+decided in `occupancy.ts` and depended on by a component three directories away.
+
+`ARRIVED`, `WAITING` and `IN_CONSULTATION` are **not reachable from the application today.** §2
+puts the queue transitions in Phase 3 and Phase 2's endpoints expose only `CONFIRMED` and
+`CANCELLED`. The colours are implemented and correct; producing those states needs the queue. They
+were set directly on the review database to review the ramp.
+
+**A correction this ruling forced.** `index.css` claimed every status colour survives a greyscale
+print. That had never been measured and is false: the pale tier — `COMPLETED`, `BOOKED`,
+`IN_CONSULTATION`, `CANCELLED`, `NO_SHOW` — sits between L\* 92.6 and 100, so on paper those are
+one colour and the badge's text label is what separates them. The comment now says so.
