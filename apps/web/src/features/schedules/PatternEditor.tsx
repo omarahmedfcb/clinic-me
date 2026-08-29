@@ -155,7 +155,7 @@ export function PatternEditor({
                   className={
                     isOff
                       ? "rounded-lg border border-border bg-surface-sunken px-3 py-1.5 text-sm text-ink-muted line-through"
-                      : "rounded-lg border border-accent bg-accent-soft px-3 py-1.5 text-sm text-accent"
+                      : "rounded-lg border border-primary bg-primary-soft px-3 py-1.5 text-sm text-primary"
                   }
                 >
                   {weekdayLabel(weekday)}

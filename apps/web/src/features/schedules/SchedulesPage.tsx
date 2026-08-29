@@ -435,7 +435,7 @@ export function SchedulesPage() {
       </div>
 
       {settingsOpen === true && baseline.length === 0 && !readOnly && (
-        <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent print:hidden">
+        <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary print:hidden">
           {t("schedules.settings.firstTime")}
         </p>
       )}

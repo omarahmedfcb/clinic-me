@@ -100,7 +100,7 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
                   : `${exception.startTime} – ${exception.endTime}`}
               </span>
               {exception.doctorId === null && (
-                <span className="rounded bg-accent-soft px-2 py-0.5 text-xs text-accent">
+                <span className="rounded bg-primary-soft px-2 py-0.5 text-xs text-primary">
                   {t("schedules.exceptions.clinicWide")}
                 </span>
               )}

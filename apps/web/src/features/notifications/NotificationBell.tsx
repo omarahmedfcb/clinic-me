@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
@@ -45,7 +46,7 @@ interface NotificationItem {
 const POLL_MS = 15_000;
 
 export function NotificationBell() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { authFetch } = useSession();
 
   const [unread, setUnread] = useState(0);
@@ -126,7 +127,7 @@ export function NotificationBell() {
     await refreshCount();
   }
 
-  const time = new Intl.DateTimeFormat("ar-EG", {
+  const time = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: "Africa/Cairo",
     dateStyle: "short",
     timeStyle: "short",
@@ -217,14 +218,14 @@ export function NotificationBell() {
                 className={
                   item.read
                     ? "border-b border-border px-3 py-2 last:border-b-0"
-                    : "border-b border-border bg-accent-soft/40 px-3 py-2 last:border-b-0"
+                    : "border-b border-border bg-primary-soft/40 px-3 py-2 last:border-b-0"
                 }
               >
                 <div className="flex items-center gap-2">
                   {!item.read && (
                     <span
                       aria-label={t("notifications.unread")}
-                      className="size-1.5 shrink-0 rounded-full bg-accent"
+                      className="size-1.5 shrink-0 rounded-full bg-primary"
                     />
                   )}
                   <span className="text-sm font-medium">
