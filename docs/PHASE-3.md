@@ -1,0 +1,419 @@
+# Phase 3 — Reception and the queue
+
+**Status: ruled 2026-08-29.** §4 records each decision and the reasoning it was made on. Three
+questions are deliberately left open and are marked so.
+
+Phase gate, from `ARCHITECTURE.md`: **a real receptionist reaches competence in under ten minutes.**
+That is the only acceptance criterion here that is not a test, and it is the one that matters. Every
+question in §4 is answered against it.
+
+---
+
+## 1. Scope
+
+The screen a receptionist has open all day, and the state changes that move a patient through it.
+
+- **Check-in and the queue** — `ARRIVED`, `WAITING`, `IN_CONSULTATION`, `COMPLETED`. These four are
+  the three statuses that have no endpoints today plus the terminal one that closes them.
+- **Walk-in registration** — a patient with no appointment, registered and queued in one flow.
+- **No-show marking** — the manual action, the nightly job, and the grace period that already has a
+  column (`tenants.no_show_grace_minutes`, default 30).
+- **The today dashboard** — the landing screen for reception.
+
+## 2. Out of scope
+
+Visit screen · prescriptions · payments · reports · public booking page · WhatsApp · the AI tool
+layer.
+
+**Two boundary calls that are judgement, not omission:**
+
+**`COMPLETE` ships here even though the visit screen does not.** Completing is a queue action — it
+is how a patient leaves the queue — and without it the queue only fills. The visit *record* that
+Phase 4 writes is a different object; `appointments 1:0..1 visits` already allows an appointment
+with no visit row. What ships here is the transition, not the clinical content.
+
+**The dashboard ships without money.** `ARCHITECTURE.md` specifies three figures — today's patients,
+today's revenue, outstanding balance — and two of the three need payments, which the founder has put
+in Phase 4. See Q10: the honest options are a dashboard with one number, or a dashboard with
+non-financial numbers of its own.
+
+---
+
+## 3. What is already true
+
+Worth stating plainly, because it makes this phase much smaller than it looks and because two of
+these were built in Phase 2 specifically so this phase would not have to.
+
+| | |
+|---|---|
+| **The state machine** | `domain/transition.ts` implements all seven events over the complete matrix, including `MARK_WAITING`, `START_CONSULTATION`, `COMPLETE` and `MARK_NO_SHOW`, with the grace period inside it. It is pure, total, and tested. Phase 2 exposed only `CONFIRM` and `CANCEL`. **This phase adds endpoints, not logic.** |
+| **The queue timestamps** | `arrived_at`, `waiting_started_at`, `consultation_started_at`, `consultation_ended_at` all exist on `appointments`. |
+| **The grace period** | `tenants.no_show_grace_minutes INT DEFAULT 30`. |
+| **The walk-in source** | `AppointmentSource.WALK_IN` exists. `ARCHITECTURE.md`: "a walk-in still creates an appointment row, so every visit has an appointment. This keeps the queue model uniform." |
+| **History** | `appointment_events` is append-only (D5) and already records `from_status`/`to_status`/`actor_user_id`. Every queue action writes one. |
+| **The non-human actor** | `system_actor_id()` exists as a real seeded row that cannot log in. The nightly job has an actor without inventing one. |
+| **Status colours** | Ruled 2026-08-29, `PHASE-2.md` §17. `ARRIVED`, `WAITING` and `IN_CONSULTATION` are already coloured and already unreachable — this phase is what makes them reachable. |
+| **Permissions** | `appointments.write` is FULL for OWNER, ADMIN, DOCTOR and RECEPTIONIST, which matches `ARCHITECTURE.md`'s "Check-in / queue actions ✓ ✓ ✓ ✓". Q13 asks whether queue actions should share that permission or get their own. |
+
+**One contradiction, now fixed.** `ARCHITECTURE.md`'s locked-decisions table said "Server-Sent
+Events — Queue board only needs server→client push", while `CLAUDE.md` locks polling and that same
+document's own Reception row says "Polling every 15s, not SSE". Two of the three agreed, so the
+table was the stale one — **and it is the one people read first**, which is exactly what made it
+worth correcting rather than working around. Corrected in the same commit as this ruling, with a
+note in the table saying when it changed and why.
+
+---
+
+## 4. Questions and rulings
+
+Fifteen. Twelve are ruled, one is deliberately left open for the pilot, and §9 lists what remains
+genuinely uncertain inside the ruled ones.
+
+### Q1. What refreshes the queue, and how often? — **RULED: 5s visible, paused when hidden**
+
+**Ruled by the founder, 2026-08-29.** Five seconds while `document.visibilityState === "visible"`,
+the timer stopped entirely when hidden, and one immediate refetch on becoming visible again.
+
+The deciding argument was what staleness *costs* on each screen, not what polling costs the server:
+a stale notification bell lags, which is annoying; a stale queue makes two people call the same
+patient. The queue is also the screen with the highest chance of two people acting at once, because
+it is the one everybody has open all day.
+
+Pausing on hidden matters at least as much as the interval. A backgrounded tab left overnight would
+otherwise poll 5,760 times to learn nothing.
+
+The interval is a named constant next to the notification one, with both spelled out, so the
+difference reads as a decision rather than a typo.
+
+**Not SSE**, and the reason is recorded rather than left implicit: `CLAUDE.md` locks polling for V1,
+SSE through the deployed reverse proxy is unproven, and this phase's gate is a receptionist's first
+ten minutes rather than latency. If 5s ever proves insufficient, that is a measurement worth having
+before spending SSE's complexity.
+
+### Q2. Two clients holding different ideas of the queue — **RULED: compare-and-set**
+
+**Ruled by the founder, 2026-08-29.** Compare-and-set on the row, a refusal in human words, and a
+refresh after every mutation.
+
+It is worth keeping the distinction that produced this, because it is what rules out the obvious
+fix. The booking race is a **conflict over one resource**: two clients want one slot, exactly one
+may win, and `no_double_booking` arbitrates. The queue race is **two clients editing different
+rows**: reception checks in patient A while the doctor completes patient B, both writes *should*
+succeed, and only the view diverges. A queue-level version would therefore manufacture conflicts
+between actions that do not conflict, and reception would be told to reload while doing nothing
+wrong.
+
+The real risk is the **stale action taken from the stale view**, so:
+
+1. **`expectedStatus` on every queue mutation.** If the row has moved on, refuse with
+   `QUEUE_MOVED_ON` and return the current status. A compare-and-set on one row, not a lock.
+2. **The refusal is written for a receptionist**: "Dr Hisham already started this patient" — the
+   actor and the new state, read from the `appointment_events` row — not "ILLEGAL_TRANSITION from
+   IN_CONSULTATION".
+3. **Refresh after every mutation**, so a stale window is bounded by one request rather than by one
+   poll interval.
+
+**The case the state machine structurally cannot catch**, and the reason compare-and-set is not
+merely nicer error handling: `ARRIVED → WAITING` applied twice by two clients is *legal both times*.
+`transition()` sees a legal edge on each call and approves both. Without a compare-and-set the
+second silently overwrites the first one's `waiting_started_at`, and the queue's ordering — which
+Q3 may well base on those timestamps — quietly changes with nothing anywhere recording that it did.
+
+### Q3. What orders the queue? — **OPEN. For the pilot doctor.**
+
+**Deliberately unresolved**, on the founder's ruling of 2026-08-29: this is a question to answer by
+watching a real reception desk, not by reasoning.
+
+The two candidates and their costs are recorded so the observation has something to test:
+
+- **Arrival time** (`arrived_at` ascending, walk-ins uniform with everyone else). Matches the
+  physical fact of a waiting room. A patient who has sat for forty minutes watching later arrivals
+  go in will not accept "your appointment was later". **Cost:** a punctual patient can be seen after
+  a late one who happened to arrive first.
+- **Scheduled time** (`scheduled_start` ascending, walk-ins by arrival among their peers). Fair by
+  the appointment book, and rewards punctuality. **Cost:** unfair by the waiting room, which is the
+  room the argument happens in.
+
+**What to build meanwhile:** the ordering is a single named function over the queue rows, with no
+caller depending on which rule it implements. Switching it after the pilot must be one edit and a
+changed test, not a redesign. It ships defaulting to **arrival time**, which is reversible; the
+point of the flag is that nobody should mistake the default for a finding.
+
+**What to watch for at the pilot:** whether reception ever re-orders by hand, and what they say when
+a punctual patient is called after a late one.
+
+### Q4. Does a walk-in occupy a slot? — **RULED: yes, as an authorised overlap**
+
+A walk-in arrives at 11:20 with nothing free until 12:00. Booking them into 12:00 tells a patient
+standing in front of you to come back in forty minutes; a null `scheduled_start` is impossible,
+since the column is `NOT NULL` and the day view, slot engine and exclusion constraint all assume it.
+
+So: the appointment is created **at the check-in instant with `allow_overlap = true`**,
+`scheduled_end` = that plus the service duration, `overlap_reason` naming it as a walk-in and
+`overlap_authorised_by_user_id` recording who let them in. This reuses machinery built and proven in
+Phase 2 rather than inventing a parallel path, and `engineOccupies` already treats an authorised
+overlap as taken.
+
+**Consequence accepted explicitly:** every walk-in is an authorised overlap, so overlaps stop being
+rare. If overlap is ever surfaced as an exception report, walk-ins will dominate it and must be
+excluded by source — recorded here so that report is not written in surprise.
+
+### Q5. What is the minimum to register a walk-in? — **RULED: name and phone**
+
+Name and phone; everything else optional and editable afterwards. Phone stays required because it is
+the deduplication key and the WhatsApp channel depends on it later. `ARCHITECTURE.md` already rules
+the other fields nullable — "a walk-in registration will not have a date of birth, and a required
+field means staff invent one" (founder, 21 Aug 2026). The flow searches existing patients first and
+offers *create new* only after a search, matching the Phase 2 patient search.
+
+**The patient with no phone** — a child, an elderly parent brought in by family — is a real case and
+must not be made unrepresentable. It needs no schema change: `patients.phone_e164` is **not unique**,
+so the accompanying person's number is recorded and two patients share it legitimately.
+
+**The consequence that must be handled rather than discovered:** searching by phone can return
+several patients, so the search UI must present a list and never assume a single match. Recorded in
+§7 as a test.
+
+### Q6. Is `ARRIVED → WAITING` a separate action? — **RULED: one button, two writes**
+
+Check-in performs `ARRIVE` then `MARK_WAITING` in the same transaction, writing both timestamps and
+both `appointment_events` rows. Two buttons for one human event fails a gate measured in ten minutes
+to competence.
+
+The distinction survives where it matters — `arrived_at` and `waiting_started_at` are separate
+columns and remain separately queryable — and `ARRIVED` stays a real state that the machine can
+express, for the case where a clinic later wants a distinct arrival desk.
+
+### Q7. Should `IN_CONSULTATION` be exclusive per doctor? — **RULED: no. Surface it, do not refuse.**
+
+**This reverses the draft's proposal.** The draft argued for refusing `START_CONSULTATION` when the
+doctor already has one in progress. That is a constraint that makes a real clinic situation
+unrepresentable — a doctor stepping out to do a quick dressing change while a consultation is open
+is ordinary, not an abuse — and this project's standing rule is not to design those away for the
+implementation's convenience.
+
+So a second concurrent consultation is **allowed and made visible**: the queue shows both, plainly,
+for the doctor whose name is on them. Reception can see it and fix it, which is what they would do
+anyway.
+
+The failure this was meant to prevent — reception starting the wrong patient from a stale screen —
+is already covered by Q2's compare-and-set, which is the correct place for it: that is a staleness
+problem, not a clinical one.
+
+### Q8. Is the no-show job automatic, or does it propose? — **RULED: it proposes. Never auto-terminal.**
+
+**Ruled by the founder, 2026-08-29, and this is deliberate — it is recorded at length because
+someone will later propose automating it as an efficiency.**
+
+The nightly job marks nothing. It produces a list of candidates — appointments past their grace
+period that were never checked in — and **a human confirms each one**. Only `MARK_NO_SHOW` from a
+person writes the terminal status.
+
+**Why automating it is wrong, in the founder's own case:** the doctor is running ninety minutes
+late, the patient is sitting in the waiting room, and the grace period elapsed an hour ago measured
+from `scheduled_start`. An automatic `NO_SHOW` there marks a patient absent **who is physically
+present**, and because `NO_SHOW` is terminal *and* releases the slot — `constraintOccupies` treats
+it as free — their time can then be given to somebody else, with no transition back.
+
+"That is not an edge case in an Egyptian clinic, it is Tuesday." The failure is also invisible in
+testing, because test data never sits in a waiting room.
+
+**To whoever proposes automating this later:** the efficiency you are buying is a receptionist
+clicking a button. The thing you are risking is telling a patient in front of you that the system
+has recorded them as absent. Those are not comparable. If the grace reference from Q9 is ever made
+good enough that this feels safe, it is still not safe, because the reference cannot know that
+someone is in the room.
+
+### Q9. What is the grace period measured from? — **RULED: readiness, not schedule**
+
+`max(scheduled_start, that doctor's last consultation_ended_at) + grace`. A patient is a candidate
+for absence only once the clinic was **actually ready for them**, not once the appointment book says
+so.
+
+The caller computes the reference instant and passes it in, keeping `domain/` pure. This changes
+nothing about `transition()`'s shape: `now`, `scheduledStart` and `noShowGraceMinutes` are already
+parameters, which is precisely why the function does not have to change to accommodate this.
+
+Under Q8 this governs which candidates appear on a list a human reviews rather than who gets marked
+automatically, so the stakes are lower — but a list full of patients who are visibly present is a
+list reception stops reading, which is its own failure.
+
+### Q10. What is on the today dashboard? — **RULED: the numbers this phase can actually answer**
+
+Booked today · checked in · still waiting · completed · current longest wait.
+
+All five are derivable from the queue this phase is already building, and they are the numbers a
+receptionist is asked for by name — "how many left?", "how long has he been waiting?". The financial
+figures join them in Phase 4 rather than the screen waiting for a phase to be finished.
+
+`ARCHITECTURE.md` names three figures, two of which need payments. It is corrected rather than
+quietly contradicted.
+
+### Q11. Is the queue per doctor or per clinic? — **RULED: one screen, grouped by doctor**
+
+All-doctors is the default view, grouped by doctor within it. Reception works the room, not a
+doctor. A doctor's own screen filters to themselves, reusing the `own` scoping already proven in
+`schedules-own-scope.integration.spec.ts` — including that a colleague's id is **indistinguishable**
+from an id that never existed.
+
+### Q12. What does "today" mean for a cross-midnight session? — **RULED: the session's day**
+
+**Stated as a rule, not left to fall out of the implementation: the queue and the day view answer
+"which day is this appointment on" with the same code.**
+
+Phase 2 ruled that a session beginning Thursday 22:00 and ending 02:00 belongs to Thursday. The
+queue must agree, or a patient seen at 00:30 vanishes from the screen they are standing in front of.
+That means reusing `describeDay()`'s notion of the day rather than `date_trunc('day',
+scheduled_start)`, which is the tempting and wrong shortcut.
+
+### Q13. Do queue actions need their own permission? — **RULED: reuse `appointments.write`**
+
+No new permission. `appointments.write` is FULL for all four human roles, which matches
+`ARCHITECTURE.md`'s "Check-in / queue actions ✓ ✓ ✓ ✓". Adding `queue.act` with an identical matrix
+would be a distinction with no difference and one more row for the permission conformance test to
+keep true. If a clinic ever wants a receptionist who books but cannot check in, that is the moment
+to split it — not before.
+
+### Q14. Does the nightly job need BullMQ? — **RULED: deferred with reason, not skipped**
+
+**Ruled by the founder, 2026-08-29.** Because Q8 makes the job *propose* rather than act, it is a
+read that produces a list. A read needs no scheduler, no worker, and no broker: `GET
+/no-shows/pending` answers it on demand, and the dashboard shows the count.
+
+**BullMQ and Redis remain locked decisions and are deferred, not dropped.** They arrive with
+WhatsApp, which genuinely needs what a job queue provides — durability across restarts, retries with
+backoff, and delivery of work that must not be lost. Nothing in Phase 3 has that shape.
+
+Recorded this way so the absence reads as a decision. A later reader finding "Jobs | BullMQ + Redis"
+in `CLAUDE.md` and no BullMQ in the tree should find this paragraph and not conclude it was
+forgotten.
+
+### Q15. Can a completed appointment be re-opened? — **RULED: no, not in Phase 3**
+
+`COMPLETED` is terminal and `transition()` refuses every event out of it. `ARCHITECTURE.md` says
+re-opening is "an admin action that writes a `visit_revisions` row" — but `visits` is Phase 4, so
+that row has nothing to attach to yet.
+
+The correction for a wrongly-completed patient is an `appointment_events` row of type `NOTE_ADDED`
+recording the mistake, and the patient is re-queued as a walk-in. Ugly and honest, and it does not
+invent a mechanism that Phase 4 will immediately replace.
+
+---
+
+## 5. Schema changes
+
+**None.** Phase 1 built the whole schema and §3 lists what this phase inherits from it. That is not
+an aspiration — it is the current state of every question in §4:
+
+| Would have needed schema | Ruling that avoids it |
+|---|---|
+| Walk-ins | Q4 — `WALK_IN` and the three overlap columns exist |
+| No-show sweep marker | Q8 — the job proposes, so there is nothing to mark as swept |
+| BullMQ tables | Q14 — deferred with reason |
+| Compare-and-set | Q2 — `expectedStatus` is a request field checked inside the existing transaction |
+| A queue permission | Q13 — reuses `appointments.write` |
+| Queue ordering | Q3 — ordering is derived from timestamps that already exist |
+
+**One thing to measure rather than assume.** The queue filters by tenant, doctor and status.
+`appointments (tenant_id, doctor_id, scheduled_start)` covers the first two as a prefix and may
+serve it. **Run `EXPLAIN` against seeded data before adding an index** — an index nobody measured is
+cargo. If one is needed it is the only migration in this phase, and it gets the checkpoint.
+
+---
+
+## 6. Endpoints
+
+Same two-caller rule as Phases 1 and 2: **the service is the interface, the controller is mapping
+only.** Every one of these is called by an HTTP controller today and the AI tool layer later, so
+refusals are values with machine-readable reasons, never framework exceptions.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/queue/today` | The whole screen in one request. Grouped by doctor (Q11); the day is the session's day (Q12) |
+| `PATCH` | `/queue/:id/check-in` | `ARRIVE` + `MARK_WAITING`, one transaction (Q6) |
+| `PATCH` | `/queue/:id/start` | `START_CONSULTATION`. No exclusivity check (Q7) |
+| `PATCH` | `/queue/:id/complete` | `COMPLETE` |
+| `PATCH` | `/queue/:id/no-show` | `MARK_NO_SHOW`. Grace enforced in `transition()`, reference instant per Q9 |
+| `POST` | `/walk-ins` | Find-or-create patient, create appointment as an authorised overlap, check in — one transaction |
+| `GET` | `/no-shows/pending` | The candidate list a human confirms (Q8) |
+| `GET` | `/dashboard/today` | The five figures from Q10 |
+
+**Every mutating endpoint takes `expectedStatus`** and refuses with `QUEUE_MOVED_ON` if the row has
+moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
+
+---
+
+## 7. Definition of Done
+
+- [ ] Every queue transition reachable through the endpoints, and every one **refused** correctly —
+      the full matrix exercised through HTTP, not only through `transition()`
+- [ ] `transition()` unchanged. This phase adds endpoints, not logic; any change to the state
+      machine is a finding to report, not a routine edit
+- [ ] **Compare-and-set proven under concurrency**: two clients acting on the same row, exactly one
+      winner, the loser told *what happened* rather than "illegal transition" — the shape of
+      `booking-concurrency.integration.spec.ts`, stable over three consecutive runs
+- [ ] **`ARRIVED → WAITING` twice does not silently overwrite the first `waiting_started_at`** — the
+      case the state machine cannot catch, asserted directly
+- [ ] A walk-in creates patient + appointment + check-in **in one transaction**; a failure at any
+      step leaves no orphan patient — proven by forcing a failure at each step
+- [ ] Searching by a phone shared by two patients returns both, and the UI never assumes one (Q5)
+- [ ] No-show cannot be applied before the grace period, measured from the **Q9 readiness instant**
+      and not from `scheduled_start` — asserted at the boundary
+- [ ] **The no-show job marks nothing.** Asserted, not just implemented: a test proves the candidate
+      query has no write path (Q8)
+- [ ] A no-show releases its slot and that slot is immediately bookable — asserted, because it is
+      the consequence people forget
+- [ ] Queue "today" agrees with the day view for a cross-midnight session — the same Thursday-night
+      clinic, asserted in both places (Q12)
+- [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the code
+- [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id
+- [ ] Seed produces a reviewable queue for both tenants, **with different counts per tenant**,
+      including a walk-in and a past-grace no-show candidate
+- [ ] Arabic and English complete — enforced by the completeness test
+- [ ] Every new colour utility names a real token — enforced by `web-colour-tokens.spec.ts`
+- [ ] Every guard added in this phase proven by breaking what it guards, with the contrast recorded
+- [ ] `ARCHITECTURE.md` corrected: the SSE line in the locked-decisions table, and the three
+      dashboard figures
+- [ ] CI green on the branch before the PR opens
+- [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
+      person who has not seen the system, not asserted
+
+---
+
+## 8. Checkpoints
+
+The Phase 2 order, which worked: correctness proven by tests before anything reaches the founder's
+eyes, so his hours go where only his eyes will do.
+
+1. ~~This document, ruled~~ — **done 2026-08-29**
+2. **Schema** — only if `EXPLAIN` shows an index is needed; the migration read before it runs
+3. **Queue service + transitions + concurrency tests** — no HTTP, no UI → **checkpoint**
+4. **Endpoints + tenant-isolation and permission tests** → **checkpoint**
+5. **The queue screen** → **checkpoint** (founder's visual review)
+6. **Walk-in registration** → **checkpoint**
+7. **The today dashboard** → **checkpoint**
+
+Frontend one screen at a time, per the standing preference. Steps 5–7 are three separate reviews,
+not one.
+
+---
+
+## 9. What remains genuinely uncertain
+
+Stated because a flagged question costs five minutes.
+
+- **Q3, queue ordering, is open by ruling** and is the largest of these. It is a clinic-culture
+  question and the answer comes from watching a reception desk. The ordering ships as one named
+  function so that switching it is one edit and a changed test.
+- **Q7 reverses the draft's own proposal**, which is a reason to look at it twice. I now argue
+  *against* enforcing one-consultation-per-doctor, on the grounds that refusing it makes a real
+  clinic situation unrepresentable. If real clinics never overlap, the refusal would have been a
+  useful guard and this is the wrong call.
+- **Q5's no-phone case is ruled but untested against reality.** Recording the accompanying person's
+  number works schematically because phone is not unique, but whether reception finds two patients
+  on one number confusing is a thing to watch, not a thing to reason about.
+- **Q1's five seconds is a rationale, not a measurement.** Revisit with a real clinic on a real
+  network.
+- **The estimate.** `ARCHITECTURE.md` says 2–3 weeks. Given that the state machine, the four queue
+  timestamps and the grace column already exist, and that §5 is now empty, this should be smaller.
+  Said as an expectation, not a promise.
