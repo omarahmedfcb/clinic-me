@@ -1,3 +1,4 @@
+import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -30,6 +31,9 @@ interface Props {
   onResetOverridesChange: (reset: boolean) => void;
   workingDayCount: number;
   disabled: boolean;
+  saving: boolean;
+  dirty: boolean;
+  onSave: () => void;
 }
 
 export function PatternEditor({
@@ -40,6 +44,9 @@ export function PatternEditor({
   onResetOverridesChange,
   workingDayCount,
   disabled,
+  saving,
+  dirty,
+  onSave,
 }: Props) {
   const { t } = useLocale();
   const weekdayLabel = (weekday: number): string => t(`schedules.weekday.${weekday}` as TranslationKey);
@@ -54,7 +61,27 @@ export function PatternEditor({
   const emptyWindow = pattern.startTime === pattern.endTime;
 
   return (
-    <Card title={t("schedules.pattern.title")} subtitle={t("schedules.pattern.subtitle")}>
+    <Card
+      title={t("schedules.pattern.title")}
+      subtitle={t("schedules.pattern.subtitle")}
+      actions={
+        /*
+          The save that commits these hours, next to the fields that set them. It used to live only
+          on the card below, which is why changing the hours or the day off felt like it went
+          nowhere -- the button that made it real was somewhere else on the page.
+        */
+        <div className="flex items-center gap-2 print:hidden">
+          {dirty && (
+            <span className="rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">
+              {t("schedules.unsaved")}
+            </span>
+          )}
+          <Button size="sm" loading={saving} disabled={disabled || emptyWindow} onClick={onSave}>
+            {t("schedules.pattern.save")}
+          </Button>
+        </div>
+      }
+    >
       <div className="flex flex-col gap-5">
         <section>
           <h3 className="mb-2 text-sm font-medium">{t("schedules.pattern.hours")}</h3>

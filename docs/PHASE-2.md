@@ -576,3 +576,42 @@ The existing `auth-throttle.ts` is per-identifier and per-IP already and is the 
 One migration (the table), one endpoint pair (create/revoke, authenticated), one public endpoint (`GET /calendar/:token.ics`), and an RFC 5545 serialiser — roughly 120 lines, no dependency, since the format is line-folded text and the only subtlety is `DTSTART;TZID=` versus UTC.
 
 **It stays unbuilt until the token model, the busy-only decision, and the limits above are ruled on.**
+
+---
+
+## 15. Why the weekly cards do not update until you save
+
+They look like they should. Change the working hours or the weekly day off, and the seven cards at
+the top of the schedule screen sit still until the save button is pressed. Every instinct says that
+is a missing feature, and the next person to read this file will reach for live updating as an
+obvious improvement.
+
+**It is not an improvement. It is the one change that would break the guarantee this phase spent
+its whole length protecting.**
+
+The cards render `describeDay()` output fetched from `GET /schedule/range`. The inputs above them
+write to local React state. Those are two different sources, and the server's is the authoritative
+one — it is the same computation the booking flow cuts availability from, asserted equal day by day
+by `schedule-range.integration.spec.ts`.
+
+To make the cards move before a save, there are exactly three options:
+
+1. **Add `pattern` to the fetch effect's dependencies.** This does nothing useful. The request
+   returns server state, and the server knows nothing about unsaved changes — so the cards refetch
+   and redraw identically. It costs a request per keystroke and changes no pixel.
+2. **Compute the week in the browser** from the local template set. This works, and it is a
+   **second implementation of availability**. The moment it exists, the calendar and the booking
+   flow can disagree, with nothing on screen to say which is lying — the exact failure
+   `describeDay()` and `planDay()` were factored to prevent, and which the range endpoint's
+   conformance test exists to catch.
+3. **Post the unsaved templates to the server for a preview computation.** Correct, and honest, and
+   a new endpoint that accepts unsaved data purely to render a hint.
+
+So the screen is built on the founder's proposal — explicit save, cards reflect what was saved —
+and the reason is stronger than the simplicity that motivated it. **Option 2 is the tempting one
+and it is the one that must not be taken.** If a future reader wants live cards, option 3 is the
+only door; it is more work than it looks and buys a preview of something that is one click away.
+
+The save path is already wired for this: `onSave()` calls `refresh()`, which replaces `baseline`
+with a fresh array from the server, and the fetch effect depends on `baseline` — so a successful
+save always refetches and the cards always move. They are never stale until a manual reload.

@@ -12,12 +12,14 @@ import { ExceptionList } from "./ExceptionList.tsx";
 import {
   applyPattern,
   inferPattern,
+  nextOccurrence,
 
   oneOffBlockedWindows,
   type WorkingHoursPattern,
 } from "./pattern.ts";
 import { PatternEditor } from "./PatternEditor.tsx";
-import { WeeklyTemplates } from "./WeeklyTemplates.tsx";
+import { BreaksSection } from "./BreaksSection.tsx";
+import { WeeklyTemplates, type DayMode } from "./WeeklyTemplates.tsx";
 import { WeekGrid } from "./WeekGrid.tsx";
 import {
   addException,
@@ -76,6 +78,9 @@ export function SchedulesPage() {
   const [baseline, setBaseline] = useState<ScheduleTemplate[]>([]);
   /** Per-day hour and break edits made in this session, keyed by weekday. */
   const [manual, setManual] = useState<Record<number, Partial<ScheduleTemplate>>>({});
+  /** Per changed day: does it repeat, or happen once? Recorded here, applied on save. */
+  const [dayMode, setDayMode] = useState<Record<number, DayMode>>({});
+  const [onceDate, setOnceDate] = useState<Record<number, string>>({});
   const [exceptions, setExceptions] = useState<ScheduleException[]>([]);
   const [pattern, setPattern] = useState<WorkingHoursPattern | null>(null);
   const [resetOverrides, setResetOverrides] = useState(false);
@@ -126,6 +131,8 @@ export function SchedulesPage() {
         const schedule = await loadSchedule(authFetch, id);
         setBaseline(schedule.templates);
         setManual({});
+        setDayMode({});
+        setOnceDate({});
         setExceptions(schedule.exceptions);
         setPattern(inferPattern(schedule.templates, today()));
         setReadOnly(false);
@@ -199,59 +206,66 @@ export function SchedulesPage() {
     return [...days].sort((a, b) => a - b);
   }, [applied, manual]);
 
+
   /**
-   * "Once on [date]" — the other half of the per-day question.
+   * One save, reachable from either card.
    *
-   * A recurring change is a different working week and belongs in the template rows. A one-off is
-   * the absence of some hours on a single date, which is a `BLOCKED` exception — exactly what the
-   * list below already stores. So this writes there and puts the day back on the pattern, rather
-   * than inventing a third place for the same fact to live.
+   * Recurring days go into the templates PUT. Days marked "once" are written as exceptions and
+   * left on the pattern in the PUT, because a one-off is a fact about a date and not about every
+   * week. Doing both in one action means a half-applied screen is not a state the user can reach.
    *
-   * The user is told where it went, because the thing they created appears somewhere other than
-   * where they made it, and an unexplained jump is how a screen loses someone.
+   * Afterwards `refresh()` replaces `baseline`, which the week-grid effect depends on — so the
+   * cards at the top always reflect what was just saved. See PHASE-2.md §15 for why they do not
+   * move before that.
    */
-  async function onMakeOneOff(
-    weekday: number,
-    hours: { startTime: string; endTime: string },
-    date: string,
-    reason: string,
-  ): Promise<{ ok: boolean; message?: string }> {
-    if (doctorId === null || pattern === null) return { ok: false };
-
-    const windows = oneOffBlockedWindows(pattern, hours);
-    if (windows.length === 0) return { ok: false, message: t("schedules.day.onceFailed") };
-
-    for (const window of windows) {
-      const result = await addException(authFetch, doctorId, {
-        clinicWide: false,
-        date,
-        type: "BLOCKED",
-        startTime: window.startTime,
-        endTime: window.endTime,
-        reason,
-      });
-      if (!result.ok) return { ok: false, message: result.message };
-    }
-
-    // The day goes back to the pattern: the change was about one date, not about every week.
-    setManual((current) => {
-      const next = { ...current };
-      delete next[weekday];
-      return next;
-    });
-    await refresh(doctorId);
-    return { ok: true };
-  }
-
   async function onSave(): Promise<void> {
-    if (doctorId === null) return;
+    if (doctorId === null || pattern === null) return;
     setSaving(true);
     setSaveError(null);
-    const result = await saveTemplates(authFetch, doctorId, templates);
+
+    const onceDays = Object.entries(dayMode)
+      .filter(([, mode]) => mode === "once")
+      .map(([weekday]) => Number(weekday));
+
+    for (const weekday of onceDays) {
+      const day = templates.find((template) => template.weekday === weekday);
+      if (day === undefined) continue;
+      const date = onceDate[weekday] ?? nextOccurrence(weekday, today());
+
+      for (const window of oneOffBlockedWindows(pattern, day)) {
+        const written = await addException(authFetch, doctorId, {
+          clinicWide: false,
+          date,
+          type: "BLOCKED",
+          startTime: window.startTime,
+          endTime: window.endTime,
+          reason: null,
+        });
+        if (!written.ok) {
+          setSaveError(written.message);
+          setSaving(false);
+          return;
+        }
+      }
+    }
+
+    // "Once" days revert to the pattern in the stored week: the change was about one date.
+    const toStore = templates.map((template) =>
+      dayMode[template.weekday] === "once"
+        ? { ...template, startTime: pattern.startTime, endTime: pattern.endTime }
+        : template,
+    );
+
+    const result = await saveTemplates(authFetch, doctorId, toStore);
     if (!result.ok) setSaveError(result.message);
     else await refresh(doctorId);
     setSaving(false);
   }
+
+  const editDay = (weekday: number, patch: Partial<ScheduleTemplate>): void => {
+    setManual((current) => ({ ...current, [weekday]: { ...current[weekday], ...patch } }));
+    setDirty(true);
+  };
 
   function onExport(): void {
     if (pattern === null || doctor === null) return;
@@ -362,31 +376,37 @@ export function SchedulesPage() {
           }}
           workingDayCount={applied.workingDays.length}
           disabled={saving}
+          saving={saving}
+          dirty={dirty}
+          onSave={() => void onSave()}
         />
       )}
 
       <WeeklyTemplates
         templates={templates}
         pattern={pattern}
-        onEditDay={(weekday, patch) => {
-          setManual((current) => ({ ...current, [weekday]: { ...current[weekday], ...patch } }));
+        onEditDay={editDay}
+        dayMode={dayMode}
+        onDayModeChange={(weekday, mode) => {
+          setDayMode((current) => ({ ...current, [weekday]: mode }));
+          if (mode === "once" && onceDate[weekday] === undefined) {
+            setOnceDate((current) => ({ ...current, [weekday]: nextOccurrence(weekday, today()) }));
+          }
           setDirty(true);
         }}
-        onResetDay={(weekday) => {
-          setManual((current) => {
-            const next = { ...current };
-            delete next[weekday];
-            return next;
-          });
+        onceDate={onceDate}
+        onOnceDateChange={(weekday, date) => {
+          setOnceDate((current) => ({ ...current, [weekday]: date }));
           setDirty(true);
         }}
-        onMakeOneOff={onMakeOneOff}
         saving={saving}
         dirty={dirty}
         error={saveError}
         onSave={() => void onSave()}
         readOnly={readOnly}
       />
+
+      <BreaksSection templates={templates} onEditDay={editDay} readOnly={readOnly} />
 
       {!readOnly && (
         <ExceptionList

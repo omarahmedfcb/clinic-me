@@ -132,14 +132,13 @@ const AR = {
   "schedules.pattern.validity": "فترة السريان",
   "schedules.pattern.daysOff": "الإجازة الأسبوعية",
   "schedules.pattern.daysOffHint": "اختر الأيام التي لا يعمل فيها الطبيب",
-  "schedules.pattern.generate": "طبّق على أيام العمل",
+  "schedules.pattern.save": "احفظ ساعات العمل",
+  "schedules.pattern.saved": "تم الحفظ",
   "schedules.pattern.applies": "سيُطبّق على {days} يوم",
   "schedules.pattern.keepsOverrides": "يوم له ساعات خاصة سيبقى كما هو:",
   "schedules.pattern.resetOverrides": "أعد ضبط الأيام ذات الساعات الخاصة أيضًا",
-  "schedules.overrides.title": "ساعات خاصة ليوم",
-  "schedules.overrides.subtitle": "اختياري — للطبيب الذي ينتهي يوم الخميس عنده الساعة 18:00 بدل 21:00",
-  "schedules.overrides.badge": "ساعات خاصة",
-  "schedules.overrides.clear": "أعده للنمط العام",
+  "schedules.overrides.title": "أيام العمل",
+  "schedules.overrides.subtitle": "غيّر ساعات يوم بعينه — كل أسبوع، أو مرة واحدة",
   "schedules.pattern.emptyWindow": "وقت البداية والنهاية متطابقان",
   "schedules.unsaved": "تغييرات غير محفوظة",
 
@@ -161,15 +160,11 @@ const AR = {
   "schedules.export.filename": "مواعيد-العمل",
 
   "schedules.exceptions.reasonPlaceholder": "زيارة خارجية، مؤتمر، عملية…",
-  "schedules.exceptions.reasonRequired": "اكتب السبب",
 
   // ---- the one question on a per-day row ----------------------------------------------------
-  "schedules.day.question": "هذا التغيير:",
   "schedules.day.recurring": "كل {weekday}",
-  "schedules.day.once": "مرة واحدة يوم",
-  "schedules.day.onceApplied": "تمت إضافته إلى الأوقات غير المتاحة بالأسفل",
+  "schedules.day.onceOn": "مرة واحدة يوم",
   "schedules.day.onceFailed": "تعذّرت الإضافة",
-  "schedules.day.onceHint": "التغييرات لمرة واحدة تظهر في القائمة بالأسفل، لا هنا",
 
   "schedules.weekday.0": "الأحد",
   "schedules.weekday.1": "الاثنين",
