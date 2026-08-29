@@ -11,6 +11,17 @@ import { DEFAULT_LOCALE, type Locale } from "./locale.ts";
 const INTL_LOCALE: Record<Locale, string> = { ar: "ar-EG", en: "en-EG" };
 
 /**
+ * The `Intl` locale for an interface language, for the screens that build their own formatters.
+ *
+ * Exported because the alternative is what actually happened: three screens hardcoded `ar-EG`
+ * independently, and the notification panel rendered Arabic-Indic timestamps inside the English
+ * interface -- the exact half-switched result the note above exists to prevent.
+ */
+export function intlLocale(locale: Locale): string {
+  return INTL_LOCALE[locale];
+}
+
+/**
  * Formats integer minor units as a currency amount.
  *
  * The currency code is a parameter because it lives in `tenants.currency` — there is deliberately
