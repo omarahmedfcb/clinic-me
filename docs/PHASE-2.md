@@ -618,71 +618,77 @@ save always refetches and the cards always move. They are never stale until a ma
 
 ---
 
-## 16. Notifications — design only, awaiting a ruling
+## 16. Notifications, with sound — design only, awaiting a ruling
 
-**Not built.** This answers the three questions asked before it may be.
+**Not built.** Four questions, answered.
 
 ### 1. Where do notifications come from?
 
-**Not `audit_logs`. They need their own table.** This is the question that decides the rest, and the tempting answer is the wrong one.
+**Their own table. Not `audit_logs`.** The tempting answer is the wrong one, and it is worth saying why at length because `audit_logs` already records every mutation with an actor, a tenant and a timestamp.
 
-`audit_logs` looks like a free notification feed — it already records every mutation, with an actor, a tenant and a timestamp. Four reasons it cannot be one:
-
-1. **It is append-only by trigger (D5).** Read state is a mutation. A `read_at` column on `audit_logs` could never be written, so read state would have to live in a second table keyed by audit-row id — at which point the second table exists anyway, and it is a worse-shaped one.
-2. **It is written by a database trigger, not by application code.** The trigger knows the row changed; it does not know *why*, and "why" is the whole content of a notification. A reschedule and a cancellation are both `UPDATE` on `appointments`, and telling them apart from the trigger's `previous_state`/`new_state` JSONB means the notification list re-derives intent by diffing JSON — a second, weaker copy of the state machine that `transition()` already owns.
-3. **It carries clinical content.** `previous_state` and `new_state` are whole-row snapshots, so a visit's `diagnosis` is in there. Anything reading `audit_logs` to render a UI is one careless `select` from putting a diagnosis in a reception notification, which is the exact CLAUDE.md rule that clinical content is separated by endpoint and DTO rather than by filtering.
-4. **Its retention is a compliance question.** Audit rows are kept because a regulator may ask; notifications are ephemeral UI state that should be prunable. Coupling them means either keeping notifications forever or making the audit trail deletable, and both are wrong.
-
-Proposed shape:
+1. **It is append-only by trigger (D5).** Read state is a mutation, so a `read_at` column there could never be written. Read state would need a second table keyed by audit-row id — at which point the second table exists anyway, in a worse shape.
+2. **It is written by a trigger, not by application code.** The trigger knows a row changed; it does not know *why*. A reschedule and a cancellation are both `UPDATE` on `appointments`, so telling them apart means diffing `previous_state` against `new_state` — a second, weaker copy of the state machine `transition()` already owns.
+3. **It carries clinical content.** Those JSONB columns are whole-row snapshots, so a visit's `diagnosis` is in there. Anything reading `audit_logs` to render a UI is one careless `select` away from putting a diagnosis in a reception notification — the exact thing CLAUDE.md separates by endpoint and DTO rather than by filtering.
+4. **Retention differs.** Audit rows are kept because a regulator may ask. Notifications are ephemeral UI state that should be prunable. Coupling them means keeping notifications forever or making the audit trail deletable.
 
 ```
 notifications
-  id, tenant_id,
-  kind,                      -- enum, see below
-  appointment_id NULL,       -- FK, ON DELETE RESTRICT
-  patient_id NULL,
-  actor_user_id,             -- who caused it
-  source,                    -- AppointmentSource: who it came FROM
-  occurred_at,
-  payload jsonb,             -- ONLY what the list renders. Never clinical content.
-  created_at
-```
+  id, tenant_id, kind, appointment_id NULL, patient_id NULL,
+  actor_user_id, source, occurred_at, payload jsonb, created_at
 
-Written by the appointments service, in the same transaction as the change it describes — so a booking that rolls back cannot leave a notification behind claiming it happened.
-
-### 2. What counts as notifiable?
-
-Every audit row would be noise; the founder's three are the signal. The proposal is a **closed enum**, so adding a kind is a deliberate act rather than a side effect of some new write path:
-
-| Kind | Fires when |
-|---|---|
-| `APPOINTMENT_BOOKED` | a new appointment is created, any source |
-| `APPOINTMENT_CANCELLED` | `CANCEL` transition — carries the reason, which §9 already requires |
-| `APPOINTMENT_RESCHEDULED` | `RESCHEDULED` event — carries both the old and the new start |
-
-Deliberately **not** notifiable, and each for a reason worth stating:
-
-- **Queue movement** (`ARRIVED`, `WAITING`, `IN_CONSULTATION`) — reception is looking at the queue board when these happen. A notification for something already on screen is noise by construction.
-- **Schedule and settings edits** — these are made by the person who would be notified.
-- **Anything clinical.** A visit being completed is not a notification; the doctor who completed it knows, and nobody else may see it.
-- **`NO_SHOW`** — arguable, and I would leave it out of V1. It is produced by a nightly job, so it arrives as a batch at a time nobody is looking, and it is visible in the day view the next morning anyway.
-
-**Who sees what** follows §8's existing matrix rather than a second rule: a notification is visible to a membership that holds `appointments.write` for its tenant. A doctor sees their own appointments' notifications; reception and admin see the clinic's. That falls out of the permission model already in `permissions.ts` and needs no new concept.
-
-### 3. Read state: per membership, not per user
-
-**Per membership.** A `users` row is a person and can hold memberships in two clinics (`ARCHITECTURE.md` §4 — the seeded دينا does). Read state on the user would mean reading a notification at one clinic marks it read at the other, and a doctor switching clinics would find an empty bell for a clinic they had not looked at.
-
-```
 notification_reads
   id, tenant_id, notification_id, membership_id, read_at
   UNIQUE (notification_id, membership_id)
 ```
 
-A separate table rather than a `read_at` column on `notifications`, because a notification has **many** recipients — reception, admin and the doctor may all see the same booking — and one column cannot hold three people's read state. The unread count is then `notifications` for this tenant minus the rows this membership has read, which is one indexed anti-join.
+Written by the appointments service **in the same transaction as the change**, so a booking that rolls back cannot leave a notification claiming it happened. `payload` holds only what the list renders and never clinical content.
 
-**Marking read is a write, and writes are audited (D16).** So opening the bell writes rows, which means `notification_reads` needs its own audit exemption or it will bury the audit trail under UI noise. That is a real decision and I would rather it were made deliberately than discovered: I propose `notification_reads` is **excluded from the audit triggers**, on the same reasoning that excludes `audit_logs` itself — it records that someone looked, not that anything changed.
+**Read state is per membership, not per user.** A person can hold memberships in two clinics (`ARCHITECTURE.md` §4 — the seeded دينا does), so per-user read state would mark a notification read at one clinic by reading it at the other. A separate table rather than a column because one notification has many recipients — reception, admin and the doctor may all see one booking — and one column cannot hold three people's read state.
+
+**Marking read is a write, and D16 audits writes.** So `notification_reads` needs an explicit audit exemption or opening the bell buries the audit trail in UI noise. I propose exempting it, on the same reasoning that exempts `audit_logs` itself: it records that someone *looked*, not that anything changed. That is a ruling I want rather than a thing I assume.
+
+### 2. What counts as notifiable?
+
+A **closed enum**, so adding a kind is a deliberate act rather than a side effect of a new write path:
+
+| Kind | Fires when |
+|---|---|
+| `APPOINTMENT_BOOKED` | a new appointment, any source |
+| `APPOINTMENT_CANCELLED` | the `CANCEL` transition — carries the reason §9 already requires |
+| `APPOINTMENT_RESCHEDULED` | the `RESCHEDULED` event — carries the old and the new start |
+
+Deliberately excluded: **queue movement** (reception is watching the queue board when it happens — a notification for something already on screen is noise by construction), **schedule and settings edits** (made by the person who would be notified), **anything clinical**, and **`NO_SHOW`** (produced by a nightly job, so it arrives in a batch when nobody is looking, and the day view shows it the next morning).
+
+Visibility follows §8 rather than inventing a second rule: a notification is visible to a membership holding `appointments.write` in its tenant.
+
+### 3. Sound, and the autoplay problem
+
+**This is the question that makes sound different from a badge, and it has no clean answer — only an honest one.**
+
+Browsers block audio until the page has been interacted with. A notification arriving before the receptionist's first click is silent, and it is silent *without telling anyone* — `play()` returns a rejected promise that most code ignores. So the first alert of the day is exactly the one at risk, which is the worst possible one to lose.
+
+Three parts:
+
+- **Never rely on sound alone.** The badge and the title-bar count are the real notification; sound is an accelerator. If audio is blocked, nothing is lost except speed. This is the part that makes the rest acceptable.
+- **Unlock deliberately, at login.** The login button is a real user gesture, so `audio.play()` on a silent buffer at that moment satisfies the autoplay policy for the session. Reception signs in once at the start of the day, which is precisely when the unlock is needed and precisely when a gesture is guaranteed.
+- **Detect the failure and say so.** `play()` returns a promise; when it rejects, show a one-line, dismissible banner — "الصوت متوقف — اضغط لتفعيله" — with a button that retries inside a click. **Never a silent failure.** A clinic that believes it will be alerted and is not is worse off than one that knows sound is off.
+
+### 4. On by default, or off?
+
+**Off by default.** Reception is a shared, quiet, public-facing room, and a system that starts making noise on a stranger's desk is a system they will resent before they trust it. The cost of off-by-default is a clinic that never discovers the feature — which the banner in §3 addresses by making the toggle visible on the day they first want it.
+
+Persisted **per user, per device**, in `localStorage`. Not on the server: whether sound is appropriate depends on the room the browser is in, not on who the person is — the same receptionist wants sound at the front desk and silence on a laptop in a consulting room. A server-side preference would follow them into the wrong room.
+
+### 5. Delivery: polling still holds
+
+`ARCHITECTURE.md` §1 and the locked decisions in CLAUDE.md put realtime at **15-second polling, not SSE**, in V1. That still holds for notifications, and the reasoning is stronger here than for the queue board:
+
+- The bell polls one cheap count endpoint. With an `ETag`, an unchanged count is a `304` and no query.
+- SSE means a held-open connection per tab, through Caddy, with reconnection handling and a per-tenant fan-out — real infrastructure for a feature whose value is measured in seconds.
+- **The latency a receptionist would accept is not the latency of the notification, it is the latency of the patient.** A WhatsApp booking that appears within fifteen seconds is indistinguishable from instant, because nobody is standing at the desk waiting for it. The one case that feels slow — a patient physically present while reception books — is not a notification case at all, since the receptionist is the one doing the booking.
+
+So: **15-second poll of `GET /notifications/count`**, with the list fetched only when the bell is opened. If a clinic ever reports that fifteen seconds feels slow, that is a measurement worth having before spending SSE's complexity.
 
 ### What this needs before code
 
-Three rulings: the notifiable set above (particularly whether `NO_SHOW` belongs), the audit exemption for `notification_reads`, and whether notifications need a retention window. There is also an open question the founder may want to defer: **polling or nothing?** `ARCHITECTURE.md` locks realtime to 15-second polling in V1, so the bell would poll a count endpoint — cheap, but it is one more scheduled request per open tab and worth confirming rather than assuming.
+Four rulings: the notifiable set (particularly whether `NO_SHOW` belongs), the audit exemption for `notification_reads`, sound off by default, and 15-second polling. **Nothing is built until those are settled.**

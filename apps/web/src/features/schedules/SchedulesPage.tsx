@@ -418,27 +418,6 @@ export function SchedulesPage() {
       />
 
       {!readOnly && pattern !== null && applied !== null && (
-        <div className="print:hidden">
-          {settingsOpen === true ? (
-            <div className="flex flex-col gap-2">
-              {baseline.length === 0 && (
-                <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent">
-                  {t("schedules.settings.firstTime")}
-                </p>
-              )}
-              <Button variant="ghost" size="sm" onClick={() => setSettingsOpen(false)}>
-                {t("schedules.settings.close")}
-              </Button>
-            </div>
-          ) : (
-            <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
-              {t("schedules.settings.open")}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {!readOnly && pattern !== null && applied !== null && settingsOpen === true && (
         <PatternEditor
           pattern={pattern}
           onChange={(next) => {
@@ -459,6 +438,30 @@ export function SchedulesPage() {
         />
       )}
 
+      {/*
+        The settings toggle. It sits at the INLINE START of its row -- the right in Arabic, the
+        left in English -- which `justify-start` gives without naming a physical side.
+        `web-logical-properties.spec.ts` fails the build on a physical `left`/`right`, and this is
+        the case that rule exists for: a hardcoded side is accidentally correct in one language.
+      */}
+      <div className="flex justify-start print:hidden">
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-expanded={settingsOpen === true}
+          onClick={() => setSettingsOpen((current) => current !== true)}
+        >
+          {t("schedules.settings.open")}
+        </Button>
+      </div>
+
+      {settingsOpen === true && baseline.length === 0 && !readOnly && (
+        <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent print:hidden">
+          {t("schedules.settings.firstTime")}
+        </p>
+      )}
+
+      {settingsOpen === true && (
       <WeeklyTemplates
         templates={templates}
         pattern={pattern}
@@ -483,7 +486,11 @@ export function SchedulesPage() {
         readOnly={readOnly}
       />
 
-      <BreaksSection templates={templates} onEditDay={editDay} readOnly={readOnly} />
+      )}
+
+      {settingsOpen === true && (
+        <BreaksSection templates={templates} onEditDay={editDay} readOnly={readOnly} />
+      )}
 
       {!readOnly && (
         <ExceptionList
