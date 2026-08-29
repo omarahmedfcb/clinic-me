@@ -150,3 +150,42 @@ export function inferPattern(templates: ScheduleTemplate[], today: string): Work
     daysOff: [...daysOff],
   };
 }
+
+/**
+ * The windows a one-off change removes from a day.
+ *
+ * A per-day row says "this day runs 09:00–18:00" while the pattern says 09:00–21:00. As a
+ * **recurring** change that is a template row with different hours. As a **one-off** it is the
+ * absence of 18:00–21:00 on one date — which is a `BLOCKED` exception, and is what the exceptions
+ * list already stores.
+ *
+ * Both ends can move, so this returns up to two windows: the morning the doctor is not yet in, and
+ * the evening they have left. Returning them rather than one merged window matters because a day
+ * shortened at both ends is two separate absences, and a single window spanning the working hours
+ * between them would block the day entirely.
+ *
+ * Returns an empty array when the day is unchanged, and — deliberately — when the day is *longer*
+ * than the pattern. Extra hours on one date are `EXTRA_AVAILABILITY`, a different thing, and
+ * silently converting them here would be this function guessing at intent.
+ */
+export function oneOffBlockedWindows(
+  pattern: WorkingHoursPattern,
+  day: { startTime: string; endTime: string },
+): { startTime: string; endTime: string }[] {
+  const windows: { startTime: string; endTime: string }[] = [];
+  if (day.startTime > pattern.startTime) {
+    windows.push({ startTime: pattern.startTime, endTime: day.startTime });
+  }
+  if (day.endTime < pattern.endTime) {
+    windows.push({ startTime: day.endTime, endTime: pattern.endTime });
+  }
+  return windows;
+}
+
+/** The next occurrence of `weekday` on or after `from`, as `YYYY-MM-DD`. */
+export function nextOccurrence(weekday: number, from: string): string {
+  const at = new Date(`${from}T12:00:00Z`);
+  const shift = (weekday - at.getUTCDay() + 7) % 7;
+  at.setUTCDate(at.getUTCDate() + shift);
+  return at.toISOString().slice(0, 10);
+}

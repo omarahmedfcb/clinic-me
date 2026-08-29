@@ -9,7 +9,13 @@ import { useSession } from "../auth/session.tsx";
 import { downloadCsv } from "./download.ts";
 import { scheduleToCsv } from "./export-spreadsheet.ts";
 import { ExceptionList } from "./ExceptionList.tsx";
-import { applyPattern, inferPattern, type WorkingHoursPattern } from "./pattern.ts";
+import {
+  applyPattern,
+  inferPattern,
+
+  oneOffBlockedWindows,
+  type WorkingHoursPattern,
+} from "./pattern.ts";
 import { PatternEditor } from "./PatternEditor.tsx";
 import { WeeklyTemplates } from "./WeeklyTemplates.tsx";
 import { WeekGrid } from "./WeekGrid.tsx";
@@ -61,7 +67,15 @@ export function SchedulesPage() {
 
   const [doctors, setDoctors] = useState<DoctorSummary[] | null>(null);
   const [doctorId, setDoctorId] = useState<string | null>(null);
-  const [templates, setTemplates] = useState<ScheduleTemplate[]>([]);
+  /**
+   * The server's rows. Never edited directly — the working set is derived from this, the pattern
+   * and the manual per-day edits, so applying a pattern is idempotent. Editing a single
+   * `templates` array in place made the second application read its own output as the "previous"
+   * pattern and lose every override.
+   */
+  const [baseline, setBaseline] = useState<ScheduleTemplate[]>([]);
+  /** Per-day hour and break edits made in this session, keyed by weekday. */
+  const [manual, setManual] = useState<Record<number, Partial<ScheduleTemplate>>>({});
   const [exceptions, setExceptions] = useState<ScheduleException[]>([]);
   const [pattern, setPattern] = useState<WorkingHoursPattern | null>(null);
   const [resetOverrides, setResetOverrides] = useState(false);
@@ -110,14 +124,16 @@ export function SchedulesPage() {
       setResetOverrides(false);
       try {
         const schedule = await loadSchedule(authFetch, id);
-        setTemplates(schedule.templates);
+        setBaseline(schedule.templates);
+        setManual({});
         setExceptions(schedule.exceptions);
         setPattern(inferPattern(schedule.templates, today()));
         setReadOnly(false);
       } catch {
         // A 404 is the `own` rule, not a fault: this doctor may not see that schedule, and the
         // server will not say whether it exists. Empty and read-only is the truthful render.
-        setTemplates([]);
+        setBaseline([]);
+        setManual({});
         setExceptions([]);
         setPattern(null);
         setReadOnly(true);
@@ -152,18 +168,79 @@ export function SchedulesPage() {
     return () => {
       cancelled = true;
     };
-  }, [authFetch, doctorId, weekStart, templates, t]);
+  }, [authFetch, doctorId, weekStart, baseline, t]);
 
-  /** What applying the pattern *would* do — computed live so the summary is honest before saving. */
-  const preview = useMemo(
-    () => (pattern === null ? null : applyPattern(templates, pattern, resetOverrides)),
-    [templates, pattern, resetOverrides],
+  /**
+   * The working set, derived live.
+   *
+   * Toggling a day off removes its card the moment it is clicked, before any save — instant
+   * feedback is what makes the screen legible, and a control that changes nothing visible reads as
+   * broken. Nothing here is persisted until the save button.
+   *
+   * Always derived from `baseline`, never from the previous derivation, so applying twice gives
+   * the same answer as applying once.
+   */
+  const applied = useMemo(
+    () => (pattern === null ? null : applyPattern(baseline, pattern, resetOverrides)),
+    [baseline, pattern, resetOverrides],
   );
 
-  function onApplyPattern(): void {
-    if (preview === null) return;
-    setTemplates(preview.templates);
-    setDirty(true);
+  const templates = useMemo<ScheduleTemplate[]>(() => {
+    if (applied === null) return [];
+    return applied.templates.map((t) =>
+      manual[t.weekday] === undefined ? t : { ...t, ...manual[t.weekday] },
+    );
+  }, [applied, manual]);
+
+  /** Days keeping hours of their own: from the stored rows, plus anything edited in this session. */
+  const preserved = useMemo(() => {
+    const days = new Set(applied?.preserved ?? []);
+    for (const key of Object.keys(manual)) days.add(Number(key));
+    return [...days].sort((a, b) => a - b);
+  }, [applied, manual]);
+
+  /**
+   * "Once on [date]" — the other half of the per-day question.
+   *
+   * A recurring change is a different working week and belongs in the template rows. A one-off is
+   * the absence of some hours on a single date, which is a `BLOCKED` exception — exactly what the
+   * list below already stores. So this writes there and puts the day back on the pattern, rather
+   * than inventing a third place for the same fact to live.
+   *
+   * The user is told where it went, because the thing they created appears somewhere other than
+   * where they made it, and an unexplained jump is how a screen loses someone.
+   */
+  async function onMakeOneOff(
+    weekday: number,
+    hours: { startTime: string; endTime: string },
+    date: string,
+    reason: string,
+  ): Promise<{ ok: boolean; message?: string }> {
+    if (doctorId === null || pattern === null) return { ok: false };
+
+    const windows = oneOffBlockedWindows(pattern, hours);
+    if (windows.length === 0) return { ok: false, message: t("schedules.day.onceFailed") };
+
+    for (const window of windows) {
+      const result = await addException(authFetch, doctorId, {
+        clinicWide: false,
+        date,
+        type: "BLOCKED",
+        startTime: window.startTime,
+        endTime: window.endTime,
+        reason,
+      });
+      if (!result.ok) return { ok: false, message: result.message };
+    }
+
+    // The day goes back to the pattern: the change was about one date, not about every week.
+    setManual((current) => {
+      const next = { ...current };
+      delete next[weekday];
+      return next;
+    });
+    await refresh(doctorId);
+    return { ok: true };
   }
 
   async function onSave(): Promise<void> {
@@ -270,15 +347,20 @@ export function SchedulesPage() {
         timeZone="Africa/Cairo"
       />
 
-      {!readOnly && pattern !== null && preview !== null && (
+      {!readOnly && pattern !== null && applied !== null && (
         <PatternEditor
           pattern={pattern}
-          onChange={setPattern}
-          preserved={preview.preserved}
+          onChange={(next) => {
+            setPattern(next);
+            setDirty(true);
+          }}
+          preserved={preserved}
           resetOverrides={resetOverrides}
-          onResetOverridesChange={setResetOverrides}
-          workingDayCount={preview.workingDays.length}
-          onApply={onApplyPattern}
+          onResetOverridesChange={(reset) => {
+            setResetOverrides(reset);
+            setDirty(true);
+          }}
+          workingDayCount={applied.workingDays.length}
           disabled={saving}
         />
       )}
@@ -286,10 +368,19 @@ export function SchedulesPage() {
       <WeeklyTemplates
         templates={templates}
         pattern={pattern}
-        onChange={(next) => {
-          setTemplates(next);
+        onEditDay={(weekday, patch) => {
+          setManual((current) => ({ ...current, [weekday]: { ...current[weekday], ...patch } }));
           setDirty(true);
         }}
+        onResetDay={(weekday) => {
+          setManual((current) => {
+            const next = { ...current };
+            delete next[weekday];
+            return next;
+          });
+          setDirty(true);
+        }}
+        onMakeOneOff={onMakeOneOff}
         saving={saving}
         dirty={dirty}
         error={saveError}

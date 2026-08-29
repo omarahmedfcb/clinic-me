@@ -105,10 +105,10 @@ const AR = {
   "schedules.breaks.label": "الاسم",
   "schedules.breaks.labelPlaceholder": "استراحة",
 
-  "schedules.exceptions.title": "استثناءات",
-  "schedules.exceptions.subtitle": "إجازة، إغلاق، أو ساعات إضافية في يوم محدّد",
-  "schedules.exceptions.empty": "لا توجد استثناءات",
-  "schedules.exceptions.add": "أضف استثناء",
+  "schedules.exceptions.title": "أيام وأوقات غير متاحة",
+  "schedules.exceptions.subtitle": "زيارة خارجية، مؤتمر، عملية، إجازة — أو ساعات إضافية في يوم محدّد",
+  "schedules.exceptions.empty": "لا توجد أوقات غير متاحة",
+  "schedules.exceptions.add": "أضف",
   "schedules.exceptions.date": "التاريخ",
   "schedules.exceptions.type": "النوع",
   "schedules.exceptions.scope": "النطاق",
@@ -120,7 +120,7 @@ const AR = {
   "schedules.exceptions.removeFailed": "تعذّر الحذف",
   "schedules.exceptions.addFailed": "تعذّرت الإضافة",
   "schedules.exceptions.clinicWide": "العيادة كلها",
-  "schedules.exceptions.type.BLOCKED": "إغلاق",
+  "schedules.exceptions.type.BLOCKED": "غير متاح",
   "schedules.exceptions.type.HOLIDAY": "إجازة",
   "schedules.exceptions.type.EXTRA_AVAILABILITY": "ساعات إضافية",
 
@@ -159,6 +159,17 @@ const AR = {
   "schedules.export.spreadsheet": "تصدير إلى Excel",
   "schedules.export.calendar": "التقويم",
   "schedules.export.filename": "مواعيد-العمل",
+
+  "schedules.exceptions.reasonPlaceholder": "زيارة خارجية، مؤتمر، عملية…",
+  "schedules.exceptions.reasonRequired": "اكتب السبب",
+
+  // ---- the one question on a per-day row ----------------------------------------------------
+  "schedules.day.question": "هذا التغيير:",
+  "schedules.day.recurring": "كل {weekday}",
+  "schedules.day.once": "مرة واحدة يوم",
+  "schedules.day.onceApplied": "تمت إضافته إلى الأوقات غير المتاحة بالأسفل",
+  "schedules.day.onceFailed": "تعذّرت الإضافة",
+  "schedules.day.onceHint": "التغييرات لمرة واحدة تظهر في القائمة بالأسفل، لا هنا",
 
   "schedules.weekday.0": "الأحد",
   "schedules.weekday.1": "الاثنين",

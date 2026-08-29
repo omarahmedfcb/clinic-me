@@ -2,6 +2,8 @@ import {
   applyPattern,
   inferPattern,
   isOverride,
+  nextOccurrence,
+  oneOffBlockedWindows,
   type WorkingHoursPattern,
 } from "../../../web/src/features/schedules/pattern.ts";
 import type { ScheduleTemplate } from "../../../web/src/features/schedules/schedules-api.ts";
@@ -158,5 +160,65 @@ describe("working-hours pattern", () => {
       const rows = [template({ weekday: 0, endTime: "18:00" }), template({ weekday: 3 })];
       expect(inferPattern(rows, "2026-09-01").endTime).toBe("18:00"); // ties go to the earliest day
     });
+  });
+});
+
+/**
+ * The one-off half of the per-day question.
+ *
+ * A row that reads "this day runs 09:00–18:00" against a 09:00–21:00 pattern is, as a one-off, the
+ * absence of 18:00–21:00 on one date. These are the windows that become `BLOCKED` exceptions.
+ */
+describe("one-off windows", () => {
+  const pattern: WorkingHoursPattern = {
+    startTime: "09:00",
+    endTime: "21:00",
+    validFrom: "2026-09-01",
+    validTo: null,
+    daysOff: [5, 6],
+  };
+
+  it("blocks the evening when the day ends early", () => {
+    expect(oneOffBlockedWindows(pattern, { startTime: "09:00", endTime: "18:00" })).toEqual([
+      { startTime: "18:00", endTime: "21:00" },
+    ]);
+  });
+
+  it("blocks the morning when the day starts late", () => {
+    expect(oneOffBlockedWindows(pattern, { startTime: "11:00", endTime: "21:00" })).toEqual([
+      { startTime: "09:00", endTime: "11:00" },
+    ]);
+  });
+
+  /**
+   * Two windows, not one spanning them — a single 09:00–21:00 block would close the day the doctor
+   * is actually working.
+   */
+  it("returns two windows when both ends move", () => {
+    expect(oneOffBlockedWindows(pattern, { startTime: "11:00", endTime: "18:00" })).toEqual([
+      { startTime: "09:00", endTime: "11:00" },
+      { startTime: "18:00", endTime: "21:00" },
+    ]);
+  });
+
+  it("returns nothing when the day is unchanged", () => {
+    expect(oneOffBlockedWindows(pattern, { startTime: "09:00", endTime: "21:00" })).toEqual([]);
+  });
+
+  /** Extra hours are EXTRA_AVAILABILITY, a different thing. Guessing at that would be wrong. */
+  it("returns nothing when the day is longer than the pattern", () => {
+    expect(oneOffBlockedWindows(pattern, { startTime: "08:00", endTime: "22:00" })).toEqual([]);
+  });
+});
+
+describe("next occurrence of a weekday", () => {
+  it("returns the same date when it is already that weekday", () => {
+    // 2026-09-03 is a Thursday (getDay 4).
+    expect(nextOccurrence(4, "2026-09-03")).toBe("2026-09-03");
+  });
+
+  it("finds the next one otherwise", () => {
+    expect(nextOccurrence(4, "2026-09-04")).toBe("2026-09-10");
+    expect(nextOccurrence(0, "2026-09-03")).toBe("2026-09-06");
   });
 });

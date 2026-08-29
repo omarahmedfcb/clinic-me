@@ -1,4 +1,3 @@
-import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -30,7 +29,6 @@ interface Props {
   resetOverrides: boolean;
   onResetOverridesChange: (reset: boolean) => void;
   workingDayCount: number;
-  onApply: () => void;
   disabled: boolean;
 }
 
@@ -41,7 +39,6 @@ export function PatternEditor({
   resetOverrides,
   onResetOverridesChange,
   workingDayCount,
-  onApply,
   disabled,
 }: Props) {
   const { t } = useLocale();
@@ -142,10 +139,13 @@ export function PatternEditor({
         </section>
 
         {/*
-          The save summary. Overrides survive a pattern change (see pattern.ts on why the two
-          failure modes are not symmetric), and preserving them silently would be its own trap —
-          so the days that will keep their own hours are named here, before the button, and
-          resetting them is an explicit choice rather than a side effect.
+          The summary. The pattern applies to the day cards **live** — toggling a day off removes
+          its card immediately, because a control that changes nothing visible reads as broken.
+          Nothing is persisted until the save button below.
+
+          Overrides survive a pattern change (see pattern.ts on why the two failure modes are not
+          symmetric), and preserving them silently would be its own trap — so the days keeping
+          their own hours are named here, and resetting them is an explicit choice.
         */}
         <section className="rounded-lg border border-border bg-surface-sunken p-3">
           <p className="text-sm">
@@ -172,11 +172,6 @@ export function PatternEditor({
             </div>
           )}
 
-          <div className="mt-3">
-            <Button size="sm" disabled={disabled || emptyWindow} onClick={onApply}>
-              {t("schedules.pattern.generate")}
-            </Button>
-          </div>
         </section>
       </div>
     </Card>

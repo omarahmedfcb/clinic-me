@@ -1,34 +1,49 @@
+import { useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
-import { Select, TextInput } from "../../design-system/fields.tsx";
+import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
-import { isOverride, type WorkingHoursPattern } from "./pattern.ts";
+import { isOverride, nextOccurrence, type WorkingHoursPattern } from "./pattern.ts";
 import { WEEKDAY_DISPLAY_ORDER, type ScheduleTemplate } from "./schedules-api.ts";
 
 /**
- * The weekly grid: one row per working day, with its breaks.
+ * The working days, and the one question a changed day has to answer.
  *
- * ## Saturday first, and the numbers are not renumbered
+ * ## Two different things, one question
  *
- * `WEEKDAY_DISPLAY_ORDER` starts at 6 because the Egyptian week starts Saturday. The stored value
- * is JS `getDay()` throughout (PHASE-2.md Q5) — changing it here to make the list look tidy would
- * put every clinic's Monday on the wrong day, and the slot engine would agree with the database
- * rather than with the screen.
+ * "Thursday ends at 18:00 instead of 21:00" is **different working hours**. It recurs every week
+ * and it is a schedule-template row.
  *
- * ## A day that ends before it starts is not an error
+ * "Next Wednesday he has an external visit 12:00–14:00" is a **one-off on a date**. It is a
+ * `BLOCKED` exception, and the list below already stores exactly that.
  *
- * 22:00 → 02:00 is an evening clinic running past midnight, which the API accepts deliberately
- * (Q8) — rejecting it was proposed and overruled, because a clinic whose real hours the system
- * refuses to represent is a lost customer. So this shows a "ends after midnight" note rather than
- * a validation error, and the only refused case is start equal to end.
+ * Those are different records with different lifetimes, and a control labelled "save as a daily
+ * pattern or for a period" would be one control doing two jobs — a user would have to understand
+ * the data model to choose correctly. So a changed day asks one plain question instead: *does this
+ * repeat every Thursday, or is it once, on a date?* Recurring keeps the row; once writes an
+ * exception and puts the day back on the pattern. The word "template" never appears.
+ *
+ * ## What this row cannot express, and says so
+ *
+ * A day here is a start and an end. That covers a day that begins late or finishes early — which
+ * is what "Thursday ends at 18:00" is — but it **cannot** express a gap in the middle, because a
+ * gap is not a shorter day. The external visit from 12:00 to 14:00 has to be entered in the list
+ * below, and the hint under the question says so rather than letting someone find out by mangling
+ * their Wednesday to fit it.
  */
 
 interface Props {
   templates: ScheduleTemplate[];
-  /** The pattern these days were generated from, so a day that differs can be marked as such. */
   pattern: WorkingHoursPattern | null;
-  onChange: (templates: ScheduleTemplate[]) => void;
+  onEditDay: (weekday: number, patch: Partial<ScheduleTemplate>) => void;
+  onResetDay: (weekday: number) => void;
+  onMakeOneOff: (
+    weekday: number,
+    hours: { startTime: string; endTime: string },
+    date: string,
+    reason: string,
+  ) => Promise<{ ok: boolean; message?: string }>;
   saving: boolean;
   dirty: boolean;
   error: string | null;
@@ -36,39 +51,29 @@ interface Props {
   readOnly: boolean;
 }
 
-const crossesMidnight = (t: ScheduleTemplate): boolean => t.endTime < t.startTime;
-const isEmptyWindow = (t: ScheduleTemplate): boolean => t.endTime === t.startTime;
+const isEmptyWindow = (template: ScheduleTemplate): boolean =>
+  template.endTime === template.startTime;
 
-export function WeeklyTemplates({ templates, pattern, onChange, saving, dirty, error, onSave, readOnly }: Props) {
+export function WeeklyTemplates({
+  templates,
+  pattern,
+  onEditDay,
+  onResetDay,
+  onMakeOneOff,
+  saving,
+  dirty,
+  error,
+  onSave,
+  readOnly,
+}: Props) {
   const { t } = useLocale();
-
-  const weekdayLabel = (weekday: number): string => t(`schedules.weekday.${weekday}` as TranslationKey);
-
-  const update = (index: number, patch: Partial<ScheduleTemplate>): void => {
-    onChange(templates.map((template, i) => (i === index ? { ...template, ...patch } : template)));
-  };
-
-  const addDay = (): void => {
-    // Defaults to the first weekday not already present, so adding twice does not create an
-    // overlap the server would then reject — the API is still the arbiter, this just avoids
-    // handing the user an error they did not ask for.
-    const used = new Set(templates.map((template) => template.weekday));
-    const weekday = WEEKDAY_DISPLAY_ORDER.find((day) => !used.has(day)) ?? 6;
-    onChange([
-      ...templates,
-      {
-        weekday,
-        startTime: "09:00",
-        endTime: "17:00",
-        validFrom: new Date().toISOString().slice(0, 10),
-        validTo: null,
-        breaks: [],
-      },
-    ]);
-  };
+  const weekdayLabel = (weekday: number): string =>
+    t(`schedules.weekday.${weekday}` as TranslationKey);
 
   const ordered = [...templates].sort(
-    (a, b) => WEEKDAY_DISPLAY_ORDER.indexOf(a.weekday as never) - WEEKDAY_DISPLAY_ORDER.indexOf(b.weekday as never),
+    (a, b) =>
+      WEEKDAY_DISPLAY_ORDER.indexOf(a.weekday as never) -
+      WEEKDAY_DISPLAY_ORDER.indexOf(b.weekday as never),
   );
 
   return (
@@ -83,9 +88,6 @@ export function WeeklyTemplates({ templates, pattern, onChange, saving, dirty, e
                 {t("schedules.unsaved")}
               </span>
             )}
-            <Button variant="secondary" size="sm" onClick={addDay}>
-              {t("schedules.weekly.addDay")}
-            </Button>
             <Button size="sm" loading={saving} onClick={onSave}>
               {t("schedules.weekly.save")}
             </Button>
@@ -103,112 +105,174 @@ export function WeeklyTemplates({ templates, pattern, onChange, saving, dirty, e
         <p className="text-sm text-ink-muted">{t("schedules.weekly.empty")}</p>
       ) : (
         <ul className="flex flex-col gap-4">
-          {ordered.map((template) => {
-            const index = templates.indexOf(template);
-            return (
-              <li key={index} className="rounded-lg border border-border p-4">
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="w-36">
-                    <Select
-                      label={t("schedules.weekly.day")}
-                      value={String(template.weekday)}
-                      disabled={readOnly}
-                      onChange={(event) => update(index, { weekday: Number(event.target.value) })}
-                      options={WEEKDAY_DISPLAY_ORDER.map((day) => ({
-                        value: String(day),
-                        label: weekdayLabel(day),
-                      }))}
-                    />
-                  </div>
-
-                  <div className="w-28">
-                    <TextInput
-                      type="time"
-                      label={t("schedules.weekly.from")}
-                      value={template.startTime}
-                      disabled={readOnly}
-                      onChange={(event) => update(index, { startTime: event.target.value })}
-                    />
-                  </div>
-
-                  <div className="w-28">
-                    <TextInput
-                      type="time"
-                      label={t("schedules.weekly.to")}
-                      value={template.endTime}
-                      disabled={readOnly}
-                      error={isEmptyWindow(template) ? " " : undefined}
-                      onChange={(event) => update(index, { endTime: event.target.value })}
-                    />
-                  </div>
-
-                  <div className="w-40">
-                    <TextInput
-                      type="date"
-                      label={t("schedules.weekly.validFrom")}
-                      value={template.validFrom}
-                      disabled={readOnly}
-                      onChange={(event) => update(index, { validFrom: event.target.value })}
-                    />
-                  </div>
-
-                  <div className="w-40">
-                    <TextInput
-                      type="date"
-                      label={t("schedules.weekly.validTo")}
-                      value={template.validTo ?? ""}
-                      disabled={readOnly}
-                      hint={template.validTo === null ? t("schedules.weekly.validToOpen") : undefined}
-                      onChange={(event) =>
-                        update(index, { validTo: event.target.value === "" ? null : event.target.value })
-                      }
-                    />
-                  </div>
-
-                  {pattern !== null && isOverride(template, pattern) && (
-                    <span className="rounded bg-accent-soft px-2 py-0.5 pb-1 text-xs text-accent">
-                      {t("schedules.overrides.badge")}
-                    </span>
-                  )}
-
-                  {!readOnly && pattern !== null && isOverride(template, pattern) && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        update(index, { startTime: pattern.startTime, endTime: pattern.endTime })
-                      }
-                    >
-                      {t("schedules.overrides.clear")}
-                    </Button>
-                  )}
-
-                  {!readOnly && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onChange(templates.filter((_, i) => i !== index))}
-                    >
-                      {t("schedules.weekly.remove")}
-                    </Button>
-                  )}
-                </div>
-
-                {crossesMidnight(template) && (
-                  <p className="mt-2 text-xs text-ink-muted">↪ {t("schedules.weekly.crossesMidnight")}</p>
-                )}
-
-                <BreakRows
-                  template={template}
-                  readOnly={readOnly}
-                  onChange={(breaks) => update(index, { breaks })}
-                />
-              </li>
-            );
-          })}
+          {ordered.map((template) => (
+            <DayRow
+              key={template.weekday}
+              template={template}
+              pattern={pattern}
+              readOnly={readOnly}
+              weekdayLabel={weekdayLabel}
+              onEditDay={onEditDay}
+              onResetDay={onResetDay}
+              onMakeOneOff={onMakeOneOff}
+            />
+          ))}
         </ul>
       )}
     </Card>
+  );
+}
+
+function DayRow({
+  template,
+  pattern,
+  readOnly,
+  weekdayLabel,
+  onEditDay,
+  onResetDay,
+  onMakeOneOff,
+}: {
+  template: ScheduleTemplate;
+  pattern: WorkingHoursPattern | null;
+  readOnly: boolean;
+  weekdayLabel: (weekday: number) => string;
+  onEditDay: Props["onEditDay"];
+  onResetDay: Props["onResetDay"];
+  onMakeOneOff: Props["onMakeOneOff"];
+}) {
+  const { t } = useLocale();
+  const changed = pattern !== null && isOverride(template, pattern);
+
+  const [onceDate, setOnceDate] = useState(() =>
+    nextOccurrence(template.weekday, new Date().toISOString().slice(0, 10)),
+  );
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function makeOnce(): Promise<void> {
+    // The reason is required for a one-off, and this is why the column exists: an absence with no
+    // reason is indistinguishable from a mistake three weeks later.
+    if (reason.trim() === "") {
+      setMessage(t("schedules.exceptions.reasonRequired"));
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    const result = await onMakeOneOff(
+      template.weekday,
+      { startTime: template.startTime, endTime: template.endTime },
+      onceDate,
+      reason.trim(),
+    );
+    setBusy(false);
+    setMessage(
+      result.ok ? t("schedules.day.onceApplied") : (result.message ?? t("schedules.day.onceFailed")),
+    );
+    if (result.ok) setReason("");
+  }
+
+  return (
+    <li className="rounded-lg border border-border p-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-28 pb-2 text-sm font-medium">{weekdayLabel(template.weekday)}</div>
+
+        <div className="w-28">
+          <TextInput
+            type="time"
+            label={t("schedules.weekly.from")}
+            value={template.startTime}
+            disabled={readOnly}
+            onChange={(event) => onEditDay(template.weekday, { startTime: event.target.value })}
+          />
+        </div>
+
+        <div className="w-28">
+          <TextInput
+            type="time"
+            label={t("schedules.weekly.to")}
+            value={template.endTime}
+            disabled={readOnly}
+            error={isEmptyWindow(template) ? t("schedules.pattern.emptyWindow") : undefined}
+            onChange={(event) => onEditDay(template.weekday, { endTime: event.target.value })}
+          />
+        </div>
+
+        {template.endTime < template.startTime && (
+          <p className="pb-2 text-xs text-ink-muted">↪ {t("schedules.weekly.crossesMidnight")}</p>
+        )}
+
+        {changed && (
+          <span className="rounded bg-accent-soft px-2 py-1 text-xs text-accent">
+            {t("schedules.overrides.badge")}
+          </span>
+        )}
+
+        {changed && !readOnly && (
+          <Button variant="ghost" size="sm" onClick={() => onResetDay(template.weekday)}>
+            {t("schedules.overrides.clear")}
+          </Button>
+        )}
+      </div>
+
+      {/*
+        The one question — and it appears only once a day actually differs, because asking it of an
+        unchanged day would be asking about nothing.
+      */}
+      {changed && !readOnly && (
+        <div className="mt-3 rounded-lg border border-border bg-surface-sunken p-3">
+          <p className="text-sm font-medium">{t("schedules.day.question")}</p>
+
+          <p className="mt-2 text-sm">
+            {t("schedules.day.recurring").replace("{weekday}", weekdayLabel(template.weekday))}
+            {" — "}
+            <span className="text-ink-muted">{t("schedules.weekly.save")}</span>
+          </p>
+
+          <div className="mt-2 flex flex-wrap items-end gap-3 border-t border-border pt-3">
+            <p className="pb-2 text-sm">{t("schedules.day.once")}</p>
+            <div className="w-40">
+              <TextInput
+                type="date"
+                label={t("schedules.exceptions.date")}
+                value={onceDate}
+                onChange={(event) => setOnceDate(event.target.value)}
+              />
+            </div>
+            <div className="w-56">
+              <TextInput
+                label={t("schedules.exceptions.reason")}
+                placeholder={t("schedules.exceptions.reasonPlaceholder")}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+            <Button variant="secondary" size="sm" loading={busy} onClick={() => void makeOnce()}>
+              {t("schedules.exceptions.add")}
+            </Button>
+          </div>
+
+          {/*
+            A row is a start and an end, so it expresses a day that finishes early but not a gap in
+            the middle. Saying so here is cheaper than someone discovering it by trying to fit an
+            external visit into a Wednesday's opening hours.
+          */}
+          <p className="mt-2 text-xs text-ink-muted">{t("schedules.day.onceHint")}</p>
+
+          {message !== null && (
+            <p role="status" className="mt-2 text-xs text-accent">
+              {message}
+            </p>
+          )}
+        </div>
+      )}
+
+      <BreakRows
+        template={template}
+        readOnly={readOnly}
+        onChange={(breaks) => onEditDay(template.weekday, { breaks })}
+      />
+    </li>
   );
 }
 
@@ -249,7 +313,9 @@ function BreakRows({
               value={brk.startTime}
               disabled={readOnly}
               onChange={(event) =>
-                onChange(template.breaks.map((b, j) => (j === i ? { ...b, startTime: event.target.value } : b)))
+                onChange(
+                  template.breaks.map((b, j) => (j === i ? { ...b, startTime: event.target.value } : b)),
+                )
               }
             />
           </div>
@@ -260,7 +326,9 @@ function BreakRows({
               value={brk.endTime}
               disabled={readOnly}
               onChange={(event) =>
-                onChange(template.breaks.map((b, j) => (j === i ? { ...b, endTime: event.target.value } : b)))
+                onChange(
+                  template.breaks.map((b, j) => (j === i ? { ...b, endTime: event.target.value } : b)),
+                )
               }
             />
           </div>
