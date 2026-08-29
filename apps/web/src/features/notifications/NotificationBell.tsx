@@ -3,6 +3,8 @@ import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
+import { setSoundEnabled, soundEnabled } from "./sound-preference.ts";
+import { notificationSound } from "./sound.ts";
 
 /**
  * The notification bell: an unread count, a dropdown of recent items, and mark-as-read.
@@ -19,11 +21,16 @@ import { useSession } from "../auth/session.tsx";
  * So the bell polls one count endpoint, which is deliberately the cheapest query in the module, and
  * fetches the list only when opened.
  *
- * ## No sound here, and that is a scoping decision rather than an omission
+ * ## Sound, and why the mute toggle ships with it rather than after
  *
- * PHASE-2.md §16 answers the autoplay question, but sound needs a mute control that persists, and
- * a control is a setting — which this scope excludes. Shipping audio with no way to turn it off in
- * a shared, public-facing reception room would be the wrong half to ship first.
+ * Audio in a shared, public-facing reception room needs a way to turn it off, so the toggle is not
+ * a settings screen — it is one control next to the thing it silences, which is where a
+ * receptionist will look for it at the moment they want it.
+ *
+ * OFF by default, per device (see `sound.ts`). Sound is never the notification — the badge is —
+ * so a browser that refuses to play costs speed and nothing else. When `play()` is refused the
+ * banner says so, because a clinic that believes it will be alerted and is not is worse off than
+ * one that knows.
  */
 
 interface NotificationItem {
@@ -45,13 +52,30 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [sound, setSound] = useState(() => soundEnabled(window.localStorage));
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
+  /** The previous count, so a rise can be told from a first load or a mark-as-read. */
+  const lastCount = useRef<number | null>(null);
 
   const refreshCount = useCallback(async (): Promise<void> => {
     try {
       const response = await authFetch("/api/notifications/count");
       if (!response.ok) return;
-      setUnread(((await response.json()) as { unread: number }).unread);
+      const next = ((await response.json()) as { unread: number }).unread;
+
+      // Only on a RISE, and never on the first poll of the session -- otherwise signing in with
+      // yesterday's unread items would chime for news that is not new.
+      const previous = lastCount.current;
+      lastCount.current = next;
+      setUnread(next);
+
+      if (previous !== null && next > previous && soundEnabled(window.localStorage)) {
+        const played = await notificationSound.play();
+        // The rejection is surfaced, not swallowed. This is the branch that stops a clinic
+        // believing it will be alerted when it will not be.
+        setAudioBlocked(!played);
+      }
     } catch {
       // A failed poll is not worth telling anyone about; the next one is fifteen seconds away.
     }
@@ -110,7 +134,29 @@ export function NotificationBell() {
   });
 
   return (
-    <div className="relative" ref={panel}>
+    <div className="relative flex items-center gap-1" ref={panel}>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={sound ? t("notifications.sound.on") : t("notifications.sound.off")}
+        title={sound ? t("notifications.sound.on") : t("notifications.sound.off")}
+        onClick={() => {
+          const next = !sound;
+          setSound(next);
+          setSoundEnabled(window.localStorage, next);
+          if (next) {
+            // Turning sound ON is itself a user gesture -- the best moment to unlock, and to find
+            // out immediately whether the browser will allow it rather than at the next booking.
+            notificationSound.unlock();
+            void notificationSound.play().then((played) => setAudioBlocked(!played));
+          } else {
+            setAudioBlocked(false);
+          }
+        }}
+      >
+        {sound ? "🔔" : "🔕"}
+      </Button>
+
       <Button variant="ghost" size="sm" onClick={() => void toggle()}>
         {t("notifications.open")}
         {unread > 0 && (
@@ -120,6 +166,25 @@ export function NotificationBell() {
         )}
       </Button>
 
+      {audioBlocked && (
+        <div
+          role="alert"
+          className="absolute end-0 top-full z-30 mt-1 w-72 rounded-lg border border-border bg-warning-soft px-3 py-2 text-xs text-warning"
+        >
+          {t("notifications.sound.blocked")}
+          <button
+            type="button"
+            className="ms-2 underline"
+            onClick={() => {
+              notificationSound.unlock();
+              void notificationSound.play().then((played) => setAudioBlocked(!played));
+            }}
+          >
+            {t("notifications.sound.enable")}
+          </button>
+        </div>
+      )}
+
       {open && (
         /*
           `end-0` is a logical property -- the panel hangs from the inline END of the bell, which is
@@ -127,7 +192,7 @@ export function NotificationBell() {
           build on a physical side, and a dropdown is exactly where a hardcoded one goes unnoticed:
           it is accidentally correct in whichever language it was written in.
         */
-        <div className="absolute end-0 z-20 mt-2 w-80 rounded-xl border border-border bg-surface shadow-lg">
+        <div className="absolute end-0 top-full z-20 mt-2 w-80 rounded-xl border border-border bg-surface shadow-lg">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
             <span className="text-sm font-semibold">{t("notifications.title")}</span>
             {items.some((item) => !item.read) && (

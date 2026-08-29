@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { notificationSound } from "../notifications/sound.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "./LanguageToggle.tsx";
 import { login } from "./login-api.ts";
@@ -69,6 +70,20 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: Curr
   const showFieldErrors = touched;
 
   async function submit(event: FormEvent): Promise<void> {
+    /*
+      Unlock audio here, inside the submit handler, because this is a real user gesture and it is
+      the one guaranteed moment in a receptionist's day: they sign in once, at the start.
+
+      Browsers block audio until the page has been interacted with, and a notification arriving
+      before any click plays nothing while `play()` rejects silently — so the first alert of the
+      day is the one at risk. Unlocking from a poll would be exactly the case the policy blocks.
+
+      Unconditional, and cheap: creating a suspended AudioContext costs nothing and the sound
+      preference is still checked before anything is ever played. Doing it only when sound is
+      already on would leave a receptionist who enables it mid-morning unlocked-for-nothing.
+    */
+    notificationSound.unlock();
+
     event.preventDefault();
     setTouched(true);
 
