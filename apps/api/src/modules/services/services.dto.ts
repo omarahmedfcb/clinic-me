@@ -15,8 +15,8 @@ export class CreateServiceDto {
   @IsString() @MinLength(1) @MaxLength(120)
   nameEn!: string;
 
-  @IsEnum(["NEW", "FOLLOW_UP", "PROCEDURE"])
-  type!: "NEW" | "FOLLOW_UP" | "PROCEDURE";
+  @IsEnum(["NEW", "CONSULTATION", "FOLLOW_UP", "PROCEDURE"])
+  type!: "NEW" | "CONSULTATION" | "FOLLOW_UP" | "PROCEDURE";
 
   @IsInt() @Min(1) @Max(480)
   durationMinutes!: number;
@@ -35,8 +35,8 @@ export class UpdateServiceDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(120)
   nameEn?: string;
 
-  @IsOptional() @IsEnum(["NEW", "FOLLOW_UP", "PROCEDURE"])
-  type?: "NEW" | "FOLLOW_UP" | "PROCEDURE";
+  @IsOptional() @IsEnum(["NEW", "CONSULTATION", "FOLLOW_UP", "PROCEDURE"])
+  type?: "NEW" | "CONSULTATION" | "FOLLOW_UP" | "PROCEDURE";
 
   @IsOptional() @IsInt() @Min(1) @Max(480)
   durationMinutes?: number;

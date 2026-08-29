@@ -177,7 +177,7 @@ SubscriptionStatus      TRIAL | ACTIVE | PAST_DUE | SUSPENDED | CANCELLED
 BillingPeriod           MONTHLY | ANNUAL
 InvoiceStatus           DRAFT | ISSUED | PAID | VOID | PAST_DUE
 
-ServiceType             NEW | FOLLOW_UP | PROCEDURE
+ServiceType             NEW | CONSULTATION | FOLLOW_UP | PROCEDURE   -- amended, see below
 ScheduleExceptionType   BLOCKED | HOLIDAY | EXTRA_AVAILABILITY
 
 PatientStatus           ACTIVE | ARCHIVED | MERGED
@@ -218,6 +218,37 @@ AttachmentCategory      LAB | IMAGING | REPORT | ID_DOCUMENT | OTHER
 **31 enums total, not 28.** `AttachmentCategory` was added when the `attachments` table was added after this list was first written — it belongs here for the same reason every other enum does: exact values, no drift between what's approved and what's implemented.
 
 **On `TenantStatus`:** billing state lives on `subscriptions`, not on `tenants`. A tenant is ACTIVE, SUSPENDED, or ARCHIVED as an operational fact; whether they have paid is a subscription fact. Mixing the two produces contradictory states like a trialling tenant that is also past due.
+
+---
+
+### D8 amendment — ServiceType gains CONSULTATION (2026-08-27)
+
+This list originally recorded three service types. The founder specified four when the scheduling
+backend was scoped: **NEW كشف · CONSULTATION استشارة · FOLLOW_UP إعادة كشف · PROCEDURE إجراء آخر**.
+
+Recorded here rather than only in the schema because this document says it is authoritative and
+supersedes values inferred from prose — so a schema that quietly disagreed with it would leave the
+next reader trusting the wrong one. `prisma/sql/16-service-type-consultation.sql` adds the value.
+
+Two implementation notes worth keeping:
+
+- The value is added `AFTER 'NEW'`, not appended. Postgres sorts enum columns by declared order, so
+  `ORDER BY type` yields the clinical sequence a receptionist expects rather than the order values
+  happened to be added in. **Enum order cannot be changed later without recreating the type.**
+- That migration does nothing else, deliberately. `ALTER TYPE ... ADD VALUE` and any *use* of the
+  new value cannot share a transaction, and Prisma wraps each migration in one — so a migration
+  that added the value and inserted a row using it would fail with "unsafe use of new value".
+
+**Durations are not a property of the type.** They live on the `services` row, which is per tenant:
+one clinic's كشف is thirty minutes and another's is twenty, and a global default would be wrong
+for whichever clinic did not set it.
+
+---
+
+**Salvaged 2026-08-29.** This amendment and its migration were the only things on PR #20
+that nothing else carried; the rest of that branch was superseded by PR #22 and closed.
+The migration was renumbered from 13 to 16, the slot it wanted having been taken while it
+sat open.
 
 ---
 
