@@ -11,6 +11,7 @@ import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
+import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { loadDay, type DayDescription } from "./day-view-api.ts";
 
 /**
@@ -112,6 +113,8 @@ export function DayViewPage() {
   const [day, setDay] = useState<DayDescription | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  /** Which appointment's detail panel is open. Null closes it. */
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,8 +234,16 @@ export function DayViewPage() {
       {!loading && failed && <EmptyState title={t("day.loadFailed")} message={t("day.loadFailed")} />}
 
       {!loading && !failed && day !== null && (
-        <DayBody day={day} clock={clock} calendarDay={calendarDay} />
+        <DayBody day={day} clock={clock} calendarDay={calendarDay} onOpenAppointment={setOpenId} />
       )}
+
+      <AppointmentDetailPanel
+        appointmentId={openId}
+        onClose={() => setOpenId(null)}
+        onChanged={() => {
+          if (doctorId !== null) void refresh(doctorId, date);
+        }}
+      />
     </div>
   );
 }
@@ -241,10 +252,13 @@ function DayBody({
   day,
   clock,
   calendarDay,
+  onOpenAppointment,
 }: {
   day: DayDescription;
   clock: Intl.DateTimeFormat;
   calendarDay: Intl.DateTimeFormat;
+  /** Opens the detail panel. Owned by the page, because the panel outlives this body. */
+  onOpenAppointment: (appointmentId: string) => void;
 }) {
   const { t } = useLocale();
 
@@ -380,9 +394,12 @@ function DayBody({
             />
           ))}
 
+          {/* A block is a button: clicking an appointment opens its detail panel. */}
           {day.busy.map((block) => (
-            <div
+            <button
+              type="button"
               key={block.appointmentId}
+              onClick={() => onOpenAppointment(block.appointmentId)}
               title={`${clock.format(new Date(block.start))} — ${t(`appointment.status.${block.status}`)}`}
               className={`absolute inset-y-1 rounded border ${TIMELINE_TONES[block.status]}`}
               style={{

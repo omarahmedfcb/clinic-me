@@ -7,6 +7,7 @@ import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { QUEUE_POLL_MS } from "../../lib/polling.ts";
+import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { useSession } from "../auth/session.tsx";
 import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
 import {
@@ -88,6 +89,8 @@ export function QueuePage() {
   const [doctors, setDoctors] = useState<DoctorSummary[]>([]);
   const [failed, setFailed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Which row's detail panel is open. Null closes it. */
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const date = today();
 
@@ -254,9 +257,20 @@ export function QueuePage() {
                     key={entry.appointmentId}
                     className="flex flex-wrap items-center gap-3 border-b border-border py-3 last:border-0"
                   >
+                    {/*
+                      The patient's name opens the detail panel. A button rather than a click
+                      handler on the row: the row also carries an action button, and a whole
+                      clickable row containing another control is a target people hit by accident.
+                    */}
                     <div className="min-w-48 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-ink">{entry.patientName}</span>
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(entry.appointmentId)}
+                          className="font-medium text-ink underline decoration-border-strong underline-offset-2 hover:decoration-ink"
+                        >
+                          {entry.patientName}
+                        </button>
                         {entry.isWalkIn && (
                           <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted">
                             {t("queue.walkIn")}
@@ -346,6 +360,12 @@ export function QueuePage() {
           </>
         )}
       </Card>
+
+      <AppointmentDetailPanel
+        appointmentId={openId}
+        onClose={() => setOpenId(null)}
+        onChanged={() => void refresh()}
+      />
     </div>
   );
 }
