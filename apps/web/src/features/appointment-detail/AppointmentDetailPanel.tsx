@@ -6,6 +6,7 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { ErrorBoundary } from "../../design-system/ErrorBoundary.tsx";
 import { ClinicalSection } from "./ClinicalSection.tsx";
 import {
   cancelAppointment,
@@ -150,7 +151,10 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
 
           {/* Doctor only. Absent for reception because the server refused it, not because of a branch here. */}
           {summary !== null && (
-            <ClinicalSection appointmentId={detail.appointmentId} summary={summary} />
+            /* Scoped so a clinical-section fault shows there, leaving the rest of the panel usable. */
+            <ErrorBoundary where="Clinical summary">
+              <ClinicalSection appointmentId={detail.appointmentId} summary={summary} />
+            </ErrorBoundary>
           )}
 
           <section className="flex flex-col gap-2 border-t border-border pt-4">
