@@ -277,6 +277,6 @@ describe("audit triggers", () => {
     // therefore -- by this test's own rule -- an audit trigger. Its trigger fires on UPDATE only,
     // because creating a clinic is structurally unbound and an actor-requiring trigger would make
     // it impossible; see prisma/sql/15-tenants-audit.sql.
-    expect(Number(counted[0]?.n)).toBe(31);
+    expect(Number(counted[0]?.n)).toBe(32);
   });
 });
