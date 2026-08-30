@@ -26,10 +26,40 @@ async function claimRow(
   | { ok: true; row: { id: string; status: AppointmentStatus; scheduledStart: Date; doctorId: string } }
   | { ok: false; refusal: QueueMoveResult }
 > {
-  const row = await tx.appointment.findFirst({
-    where: { id: input.appointmentId },
-    select: { id: true, status: true, scheduledStart: true, doctorId: true },
-  });
+  // `FOR UPDATE`, and it is load-bearing rather than defensive.
+  //
+  // A plain read followed by a write is not a compare-and-set. Under Postgres's default READ
+  // COMMITTED, two transactions both read `BOOKED`, both find the expectation satisfied, and both
+  // write — two winners, no error, and the second silently overwrites the first's timestamps.
+  // Observed: the checkpoint-3 spec produced two `ok: true` results for one appointment under
+  // full-suite load, having passed three consecutive runs in isolation.
+  //
+  // Locking the row makes the read-modify-write serial. The second transaction blocks until the
+  // first commits, then sees the *committed* status and refuses with QUEUE_MOVED_ON — which is the
+  // outcome Q2 describes and what the caller needs in order to say what actually happened.
+  //
+  // Raw because Prisma has no `FOR UPDATE`. RLS still applies: this runs on the app role inside
+  // withTenant, so another tenant's id selects zero rows exactly as `findFirst` did, and the 404
+  // stays indistinguishable from an id that never existed.
+  const locked = await tx.$queryRaw<
+    { id: string; status: AppointmentStatus; scheduled_start: Date; doctor_id: string }[]
+  >`
+    SELECT id, status, scheduled_start, doctor_id
+      FROM appointments
+     WHERE id = ${input.appointmentId}::uuid
+       FOR UPDATE
+  `;
+
+  const found = locked[0];
+  const row =
+    found === undefined
+      ? null
+      : {
+          id: found.id,
+          status: found.status,
+          scheduledStart: found.scheduled_start,
+          doctorId: found.doctor_id,
+        };
 
   // 404, not 403 — a cross-tenant id must be indistinguishable from one that never existed.
   if (row === null) {
