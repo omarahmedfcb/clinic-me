@@ -54,7 +54,12 @@ export {
   startConsultation,
 } from "./queue.moves.ts";
 
-export { describeQueue, pendingNoShows } from "./queue.queries.ts";
+export {
+  describeQueue,
+  describeQueueForDate,
+  pendingNoShows,
+  pendingNoShowsForDate,
+} from "./queue.queries.ts";
 
 export {
   ON_QUEUE,

@@ -1,7 +1,8 @@
-import { withTenant } from "../../prisma/with-tenant.ts";
+import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { graceReferenceInstant, isNoShowCandidate } from "./domain/no-show.ts";
-import { orderQueue } from "./domain/ordering.ts";
+import { orderQueue, type QueueOrdering } from "./domain/ordering.ts";
+import { clinicDayBounds } from "./queue.day.ts";
 import { doctorFreeAt } from "./queue.readiness.ts";
 import { ON_QUEUE, type NoShowCandidate, type QueueEntry, type QueueQuery } from "./queue.types.ts";
 
@@ -11,6 +12,55 @@ import { ON_QUEUE, type NoShowCandidate, type QueueEntry, type QueueQuery } from
  * Nothing in this file writes, and in `pendingNoShows()`'s case that is a ruling rather than a
  * property of the current implementation — see the note on it.
  */
+
+/** The tenant's zone, and the day's bounds resolved in it. Shared by the two date-based entries. */
+async function boundsFor(
+  tx: TransactionClient,
+  tenantId: string,
+  date: string,
+): Promise<{ dayStart: Date; dayEnd: Date }> {
+  const tenant = await tx.tenant.findUnique({
+    where: { id: tenantId },
+    select: { timezone: true },
+  });
+  if (tenant === null) {
+    // Unreachable through an authenticated request — the tenant is the one in the caller's token.
+    throw new Error(`No tenant ${tenantId} while resolving the queue day.`);
+  }
+  return clinicDayBounds(tx, date, tenant.timezone);
+}
+
+/**
+ * The queue for a calendar date, resolving the day's bounds in the tenant's own zone.
+ *
+ * **This is what an endpoint calls**, rather than the controller computing bounds and passing them
+ * in. `CLAUDE.md`'s two-caller rule cuts both ways: if the HTTP layer resolved the day, the AI
+ * tool layer would have to resolve it too, and Q12's "the queue and the day view use the same
+ * code" would hold for one caller and not the other.
+ *
+ * `describeQueue()` below keeps taking explicit bounds, because a caller that already knows them —
+ * a test pinning an exact window, a future range view — should not have to re-derive them.
+ */
+export async function describeQueueForDate(
+  caller: CallerContext,
+  query: { date: string; now: Date; doctorId?: string; ordering?: QueueOrdering },
+): Promise<{ date: string; entries: QueueEntry[] }> {
+  const bounds = await withTenant(caller.tenantId, caller.actor, (tx) =>
+    boundsFor(tx, caller.tenantId, query.date),
+  );
+  return describeQueue(caller, { ...query, ...bounds });
+}
+
+/** `pendingNoShows()` for a calendar date. Same reasoning as `describeQueueForDate()`. */
+export async function pendingNoShowsForDate(
+  caller: CallerContext,
+  query: { date: string; now: Date },
+): Promise<NoShowCandidate[]> {
+  const bounds = await withTenant(caller.tenantId, caller.actor, (tx) =>
+    boundsFor(tx, caller.tenantId, query.date),
+  );
+  return pendingNoShows(caller, { ...bounds, now: query.now });
+}
 
 /**
  * The whole queue screen in one request.
