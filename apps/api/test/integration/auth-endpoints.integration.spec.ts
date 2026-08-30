@@ -378,8 +378,27 @@ describe("auth endpoints", () => {
         });
         statuses.push(reply.status);
       }
-      expect(statuses.filter((s) => s === 429)).toHaveLength(1);
-      expect(statuses.at(-1)).toBe(429);
+      /*
+       * Asserted as one object so a failure prints the evidence instead of just a length.
+       *
+       * This test failed once in a full run on 2026-08-30, passed alone, and passed on the six
+       * full runs since. The two assertions it had reported only "expected 1, received N", which
+       * cannot distinguish the causes: a pre-consumed bucket, an unexpected 500 under load, or a
+       * request that never completed. `distinctStatuses` separates them at a glance.
+       *
+       * The thresholds are unchanged — this is not a weakened assertion. It is strictly stronger:
+       * an unexpected status now fails the test rather than being counted as "not 429".
+       *
+       * The leading hypothesis, that throttler storage is shared between specs so test order
+       * decides the result, was tested and **disproved** — see
+       * throttle-isolation.integration.spec.ts. The cause is still unknown, and the next red run
+       * is where it gets found.
+       */
+      expect({
+        refusals: statuses.filter((s) => s === 429).length,
+        last: statuses.at(-1),
+        distinctStatuses: [...new Set(statuses)].sort((a, b) => a - b),
+      }).toEqual({ refusals: 1, last: 429, distinctStatuses: [401, 429] });
     });
 
     test("a clinic behind one NAT is not locked out by an attacker elsewhere", async () => {
