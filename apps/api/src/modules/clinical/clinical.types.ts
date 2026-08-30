@@ -1,0 +1,96 @@
+import type { AllergySeverity, AppointmentStatus } from "../../generated/prisma/client.ts";
+
+/**
+ * The two clinical read shapes — `PHASE-4.md`.
+ *
+ * Separate types for separate endpoints, deliberately. `CLAUDE.md` forbids serving clinical content
+ * by filtering one response, so there is no shape here that contains both a diagnosis and a phone
+ * number and decides at runtime which half to send.
+ */
+
+export interface SummaryAllergy {
+  id: string;
+  substance: string;
+  reaction: string | null;
+  severity: AllergySeverity;
+  recordedAt: Date;
+}
+
+/**
+ * A medication read out of a prescription rather than stored.
+ *
+ * The provenance fields are not decoration: the interface must show which prescription this came
+ * from and when, so a doctor can judge its age. Presenting derived medication as though someone
+ * entered it is the failure this design exists to avoid.
+ */
+export interface DerivedMedication {
+  medicationName: string;
+  dose: string;
+  frequency: string;
+  sourcePrescriptionId: string;
+  issuedAt: Date;
+}
+
+export interface ClinicalSummary {
+  patientId: string;
+  fullNameAr: string;
+  fullNameEn: string | null;
+  dateOfBirth: Date | null;
+  gender: string | null;
+  phoneE164: string;
+
+  allergies: SummaryAllergy[];
+  /**
+   * When a clinician last confirmed the allergy list, or null if nobody ever has.
+   *
+   * Carried so the interface can tell "no known allergies" from "not yet recorded". An empty list
+   * with no timestamp is not a negative finding, and must not be displayed as one.
+   */
+  allergiesReviewedAt: Date | null;
+
+  /** Derived from the most recent prescription. Empty until prescriptions exist. */
+  currentMedication: DerivedMedication[];
+
+  activeTreatmentPlans: {
+    id: string;
+    title: string;
+    totalSessions: number;
+    completedSessions: number;
+    startedAt: Date;
+  }[];
+
+  /** Dates and doctor only — the content of a visit is Level 2. */
+  recentVisits: { id: string; doctorId: string; at: Date }[];
+
+  /** Whether Level 2 would be served right now, so the interface can explain rather than guess. */
+  mayReadFullHistory: boolean;
+  appointmentStatus: AppointmentStatus;
+}
+
+export interface ClinicalHistory {
+  visits: {
+    id: string;
+    doctorId: string;
+    completedAt: Date | null;
+    createdAt: Date;
+    complaint: string | null;
+    medicalHistory: string | null;
+    examination: string | null;
+    diagnosis: string | null;
+    treatmentPlan: string | null;
+    doctorNotes: string | null;
+    followUpDate: Date | null;
+  }[];
+  prescriptions: {
+    id: string;
+    issuedAt: Date;
+    notes: string | null;
+    items: {
+      medicationName: string;
+      dose: string;
+      frequency: string;
+      duration: string;
+      instructions: string | null;
+    }[];
+  }[];
+}

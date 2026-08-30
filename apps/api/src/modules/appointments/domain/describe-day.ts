@@ -25,6 +25,14 @@ export interface DayDescription {
   /** Gaps inside the working sessions. What `generateSlots()` cuts slots from. */
   free: { start: Date; end: Date }[];
   /**
+   * Breaks and BLOCKED/HOLIDAY time inside the clinic's open hours.
+   *
+   * Returned so the calendar can draw *why* a stretch is empty. Without it an empty span is
+   * ambiguous — available and closed render identically — and that ambiguity is on the screen a
+   * receptionist reads at a glance.
+   */
+  unavailable: { start: Date; end: Date }[];
+  /**
    * True when the day has working time but none of it is free.
    *
    * A distinction the reception screen has to make and an empty slot list cannot: "the doctor is
@@ -36,7 +44,7 @@ export interface DayDescription {
 }
 
 export function describeDay(input: DayPlanInput): DayDescription {
-  const { working, busy, free } = planDay(input);
+  const { working, busy, free, unavailable } = planDay(input);
 
   return {
     date: input.date,
@@ -50,6 +58,7 @@ export function describeDay(input: DayPlanInput): DayDescription {
     })),
     busy,
     free: free.map((f) => ({ start: new Date(f.start), end: new Date(f.end) })),
+    unavailable: unavailable.map((u) => ({ start: new Date(u.start), end: new Date(u.end) })),
     fullyBooked: working.length > 0 && free.length === 0,
   };
 }

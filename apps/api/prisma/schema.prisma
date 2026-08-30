@@ -352,6 +352,7 @@ model Tenant {
   attachments              Attachment[]
   notifications            Notification[]
   notificationReads        NotificationRead[]
+  patientAllergies         PatientAllergy[]
 
   @@map("tenants")
 }
@@ -390,6 +391,7 @@ model User {
   conversationsAssigned   Conversation[]
   attachmentsUploaded     Attachment[]
   notifications           Notification[]
+  allergiesRecorded       PatientAllergy[]
 
   @@map("users")
 }
@@ -604,6 +606,13 @@ model Patient {
   followupTasks  FollowupTask[]
   attachments    Attachment[]
   notifications  Notification[]
+  allergies      PatientAllergy[]
+
+  /// When a clinician last confirmed the allergy list. NULL means nobody has asked, which the
+  /// safety summary must show differently from "no known allergies" — an empty list alone is
+  /// ambiguous, and a blank box reads as reassurance it has not earned.
+  allergiesReviewedAt DateTime? @map("allergies_reviewed_at") @db.Timestamptz(6)
+  allergiesReviewedBy String?   @map("allergies_reviewed_by") @db.Uuid
 
   // dateOfBirth, gender, emergencyContact made nullable per founder instruction (21 Aug 2026) — a walk-in
   // registration will not have a date of birth, and a required field here means staff invent one.
@@ -1342,4 +1351,50 @@ model Attachment {
 
   @@index([tenantId, patientId])
   @@map("attachments")
+}
+
+/// Known allergies — asserted, not derived.
+///
+/// Chronic medication is deliberately NOT modelled here. It is derived from prescription items at
+/// query time so that it cannot go stale: a mirrored field would diverge the first time a doctor
+/// changed a dose in a prescription without updating the copy, and a stale medication list in a
+/// safety summary is worse than an empty one because it will be trusted. See PHASE-4.md.
+model PatientAllergy {
+  id               String           @id @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  patientId        String           @map("patient_id") @db.Uuid
+  /// Free text, stored byte-identical. Clinical content is never normalised.
+  substance        String
+  /// Ready for a coded catalogue without a rewrite. NULL until one exists — never invented.
+  substanceCode    String?          @map("substance_code")
+  codeSystem       String?          @map("code_system")
+  reaction         String?
+  severity         AllergySeverity
+  status           AllergyStatus    @default(ACTIVE)
+  notes            String?
+  recordedByUserId String           @map("recorded_by_user_id") @db.Uuid
+  recordedAt       DateTime         @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id])
+  patient        Patient @relation(fields: [patientId], references: [id])
+  recordedByUser User    @relation(fields: [recordedByUserId], references: [id])
+
+  @@index([tenantId, patientId])
+  @@map("patient_allergies")
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+  LIFE_THREATENING
+}
+
+enum AllergyStatus {
+  ACTIVE
+  RESOLVED
+  /// Recorded in error. Kept rather than deleted, and excluded from the summary.
+  ENTERED_IN_ERROR
 }

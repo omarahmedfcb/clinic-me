@@ -59,6 +59,8 @@ const TENANT_POLICY = {
   Attachment: "scoped",
   Notification: "scoped",
   NotificationRead: "scoped",
+  // Tenant-scoped like every other clinical table: an allergy belongs to one clinic's patient.
+  PatientAllergy: "scoped",
 } satisfies Record<Prisma.ModelName, TenantPolicy>;
 
 export function tenantPolicyOf(model: Prisma.ModelName): TenantPolicy {

@@ -5,9 +5,16 @@
   first paint -- a direction applied later causes a visible left-to-right flash and, worse, lets
   layout bugs hide behind a toggle nobody flips during review.
 
-  The attributes below are the DEFAULT, and the inline script in <head> may correct them from the
-  cached locale before anything paints (SCHEMA-DECISIONS.md D20). If that script is ever removed,
-  the app still renders -- in Arabic, for everyone.
+  The attributes below are the DEFAULT, and the inline script in the document head may correct
+  them from the cached locale before anything paints (SCHEMA-DECISIONS.md D20). If that script is
+  ever removed, the app still renders -- in Arabic, for everyone.
+
+  DO NOT write the literal head tag inside a comment in this file. @vitejs/plugin-react injects its
+  Fast Refresh preamble by string-matching the FIRST occurrence of that opening tag, so a mention
+  of it in prose above the real one puts the preamble inside this comment, where it never runs.
+  Every route then renders blank in dev with "can't detect preamble", while the production build --
+  which has no preamble at all -- looks perfectly fine. That cost this project two rounds of
+  looking at a stale preview build instead of the bug.
 -->
 <html lang="ar" dir="rtl">
   <head>

@@ -11,6 +11,7 @@ import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
+import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { loadDay, type DayDescription } from "./day-view-api.ts";
 
 /**
@@ -54,16 +55,45 @@ import { loadDay, type DayDescription } from "./day-view-api.ts";
  * built for them. `Record<AppointmentStatus, string>` still requires them, and giving them the
  * neutral tone is honest about their being unreachable rather than pretending they render.
  */
+/**
+ * Timeline fills — **solid tokens, not the `-soft` tints the badges use.**
+ *
+ * These were the soft variants and were effectively invisible: `warning-soft` is `#fffaeb` and
+ * `green-soft` is `#d3f2e5`, painted over a `primary-soft` (`#f0fdfa`) background. Three
+ * near-whites against each other. At a metre — which is how a receptionist reads this screen — the
+ * bar looked empty.
+ *
+ * The badge ramp in `PHASE-2.md` §18 is right for a badge and wrong here, and the reason is the
+ * object, not the colour: a chip is small, carries dark text, and sits on white, so L\* 93 reads
+ * fine. A wide bar block carries no text and sits on a tinted background, so the same value
+ * disappears. The ruling's *intent* — three greens deepening through CONFIRMED → ARRIVED →
+ * WAITING — is preserved; every step just moves up the ramp so all three are visible as fills.
+ *
+ * `COMPLETED` is deliberately the one with no fill: outline only, per the ruling.
+ */
 const TIMELINE_TONES: Record<AppointmentStatus, string> = {
-  BOOKED: "bg-warning-soft border-warning/40",
-  CONFIRMED: "bg-green-soft border-green-mid/50",
-  ARRIVED: "bg-green-mid border-green-strong/50",
-  WAITING: "bg-green-strong border-green-strong",
-  IN_CONSULTATION: "bg-surface-sunken border-border-strong",
-  COMPLETED: "bg-surface border-border-strong",
-  CANCELLED: "bg-danger-soft border-danger/40",
-  NO_SHOW: "bg-danger-soft border-danger/40",
+  BOOKED: "bg-warning border-warning",
+  CONFIRMED: "bg-green-mid border-green-strong",
+  ARRIVED: "bg-green-strong border-green-ink",
+  WAITING: "bg-green-ink border-green-ink",
+  // §18 rules IN_CONSULTATION "light grey", which is right on a white card and fails here: the
+  // light grey token (#cbd4d8) measures 1.40:1 against the light-blue free background — still
+  // nearly invisible, and grey on pale blue has no hue difference to fall back on either. The
+  // muted ink token is 5.17:1 against free and stays 1.84:1 apart from the break grey, so the two
+  // greys on this bar remain distinguishable. Reported rather than absorbed.
+  IN_CONSULTATION: "bg-ink-muted border-ink",
+  COMPLETED: "bg-transparent border-ink-muted",
+  // Never drawn: both release the slot, so no busy block is ever built for them
+  // (slot-engine-boundaries.spec.ts asserts it). Present so the map stays total.
+  CANCELLED: "bg-danger border-danger",
+  NO_SHOW: "bg-danger border-danger",
 };
+
+/** Free/available: light blue (لبني). A background, so it stays light on purpose. */
+const FREE_TONE = "bg-info-soft";
+
+/** Breaks and blocked time: solid grey, so an empty stretch can no longer mean two things. */
+const UNAVAILABLE_TONE = "bg-ink-subtle";
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -83,6 +113,8 @@ export function DayViewPage() {
   const [day, setDay] = useState<DayDescription | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  /** Which appointment's detail panel is open. Null closes it. */
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -202,8 +234,16 @@ export function DayViewPage() {
       {!loading && failed && <EmptyState title={t("day.loadFailed")} message={t("day.loadFailed")} />}
 
       {!loading && !failed && day !== null && (
-        <DayBody day={day} clock={clock} calendarDay={calendarDay} />
+        <DayBody day={day} clock={clock} calendarDay={calendarDay} onOpenAppointment={setOpenId} />
       )}
+
+      <AppointmentDetailPanel
+        appointmentId={openId}
+        onClose={() => setOpenId(null)}
+        onChanged={() => {
+          if (doctorId !== null) void refresh(doctorId, date);
+        }}
+      />
     </div>
   );
 }
@@ -212,10 +252,13 @@ function DayBody({
   day,
   clock,
   calendarDay,
+  onOpenAppointment,
 }: {
   day: DayDescription;
   clock: Intl.DateTimeFormat;
   calendarDay: Intl.DateTimeFormat;
+  /** Opens the detail panel. Owned by the page, because the panel outlives this body. */
+  onOpenAppointment: (appointmentId: string) => void;
 }) {
   const { t } = useLocale();
 
@@ -235,6 +278,30 @@ function DayBody({
   const axisEnd = Math.max(...day.working.map((w) => ms(w.end)));
   const span = Math.max(axisEnd - axisStart, 1);
   const pct = (value: number): number => ((value - axisStart) / span) * 100;
+
+  /**
+   * Every whole hour inside the axis.
+   *
+   * Stepped from the first hour boundary at or after `axisStart` rather than from `axisStart`
+   * itself, so the lines land on 10:00 and 11:00 rather than on 09:17 and 10:17 — a scale whose
+   * ticks are not on the hour is harder to read than no scale.
+   *
+   * Derived from instants, so a session spanning a DST change still gets one line per real hour.
+   */
+  const HOUR_MS = 3_600_000;
+  const hourTicks: number[] = [];
+  for (let at = Math.ceil(axisStart / HOUR_MS) * HOUR_MS; at < axisEnd; at += HOUR_MS) {
+    hourTicks.push(at);
+  }
+
+  /**
+   * The current instant, but only when it actually falls inside the day on screen.
+   *
+   * `null` for any other date — a marker pinned to an edge on yesterday's view would be read as
+   * "now", and a line that is sometimes meaningless is worse than no line.
+   */
+  const nowMs = Date.now();
+  const nowAt = nowMs >= axisStart && nowMs <= axisEnd ? nowMs : null;
 
   /**
    * A session whose end falls on a later calendar date than its start ran past midnight —
@@ -273,52 +340,106 @@ function DayBody({
           axis is the session's own span rather than a calendar day — which is the whole point of
           Q8: the Thursday night clinic is one session that began on Thursday.
         */}
-        {day.working.map((window) => (
-          <div key={window.start} className="mb-4 last:mb-0">
-            <div className="mb-1 flex justify-between text-xs text-ink-muted">
-              <span>{clock.format(new Date(window.start))}</span>
-              <span>{clock.format(new Date(window.end))}</span>
-            </div>
+        {/*
+          ONE continuous bar, not one track per working session.
 
-            <div className="relative h-10 w-full overflow-hidden rounded-lg bg-surface-sunken">
-              {/* Free time first, so a booked block always paints over it. */}
-              {day.free
-                .filter((f) => ms(f.start) >= ms(window.start) && ms(f.end) <= ms(window.end))
-                .map((free) => (
-                  <div
-                    key={`free-${free.start}`}
-                    title={`${t("day.free")} ${clock.format(new Date(free.start))}`}
-                    className="absolute inset-y-0 bg-primary-soft"
-                    style={{
-                      // `insetInlineStart`, not `left`: the axis runs right-to-left in Arabic, and a
-                      // physical side would put every appointment on the wrong end of the day in one
-                      // of the two languages. web-logical-properties.spec.ts fails the build on it.
-                      insetInlineStart: `${pct(ms(free.start))}%`,
-                      width: `${((ms(free.end) - ms(free.start)) / span) * 100}%`,
-                    }}
-                  />
-                ))}
+          A break sits *between* two working windows, so with a track per window there was nowhere
+          to draw it — the break was the space between two tracks, which is exactly the ambiguity
+          being fixed. Spanning the whole session lets every minute be painted and accounted for:
+          `free`, `busy` and `unavailable` together cover the open hours, so no stretch is left to
+          be interpreted.
+        */}
+        <div className="mb-1 flex justify-between text-xs text-ink-muted">
+          <span className="numeric">{clock.format(new Date(axisStart))}</span>
+          <span className="numeric">{clock.format(new Date(axisEnd))}</span>
+        </div>
 
-              {day.busy
-                .filter((b) => ms(b.start) < ms(window.end) && ms(b.end) > ms(window.start))
-                .map((block) => (
-                  <div
-                    key={block.appointmentId}
-                    title={`${clock.format(new Date(block.start))} — ${t(`appointment.status.${block.status}`)}`}
-                    className={`absolute inset-y-1 rounded border ${TIMELINE_TONES[block.status]}`}
-                    style={{
-                      insetInlineStart: `${pct(ms(block.start))}%`,
-                      width: `${Math.max(((ms(block.end) - ms(block.start)) / span) * 100, 1)}%`,
-                    }}
-                  />
-                ))}
-            </div>
-          </div>
-        ))}
+        <div className="relative h-12 w-full overflow-hidden rounded-lg border border-border bg-surface-sunken">
+          {/* Free/available underneath, so a booked block always paints over it. */}
+          {day.free.map((free) => (
+            <div
+              key={`free-${free.start}`}
+              title={`${t("day.free")} ${clock.format(new Date(free.start))}`}
+              className={`absolute inset-y-0 ${FREE_TONE}`}
+              style={{
+                // `insetInlineStart`, not `left`: the axis runs right-to-left in Arabic, and a
+                // physical side would put every appointment on the wrong end of the day in one
+                // of the two languages. web-logical-properties.spec.ts fails the build on it.
+                insetInlineStart: `${pct(ms(free.start))}%`,
+                width: `${((ms(free.end) - ms(free.start)) / span) * 100}%`,
+              }}
+            />
+          ))}
+
+          {/* Breaks and blocked time. Solid, because "empty" must not mean two things. */}
+          {day.unavailable.map((gap) => (
+            <div
+              key={`gap-${gap.start}`}
+              title={`${t("day.unavailable")} ${clock.format(new Date(gap.start))} – ${clock.format(new Date(gap.end))}`}
+              className={`absolute inset-y-0 ${UNAVAILABLE_TONE}`}
+              style={{
+                insetInlineStart: `${pct(ms(gap.start))}%`,
+                width: `${Math.max(((ms(gap.end) - ms(gap.start)) / span) * 100, 0.5)}%`,
+              }}
+            />
+          ))}
+
+          {/* Hour gridlines, so a block can be read against a clock rather than against the ends. */}
+          {hourTicks.map((tick) => (
+            <div
+              key={`tick-${tick}`}
+              aria-hidden="true"
+              className="absolute inset-y-0 w-px bg-ink-subtle/30"
+              style={{ insetInlineStart: `${pct(tick)}%` }}
+            />
+          ))}
+
+          {/* A block is a button: clicking an appointment opens its detail panel. */}
+          {day.busy.map((block) => (
+            <button
+              type="button"
+              key={block.appointmentId}
+              onClick={() => onOpenAppointment(block.appointmentId)}
+              title={`${clock.format(new Date(block.start))} — ${t(`appointment.status.${block.status}`)}`}
+              className={`absolute inset-y-1 rounded border ${TIMELINE_TONES[block.status]}`}
+              style={{
+                insetInlineStart: `${pct(ms(block.start))}%`,
+                width: `${Math.max(((ms(block.end) - ms(block.start)) / span) * 100, 1)}%`,
+              }}
+            />
+          ))}
+
+          {/*
+            "Where are we now" — the first question asked of a screen that stays open all day.
+            Only drawn when the date being viewed actually contains the current instant, so
+            yesterday and tomorrow do not get a marker at a meaningless position.
+          */}
+          {nowAt !== null && (
+            <div
+              className="absolute inset-y-0 w-0.5 bg-danger"
+              title={t("day.now")}
+              style={{ insetInlineStart: `${pct(nowAt)}%` }}
+            />
+          )}
+        </div>
+
+        {/* Hour labels, under the bar and aligned to the same gridlines. */}
+        <div className="relative mt-1 h-4">
+          {hourTicks.map((tick) => (
+            <span
+              key={`label-${tick}`}
+              className="numeric absolute -translate-x-1/2 text-[11px] text-ink-subtle"
+              style={{ insetInlineStart: `${pct(tick)}%` }}
+            >
+              {clock.format(new Date(tick))}
+            </span>
+          ))}
+        </div>
 
         {/*
-          A legend of the statuses actually on this day, not of all eight. A key listing colours
-          that are not on screen is a puzzle, not a key.
+          The legend lists every colour the bar can draw today — statuses present, plus free and
+          unavailable. A key that omits one of them turns the colour it omits into a puzzle, which
+          is what the grey band would otherwise be.
         */}
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs">
           {ALL_APPOINTMENT_STATUSES.filter((status) =>
@@ -330,9 +451,21 @@ function DayBody({
             </span>
           ))}
           <span className="flex items-center gap-2">
-            <span className="size-3 rounded bg-primary-soft" />
+            <span className={`size-3 rounded ${FREE_TONE} border border-border-strong`} />
             {t("day.summary.free").replace("{n}", String(day.free.length))}
           </span>
+          {day.unavailable.length > 0 && (
+            <span className="flex items-center gap-2">
+              <span className={`size-3 rounded ${UNAVAILABLE_TONE}`} />
+              {t("day.unavailable")}
+            </span>
+          )}
+          {nowAt !== null && (
+            <span className="flex items-center gap-2">
+              <span className="h-3 w-0.5 bg-danger" />
+              {t("day.now")}
+            </span>
+          )}
         </div>
       </Card>
 

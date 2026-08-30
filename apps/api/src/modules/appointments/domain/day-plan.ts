@@ -39,19 +39,39 @@ export function planDay(input: DayPlanInput): DayPlan {
   // day's templates still matter to the *service's fetch*, because a session anchored to `date`
   // is found by looking at `date`'s weekday, while a session running into `date` from the day
   // before belongs to that day and is returned when that day is queried.
-  let windows = union([
+  const open = union([
     ...expandTemplates(templates, date, doctorId),
     ...expandExtraAvailability(exceptions, date, doctorId),
   ]);
 
-  windows = subtract(windows, expandBreaks(templates, breaks, date, doctorId)); // step 4
+  let windows = subtract(open, expandBreaks(templates, breaks, date, doctorId)); // step 4
   windows = subtract(windows, expandBlocks(exceptions, date, doctorId)); // step 5
 
+  /**
+   * The time the clinic is open but the doctor is not available: breaks and BLOCKED/HOLIDAY
+   * exceptions, and nothing else.
+   *
+   * It is derived rather than collected, because `open` minus `working` *is* that set by
+   * definition — whatever the two subtractions above removed. A separately-built list could
+   * disagree with them; this cannot, and a break that stops being subtracted also stops being
+   * drawn, which is the correct coupling.
+   *
+   * It exists because the day view previously had no way to say what an empty stretch meant. A gap
+   * between two working windows renders identically whether the doctor is free or on a break, and
+   * a receptionist cannot tell "available" from "closed" — the screen was never sent the
+   * difference. Clipped to `open` on purpose: time outside working hours entirely is not a break,
+   * it is simply not part of the day.
+   */
+  const unavailableWall = subtract(open, windows);
+
   // Step 7: wall clock -> instants. The only zone-aware lines in the pipeline.
-  const working: Interval[] = windows.map((w) => ({
+  const toInstants = (w: Interval): Interval => ({
     start: resolveBoundary(date, w.start, timezone, "start").getTime(),
     end: resolveBoundary(date, w.end, timezone, "end").getTime(),
-  }));
+  });
+
+  const working: Interval[] = windows.map(toInstants);
+  const unavailable: Interval[] = unavailableWall.map(toInstants);
 
   // Step 8: what is taken, in instant space. Wall clock is ambiguous for one hour each autumn —
   // two appointments an hour apart read as the same local time — so subtracting there would
@@ -75,7 +95,7 @@ export function planDay(input: DayPlanInput): DayPlan {
     busy.map((b) => ({ start: b.start.getTime(), end: b.end.getTime() })),
   );
 
-  return { working, busy, free };
+  return { working, busy, free, unavailable };
 }
 
 const byId = (a: { id: string }, b: { id: string }): number =>

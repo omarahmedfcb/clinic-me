@@ -38,6 +38,14 @@ export interface DayDescription {
   busy: DayBusyBlock[];
   free: { start: string; end: string }[];
   /**
+   * Breaks and BLOCKED/HOLIDAY time inside the clinic's open hours.
+   *
+   * Without this the timeline could not say why a stretch was empty: `working` is computed after
+   * breaks are subtracted, so a break is indistinguishable from free time on screen. The server
+   * derives it as open-minus-working, so it cannot disagree with what was actually removed.
+   */
+  unavailable: { start: string; end: string }[];
+  /**
    * Working time exists but none of it is free.
    *
    * The server computes this rather than the screen inferring it from `free.length === 0`, because

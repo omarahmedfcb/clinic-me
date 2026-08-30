@@ -52,7 +52,7 @@ these were built in Phase 2 specifically so this phase would not have to.
 | **The walk-in source** | `AppointmentSource.WALK_IN` exists. `ARCHITECTURE.md`: "a walk-in still creates an appointment row, so every visit has an appointment. This keeps the queue model uniform." |
 | **History** | `appointment_events` is append-only (D5) and already records `from_status`/`to_status`/`actor_user_id`. Every queue action writes one. |
 | **The non-human actor** | `system_actor_id()` exists as a real seeded row that cannot log in. The nightly job has an actor without inventing one. |
-| **Status colours** | Ruled 2026-08-29, `PHASE-2.md` §17. `ARRIVED`, `WAITING` and `IN_CONSULTATION` are already coloured and already unreachable — this phase is what makes them reachable. |
+| **Status colours** | Ruled 2026-08-29, `PHASE-2.md` §18. `ARRIVED`, `WAITING` and `IN_CONSULTATION` are already coloured and already unreachable — this phase is what makes them reachable. |
 | **Permissions** | `appointments.write` is FULL for OWNER, ADMIN, DOCTOR and RECEPTIONIST, which matches `ARCHITECTURE.md`'s "Check-in / queue actions ✓ ✓ ✓ ✓". Q13 asks whether queue actions should share that permission or get their own. |
 
 **One contradiction, now fixed.** `ARCHITECTURE.md`'s locked-decisions table said "Server-Sent
@@ -230,9 +230,29 @@ someone is in the room.
 for absence only once the clinic was **actually ready for them**, not once the appointment book says
 so.
 
-The caller computes the reference instant and passes it in, keeping `domain/` pure. This changes
-nothing about `transition()`'s shape: `now`, `scheduledStart` and `noShowGraceMinutes` are already
-parameters, which is precisely why the function does not have to change to accommodate this.
+The caller computes the reference instant and passes it in, keeping `domain/` pure.
+
+**Correction, 2026-08-30 — this ruling was wrong about the code.** It originally claimed the change
+"changes nothing about `transition()`'s shape", on the grounds that `now`, `scheduledStart` and
+`noShowGraceMinutes` were already parameters. Building it disproved that: `TransitionContext` gains
+an optional **`graceReference`**, and the NO_SHOW branch measures grace from it, falling back to
+`scheduledStart` when it is absent.
+
+The alternative — having the queue pass the readiness instant *in* as `scheduledStart` — would
+indeed have needed no code change, and was rejected. It would leave a parameter named
+`scheduledStart` holding something that is not the scheduled start, so every later reader of
+`transition()` would be misled by a field name, and the refusal message would say "scheduled start
+plus 30 minutes" about an instant that was neither. A named optional field costs one line and tells
+the truth; the refusal text now names which reference it used.
+
+**The change is backward-compatible**: `graceReference` is optional and defaults to
+`scheduledStart`, so every pre-existing caller behaves exactly as before, which the unchanged
+appointment tests demonstrate.
+
+Recorded here rather than absorbed because `§7`'s Definition of Done requires it: *"`transition()`
+unchanged … any change to the state machine is a finding to report, not a routine edit."* This is
+that report. The state machine's **matrix** is untouched — no edge was added, removed or
+re-targeted; what changed is where one existing guard reads its reference instant from.
 
 Under Q8 this governs which candidates appear on a list a human reviews rather than who gets marked
 automatically, so the stakes are lower — but a list full of patients who are visibly present is a
@@ -417,3 +437,25 @@ Stated because a flagged question costs five minutes.
 - **The estimate.** `ARCHITECTURE.md` says 2–3 weeks. Given that the state machine, the four queue
   timestamps and the grace column already exist, and that §5 is now empty, this should be smaller.
   Said as an expectation, not a promise.
+
+---
+
+## 10. Where things stand — 2026-08-29
+
+For a session starting cold. **Run `gh pr list` and `git branch -r` first anyway** — this paragraph
+is a snapshot and branches outlive snapshots.
+
+**Done and on `develop`:** Phase 2 complete except the founder's visual review of the schedule
+editor and the day view. This document, ruled.
+
+**Done and awaiting merge:** `feature/queue-service` — checkpoint 3. The queue service, the two
+pure domain functions (ordering, no-show candidacy), and their tests. CI green. No HTTP, no UI.
+
+**Next:** checkpoint 4, the endpoints — `/queue/today`, the four `PATCH` moves, `/no-shows/pending`
+— plus tenant-isolation and permission tests. Then the queue screen, which is a founder review.
+
+**Not yet started:** walk-in registration (§6, checkpoint 6) and the today dashboard (checkpoint 7).
+
+**Carried, and the one to read first:** `PHASE-2.md` §17 — `bookAppointment` throws instead of
+returning `SLOT_TAKEN` about one run in ten. Open, reproducing, and on the path a real clinic hits
+when two receptionists book at once. The next red run on that spec is the starting point.

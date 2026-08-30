@@ -54,6 +54,18 @@ export interface TransitionContext {
   scheduledStart?: Date;
   /** From `tenants.no_show_grace_minutes`. §9's "clinic-configurable, default 30 min". */
   noShowGraceMinutes?: number;
+  /**
+   * The instant the grace period runs from, when it is not the appointment's own start.
+   *
+   * `PHASE-3.md` Q9: a patient is absent only once the clinic was *ready* for them, so the queue
+   * passes the later of `scheduledStart` and that doctor's last consultation end. Optional and
+   * defaulting to `scheduledStart`, so every existing caller behaves exactly as before.
+   *
+   * It is a named field rather than the caller quietly passing a readiness instant as
+   * `scheduledStart`, which would have needed no code change at all and would have left the
+   * parameter lying about what it holds.
+   */
+  graceReference?: Date;
 }
 
 export type TransitionRefusalReason =
@@ -144,14 +156,19 @@ export function transition(
           "caller that also has to remember it.",
       };
     }
-    const eligibleAt = scheduledStart.getTime() + noShowGraceMinutes * 60_000;
+    const reference = context.graceReference ?? scheduledStart;
+    const eligibleAt = reference.getTime() + noShowGraceMinutes * 60_000;
     if (now.getTime() < eligibleAt) {
+      const from =
+        context.graceReference === undefined
+          ? "scheduled start"
+          : "the later of scheduled start and the doctor becoming free";
       return {
         ok: false,
         reason: "GRACE_PERIOD_NOT_ELAPSED",
         detail:
           `Not markable as NO_SHOW until ${new Date(eligibleAt).toISOString()} ` +
-          `(scheduled start plus ${noShowGraceMinutes} minutes).`,
+          `(${from}, plus ${noShowGraceMinutes} minutes).`,
       };
     }
   }

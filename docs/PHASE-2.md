@@ -334,7 +334,7 @@ Phase 2 is complete when **all** of these are true. Not most.
 - [x] A post-midnight slot belongs to the session that began it, not to the calendar day it falls in — asserted for both DST dates and for an ordinary week (Q8b)
 - [x] Boot fails if `Africa/Cairo` resolves to UTC — `assertTimezoneDataAvailable()`, called before any port is bound. Two branches, because either alone is passable: a runtime resolving the zone to UTC, and one reporting the same offset in January and July. A container serving wrong times is worse than one that will not start
 - [x] `constraintOccupies` verified against the live constraint predicate read from Postgres — `pg_get_constraintdef()` supplies the `WHERE` tail, **Postgres evaluates it** over every status × `allow_overlap` pair, and the truth table is compared with the TypeScript one. Proven by breaking both sides: dropping `NO_SHOW` from the TypeScript set failed 2 of 3, and rewriting the SQL to `status <> 'CANCELLED'` failed the same 2. **This establishes that the two predicates agree, not that the constraint is right** — the exclusion key is asserted by a separate check, added after a wrong constraint passed this one (§4/Q16)
-- [x] Concurrency test: N parallel bookings, exactly one winner, losers get 409 — `booking-concurrency.integration.spec.ts`, 8 in flight. Losers are asserted to fail for the *right* reason (`SLOT_TAKEN`), and a second test books a different slot so a constraint that rejected everything could not pass. **Correction, 2026-08-29: this line said “stable over three consecutive runs”, and that was true when measured and is not true in general.** The test fails intermittently — roughly one local run in ten, and once on CI (run 33256221701) — with `bookAppointment` *throwing* instead of returning `SLOT_TAKEN`, which cascades into the two tests that depend on its row. The cause is not yet known: it was not reproduced in 26 further local runs and the original failures carried no error detail, because `Promise.all` reported only the await. The test now uses `Promise.allSettled` and asserts on the thrown errors as data, so the next occurrence names its own cause. **Open defect, not a flaky test to re-run** — booking is specified never to throw here.
+- [x] Concurrency test: N parallel bookings, exactly one winner, losers get 409 — `booking-concurrency.integration.spec.ts`, 8 in flight. Losers are asserted to fail for the *right* reason (`SLOT_TAKEN`), and a second test books a different slot so a constraint that rejected everything could not pass. **This line said “stable over three consecutive runs”; that was true when measured and is not true in general — see §17, an open defect where booking *throws* instead of refusing, roughly one run in ten.** The tick stands for the property being tested, not for the suite being reliable.
 - [x] A doctor cannot read or edit another doctor's schedule — 404, tested on the query. `schedules-own-scope.integration.spec.ts` asserts *indistinguishability*: a colleague's id and an id that never existed return identical responses. Proven by deleting the membership comparison — 11 passed → 2 failed → 11 passed. This closes PHASE-1's carried-forward item 2
 - [x] Slot token: forged, expired and foreign-tenant tokens rejected; body values ignored in favour of the token's — `slot-token.spec.ts`, including an edited payload with the original signature, and a valid token presented for another tenant
 - [x] `SLOT_TOKEN_SECRET` in `.env.example`, `docs/SETUP.md` and `docs/DEPLOY.md` — and in `ci.yml` and the `run-without-dotenv` CI-parity list, without which the integration suite passes locally and cannot load on CI
@@ -695,7 +695,70 @@ Four rulings: the notifiable set (particularly whether `NO_SHOW` belongs), the a
 
 ---
 
-## 17. Status colours — ruled 2026-08-29
+## 17. OPEN DEFECT — `bookAppointment` sometimes throws instead of returning `SLOT_TAKEN`
+
+**Found 2026-08-29. Unresolved. This is not test flakiness and must not be re-run away.**
+
+### Why this one matters more than its failure rate suggests
+
+It sits on **the exact path a real clinic hits when two receptionists book at once.** Losing that
+race is designed behaviour: the loser is supposed to get `SLOT_TAKEN`, which the controller maps to
+409 and which reads as "that time was just taken, ask again". When `bookAppointment` throws
+instead, the loser gets an unhandled error — **a 500, telling a receptionist the system is broken
+when in fact the world merely moved on.**
+
+That is the whole reason `SLOT_TAKEN` exists as a value rather than an exception, and this defect
+defeats it intermittently. A clinic will meet it on a busy morning, which is precisely when nobody
+can afford to wonder whether the system is down.
+
+### What is known
+
+- **It reproduces.** Roughly **one run in ten** locally, and once on CI —
+  [run 33256221701](https://github.com/amirra7al-gif/clinic-os/actions/runs/33256221701), on a
+  **docs-only branch**, against code that had passed the identical suite an hour earlier
+  (run 33255504626). Nothing in that diff touches booking, which is what rules out a regression and
+  establishes the failure as pre-existing and intermittent.
+- **The shape.** `Promise.all` over N concurrent `bookAppointment` calls **rejects**, rather than
+  resolving with one winner and N-1 refusals. So at least one call threw an error that
+  `isDoubleBookingViolation()` did not recognise.
+- **The cascade.** Two later tests in the same file depend on the row the first one creates, so a
+  single throw fails three tests. The count in a red run is not three independent problems.
+- **What it is not.** The ordinary `23P01` path is confirmed working: forcing the throw branch
+  prints `PrismaClientKnownRequestError` / `P2039` with
+  `meta.driverAdapterError.cause.code = "23P01"` and the constraint name, which
+  `isDoubleBookingViolation()` matches correctly. **Whatever fires here is a different error
+  shape** — a serialization failure, a deadlock, a pool or connection error under load are the
+  candidates, none of them yet observed.
+
+### Why it is not diagnosed yet, and what was done about that
+
+The original failures carried **no error detail at all**: under `Promise.all`, jest reported only
+the `await` on the line and nothing about what was thrown. Twenty-six further local runs produced
+no reproduction and therefore no information.
+
+So the test was changed to stop losing the evidence. `booking-concurrency.integration.spec.ts` now
+uses `Promise.allSettled` and asserts on the rejections **as data** — name, code, message and meta
+— so the next occurrence names its own cause instead of costing another afternoon. Verified by
+deliberately forcing the throw path and confirming the assertion prints the full error including
+the SQLSTATE, then reverting.
+
+**The next red run on this spec is the fix's starting point.** Read its assertion output first; do
+not re-run the suite until it goes green.
+
+### What must not be done
+
+- **Do not add a retry.** Retrying a booking that may already have succeeded is how a patient gets
+  two appointments.
+- **Do not widen `isDoubleBookingViolation()` to catch more error shapes.** It is deliberately
+  narrow — §12/D23 — because reporting an unrelated constraint failure to a patient as "that time
+  was just taken" is a confident lie. Widen it only to a shape that has actually been observed and
+  understood.
+- **Do not mark the test skipped or retried to get CI green.** The signal is the only thing
+  currently pointing at the defect.
+
+---
+
+## 18. Status colours — ruled 2026-08-29
 
 ```
 BOOKED           amber            not yet confirmed

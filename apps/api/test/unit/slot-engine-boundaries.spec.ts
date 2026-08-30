@@ -340,6 +340,53 @@ describe("slot engine boundaries", () => {
     });
 
     /**
+     * Breaks and blocked time have to reach the screen, not merely be subtracted from it.
+     *
+     * `working` is computed *after* both are removed, so a break leaves an ordinary-looking gap
+     * between two working windows. On the day view that gap renders identically to free time, and
+     * a receptionist cannot tell "the doctor is available" from "the doctor is at lunch" — the
+     * screen was never sent the difference. Asserted here rather than left to the calendar,
+     * because the omission is invisible: the bar looks finished either way.
+     */
+    it("returns breaks as unavailable time, not merely as a gap in working", () => {
+      const day = describeDay(world);
+
+      // 11:00–11:30 Cairo, the break in `world`. September is +03.
+      expect(
+        day.unavailable.map((u) => [u.start.toISOString(), u.end.toISOString()]),
+      ).toContainEqual(["2026-09-01T08:00:00.000Z", "2026-09-01T08:30:00.000Z"]);
+
+      // And it is genuinely not working time — the two must not overlap.
+      for (const u of day.unavailable) {
+        for (const w of day.working) {
+          expect(u.start.getTime() >= w.end.getTime() || u.end.getTime() <= w.start.getTime()).toBe(
+            true,
+          );
+        }
+      }
+    });
+
+    it("returns BLOCKED time as unavailable too", () => {
+      const day = describeDay({
+        ...world,
+        exceptions: [
+          {
+            id: "x",
+            doctorId: "d1",
+            date: TUESDAY,
+            type: "BLOCKED",
+            startTime: "12:00",
+            endTime: "13:00",
+          },
+        ],
+      });
+
+      expect(
+        day.unavailable.map((u) => [u.start.toISOString(), u.end.toISOString()]),
+      ).toContainEqual(["2026-09-01T09:00:00.000Z", "2026-09-01T10:00:00.000Z"]);
+    });
+
+    /**
      * The claim the day view's colour map is written against: there is no such thing as a
      * CANCELLED or NO_SHOW block. Both release the slot, so the timeline can never show the red
      * pair — which is why the strike-through that tells them apart lives on the badge in a list.
