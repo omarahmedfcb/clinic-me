@@ -6,6 +6,7 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
+import { QueuePage } from "../queue/QueuePage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
@@ -175,6 +176,8 @@ export function AppShell() {
         <main className="flex-1 p-6">
           {path === "/day" ? (
             <DayViewPage />
+          ) : path === "/queue" ? (
+            <QueuePage />
           ) : path === "/schedules" ? (
             <SchedulesPage />
           ) : (

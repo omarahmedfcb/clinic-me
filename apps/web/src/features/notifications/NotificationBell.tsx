@@ -6,6 +6,7 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { setSoundEnabled, soundEnabled } from "./sound-preference.ts";
 import { notificationSound } from "./sound.ts";
+import { NOTIFICATION_POLL_MS } from "../../lib/polling.ts";
 
 /**
  * The notification bell: an unread count, a dropdown of recent items, and mark-as-read.
@@ -43,7 +44,8 @@ interface NotificationItem {
   read: boolean;
 }
 
-const POLL_MS = 15_000;
+
+const POLL_MS = NOTIFICATION_POLL_MS;
 
 export function NotificationBell() {
   const { t, locale } = useLocale();

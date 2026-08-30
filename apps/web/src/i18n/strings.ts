@@ -235,6 +235,55 @@ const AR = {
   "common.loading": "جارٍ التحميل",
   "common.search": "بحث",
   "common.required": "مطلوب",
+
+  // ---- the queue ---------------------------------------------------------------------------
+  // PHASE-3.md checkpoint 5. Reception's screen for the whole day.
+  "queue.title": "طابور اليوم",
+  "queue.subtitle": "المرضى الموجودون في العيادة الآن",
+  "queue.empty.title": "لا أحد في الطابور",
+  "queue.empty.body": "المرضى يظهرون هنا بعد تسجيل الوصول",
+  "queue.loadFailed": "تعذّر تحميل الطابور",
+  "queue.retry": "حاول مرة أخرى",
+  "queue.waitingFor": "منتظر منذ {minutes} دقيقة",
+  "queue.notArrived": "لم يصل بعد",
+  "queue.walkIn": "بدون موعد",
+  "queue.scheduledAt": "الموعد {time}",
+  "queue.noDoctor": "بدون طبيب محدد",
+
+  // The four moves. Verbs, because each one is a button a receptionist presses.
+  "queue.action.checkIn": "سجّل الوصول",
+  "queue.action.start": "ابدأ الكشف",
+  "queue.action.complete": "أنهِ الكشف",
+  "queue.action.noShow": "لم يحضر",
+  "queue.action.working": "جارٍ…",
+
+  // Refusals, written for a receptionist. Q2: the actor and the new state, never a status code —
+  // "ILLEGAL_TRANSITION from IN_CONSULTATION" is true and useless at a reception desk.
+  // Each says what is now true of the patient, in the words reception would use. Deliberately
+  // NOT "{actor} moved it": `movedBy` is a user id, the doctors list carries no user id, and
+  // saying "Dr Hisham started the consultation" when a receptionist clicked start would attribute
+  // the action to the wrong person. Naming the doctor the patient is *with* is both human and true.
+  "queue.moved.ARRIVED": "هذا المريض سجّل وصوله بالفعل",
+  "queue.moved.WAITING": "هذا المريض في الانتظار بالفعل",
+  "queue.moved.IN_CONSULTATION": "المريض الآن في الكشف مع {doctor}",
+  "queue.moved.COMPLETED": "انتهى كشف هذا المريض بالفعل",
+  "queue.moved.CANCELLED": "هذا الموعد ملغي",
+  "queue.moved.NO_SHOW": "هذا المريض مسجّل أنه لم يحضر",
+  "queue.moved.BOOKED": "هذا الموعد رجع إلى: محجوز",
+  "queue.moved.CONFIRMED": "هذا الموعد مؤكد ولم يسجّل وصوله بعد",
+  "queue.refusal.movedOn.plain": "شخص آخر عدّل هذا المريض. تم تحديث الشاشة",
+  "queue.refusal.refusedPlain": "لا يمكن تنفيذ هذا الإجراء على هذا المريض الآن",
+  "queue.refusal.gone": "هذا الموعد لم يعد موجودًا",
+  "queue.refusal.error": "تعذّر تنفيذ الإجراء. حاول مرة أخرى",
+  "queue.refusal.suffix": "تم تحديث الشاشة",
+
+  // The no-show list. Q8: it proposes, a human confirms. Never automatic.
+  "queue.noShow.title": "مرضى لم يحضروا؟",
+  "queue.noShow.subtitle": "مضى وقت السماح ولم يسجّلوا الوصول. راجع كل حالة قبل التأكيد",
+  "queue.noShow.empty": "لا توجد حالات تحتاج مراجعة",
+  "queue.noShow.since": "كان يمكن تسجيله منذ {time}",
+  "queue.noShow.confirm": "أكّد: لم يحضر",
+  "queue.noShow.warning": "تأكد أن المريض ليس في صالة الانتظار قبل التأكيد",
 } as const satisfies Record<string, string>;
 
 export type TranslationKey = keyof typeof AR;
@@ -308,6 +357,46 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "common.loading": "Loading",
   "common.search": "Search",
   "common.required": "Required",
+
+  // ---- the queue ---------------------------------------------------------------------------
+  "queue.title": "Today's queue",
+  "queue.subtitle": "Patients in the clinic right now",
+  "queue.empty.title": "Nobody in the queue",
+  "queue.empty.body": "Patients appear here once they are checked in",
+  "queue.loadFailed": "Could not load the queue",
+  "queue.retry": "Try again",
+  "queue.waitingFor": "Waiting {minutes} min",
+  "queue.notArrived": "Not arrived yet",
+  "queue.walkIn": "Walk-in",
+  "queue.scheduledAt": "Appointment {time}",
+  "queue.noDoctor": "No doctor assigned",
+
+  "queue.action.checkIn": "Check in",
+  "queue.action.start": "Start consultation",
+  "queue.action.complete": "Complete",
+  "queue.action.noShow": "No-show",
+  "queue.action.working": "Working…",
+
+  "queue.moved.ARRIVED": "This patient is already checked in",
+  "queue.moved.WAITING": "This patient is already waiting",
+  "queue.moved.IN_CONSULTATION": "This patient is now in consultation with {doctor}",
+  "queue.moved.COMPLETED": "This patient's consultation is already finished",
+  "queue.moved.CANCELLED": "This appointment is cancelled",
+  "queue.moved.NO_SHOW": "This patient is recorded as a no-show",
+  "queue.moved.BOOKED": "This appointment is back to booked",
+  "queue.moved.CONFIRMED": "This appointment is confirmed and not checked in yet",
+  "queue.refusal.movedOn.plain": "Somebody else changed this patient. The screen has been updated",
+  "queue.refusal.refusedPlain": "That action is not possible for this patient right now",
+  "queue.refusal.gone": "This appointment no longer exists",
+  "queue.refusal.error": "The action could not be completed. Try again",
+  "queue.refusal.suffix": "the screen has been updated",
+
+  "queue.noShow.title": "Patients who may not have come?",
+  "queue.noShow.subtitle": "Past the grace period with no check-in. Review each one before confirming",
+  "queue.noShow.empty": "Nothing needs reviewing",
+  "queue.noShow.since": "Could have been marked since {time}",
+  "queue.noShow.confirm": "Confirm: no-show",
+  "queue.noShow.warning": "Check the patient is not in the waiting room before confirming",
 
   "appointment.status.BOOKED": "Booked",
   "appointment.status.CONFIRMED": "Confirmed",
