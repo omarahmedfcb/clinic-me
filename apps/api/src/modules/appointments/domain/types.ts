@@ -175,6 +175,14 @@ export interface DayPlan {
   busy: BusyBlock[];
   /** `working` minus `busy`. What slots are cut from. */
   free: Interval[];
+  /**
+   * Open hours the doctor is *not* available for: breaks and BLOCKED/HOLIDAY exceptions.
+   *
+   * Never cut into slots — it is the opposite of `working`. It exists so a calendar can say why a
+   * stretch is empty, which `working`/`free` alone cannot: a gap between two working windows looks
+   * the same whether the doctor is free or at lunch.
+   */
+  unavailable: Interval[];
 }
 
 export interface GenerateSlotsInput extends DayPlanInput {
