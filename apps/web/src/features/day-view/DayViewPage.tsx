@@ -10,6 +10,7 @@ import {
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { isDoctorRole, ownDoctorId } from "../auth/own-doctor.ts";
 import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
 import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { loadDay, type DayDescription } from "./day-view-api.ts";
@@ -105,7 +106,7 @@ const addDays = (date: string, days: number): string => {
 
 export function DayViewPage() {
   const { t, locale } = useLocale();
-  const { authFetch } = useSession();
+  const { authFetch, me } = useSession();
 
   const [doctors, setDoctors] = useState<DoctorSummary[] | null>(null);
   const [doctorId, setDoctorId] = useState<string | null>(null);
@@ -116,6 +117,9 @@ export function DayViewPage() {
   /** Which appointment's detail panel is open. Null closes it. */
   const [openId, setOpenId] = useState<string | null>(null);
 
+  const selected = (doctors ?? []).find((d) => d.id === doctorId) ?? null;
+  const ownDoctorLabel = selected === null ? null : `${selected.title} ${selected.fullName} — ${selected.specialty}`;
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -123,7 +127,10 @@ export function DayViewPage() {
         const list = await loadDoctors(authFetch);
         if (cancelled) return;
         setDoctors(list);
-        setDoctorId((current) => current ?? list[0]?.id ?? null);
+        // A doctor is pinned to themselves; only reception/admin/owner default to "the first
+        // doctor in the list". Falling back to list[0] for a doctor is exactly the bug this fixes.
+        const pinned = isDoctorRole(me) ? ownDoctorId(me, list) : null;
+        setDoctorId((current) => (isDoctorRole(me) ? pinned : (current ?? list[0]?.id ?? null)));
       } catch {
         if (!cancelled) setFailed(true);
       } finally {
@@ -191,16 +198,24 @@ export function DayViewPage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-3 print:hidden">
+        {/* A doctor account is one doctor, so it gets a label, not a picker. See own-doctor.ts. */}
         <div className="w-72">
-          <Select
-            label={t("day.doctor")}
-            value={doctorId ?? ""}
-            onChange={(event) => setDoctorId(event.target.value)}
-            options={(doctors ?? []).map((d) => ({
-              value: d.id,
-              label: `${d.title} ${d.fullName} — ${d.specialty}`,
-            }))}
-          />
+          {isDoctorRole(me) ? (
+            <div>
+              <span className="block text-sm font-medium text-ink-muted">{t("day.doctor")}</span>
+              <p className="mt-1 text-sm">{ownDoctorLabel ?? "—"}</p>
+            </div>
+          ) : (
+            <Select
+              label={t("day.doctor")}
+              value={doctorId ?? ""}
+              onChange={(event) => setDoctorId(event.target.value)}
+              options={(doctors ?? []).map((d) => ({
+                value: d.id,
+                label: `${d.title} ${d.fullName} — ${d.specialty}`,
+              }))}
+            />
+          )}
         </div>
 
         <div className="w-44">

@@ -74,6 +74,38 @@ branch whose name overlaps the current task, and a migration or `prisma/sql/` nu
 claimed on an unmerged branch. Any of those is a question for the founder before writing code, not
 something to resolve by picking one silently.
 
+**Session status comes from `gh pr list` and `git log`. From nothing else.** Not from a phase
+document's status section, and **not from the founder's recollection, including his own account of
+where the last session stopped.** Both are to be treated as claims to check, never as a brief to
+act on.
+
+The first half of that rule was already learned: `PHASE-3.md` §10 sent a session to open an
+already-merged pull request and rebuild two finished checkpoints, and the section is now deleted
+rather than corrected. The second half was learned on 1 September 2026, and it is the founder's own
+ruling on himself.
+
+That morning he opened a session with an ordered summary of where work stopped and a pointer to
+`SCHEMA-DECISIONS.md` D22 for an approved patient-transfer design. Checked against the repository:
+D22 is *"`tenants` is scoped by neither layer"*, the decisions document ends at D23, and the word
+"transfer" appeared nowhere in the project except `BANK_TRANSFER` and a PDPL note. Of the three
+items he listed as queued, the first was half-merged with its actual root cause sitting uncommitted,
+the second was uncommitted work in a dirty tree he believed he had just pulled, and the third had no
+written existence at all — no document, no code, no commit, no branch.
+
+None of that was carelessness. He works ten to fifteen hours a week across sessions that share no
+context, so his recollection drifts for exactly the same structural reason a dated status section
+does — and it carries more authority, which makes it more dangerous, not less. **His words: "you're
+right, and it's the second time."**
+
+So: verify, then report precisely what the repository does and does not contain, quoting what a
+cited reference actually says. Say it plainly — a soft "I couldn't quite find it" invites the reply
+"look harder", when the finding is that the thing is not there. A dirty working tree when he says he
+has just pulled is itself a signal that his model and the machine have diverged.
+
+This never means refusing his scope decisions. Whether a requirement belongs in a phase is his call
+and he can add one at any time; what cannot be taken on trust is a claim that some artefact already
+exists. Scope is a decision. Status is a fact, and facts get checked.
+
 ---
 
 ## Browser testing
@@ -133,3 +165,23 @@ If you hit technical debt, an ambiguity in the spec, or a decision that should b
 - `docs/ARCHITECTURE.md` — full design, schema, state machines, security model
 - `docs/PRICING.md` — commercial model (context, not implementation)
 - `docs/PHASE-*.md` — scope and Definition of Done per phase
+
+**No phase document carries a status section.** No "Where things stand", no "current state", no
+dated snapshot of what is done and what is next — in any `docs/PHASE-*.md`. Status is read from `gh
+pr list` and `git log`, which the session-start rule already requires and which cannot go stale.
+
+A snapshot is a second copy of a fact git holds authoritatively, and nothing keeps the copy honest.
+`PHASE-3.md` §10 was written on 29 August 2026 and was wrong the next morning — PR #28 merged three
+checkpoints it described as one-merged-one-next. On 31 August a session was briefed from it and
+instructed to open an already-merged pull request and rebuild two finished checkpoints; the
+mandatory branch check was the only thing that caught it. The section even carried the caveat
+"branches outlive snapshots", which did not help: **a document that admits it might be wrong is
+still read as true.** So the fix is deletion, not a warning label and not a correction — correcting
+it just resets the clock on the same failure.
+
+Phase documents hold what git cannot: scope, rulings and their reasons, the Definition of Done, and
+open questions. Those are decisions, and decisions do not go stale when a branch merges.
+
+**Tick a Definition of Done box only against evidence you actually have.** Leave the rest unticked.
+An unticked box costs nothing; a wrongly ticked one is indistinguishable from a verified one and is
+exactly how a finished thing gets rebuilt and an unfinished one gets shipped.

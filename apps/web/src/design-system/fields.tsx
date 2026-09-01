@@ -171,7 +171,7 @@ export function SearchField({ label = "بحث", placeholder = "ابحث بالا
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
-      <span className="pointer-events-none absolute inset-inline-start-0 inset-block-0 flex items-center ps-3 text-ink-subtle">
+      <span className="pointer-events-none absolute start-0 inset-y-0 flex items-center ps-3 text-ink-subtle">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <circle cx="7" cy="7" r="4.75" stroke="currentColor" strokeWidth="1.5" />
           <path d="m10.6 10.6 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

@@ -40,12 +40,33 @@ const CLASS_RULES: ReadonlyArray<{ pattern: RegExp; use: string }> = [
   { pattern: /^border-[lr]($|-)/, use: "border-s-* / border-e-*" },
   { pattern: /^rounded-([lr]|[tb][lr])($|-)/, use: "rounded-s-* / rounded-e-*" },
   { pattern: /^float-(left|right)$/, use: "float-start / float-end" },
+  /**
+   * The opposite mistake, and a worse one. `inset-inline-start-0` *looks* more logical than
+   * `start-0` and reads as if it were the more correct spelling -- but Tailwind has no such
+   * utility, so it compiles to nothing at all and the element silently keeps `position: fixed`
+   * with every offset left at `auto`.
+   *
+   * That is what put the appointment detail drawer off-screen: it was in the DOM, fully populated,
+   * with no CSS placing it, so clicking a patient produced a dimmed page and no panel. A physical
+   * side is at least *visible* when wrong; this failure renders nothing and looks like a blank
+   * screen or a data-loading bug, which is where the debugging time went.
+   *
+   * The advice this very file used to give ("use inset-inline-start / inset-inline-end") is how
+   * the wrong spelling got written in the first place -- correct as a CSS property name, wrong as
+   * a class -- so the LINE_RULES wording below now says which of the two it means.
+   */
+  {
+    // Value guard, same reason as the left-/right- rule above: prose naming the wrong spelling
+    // ("not `inset-inline-start-*`") must not trip the rule that exists to describe it.
+    pattern: /^inset-(inline|block)(-(start|end))?-(\d|\[|\.|full$|auto$|px$)/,
+    use: "start-* / end-* / inset-x-* / inset-y-* / top-* / bottom-* — Tailwind has no inset-inline-*/inset-block-* utility, so that spelling generates no CSS",
+  },
 ];
 
 /** Physical CSS declarations, and the JSX style-object spellings of the same thing. */
 const LINE_RULES: ReadonlyArray<{ pattern: RegExp; use: string }> = [
   { pattern: /(^|[\s;{])(margin|padding|border)-(left|right)\s*:/, use: "the -inline-start / -inline-end form" },
-  { pattern: /(^|[\s;{])(left|right)\s*:/, use: "inset-inline-start / inset-inline-end" },
+  { pattern: /(^|[\s;{])(left|right)\s*:/, use: "the inset-inline-start / inset-inline-end CSS properties in a stylesheet, or the start-* / end-* utilities in a className" },
   { pattern: /\b(margin|padding|border)(Left|Right)\b/, use: "the InlineStart / InlineEnd form" },
   { pattern: /text-align\s*:\s*(left|right)\b/, use: "text-align: start / end" },
   // `background-position` has no logical keyword at all, so any left/right in one is unfixable in

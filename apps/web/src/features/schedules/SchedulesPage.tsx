@@ -6,6 +6,7 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
+import { isDoctorRole, ownDoctorId } from "../auth/own-doctor.ts";
 import { downloadCsv, downloadFile } from "./download.ts";
 import { scheduleToCsv } from "./export-spreadsheet.ts";
 import { ExceptionList } from "./ExceptionList.tsx";
@@ -121,7 +122,9 @@ export function SchedulesPage() {
         const list = await loadDoctors(authFetch);
         if (cancelled) return;
         setDoctors(list);
-        setDoctorId((current) => current ?? list[0]?.id ?? null);
+        // Pinned for a doctor, first-in-list for reception/admin/owner. See own-doctor.ts.
+        const pinned = isDoctorRole(me) ? ownDoctorId(me, list) : null;
+        setDoctorId((current) => (isDoctorRole(me) ? pinned : (current ?? list[0]?.id ?? null)));
       } catch {
         if (!cancelled) setLoadFailed(true);
       } finally {
@@ -393,13 +396,23 @@ export function SchedulesPage() {
         </div>
       </div>
 
+      {/* A doctor account is one doctor, so it gets a label, not a picker. See own-doctor.ts. */}
       <div className="w-72 print:hidden">
-        <Select
-          label={t("schedules.doctor.label")}
-          value={doctorId ?? ""}
-          onChange={(event) => setDoctorId(event.target.value)}
-          options={doctors.map((d) => ({ value: d.id, label: `${d.title} ${d.fullName} — ${d.specialty}` }))}
-        />
+        {isDoctorRole(me) ? (
+          <div>
+            <span className="block text-sm font-medium text-ink-muted">{t("schedules.doctor.label")}</span>
+            <p className="mt-1 text-sm">
+              {doctor === null ? "—" : `${doctor.title} ${doctor.fullName} — ${doctor.specialty}`}
+            </p>
+          </div>
+        ) : (
+          <Select
+            label={t("schedules.doctor.label")}
+            value={doctorId ?? ""}
+            onChange={(event) => setDoctorId(event.target.value)}
+            options={doctors.map((d) => ({ value: d.id, label: `${d.title} ${d.fullName} — ${d.specialty}` }))}
+          />
+        )}
       </div>
 
       {/* Printed sheets need to say whose schedule they are; on screen the header already does. */}

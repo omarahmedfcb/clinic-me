@@ -19,6 +19,17 @@ The screen a receptionist has open all day, and the state changes that move a pa
 - **No-show marking** — the manual action, the nightly job, and the grace period that already has a
   column (`tenants.no_show_grace_minutes`, default 30).
 - **The today dashboard** — the landing screen for reception.
+- **The patient detail screen** (`/patients/:id`) — identity, contact, visit history metadata,
+  appointment history and outstanding balance. **Added 2026-09-01 by founder ruling.** His reason:
+  *"a queue you can't click through from is a list, not a workflow"*, and reception hits that wall
+  on day one. Tight by ruling: **no editing, no clinical content, no attachments.** Scope and the
+  two boundary requirements are Q18.
+- **Patient transfers** — moving a patient's care from one doctor to another, and what the
+  receiving doctor may then read. **Added 2026-09-01 by founder ruling**, after this document was
+  written: *"transfers ARE in Phase 3 ... the document was written before the requirement existed,
+  and it's the document that's out of date, not the requirement."* The two amendments he attached
+  are recorded as Q16 and Q17. The rest of the design is **not** recorded anywhere and is the
+  blocking question in §9.
 
 ## 2. Out of scope
 
@@ -36,6 +47,13 @@ with no visit row. What ships here is the transition, not the clinical content.
 today's revenue, outstanding balance — and two of the three need payments, which the founder has put
 in Phase 4. See Q10: the honest options are a dashboard with one number, or a dashboard with
 non-financial numbers of its own.
+
+**Amended 2026-09-01: "payments" out of scope means *recording* them, not *reading* a balance.**
+Q18 puts a patient's outstanding balance on the detail screen, read from the `remaining_minor`
+generated column. Recording, adjusting, discounting and refunding all remain Phase 4. This is
+narrower than it sounds — one derived figure on one screen — but it does undercut half of Q10's
+stated reason for a dashboard without money, which is flagged in §9 rather than silently
+reinterpreted.
 
 ---
 
@@ -320,10 +338,108 @@ invent a mechanism that Phase 4 will immediately replace.
 
 ---
 
+### Q16. Where does the pending appointment go on transfer? — **RULED: it stays put**
+
+Founder's amendment, 2026-09-01: **the pending appointment stays in the original doctor's queue.**
+
+A transfer changes who looks after the patient going forward; it does not silently reshuffle today's
+board. Reception has already told the patient a time and a doctor, and a queue that rearranges
+itself underneath the desk is exactly the failure the queue screen exists to prevent. The receiving
+doctor picks the patient up from the next appointment onward.
+
+This has a consequence worth stating: for as long as that appointment is open, **the originating
+doctor is still the treating doctor for it**, which is what makes the Q17 access window necessary
+rather than merely convenient.
+
+### Q17. How long does the receiving doctor's access last? — **RULED: episode-scoped, with a window**
+
+Founder's amendment, 2026-09-01: **transfer access is episode-scoped rather than permanent, with a
+stated window.**
+
+Permanent access would mean one transfer, once, grants a doctor standing read of another doctor's
+clinical record for that patient forever — which is a quiet repeal of the strongest rule in
+`CLAUDE.md` ("clinical content is doctor-only, enforced by separate endpoints and separate DTOs").
+Scoping it to the episode keeps the grant proportionate to the reason it was given.
+
+**What is ruled here is the shape, not the values.** Three things this amendment names are not yet
+defined anywhere in the project, and none of them can be chosen silently — see §9:
+
+- **What an episode *is*.** There is no `episodes` table and no episode concept in the schema. The
+  nearest existing thing is `treatment_plans`, which already carries `patient_id`, `doctor_id`, a
+  status and a start — a plausible anchor, but a guess until ruled. `visits` is a single encounter
+  and is too narrow.
+- **The window.** "A stated window" states that there is one, not what it is. Days from the
+  transfer? Until the episode's status closes? Both, whichever comes first?
+- **What the access actually grants.** Read of the originating doctor's `visits` clinical columns is
+  the obvious reading, and it is the one that touches `CLAUDE.md`'s doctor-only rule head on.
+
+Two acceptance criteria are already fixed regardless of how those are answered, and are in §7: a
+pending request is visible to both doctors *and* reception, and the expiry is proven by a test that
+watches access be lost rather than gained.
+
+### Q18. What is on the patient detail screen, and what must never be? — **RULED: tight, and the §8 boundary is the point**
+
+Founder's ruling, 2026-09-01. **On it:** identity, contact, visit history *metadata*, appointment
+history, outstanding balance. **Not on it:** editing, clinical content, attachments.
+
+This is the first screen on which the §8 clinical visibility split becomes *visible* to a user, and
+he named two things that must be right because of it.
+
+**1. Reception sees visit dates, doctor, service and status — never diagnosis, never prescription
+items.** `ARCHITECTURE.md` §8 already settles the mechanism: endpoint separation, not field
+filtering, because "one careless `select: *` or a forgotten serializer and the whole record goes
+over the wire". The endpoints exist and the matrix already enforces it —
+`GET /patients/:id/visits` is `visits.readIndex` (FULL for all four staff roles, metadata only),
+while `clinical-summary` and `clinical-history` are `visits.readContent`, which is **NONE for
+OWNER, ADMIN and RECEPTIONIST and FULL only for DOCTOR**. What does *not* exist is the proof, and he
+asked for it by name: **a test that a reception token cannot retrieve clinical content through this
+route.** That is the deliverable, not the decorator.
+
+**2. Outstanding balance comes from `remaining_minor`, the generated column — never recomputed in
+the service.** This is D7 applied rather than restated: `remaining_minor` is
+`GENERATED ALWAYS AS (amount_due_minor - amount_paid_minor) STORED`, and D7's reasoning is that
+application-computed derived money drifts, silently, financially, and is "discovered by a customer".
+A service that recomputes the same subtraction is precisely the drift the column exists to prevent,
+and it would look correct in review.
+
+Most of the backend is already built: `GET /patients/:id` (`patients.write`) and
+`GET /patients/:id/visits` (`visits.readIndex`) both shipped in Phase 1. The genuinely new server
+work is the outstanding balance and the appointment history; the rest of the checkpoint is a screen.
+
+### Q19. Does the patient detail screen show transfer state? — **OPEN. Founder's question, my answer below.**
+
+His question, 2026-09-01: *"A patient mid-transfer is a real state reception will be looking at, and
+if the detail page doesn't show it, they'll wonder why the queue and the profile disagree."*
+
+**Recommended: yes, and it follows from a criterion he has already set.** §7 requires that a pending
+transfer be visible from the originating doctor's screen, the receiving doctor's screen **and
+reception's**. The patient detail screen is a reception surface, and it is the one place that claims
+to answer "what is going on with this patient" in full. A profile that omits an active transfer is
+not neutral — it is a screen that quietly disagrees with the queue, which is worse than a screen
+that never claimed to know.
+
+What it should show is bounded by Q17 and therefore not yet decidable: at most that a transfer is
+pending or active, between which two doctors, and when the access window closes. **Not** anything
+the transfer grants access *to* — that would put clinical content on a reception screen through the
+side door, which is exactly what Q18's first requirement forbids.
+
+Left OPEN rather than ruled because it depends on the transfer design that §9 says is still missing.
+**The ordering he chose already resolves the dependency**: transfers are checkpoint 8 and patient
+detail is checkpoint 9, so transfers land first and this screen can show the state from its first
+commit rather than gaining it in a later patch.
+
+---
+
 ## 5. Schema changes
 
-**None.** Phase 1 built the whole schema and §3 lists what this phase inherits from it. That is not
-an aspiration — it is the current state of every question in §4:
+**Transfers need schema; nothing else in this phase does.** The table below is unchanged and still
+true of the queue work. Patient transfers were added to §1 on 2026-09-01, after it was written, and
+they cannot be built without at least a transfer record — a grant has to be stored somewhere, with
+who granted it, to whom, over what episode, and until when. **That schema is not designed yet**, and
+designing it depends on the Q17 rulings that do not exist. It is not listed here as a migration
+because writing one now would be inventing the answer.
+
+The queue half:
 
 | Would have needed schema | Ruling that avoids it |
 |---|---|
@@ -357,6 +473,7 @@ refusals are values with machine-readable reasons, never framework exceptions.
 | `POST` | `/walk-ins` | Find-or-create patient, create appointment as an authorised overlap, check in — one transaction |
 | `GET` | `/no-shows/pending` | The candidate list a human confirms (Q8) |
 | `GET` | `/dashboard/today` | The five figures from Q10 |
+| — | *transfer endpoints* | **Not designed.** Added to scope 2026-09-01; blocked on §9's open design questions. Whatever they are, the receiving doctor's clinical read is a **separate endpoint with its own DTO**, never a widened response on an existing one — `CLAUDE.md` admits no other way to do it |
 
 **Every mutating endpoint takes `expectedStatus`** and refuses with `QUEUE_MOVED_ON` if the row has
 moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
@@ -367,33 +484,84 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
 
 - [ ] Every queue transition reachable through the endpoints, and every one **refused** correctly —
       the full matrix exercised through HTTP, not only through `transition()`
-- [ ] `transition()` unchanged. This phase adds endpoints, not logic; any change to the state
-      machine is a finding to report, not a routine edit
-- [ ] **Compare-and-set proven under concurrency**: two clients acting on the same row, exactly one
-      winner, the loser told *what happened* rather than "illegal transition" — the shape of
-      `booking-concurrency.integration.spec.ts`, stable over three consecutive runs
-- [ ] **`ARRIVED → WAITING` twice does not silently overwrite the first `waiting_started_at`** — the
-      case the state machine cannot catch, asserted directly
+- [x] `transition()`'s **matrix** unchanged — no edge added, removed or re-targeted. It is *not*
+      literally untouched: `f2973c4` added an optional `graceReference` field so the no-show guard
+      can measure from the Q9 readiness instant instead of `scheduledStart`. Reported at Q9 rather
+      than absorbed, which is what this box actually requires. Every existing caller is unaffected,
+      the field being optional and defaulting to `scheduledStart`
+- [x] **Compare-and-set proven under concurrency** — `queue.integration.spec.ts:172` "under
+      concurrency exactly one of N identical moves wins", and through HTTP at
+      `queue-endpoints.integration.spec.ts:347`, which also tells a stale action apart from a
+      genuinely illegal one. **The "stable over three consecutive runs" half is not evidenced** —
+      no such run has been recorded since the merge
+- [x] **`ARRIVED → WAITING` twice does not silently overwrite the first `waiting_started_at`** —
+      `queue.integration.spec.ts:145`, asserting the second call leaves the first timestamp equal
 - [ ] A walk-in creates patient + appointment + check-in **in one transaction**; a failure at any
       step leaves no orphan patient — proven by forcing a failure at each step
 - [ ] Searching by a phone shared by two patients returns both, and the UI never assumes one (Q5)
-- [ ] No-show cannot be applied before the grace period, measured from the **Q9 readiness instant**
-      and not from `scheduled_start` — asserted at the boundary
-- [ ] **The no-show job marks nothing.** Asserted, not just implemented: a test proves the candidate
-      query has no write path (Q8)
-- [ ] A no-show releases its slot and that slot is immediately bookable — asserted, because it is
-      the consequence people forget
+- [x] No-show cannot be applied before the grace period, measured from the **Q9 readiness instant**
+      — `queue.integration.spec.ts:278` at the boundary, and the reference itself in
+      `queue-domain.spec.ts:155` "transition() honours the readiness reference"
+- [x] **The no-show job marks nothing** — `queue.integration.spec.ts:256` "reading the list changes
+      no status and writes no history"
+- [x] A no-show releases its slot and that slot is immediately bookable —
+      `queue.integration.spec.ts:291`
 - [ ] Queue "today" agrees with the day view for a cross-midnight session — the same Thursday-night
       clinic, asserted in both places (Q12)
-- [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the code
-- [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id
+- [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the
+      code — searched on 2026-08-31 and **no such test exists**. `apps/web/src/lib/polling.ts`
+      implements it; nothing counts requests to prove it
+- [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id —
+      **checked on 2026-09-01 and actively false.** There is no role narrowing anywhere in
+      `src/modules/queue/`: no `permissionLevel`, no `membershipId`, no `"own"`. `GET /queue/today`
+      requires `appointments.write`, which is `DOCTOR: FULL`, and takes `doctorId` as an *optional*
+      query parameter — so a doctor who omits it receives every colleague's queue, and one who
+      supplies a colleague's id receives that colleague's, 200. Unlike the day view and the schedule
+      editor, the queue screen has no doctor picker to hide (Q11 groups all doctors on purpose for
+      reception), so there is no UI half to this: the whole fix is server-side, and the pattern to
+      copy is `resolveWritableDoctor()` in `schedules.service.ts:99`
 - [ ] Seed produces a reviewable queue for both tenants, **with different counts per tenant**,
-      including a walk-in and a past-grace no-show candidate
+      including a walk-in and a past-grace no-show candidate — **checked and actively false as of
+      2026-08-31.** `prisma/seed/generate.ts` emits only `CONFIRMED`, `COMPLETED`, `CANCELLED` and
+      `NO_SHOW`; no `ARRIVED`, `WAITING` or `IN_CONSULTATION` is ever written, so a freshly seeded
+      queue screen is empty. Left unticked and stated, because this is the box a visual review of
+      the queue depends on
 - [ ] Arabic and English complete — enforced by the completeness test
 - [ ] Every new colour utility names a real token — enforced by `web-colour-tokens.spec.ts`
 - [ ] Every guard added in this phase proven by breaking what it guards, with the contrast recorded
 - [ ] `ARCHITECTURE.md` corrected: the SSE line in the locked-decisions table, and the three
-      dashboard figures
+      dashboard figures — **half done.** The locked-decisions row is corrected (`ARCHITECTURE.md:69`,
+      "Polling. Not SSE, not WebSocket"), but the architecture diagram at line 34 still reads
+      `HTTPS / REST + SSE`. Two of three now agree and the diagram is the survivor of exactly the
+      inconsistency that correction set out to remove
+**Transfers** — added 2026-09-01 with the scope ruling. Both of these are the founder's, stated as
+what he wants to see when transfers land, and both are written as the harder half deliberately.
+
+- [ ] **A pending transfer request is visible from all three vantage points** — the originating
+      doctor's screen, the receiving doctor's screen, **and reception's**. Not just the receiving
+      doctor's. His reasoning: reception initiated it, so reception needs to see it sitting there.
+      The failure this prevents is a request that exists only in the inbox of the person who has not
+      acted on it, which is indistinguishable from a request that was never made
+- [ ] **Episode-scoped access actually expires** — a test that proves a doctor **loses** access once
+      the window closes, not only that they gain it when the transfer is made. His words: *"gaining
+      access is the easy half."* This is the same shape as every other guard in this project: the
+      grant working is visible, the expiry silently not working is not, and both produce a green
+      run. Assert the 404 after expiry against the same endpoint that returned 200 before it, so
+      the contrast is in one test
+**Patient detail** — added 2026-09-01 with the scope ruling (Q18).
+
+- [ ] **A reception token cannot retrieve clinical content through this route** — the founder's own
+      wording, and the deliverable is the test, not the decorator. Assert it against
+      `clinical-summary` and `clinical-history` with a `RECEPTIONIST` token, and assert the positive
+      too: the same token *does* get dates, doctor, service and status from
+      `GET /patients/:id/visits`. Both halves, because a test that only proves refusal would still
+      pass if the metadata endpoint were broken
+- [ ] **Outstanding balance reads `remaining_minor` and nothing recomputes it** — D7. Proven the way
+      this project proves guards: change `amount_paid_minor` directly and confirm the screen's figure
+      moves with the generated column. A service-side subtraction would pass every ordinary test and
+      is exactly the drift D7 exists to prevent
+- [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
+      ruling, not a first cut
 - [ ] CI green on the branch before the PR opens
 - [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
       person who has not seen the system, not asserted
@@ -412,6 +580,15 @@ eyes, so his hours go where only his eyes will do.
 5. **The queue screen** → **checkpoint** (founder's visual review)
 6. **Walk-in registration** → **checkpoint**
 7. **The today dashboard** → **checkpoint**
+8. **Patient transfers** — design ruled first, then schema → service → endpoints → screen, each its
+   own checkpoint. Added 2026-09-01. Its design is still open, and it touches clinical access, which
+   `CLAUDE.md` requires be asked about before it is built
+9. **The patient detail screen** → **checkpoint** (founder's visual review). Added 2026-09-01. He
+   said "checkpoint 8" and, in the same message, that patient detail comes *after* the doctor
+   selector and transfers. Both cannot hold, so it is numbered 9 to match the work order he stated,
+   which was the more specific of the two. **Say so if the number was the part you meant.** The
+   ordering has a real benefit either way: transfers landing first is what lets this screen show
+   transfer state from its first commit (Q19) rather than gaining it in a later patch
 
 Frontend one screen at a time, per the standing preference. Steps 5–7 are three separate reviews,
 not one.
@@ -422,7 +599,38 @@ not one.
 
 Stated because a flagged question costs five minutes.
 
-- **Q3, queue ordering, is open by ruling** and is the largest of these. It is a clinic-culture
+- **Patient transfers are in scope and their design is not written down. This is now the largest
+  open item in the phase, and it blocks every line of transfer code.** Two amendments are ruled
+  (Q16, Q17) and they are amendments *to* a base design that exists in the founder's memory of an
+  earlier conversation and nowhere in this repository — checked on 2026-09-01 across every document,
+  the schema, the full source tree, every commit message and every branch. The pointer given was
+  `SCHEMA-DECISIONS.md` D22, which is in fact *"`tenants` is scoped by neither layer"*; the decisions
+  document ends at D23. Recorded this plainly rather than reconstructing a design from two
+  amendments, because a reconstruction would read exactly like a ruling and nothing would keep it
+  honest. What is needed before code:
+    - **What an episode is**, and what row it hangs off. No episode concept exists;
+      `treatment_plans` is the nearest candidate and `visits` is too narrow.
+    - **The window** — a duration, a status change, or the earlier of the two.
+    - **What the grant actually permits.** If it is read of another doctor's `visits` clinical
+      columns, that is the first deliberate exception to the doctor-only rule and belongs in
+      `SCHEMA-DECISIONS.md` as a numbered decision (D24), not in a service.
+    - **What moves, given Q16.** With the pending appointment staying put, a transfer changes future
+      care rather than today's board — so whether it retargets future appointments, only the care
+      relationship, or something else, is unstated.
+    - **Who may initiate and revoke one**, against `common/permissions.ts`. Transfers touch clinical
+      access, and `CLAUDE.md` requires that be asked about before it is built, not after.
+    - **Whether a transfer can be undone.** Medical records are never hard-deleted, so a revocation
+      is a row, not a delete — which is a schema consequence, not an afterthought.
+
+- **Q18 undercuts half of Q10's reasoning, and Q10 has not been rerun.** Q10 shipped a dashboard
+  without today's revenue or outstanding balance because both need payments, which are Phase 4.
+  Q18 now puts an outstanding balance on the patient detail screen, read from `remaining_minor`.
+  If one patient's balance is answerable in Phase 3, the clinic-wide outstanding total probably is
+  too — it is the same column summed. Today's *revenue* genuinely still needs payment records and
+  stays out. Flagged rather than acted on: adding a figure to the dashboard is a scope change and
+  Q10 was ruled deliberately, so it is his to reopen.
+
+- **Q3, queue ordering, is open by ruling** and is the largest of the queue-side questions. It is a clinic-culture
   question and the answer comes from watching a reception desk. The ordering ships as one named
   function so that switching it is one edit and a changed test.
 - **Q7 reverses the draft's own proposal**, which is a reason to look at it twice. I now argue
@@ -440,22 +648,32 @@ Stated because a flagged question costs five minutes.
 
 ---
 
-## 10. Where things stand — 2026-08-29
+## 10. There is no status section here, deliberately
 
-For a session starting cold. **Run `gh pr list` and `git branch -r` first anyway** — this paragraph
-is a snapshot and branches outlive snapshots.
+**This document does not record what is done, what is in flight, or what comes next. Read that from
+`gh pr list` and `git log --oneline --graph`, which is the first thing `CLAUDE.md` asks of a session
+anyway.**
 
-**Done and on `develop`:** Phase 2 complete except the founder's visual review of the schedule
-editor and the day view. This document, ruled.
+A section titled "Where things stand" with a date on it is a snapshot, and a snapshot goes stale the
+next time anything merges. The one that used to be here was written 2026-08-29 and was wrong by the
+following morning: PR #28 landed checkpoints 3, 4 **and** 5 — the queue service, the endpoints with
+their tenant-isolation and permission tests, and reception's live queue screen — while the section
+still said `feature/queue-service` was "awaiting merge" and named checkpoint 4 as "next".
 
-**Done and awaiting merge:** `feature/queue-service` — checkpoint 3. The queue service, the two
-pure domain functions (ordering, no-show candidacy), and their tests. CI green. No HTTP, no UI.
+On 2026-08-31 a session was briefed from it and told to open a pull request that was already merged
+and to build two checkpoints that already existed. Only the mandatory `gh pr list` / `git branch -r`
+check caught it. The section carried its own warning — *"this paragraph is a snapshot and branches
+outlive snapshots"* — and that did not save it, because **a document that admits it might be wrong
+is still read as true.** Hedging text does not survive contact with a reader who wants an answer.
 
-**Next:** checkpoint 4, the endpoints — `/queue/today`, the four `PATCH` moves, `/no-shows/pending`
-— plus tenant-isolation and permission tests. Then the queue screen, which is a founder review.
+So the section is deleted rather than corrected or annotated. Correcting it only resets the clock on
+the same failure; annotating it asks every future reader to do the branch check *and* read the prose,
+when the branch check alone is sufficient and authoritative. Git already knows the answer and cannot
+go stale. A second copy of that answer in prose has nothing keeping it honest.
 
-**Not yet started:** walk-in registration (§6, checkpoint 6) and the today dashboard (checkpoint 7).
+The founder's ruling, 2026-08-31: *"I'd rather it stopped existing. Git already knows the answer and
+cannot go stale."*
 
-**Carried, and the one to read first:** `PHASE-2.md` §17 — `bookAppointment` throws instead of
-returning `SLOT_TAKEN` about one run in ten. Open, reproducing, and on the path a real clinic hits
-when two receptionists book at once. The next red run on that spec is the starting point.
+What belongs in a phase document is what git cannot tell you: the scope, the rulings and their
+reasons, the Definition of Done, and the open questions in §9. Those are decisions, and decisions do
+not go stale when a branch merges.
