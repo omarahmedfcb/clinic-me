@@ -6,6 +6,16 @@
  * disagree about one request.
  */
 
+/**
+ * `authFetch` does **not** add the `/api` prefix — every caller writes it, and this file did not.
+ *
+ * The failure that caused is worth recording, because it is invisible to the obvious guard: the dev
+ * server answered `/transfers` with its SPA fallback, so the response was **200 with `index.html`**.
+ * `response.ok` is true for that, so `if (!response.ok) throw` passes, and the error surfaced much
+ * later as `Unexpected token '<' ... is not valid JSON` inside a `catch` that rendered a blank
+ * "failed to load" panel with nothing in the console. A wrong path does not look like a wrong path;
+ * it looks like a broken screen.
+ */
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export type TransferStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "LAPSED";
@@ -48,7 +58,7 @@ async function refusalOf(response: Response): Promise<TransferRefusal> {
 }
 
 export async function loadTransfers(authFetch: AuthFetch, openOnly = true): Promise<Transfer[]> {
-  const response = await authFetch(`/transfers?openOnly=${openOnly ? "true" : "false"}`);
+  const response = await authFetch(`/api/transfers?openOnly=${openOnly ? "true" : "false"}`);
   if (!response.ok) throw new Error(`transfers: ${response.status}`);
   return ((await response.json()) as { transfers: Transfer[] }).transfers;
 }
@@ -57,7 +67,7 @@ export async function requestTransfer(
   authFetch: AuthFetch,
   input: { appointmentId: string; toDoctorId: string; reason: string },
 ): Promise<TransferOutcome> {
-  const response = await authFetch("/transfers", {
+  const response = await authFetch("/api/transfers", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -78,7 +88,7 @@ export async function decideTransfer(
   decision: "accept" | "reject",
   decisionNote: string,
 ): Promise<TransferOutcome> {
-  const response = await authFetch(`/transfers/${id}/${decision}`, {
+  const response = await authFetch(`/api/transfers/${id}/${decision}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(decisionNote.trim().length === 0 ? {} : { decisionNote: decisionNote.trim() }),

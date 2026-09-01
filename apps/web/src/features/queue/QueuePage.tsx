@@ -150,7 +150,12 @@ export function QueuePage() {
         return fresh.length === 0 ? current : [...current, ...fresh];
       });
       setFailed(false);
-    } catch {
+    } catch (err) {
+      // Logged, not swallowed. The bare `catch {}` this replaced turned a wrong API path into a
+      // silent "failed to load" panel with nothing in the console, and finding the cause took an
+      // hour of bisecting network requests. Same principle as the render-error boundary: a failure
+      // the user can see must leave something the next person can read.
+      console.error("[queue-refresh]", err);
       setFailed(true);
     }
   }, [authFetch, date]);

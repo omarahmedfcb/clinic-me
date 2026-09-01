@@ -83,7 +83,9 @@ export class TransfersController {
   @Get()
   @RequirePermission("appointments.write")
   async list(@Req() request: AuthenticatedRequest, @Query() query: ListTransfersQueryDto) {
-    return { transfers: await listTransfers(this.caller(request), { openOnly: query.openOnly ?? true }) };
+    // Parsed here, once, because the DTO keeps it a string -- see ListTransfersQueryDto.
+    const openOnly = query.openOnly !== "false";
+    return { transfers: await listTransfers(this.caller(request), { openOnly }) };
   }
 
   @Post()
