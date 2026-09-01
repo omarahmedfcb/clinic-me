@@ -470,6 +470,55 @@ nothing in the tooling reports the bias back.
 The rule that follows, and it is general: **an `own`-scoped resource ships with a test per verb, and
 the read is the one to write first**, because it is the verb whose absence looks like nothing.
 
+### Q21. Transfers — a proposed design. **NOT RULED. Written by Claude, awaiting the founder.**
+
+**Read this heading literally.** Everything below is a proposal, not a decision, and it is recorded
+here rather than left in a chat transcript only so that it survives the session. Q16 and Q17 *are*
+the founder's; this section is the base design they amend, which does not exist anywhere in the
+repository and was reconstructed from what the schema and the rules already imply. **Nothing here
+may be built until he has ruled on it.** If it is wrong, it is wrong in the confident-sounding way
+that a document is always wrong, which is exactly why the heading says so.
+
+It exists because four attempts to obtain the original design produced the same answer — *"per the
+approved design"* — and a proposal he can correct in one line is more useful than a fifth request.
+
+**1. What an episode is → the transfer record itself, not `treatment_plans`.**
+A `patient_transfers` row carries the scope: `patient_id`, `from_doctor_id`, `to_doctor_id`,
+`status`, `initiated_by_membership_id`, `decided_at`, `access_expires_at`. Reason: not every
+transfer follows a treatment plan — a one-off referral between colleagues is the common case in a
+small clinic — so anchoring to `treatment_plans` would make the ordinary transfer unrepresentable.
+"Episode-scoped" then means *scoped to this transfer*, which is narrower than a clinical episode and
+cannot outlive it.
+
+**2. The window → an explicit `access_expires_at` timestamp, set to 30 days after acceptance.**
+Stored, not computed. A stored instant is a fact the expiry test can move; a derivation is a rule
+two code paths can disagree about. Thirty days is a guess and is the number most in need of his
+correction.
+
+**3. What the grant permits → read of that one patient's `visits` clinical content, authored by the
+from-doctor, until expiry.** Nothing else. Not the whole patient list, not other patients of that
+doctor. It is the first deliberate exception to the doctor-only rule and therefore belongs in
+`SCHEMA-DECISIONS.md` as **D24**, not buried in a service. Every such read writes a
+`READ_SENSITIVE` audit row, which `clinical.access.ts` already does for a doctor reading another
+doctor's patient.
+
+**4. What moves, given Q16 → the care relationship, not the calendar.** The pending appointment stays
+in the original doctor's queue (his ruling). Future appointments are **not** silently retargeted;
+reception books the next one with the receiving doctor. A transfer changes who may read and who is
+answerable going forward, and nothing about a row already on a screen.
+
+**5. Who initiates and revokes.** Initiate: `RECEPTIONIST`, `ADMIN`, `OWNER`, and either doctor —
+reception runs the desk and is usually the one told. Revoke: `ADMIN`, `OWNER`, and the from-doctor,
+who is the party whose record is being opened. Needs a new capability rather than reuse; that is a
+matrix change and `CLAUDE.md` requires it be asked about, which is what this section is doing.
+
+**6. Undo → a status change to `REVOKED`, never a delete.** Medical records are never hard-deleted,
+so revocation is a row and the history stays readable.
+
+Both of §7's transfer acceptance criteria are compatible with this and neither depends on it: a
+pending request is visible to both doctors and reception, and the expiry is proven by a test that
+watches access be *lost*.
+
 ---
 
 ## 5. Schema changes
