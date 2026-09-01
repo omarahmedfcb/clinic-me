@@ -271,12 +271,17 @@ describe("audit triggers", () => {
       SELECT count(*) AS n FROM pg_trigger
       WHERE NOT tgisinternal AND tgname LIKE '%\\_audit'
     `;
-    // 31: the 29 tenant-scoped tables, plus `tenants` (D22), plus `notifications`. Not
+    // 33 as of 2026-09-01: 32 plus `patient_transfers` (prisma/sql/19, SCHEMA-DECISIONS.md D24).
+    // Who opened whose record under a transfer grant, and when, is the entire accountability story
+    // for the first deliberate exception to the doctor-only rule, so that table is audited like any
+    // other clinical one.
+    //
+    // 32: the 29 tenant-scoped tables, plus `tenants` (D22), plus `notifications`. Not
     // `notification_reads`, which is RLS-protected but deliberately unaudited -- see above.
     // Previously 30 since D22: the 29 tenant-scoped tables plus `tenants` itself, which gained RLS and
     // therefore -- by this test's own rule -- an audit trigger. Its trigger fires on UPDATE only,
     // because creating a clinic is structurally unbound and an actor-requiring trigger would make
     // it impossible; see prisma/sql/15-tenants-audit.sql.
-    expect(Number(counted[0]?.n)).toBe(32);
+    expect(Number(counted[0]?.n)).toBe(33);
   });
 });

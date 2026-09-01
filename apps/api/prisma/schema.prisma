@@ -149,6 +149,19 @@ enum AppointmentEventType {
   NOTE_ADDED
 }
 
+/// Patient transfer request lifecycle. SCHEMA-DECISIONS.md D24.
+///
+/// Four terminal states, and LAPSED is the deliberate one: the appointment ended while the request
+/// was still open. There is no EXPIRED member -- expiry of the resulting access grant is COMPUTED
+/// at read time from `decidedAt` plus the window, never stored, so that no unwritten job can leave
+/// access alive forever. Adding EXPIRED here would reintroduce exactly that failure.
+enum TransferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  LAPSED
+}
+
 enum VisitStatus {
   DRAFT
   COMPLETED
@@ -330,6 +343,7 @@ model Tenant {
   appointments             Appointment[]
   appointmentEvents        AppointmentEvent[]
   visits                   Visit[]
+  patientTransfers         PatientTransfer[]
   visitRevisions           VisitRevision[]
   prescriptions            Prescription[]
   prescriptionItems        PrescriptionItem[]
@@ -412,6 +426,8 @@ model Membership {
   doctor            Doctor?
   refreshTokens     RefreshToken[]
   notificationReads NotificationRead[]
+  transfersInitiated PatientTransfer[]  @relation("TransferInitiatedBy")
+  transfersDecided   PatientTransfer[]  @relation("TransferDecidedBy")
 
   @@unique([userId, tenantId])
   @@index([tenantId])
@@ -439,6 +455,8 @@ model Doctor {
   scheduleTemplates  ScheduleTemplate[]
   scheduleExceptions ScheduleException[]
   appointments       Appointment[]
+  transfersFrom      PatientTransfer[]   @relation("TransferFrom")
+  transfersTo        PatientTransfer[]   @relation("TransferTo")
   visits             Visit[]
   prescriptions      Prescription[]
   treatmentPlans     TreatmentPlan[]
@@ -599,6 +617,7 @@ model Patient {
   mergedFrom     Patient[]       @relation("PatientMerge")
   appointments   Appointment[]
   visits         Visit[]
+  transfers      PatientTransfer[]
   prescriptions  Prescription[]
   payments       Payment[]
   consents       Consent[]
@@ -662,6 +681,7 @@ model Appointment {
   updatedByUser         User               @relation("AppointmentUpdatedBy", fields: [updatedBy], references: [id])
   events                AppointmentEvent[]
   visits                Visit[]
+  transfers             PatientTransfer[]
   payments              Payment[]
   followupTasksResolved FollowupTask[]
   notifications         Notification[]
@@ -1397,4 +1417,43 @@ enum AllergyStatus {
   RESOLVED
   /// Recorded in error. Kept rather than deleted, and excluded from the summary.
   ENTERED_IN_ERROR
+}
+
+/// Patient care transfers (PHASE-3.md Q16/Q17/Q21, SCHEMA-DECISIONS.md D24).
+///
+/// **There is deliberately no expiry column.** A grant is active when `status` is `ACCEPTED` and
+/// `now < decidedAt + window`, compared on every read. See D24 before adding a cleanup job.
+model PatientTransfer {
+  id                      String         @id @db.Uuid
+  tenantId                String         @map("tenant_id") @db.Uuid
+  patientId               String         @map("patient_id") @db.Uuid
+  fromDoctorId            String         @map("from_doctor_id") @db.Uuid
+  toDoctorId              String         @map("to_doctor_id") @db.Uuid
+  /// The occasion. LAPSED is decided from this appointment's status.
+  appointmentId           String         @map("appointment_id") @db.Uuid
+  status                  TransferStatus @default(PENDING)
+  reason                  String?
+  initiatedByMembershipId String         @map("initiated_by_membership_id") @db.Uuid
+  decidedByMembershipId   String?        @map("decided_by_membership_id") @db.Uuid
+  /// The instant the access window is measured from. NULL exactly while PENDING (CHECK enforced).
+  decidedAt               DateTime?      @map("decided_at") @db.Timestamptz(6)
+  decisionNote            String?        @map("decision_note")
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant              Tenant      @relation(fields: [tenantId], references: [id])
+  patient             Patient     @relation(fields: [patientId], references: [id])
+  fromDoctor          Doctor      @relation("TransferFrom", fields: [fromDoctorId], references: [id])
+  toDoctor            Doctor      @relation("TransferTo", fields: [toDoctorId], references: [id])
+  appointment         Appointment @relation(fields: [appointmentId], references: [id])
+  initiatedBy         Membership  @relation("TransferInitiatedBy", fields: [initiatedByMembershipId], references: [id])
+  decidedBy           Membership? @relation("TransferDecidedBy", fields: [decidedByMembershipId], references: [id])
+
+  /// The partial unique index (`WHERE status = 'PENDING'`) lives in prisma/sql/19 -- Prisma cannot
+  /// express a partial unique constraint, and it is what makes "one open request per patient"
+  /// unwinnable rather than merely unlikely.
+  @@index([tenantId, status])
+  @@index([tenantId, toDoctorId, patientId, status])
+  @@index([tenantId, appointmentId])
+  @@map("patient_transfers")
 }
