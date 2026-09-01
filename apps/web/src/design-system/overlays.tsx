@@ -84,8 +84,11 @@ interface DrawerProps {
 }
 
 /**
- * Slides in from the inline-start edge: the right in Arabic, the left in English. `inset-inline-
- * start-0` does that with no direction check, which is the whole point of logical properties.
+ * Slides in from the inline-start edge: the right in Arabic, the left in English. Tailwind spells
+ * that `start-0`, which compiles to `inset-inline-start`. It is NOT `inset-inline-start-*` -- that
+ * is the raw CSS property name, not a utility, so Tailwind generates no rule for it and the drawer
+ * silently loses every offset. It then renders `fixed` at its static position, off-screen, which
+ * looked like a blank screen rather than a broken class (fixed 2026-08-31).
  */
 export function Drawer({ open, onOpenChange, title, children, footer }: DrawerProps) {
   return (
@@ -94,7 +97,7 @@ export function Drawer({ open, onOpenChange, title, children, footer }: DrawerPr
         <Dialog.Overlay className={OVERLAY} />
         <Dialog.Content
           className={cx(
-            "fixed inset-block-0 inset-inline-start-0 w-[min(26rem,100vw)]",
+            "fixed inset-y-0 start-0 w-[min(26rem,100vw)]",
             "flex flex-col bg-surface shadow-2xl border-e border-border",
             "animate-[drawer-in_180ms_ease-out]",
           )}

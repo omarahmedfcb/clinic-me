@@ -9,8 +9,9 @@ import { cx } from "../lib/cx.ts";
  * buy nothing. The live region is `polite`, never `assertive` — a saved-successfully message must
  * not interrupt a doctor mid-sentence in a screen reader.
  *
- * Positioned with `inset-inline-end`, so toasts stack in the top-LEFT corner in Arabic and the
- * top-RIGHT in English, always on the side the eye leaves the line on.
+ * Positioned with `end-0` -- Tailwind's utility for `inset-inline-end` -- so toasts stack in the
+ * top-LEFT corner in Arabic and the top-RIGHT in English, always on the side the eye leaves the
+ * line on. Not `inset-inline-end-*`: that spelling is not a utility and generates no rule.
  */
 
 export type ToastTone = "success" | "error" | "info";
@@ -66,7 +67,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-block-start-0 inset-inline-end-0 z-50 flex flex-col gap-2 p-4"
+        className="pointer-events-none fixed top-0 end-0 z-50 flex flex-col gap-2 p-4"
       >
         {items.map((item) => (
           <div
