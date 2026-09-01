@@ -428,6 +428,105 @@ Left OPEN rather than ruled because it depends on the transfer design that §9 s
 detail is checkpoint 9, so transfers land first and this screen can show the state from its first
 commit rather than gaining it in a later patch.
 
+### Q20. A named failure shape: ownership checked on write, open on read — **RULED: name it, and test the read verb**
+
+Founder's instruction, 2026-09-01, after the server-side scoping landed. The shape is worth a name
+because it is not a bug in one endpoint; it is a bias in how ownership gets tested.
+
+**The sequence, named honestly.** PR #29 removed the doctor selector from the day view and the
+schedule editor. The screens then looked correct while the reads behind them stayed open — a doctor
+who edited a query parameter still got a colleague's data, 200. The founder's ruling on that shape:
+**a UI change that resembles a permission fix is worse than no change, because it stops anyone
+looking.** No-change leaves the symptom visible and someone eventually pulls the thread; a hidden
+control removes the symptom and leaves the hole, and the next person to arrive sees a screen that
+behaves properly.
+
+**What hid it was the shape of the test suite, not the shape of the code.** This is the part worth
+carrying to other modules. Ownership *was* enforced on every mutation — `replaceTemplates`,
+`addException`, `removeException` all narrow through `resolveWritableDoctor()`, and each has a test.
+The enforcement was not sloppy and the code was not obviously wrong anywhere a reviewer would look.
+What was uniform was the **testing**: every ownership assertion in the codebase was written against
+a write. A mutation against someone else's record is the thing a reviewer imagines, so that is the
+test that gets written; reads feel passive and get none.
+
+So the gap was invisible in exactly the way a green suite is invisible. Nothing failed, nothing was
+skipped, no reviewer read a wrong line — the suite simply never asked the question in the read
+direction, for any endpoint, in any module. A codebase can enforce a rule in nine places, miss the
+tenth, and look identical from the outside, because the shape of what is asserted has a bias and
+nothing in the tooling reports the bias back.
+
+**Two corrections to the record, because the pattern is right and one instance was not:**
+
+- `GET /doctors/:doctorId/schedule` was **already scoped**, before any of this work.
+  `getDoctorSchedule()` calls `resolveWritableDoctor()` exactly as the three write paths do
+  (`schedules.service.ts:120`). It was the *test coverage* that was write-only, not the enforcement.
+  A read-side test now exists so the verb is proven rather than merely correct.
+- The endpoint that actually was open is **`GET /no-shows/pending`**, and it was missed by the first
+  audit for an instructive reason: **it takes no `doctorId` at all.** An audit framed as "every
+  endpoint that accepts a `doctorId`" structurally cannot see an endpoint that accepts none and
+  returns every doctor's patients by name. The founder's wider instruction — audit every `GET` that
+  takes an id, and assume the pattern until proven otherwise — is what found it.
+
+The rule that follows, and it is general: **an `own`-scoped resource ships with a test per verb, and
+the read is the one to write first**, because it is the verb whose absence looks like nothing.
+
+### Q21. Transfers — the design. **RULED 2026-09-01**, with one item corrected by the founder
+
+This began as a proposal written by Claude and marked NOT RULED, because the base design Q16 and Q17
+amend did not exist anywhere in the repository. The founder approved it on 2026-09-01 and **changed
+one thing, for the better** — see item 2. The heading is now a ruling; the history is kept because
+the difference between "reconstructed and approved" and "specified from the start" matters to anyone
+weighing how firm each line is.
+
+**1. What an episode is → the transfer record itself, not `treatment_plans`.**
+A `patient_transfers` row carries the scope: `patient_id`, `from_doctor_id`, `to_doctor_id`,
+`status`, `initiated_by_membership_id`, `decided_at`, `access_expires_at`. Reason: not every
+transfer follows a treatment plan — a one-off referral between colleagues is the common case in a
+small clinic — so anchoring to `treatment_plans` would make the ordinary transfer unrepresentable.
+"Episode-scoped" then means *scoped to this transfer*, which is narrower than a clinical episode and
+cannot outlive it.
+
+**2. The window → 30 days, and expiry is COMPUTED AT READ TIME, never stored. Founder's correction.**
+
+The proposal here was the opposite — a stored `access_expires_at` — and it was wrong. **This
+correction is his, not Claude's**, recorded that way because the reasoning is what a future reader
+needs and mis-crediting it would obscure where it came from:
+
+> *"a column updated by a job that doesn't exist yet would have meant access never expiring, and
+> nothing would have told us. Computing it at read time means the guarantee holds from day one."*
+
+A grant is active when the request is `ACCEPTED` **and** `now < decided_at + window`, evaluated on
+every read. There is no `EXPIRED` status and no job that writes one. Full reasoning, and the
+warning for whoever later proposes a cleanup job as an optimisation, is `SCHEMA-DECISIONS.md` **D24**
+— which is where the transfer rationale lives. *(It was called D22 three times in conversation; D22
+is `tenants` is scoped by neither layer.)*
+
+Thirty days remains a guess, and is now the only unexamined number in the design.
+
+**3. What the grant permits → read of that one patient's `visits` clinical content, authored by the
+from-doctor, until expiry.** Nothing else. Not the whole patient list, not other patients of that
+doctor. It is the first deliberate exception to the doctor-only rule and therefore belongs in
+`SCHEMA-DECISIONS.md` as **D24**, not buried in a service. Every such read writes a
+`READ_SENSITIVE` audit row, which `clinical.access.ts` already does for a doctor reading another
+doctor's patient.
+
+**4. What moves, given Q16 → the care relationship, not the calendar.** The pending appointment stays
+in the original doctor's queue (his ruling). Future appointments are **not** silently retargeted;
+reception books the next one with the receiving doctor. A transfer changes who may read and who is
+answerable going forward, and nothing about a row already on a screen.
+
+**5. Who initiates and revokes.** Initiate: `RECEPTIONIST`, `ADMIN`, `OWNER`, and either doctor —
+reception runs the desk and is usually the one told. Revoke: `ADMIN`, `OWNER`, and the from-doctor,
+who is the party whose record is being opened. Needs a new capability rather than reuse; that is a
+matrix change and `CLAUDE.md` requires it be asked about, which is what this section is doing.
+
+**6. Undo → a status change to `REVOKED`, never a delete.** Medical records are never hard-deleted,
+so revocation is a row and the history stays readable.
+
+Both of §7's transfer acceptance criteria are compatible with this and neither depends on it: a
+pending request is visible to both doctors and reception, and the expiry is proven by a test that
+watches access be *lost*.
+
 ---
 
 ## 5. Schema changes
@@ -511,8 +610,16 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
 - [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the
       code — searched on 2026-08-31 and **no such test exists**. `apps/web/src/lib/polling.ts`
       implements it; nothing counts requests to prove it
-- [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id —
-      **checked on 2026-09-01 and actively false.** There is no role narrowing anywhere in
+- [x] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id —
+      **done 2026-09-01**, and widened past the queue because the same hole was in every reader.
+      `common/doctor-scope.ts` states the rule once; `own-doctor-scoping.integration.spec.ts` proves
+      it over HTTP with a real `DOCTOR` token against a real colleague's id, for `/queue/today`,
+      `/schedule/day` and `/schedule/range`, including that a colleague's id and a nonexistent one
+      are byte-identical. Proven by breaking it: with the scoping disabled, 5 of the 20 fail and the
+      four "reception still sees everything" assertions keep passing, which is what shows they test
+      the scoping rather than the plumbing. The original finding follows.
+
+      ~~**checked on 2026-09-01 and actively false.**~~ There is no role narrowing anywhere in
       `src/modules/queue/`: no `permissionLevel`, no `membershipId`, no `"own"`. `GET /queue/today`
       requires `appointments.write`, which is `DOCTOR: FULL`, and takes `doctorId` as an *optional*
       query parameter — so a doctor who omits it receives every colleague's queue, and one who
@@ -562,6 +669,17 @@ what he wants to see when transfers land, and both are written as the harder hal
       is exactly the drift D7 exists to prevent
 - [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
       ruling, not a first cut
+- [ ] **A rejected transfer notifies reception explicitly** — founder, 2026-09-01: *"a rejection
+      that silently reverts is how a patient gets forgotten in a waiting room."* `LAPSED` — the
+      appointment ended while the request was still open — notifies on the same path, for the same
+      reason: a request that closes itself quietly is worse than one that stays visibly open
+- [ ] **Expiry proven at the endpoint that returns visit detail**, not merely at a list — founder's
+      addition, and the sharper half of the requirement. A doctor whose window has lapsed must lose
+      the *clinical content*, not just stop seeing the patient in a listing. Same grant, same
+      patient, same endpoint: 200 before the window closes and 404 after, with only the clock moved
+- [ ] **A patient physically present appears in exactly one queue at all times** — the invariant Q16
+      exists to serve. Not zero, which is a patient nobody calls; not two, which is two
+      receptionists each assuming the other has them
 - [ ] CI green on the branch before the PR opens
 - [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
       person who has not seen the system, not asserted
@@ -629,6 +747,15 @@ Stated because a flagged question costs five minutes.
   too — it is the same column summed. Today's *revenue* genuinely still needs payment records and
   stays out. Flagged rather than acted on: adding a figure to the dashboard is a scope change and
   Q10 was ruled deliberately, so it is his to reopen.
+
+- **`GET /availability` is deliberately not `own`-scoped, and that is a ruling waiting to happen.**
+  The three readers that return a colleague's *patients* are now pinned. Availability returns free
+  time and nothing else, and pinning it would make a real situation unrepresentable: a doctor
+  referring a patient to a colleague must see when that colleague is free, and `POST /appointments`
+  takes no `doctorId` at all (Q24 puts it inside the signed slot token), so availability is the only
+  place that lookup can happen. The line drawn is **free/busy is shared, who is in the chair is
+  not.** Stated here because it is a security boundary chosen by judgement, and a boundary nobody
+  ruled on is one nobody will recheck.
 
 - **Q3, queue ordering, is open by ruling** and is the largest of the queue-side questions. It is a clinic-culture
   question and the answer comes from watching a reception desk. The ordering ships as one named

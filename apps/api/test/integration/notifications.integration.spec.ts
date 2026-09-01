@@ -46,7 +46,7 @@ describe("notifications", () => {
 
   beforeAll(async () => {
     fixture = await seedClinic();
-    caller = { tenantId: fixture.tenantId, actor: actorFor(fixture.userId) };
+    caller = { tenantId: fixture.tenantId, actor: actorFor(fixture.userId), role: "RECEPTIONIST", membershipId: fixture.membershipId };
 
     receptionUserId = await createTestUser();
     const own = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {

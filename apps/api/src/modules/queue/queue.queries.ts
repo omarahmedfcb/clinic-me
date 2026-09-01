@@ -1,5 +1,6 @@
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
+import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
 import { graceReferenceInstant, isNoShowCandidate } from "./domain/no-show.ts";
 import { orderQueue, type QueueOrdering } from "./domain/ordering.ts";
 import { clinicDayBounds } from "./queue.day.ts";
@@ -45,10 +46,21 @@ export async function describeQueueForDate(
   caller: CallerContext,
   query: { date: string; now: Date; doctorId?: string; ordering?: QueueOrdering },
 ): Promise<{ date: string; entries: QueueEntry[] }> {
-  const bounds = await withTenant(caller.tenantId, caller.actor, (tx) =>
-    boundsFor(tx, caller.tenantId, query.date),
-  );
-  return describeQueue(caller, { ...query, ...bounds });
+  const scoped = await withTenant(caller.tenantId, caller.actor, async (tx) => ({
+    bounds: await boundsFor(tx, caller.tenantId, query.date),
+    // The queue screen has no doctor picker to hide -- Q11 groups every doctor on purpose, because
+    // reception works the room -- so unlike the day view there was never a UI half to this. A
+    // DOCTOR omitting doctorId used to receive the whole clinic's queue, 200.
+    doctorId: await resolveReadableDoctorId(tx, caller, query.doctorId),
+  }));
+
+  // A colleague's id from a pinned role. An empty queue, not a refusal: the endpoint answers "the
+  // whole screen for this day" and the honest answer for a day containing none of your patients is
+  // an empty list. `PHASE-3.md`'s "indistinguishable from a nonexistent id" is preserved -- a
+  // nonexistent doctor id yields the same empty list.
+  if (scoped.doctorId === null) return { date: query.date, entries: [] };
+
+  return describeQueue(caller, { ...query, doctorId: scoped.doctorId, ...scoped.bounds });
 }
 
 /** `pendingNoShows()` for a calendar date. Same reasoning as `describeQueueForDate()`. */
@@ -56,10 +68,19 @@ export async function pendingNoShowsForDate(
   caller: CallerContext,
   query: { date: string; now: Date },
 ): Promise<NoShowCandidate[]> {
-  const bounds = await withTenant(caller.tenantId, caller.actor, (tx) =>
-    boundsFor(tx, caller.tenantId, query.date),
-  );
-  return pendingNoShows(caller, { ...bounds, now: query.now });
+  const scoped = await withTenant(caller.tenantId, caller.actor, async (tx) => ({
+    bounds: await boundsFor(tx, caller.tenantId, query.date),
+    // This endpoint takes no `doctorId` at all, which is exactly why it was missed when every
+    // reader that *took* one was scoped on 2026-09-01: an audit that asks "which endpoints accept a
+    // doctorId" cannot see an endpoint that accepts none and returns every doctor's patients by
+    // name. Scoped on the same rule as the queue it sits beside.
+    doctorId: await resolveReadableDoctorId(tx, caller, undefined),
+  }));
+
+  // A pinned role with no doctors row. No candidates, rather than the clinic's.
+  if (scoped.doctorId === null) return [];
+
+  return pendingNoShows(caller, { ...scoped.bounds, now: query.now, doctorId: scoped.doctorId });
 }
 
 /**
@@ -143,7 +164,7 @@ export async function describeQueue(
  */
 export async function pendingNoShows(
   caller: CallerContext,
-  query: { dayStart: Date; dayEnd: Date; now: Date },
+  query: { dayStart: Date; dayEnd: Date; now: Date; doctorId?: string },
 ): Promise<NoShowCandidate[]> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const tenant = await tx.tenant.findUnique({
@@ -159,6 +180,7 @@ export async function pendingNoShows(
       where: {
         scheduledStart: { gte: query.dayStart, lt: query.dayEnd },
         status: { in: ["BOOKED", "CONFIRMED"] },
+        ...(query.doctorId === undefined ? {} : { doctorId: query.doctorId }),
       },
       select: {
         id: true,

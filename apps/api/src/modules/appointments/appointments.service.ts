@@ -1,4 +1,5 @@
-import type { AppointmentSource, AppointmentStatus } from "../../generated/prisma/client.ts";
+import type { AppointmentSource, AppointmentStatus, MembershipRole } from "../../generated/prisma/client.ts";
+import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { describeDay, type DayDescription } from "./domain/describe-day.ts";
@@ -37,6 +38,13 @@ import { mintSlotToken, verifySlotToken } from "./slot-token.ts";
 export interface CallerContext {
   tenantId: string;
   actor: ActorContext;
+  /**
+   * From the validated JWT, both of them, and for the same reason `tenantId` is: `own` cannot be
+   * decided without knowing who is asking, and anything taken from the request body can be edited
+   * by the party it constrains. See `common/doctor-scope.ts` for the rule these two feed.
+   */
+  role: MembershipRole;
+  membershipId: string;
 }
 
 /** Which lead time applies. PHASE-2.md Q22: a human in the clinic, or a remote channel. */
@@ -196,7 +204,11 @@ export async function describeDoctorDay(
   date: string,
 ): Promise<DayDescription | null> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctor = await tx.doctor.findFirst({ where: { id: doctorId, isActive: true } });
+    // The guard permitted the request; this scopes it. A DOCTOR reads their own day or none.
+    const scopedId = await resolveReadableDoctorId(tx, caller, doctorId);
+    if (scopedId === null) return null;
+
+    const doctor = await tx.doctor.findFirst({ where: { id: scopedId, isActive: true } });
     if (doctor === null) return null;
 
     // By id, for the reason spelled out in loadContext: nothing else scopes this table.
@@ -207,7 +219,7 @@ export async function describeDoctorDay(
     if (tenant === null) return null;
     const timezone = tenant.timezone;
 
-    return describeDay(await loadDayInput(tx, doctorId, date, timezone));
+    return describeDay(await loadDayInput(tx, scopedId, date, timezone));
   });
 }
 
@@ -253,7 +265,14 @@ export async function describeDoctorWeek(
   }
 
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctor = await tx.doctor.findFirst({ where: { id: doctorId, isActive: true } });
+    // Same scoping as the day view -- a week is seven of them, and a reader that forgot would be
+    // the obvious way back in.
+    const scopedId = await resolveReadableDoctorId(tx, caller, doctorId);
+    if (scopedId === null) {
+      return { ok: false as const, reason: "UNKNOWN_DOCTOR" as const, detail: "No such doctor." };
+    }
+
+    const doctor = await tx.doctor.findFirst({ where: { id: scopedId, isActive: true } });
     if (doctor === null) {
       return { ok: false as const, reason: "UNKNOWN_DOCTOR" as const, detail: "No such doctor." };
     }
@@ -266,7 +285,7 @@ export async function describeDoctorWeek(
       return { ok: false as const, reason: "UNKNOWN_DOCTOR" as const, detail: "No such doctor." };
     }
 
-    const inputFor = await loadWeekInput(tx, doctorId, from, to, tenant.timezone);
+    const inputFor = await loadWeekInput(tx, scopedId, from, to, tenant.timezone);
 
     const days: (DayDescription & { date: string })[] = [];
     for (let i = 0; i < span; i += 1) {

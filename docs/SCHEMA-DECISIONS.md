@@ -1490,3 +1490,72 @@ It was caught here only because ARCHITECTURE.md §20 makes "double-booking verif
 ### The general rule
 
 **Do not guess a driver's error shape from documentation — provoke the error and read it.** The shape above was obtained by deliberately inserting two conflicting rows and printing the caught object. That took two minutes and replaced an assumption that had already been written into code twice.
+
+---
+
+## D24 — Patient transfers: expiry is computed, and the request has a fourth terminal state
+
+Ruled by the founder on 2026-09-01. This is the first deliberate exception to the doctor-only
+clinical rule in `CLAUDE.md`, which is why it is a numbered decision rather than a service detail.
+
+**Not D22.** D22 is `tenants` is scoped by neither layer. Transfers were cited as D22 three times in
+conversation and are recorded here, at the next free number, so the next reader looking for the
+transfer rationale finds it where the numbering says it should be.
+
+### Expiry is computed at read time. There is no stored state that says "expired"
+
+A grant is active when its request is `ACCEPTED` **and** `now < decided_at + window`. That
+comparison happens on every read. Nothing writes an `EXPIRED` status, and no job exists to write
+one.
+
+**The founder's reasoning, and it is the whole decision:** *"a column updated by a job that doesn't
+exist yet would have meant access never expiring, and nothing would have told us. Computing it at
+read time means the guarantee holds from day one."*
+
+That is this project's recurring failure shape stated exactly. A `status` column flipped by a
+nightly sweep looks like expiry, tests green against it, and grants access forever if the sweep is
+never written, is misconfigured, or silently dies — and the symptom is *absence*, so nothing reports
+it. A comparison cannot fail to run, because the read cannot happen without it.
+
+**Someone will later propose a nightly job to "clean up expired grants" as an optimisation. This
+paragraph is for them.** The job is not an optimisation; it is a reintroduction of the failure mode
+this decision exists to remove. If a materialised `expired` flag is ever genuinely needed for a
+query plan, it may be added **only** as a derived column that no code path trusts for
+authorisation — the read-time comparison stays the authority, and the flag is a hint. Deleting or
+archiving lapsed rows is separately forbidden: medical records are never hard-deleted, and a revoked
+or lapsed grant is part of who-saw-what.
+
+**Consequence, stated rather than discovered.** Because the deadline is derived from `decided_at`
+plus a window constant rather than frozen per grant, **changing the window retroactively re-dates
+every existing grant** — lengthening it would silently resurrect grants that had already lapsed.
+Recommended before the constant is ever changed: freeze the deadline per grant at acceptance and
+keep comparing it at read time, which preserves the no-job property while making old grants
+immutable. Not done now because the founder ruled computed, and a window that has never changed
+cannot yet have caused the problem.
+
+### The request state machine has four terminal states, and the fourth is deliberate
+
+`PENDING` → `ACCEPTED` | `REJECTED` | `LAPSED`.
+
+`LAPSED` is the founder's *"case nobody thinks about"*: the appointment is cancelled or completed
+while a request is still open. **The patient left, and there is still a request waiting for an
+answer.** It is recorded here so that a later reader can tell it was designed rather than fallen
+into — an unhandled fourth case and a deliberately handled one look identical in a state diagram,
+and only one of them is safe to refactor.
+
+Two rules follow from it, and both come from the founder's requirement that *"a rejection that
+silently reverts is how a patient gets forgotten in a waiting room"*:
+
+- **`LAPSED` notifies reception, exactly as `REJECTED` does.** A request that closes itself quietly
+  is worse than one that stays open, because the open one is visible.
+- **`LAPSED` is terminal and is never re-opened.** A new occasion is a new request. Re-opening would
+  make the audit trail say a decision was pending during a period when nobody could have answered
+  it.
+
+### The invariant the whole design serves
+
+The founder's wording, and the reason the pending appointment stays with the original doctor
+(`PHASE-3.md` Q16): **a patient physically present must appear in exactly one queue at all times.**
+Not zero — a patient nobody is expecting is a patient nobody calls. Not two — two queues showing the
+same person is two receptionists each assuming the other has them. A transfer therefore changes who
+is answerable for future care, and changes nothing about a row already on a screen.

@@ -21,6 +21,12 @@ export function actorFor(userId: string): ActorContext {
 export interface ClinicFixture {
   tenantId: string;
   userId: string;
+  /**
+   * The `DOCTOR` membership behind `doctorId`. Exposed because `own` scoping is decided on the
+   * membership, not the user: `doctors.membership_id` is the only login-to-doctor link, and the
+   * same human can hold memberships in two clinics.
+   */
+  membershipId: string;
   doctorId: string;
   serviceId: string;
   patientId: string;
@@ -75,7 +81,7 @@ export async function seedClinic(): Promise<ClinicFixture> {
   const tenantId = await createTestTenant();
   const userId = await createTestUser();
 
-  const { doctorId, serviceId, patientId } = await withTenant(tenantId, actorFor(userId), async (tx) => {
+  const { membershipId, doctorId, serviceId, patientId } = await withTenant(tenantId, actorFor(userId), async (tx) => {
     const membershipId = randomUUID();
     await tx.membership.create({
       data: injected({ id: membershipId, userId, role: "DOCTOR", status: "ACTIVE" }),
@@ -115,10 +121,10 @@ export async function seedClinic(): Promise<ClinicFixture> {
       }),
     });
 
-    return { doctorId, serviceId, patientId };
+    return { membershipId, doctorId, serviceId, patientId };
   });
 
-  return { tenantId, userId, doctorId, serviceId, patientId };
+  return { tenantId, userId, membershipId, doctorId, serviceId, patientId };
 }
 
 export async function teardownClinic(fixture: ClinicFixture): Promise<void> {

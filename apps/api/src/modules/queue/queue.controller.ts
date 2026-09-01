@@ -55,7 +55,14 @@ import {
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
 export class QueueController {
   private caller(request: AuthenticatedRequest): CallerContext {
-    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+    return {
+      tenantId: request.authClaims.tenantId,
+      actor: actorContext.getOrThrow(),
+      // From the validated token, never the request -- the same rule as tenantId. `own` cannot be
+      // decided without them; see common/doctor-scope.ts.
+      role: request.authClaims.role,
+      membershipId: request.authClaims.membershipId,
+    };
   }
 
   /**
