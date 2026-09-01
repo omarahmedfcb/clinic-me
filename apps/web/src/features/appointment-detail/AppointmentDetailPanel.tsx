@@ -6,6 +6,7 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { canCancel, canReschedule } from "../../domain/appointment-status.ts";
 import { loadSlots, rescheduleAppointment, type Slot } from "../booking/booking-api.ts";
 import { ErrorBoundary } from "../../design-system/ErrorBoundary.tsx";
 import { ClinicalSection } from "./ClinicalSection.tsx";
@@ -187,8 +188,23 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
             </ErrorBoundary>
           )}
 
+          {/*
+            Offered only where the state machine says the move is legal, asked rather than
+            restated: `canCancel`/`canReschedule` mirror the edge table and
+            `appointment-actions-conformance.spec.ts` fails if the two drift apart.
+
+            This section used to render unconditionally, so a COMPLETED appointment was offered a
+            cancel button -- rewriting a medical record after the visit happened -- and an
+            IN_CONSULTATION one was offered it mid-consultation. The API refused both; the panel
+            offered an action that could only ever fail. Hiding it is the *second* half of that
+            fix, never the whole of it: reschedule had no server-side check at all until this
+            change, and hiding its button would have left the hole open.
+          */}
+          {(canCancel(detail.status) || canReschedule(detail.status)) && (
           <section className="flex flex-col gap-2 border-t border-border pt-4">
             <h4 className="text-sm font-semibold text-ink">{t("detail.actions")}</h4>
+            {canCancel(detail.status) && (
+            <>
             <label className="text-xs text-ink-muted" htmlFor="cancel-reason">
               {t("detail.cancelReason")}
             </label>
@@ -209,6 +225,8 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
                 {t("detail.cancel")}
               </Button>
             </div>
+            </>
+            )}
             {/*
               Reschedule and change-service are the SAME call: a slot token carries doctor,
               service, start and end together, so booking a token minted for another service is
@@ -216,6 +234,8 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
               both from a verified token — there is no second write path, and both go through the
               no_double_booking exclusion constraint.
             */}
+            {canReschedule(detail.status) && (
+            <>
             <p className="text-xs text-ink-subtle">{t("detail.reschedule.note")}</p>
 
             {!moving ? (
@@ -261,7 +281,10 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
                   ))}
               </div>
             )}
+            </>
+            )}
           </section>
+          )}
         </div>
       )}
     </Drawer>
