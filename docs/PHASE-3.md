@@ -660,6 +660,59 @@ granting `patients.merge` a `DOCTOR: OWN` made it fail immediately, naming the u
 capability; reverted, 536 green. Building the reports screen now requires editing that registry,
 which is the moment the scoping debt becomes visible.
 
+### Q24. Audit `create` separately - **RULED 2026-09-01**, and the instance is in the future, not the past
+
+**The advice is right and is now standing policy.** When auditing a module for ownership, check
+`create` as its own question. It is the verb people assume the route guard covers, because a create
+has no existing row to compare a caller against — so there is nothing for a reviewer's eye to catch,
+and the check has to be derived from something else entirely (here: the appointment the record
+attaches to). Update and delete both start by loading a row, and loading a row is where an ownership
+check naturally gets written.
+
+The stakes are what make it worth a standing rule rather than a note. **A bad read leaves a trace
+you can investigate; a bad create leaves a diagnosis in a medical record that another doctor will
+later act on** — with an audit trail naming the author correctly, so it looks entirely legitimate.
+
+**But the asymmetry described - update and delete guarded, create open - does not exist in this
+codebase, and it is worth recording why not, because the reason is worse.** Checked on 2026-09-01
+across every controller:
+
+- `patients` has a `POST` and **no `PATCH` and no `DELETE` at all**, so there is no guarded update to
+  contrast with an open create.
+- `doctors` and `services` each carry `POST` and `PATCH` with the *identical* decorator
+  (`users.manage`, `services.manage` — both `NONE` for DOCTOR).
+- `schedules` is the only module with a `DELETE`, and its `PUT`, `POST` and `DELETE` all narrow
+  through `resolveWritableDoctor()`.
+
+**And there is no visit or prescription write path of any kind.** `visits.write` and
+`prescriptions.write` appear in the permission matrix and nowhere else — no route, no service, no
+DTO; the clinical module is three `GET`s. So a doctor cannot author a visit on a colleague's patient
+today, because a doctor cannot author a visit at all.
+
+**The danger is real and it is ahead of us.** Those two capabilities are `DOCTOR: FULL`, and `FULL`
+is the more misleading label to inherit than `own`: `own` reads as *"scoping owed"*, `FULL` reads as
+*"no scoping needed"*. Whoever writes `POST /visits` will find the matrix already saying a doctor may
+write visits, and nothing will prompt the question *"on whose appointment?"*.
+
+**Why the check was not written now.** A guard on an endpoint that does not exist cannot be proven by
+breaking it, and Q22 rules that you prove the hole is reachable before building the wall. Writing an
+ownership check for `POST /visits` today would be that exact error, with the added cost that the next
+author would inherit a check nobody has ever seen fail.
+
+What is written instead is the guard that *can* be proven today.
+`common/own-capability-enforcement.ts` now registers **every** capability no route consumes — not
+only the `own` ones — with what is owed when one lands.
+`test/unit/capability-has-a-consumer.spec.ts` fails in both directions: a capability with no
+consumer and no entry, and an entry still claiming "not built" once a route uses it. **Proven by
+breaking it:** pointing one route at `visits.write` turned two assertions red naming it, and the
+registry entry the author then reads spells out the check — one ownership test at the appointment,
+covering visit and prescription together, asserting a doctor creating a visit on a colleague's
+appointment gets **404**.
+
+The sweep also found a capability that is not merely unbuilt: **`appointments.queueActions` is
+consumed by nothing.** Q13 ruled that queue actions reuse `appointments.write`, the queue shipped
+that way, and this entry was left in the matrix reading as a live rule. Either wire it or delete it.
+
 ---
 
 ## 5. Schema changes
