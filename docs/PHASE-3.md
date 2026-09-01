@@ -433,17 +433,27 @@ commit rather than gaining it in a later patch.
 Founder's instruction, 2026-09-01, after the server-side scoping landed. The shape is worth a name
 because it is not a bug in one endpoint; it is a bias in how ownership gets tested.
 
-**Say the uncomfortable half plainly: PR #29 hid the doctor selector while the read stayed open.**
-The picker disappeared from the day view and the schedule editor, the screens looked correct, and
-the endpoints behind them still served any colleague's data to a doctor who edited a query
-parameter. A UI change made the problem *look* addressed for a full day. That is the most expensive
-kind of half-fix, because it removes the symptom that would otherwise have prompted the real one.
+**The sequence, named honestly.** PR #29 removed the doctor selector from the day view and the
+schedule editor. The screens then looked correct while the reads behind them stayed open — a doctor
+who edited a query parameter still got a colleague's data, 200. The founder's ruling on that shape:
+**a UI change that resembles a permission fix is worse than no change, because it stops anyone
+looking.** No-change leaves the symptom visible and someone eventually pulls the thread; a hidden
+control removes the symptom and leaves the hole, and the next person to arrive sees a screen that
+behaves properly.
 
-**Why the read verb is where holes survive.** Ownership is conspicuous on a write — a mutation
-against someone else's record is the thing a reviewer imagines — so the write paths get the check
-and the tests. Reads feel passive. In this codebase every schedules test asserted a *mutation*, so
-the read was correct and unproven, which is not the same as safe: "correct today, untested" is how a
-hole reappears in a refactor nobody flags.
+**What hid it was the shape of the test suite, not the shape of the code.** This is the part worth
+carrying to other modules. Ownership *was* enforced on every mutation — `replaceTemplates`,
+`addException`, `removeException` all narrow through `resolveWritableDoctor()`, and each has a test.
+The enforcement was not sloppy and the code was not obviously wrong anywhere a reviewer would look.
+What was uniform was the **testing**: every ownership assertion in the codebase was written against
+a write. A mutation against someone else's record is the thing a reviewer imagines, so that is the
+test that gets written; reads feel passive and get none.
+
+So the gap was invisible in exactly the way a green suite is invisible. Nothing failed, nothing was
+skipped, no reviewer read a wrong line — the suite simply never asked the question in the read
+direction, for any endpoint, in any module. A codebase can enforce a rule in nine places, miss the
+tenth, and look identical from the outside, because the shape of what is asserted has a bias and
+nothing in the tooling reports the bias back.
 
 **Two corrections to the record, because the pattern is right and one instance was not:**
 
