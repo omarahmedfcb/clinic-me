@@ -19,6 +19,11 @@ The screen a receptionist has open all day, and the state changes that move a pa
 - **No-show marking** — the manual action, the nightly job, and the grace period that already has a
   column (`tenants.no_show_grace_minutes`, default 30).
 - **The today dashboard** — the landing screen for reception.
+- **The patient detail screen** (`/patients/:id`) — identity, contact, visit history metadata,
+  appointment history and outstanding balance. **Added 2026-09-01 by founder ruling.** His reason:
+  *"a queue you can't click through from is a list, not a workflow"*, and reception hits that wall
+  on day one. Tight by ruling: **no editing, no clinical content, no attachments.** Scope and the
+  two boundary requirements are Q18.
 - **Patient transfers** — moving a patient's care from one doctor to another, and what the
   receiving doctor may then read. **Added 2026-09-01 by founder ruling**, after this document was
   written: *"transfers ARE in Phase 3 ... the document was written before the requirement existed,
@@ -42,6 +47,13 @@ with no visit row. What ships here is the transition, not the clinical content.
 today's revenue, outstanding balance — and two of the three need payments, which the founder has put
 in Phase 4. See Q10: the honest options are a dashboard with one number, or a dashboard with
 non-financial numbers of its own.
+
+**Amended 2026-09-01: "payments" out of scope means *recording* them, not *reading* a balance.**
+Q18 puts a patient's outstanding balance on the detail screen, read from the `remaining_minor`
+generated column. Recording, adjusting, discounting and refunding all remain Phase 4. This is
+narrower than it sounds — one derived figure on one screen — but it does undercut half of Q10's
+stated reason for a dashboard without money, which is flagged in §9 rather than silently
+reinterpreted.
 
 ---
 
@@ -365,6 +377,57 @@ Two acceptance criteria are already fixed regardless of how those are answered, 
 pending request is visible to both doctors *and* reception, and the expiry is proven by a test that
 watches access be lost rather than gained.
 
+### Q18. What is on the patient detail screen, and what must never be? — **RULED: tight, and the §8 boundary is the point**
+
+Founder's ruling, 2026-09-01. **On it:** identity, contact, visit history *metadata*, appointment
+history, outstanding balance. **Not on it:** editing, clinical content, attachments.
+
+This is the first screen on which the §8 clinical visibility split becomes *visible* to a user, and
+he named two things that must be right because of it.
+
+**1. Reception sees visit dates, doctor, service and status — never diagnosis, never prescription
+items.** `ARCHITECTURE.md` §8 already settles the mechanism: endpoint separation, not field
+filtering, because "one careless `select: *` or a forgotten serializer and the whole record goes
+over the wire". The endpoints exist and the matrix already enforces it —
+`GET /patients/:id/visits` is `visits.readIndex` (FULL for all four staff roles, metadata only),
+while `clinical-summary` and `clinical-history` are `visits.readContent`, which is **NONE for
+OWNER, ADMIN and RECEPTIONIST and FULL only for DOCTOR**. What does *not* exist is the proof, and he
+asked for it by name: **a test that a reception token cannot retrieve clinical content through this
+route.** That is the deliverable, not the decorator.
+
+**2. Outstanding balance comes from `remaining_minor`, the generated column — never recomputed in
+the service.** This is D7 applied rather than restated: `remaining_minor` is
+`GENERATED ALWAYS AS (amount_due_minor - amount_paid_minor) STORED`, and D7's reasoning is that
+application-computed derived money drifts, silently, financially, and is "discovered by a customer".
+A service that recomputes the same subtraction is precisely the drift the column exists to prevent,
+and it would look correct in review.
+
+Most of the backend is already built: `GET /patients/:id` (`patients.write`) and
+`GET /patients/:id/visits` (`visits.readIndex`) both shipped in Phase 1. The genuinely new server
+work is the outstanding balance and the appointment history; the rest of the checkpoint is a screen.
+
+### Q19. Does the patient detail screen show transfer state? — **OPEN. Founder's question, my answer below.**
+
+His question, 2026-09-01: *"A patient mid-transfer is a real state reception will be looking at, and
+if the detail page doesn't show it, they'll wonder why the queue and the profile disagree."*
+
+**Recommended: yes, and it follows from a criterion he has already set.** §7 requires that a pending
+transfer be visible from the originating doctor's screen, the receiving doctor's screen **and
+reception's**. The patient detail screen is a reception surface, and it is the one place that claims
+to answer "what is going on with this patient" in full. A profile that omits an active transfer is
+not neutral — it is a screen that quietly disagrees with the queue, which is worse than a screen
+that never claimed to know.
+
+What it should show is bounded by Q17 and therefore not yet decidable: at most that a transfer is
+pending or active, between which two doctors, and when the access window closes. **Not** anything
+the transfer grants access *to* — that would put clinical content on a reception screen through the
+side door, which is exactly what Q18's first requirement forbids.
+
+Left OPEN rather than ruled because it depends on the transfer design that §9 says is still missing.
+**The ordering he chose already resolves the dependency**: transfers are checkpoint 8 and patient
+detail is checkpoint 9, so transfers land first and this screen can show the state from its first
+commit rather than gaining it in a later patch.
+
 ---
 
 ## 5. Schema changes
@@ -485,6 +548,20 @@ what he wants to see when transfers land, and both are written as the harder hal
       grant working is visible, the expiry silently not working is not, and both produce a green
       run. Assert the 404 after expiry against the same endpoint that returned 200 before it, so
       the contrast is in one test
+**Patient detail** — added 2026-09-01 with the scope ruling (Q18).
+
+- [ ] **A reception token cannot retrieve clinical content through this route** — the founder's own
+      wording, and the deliverable is the test, not the decorator. Assert it against
+      `clinical-summary` and `clinical-history` with a `RECEPTIONIST` token, and assert the positive
+      too: the same token *does* get dates, doctor, service and status from
+      `GET /patients/:id/visits`. Both halves, because a test that only proves refusal would still
+      pass if the metadata endpoint were broken
+- [ ] **Outstanding balance reads `remaining_minor` and nothing recomputes it** — D7. Proven the way
+      this project proves guards: change `amount_paid_minor` directly and confirm the screen's figure
+      moves with the generated column. A service-side subtraction would pass every ordinary test and
+      is exactly the drift D7 exists to prevent
+- [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
+      ruling, not a first cut
 - [ ] CI green on the branch before the PR opens
 - [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
       person who has not seen the system, not asserted
@@ -504,9 +581,14 @@ eyes, so his hours go where only his eyes will do.
 6. **Walk-in registration** → **checkpoint**
 7. **The today dashboard** → **checkpoint**
 8. **Patient transfers** — design ruled first, then schema → service → endpoints → screen, each its
-   own checkpoint. Added 2026-09-01. It sits last not by importance but because it is the only item
-   in this phase whose design is still open, and because it touches clinical access, which
+   own checkpoint. Added 2026-09-01. Its design is still open, and it touches clinical access, which
    `CLAUDE.md` requires be asked about before it is built
+9. **The patient detail screen** → **checkpoint** (founder's visual review). Added 2026-09-01. He
+   said "checkpoint 8" and, in the same message, that patient detail comes *after* the doctor
+   selector and transfers. Both cannot hold, so it is numbered 9 to match the work order he stated,
+   which was the more specific of the two. **Say so if the number was the part you meant.** The
+   ordering has a real benefit either way: transfers landing first is what lets this screen show
+   transfer state from its first commit (Q19) rather than gaining it in a later patch
 
 Frontend one screen at a time, per the standing preference. Steps 5–7 are three separate reviews,
 not one.
@@ -539,6 +621,14 @@ Stated because a flagged question costs five minutes.
       access, and `CLAUDE.md` requires that be asked about before it is built, not after.
     - **Whether a transfer can be undone.** Medical records are never hard-deleted, so a revocation
       is a row, not a delete — which is a schema consequence, not an afterthought.
+
+- **Q18 undercuts half of Q10's reasoning, and Q10 has not been rerun.** Q10 shipped a dashboard
+  without today's revenue or outstanding balance because both need payments, which are Phase 4.
+  Q18 now puts an outstanding balance on the patient detail screen, read from `remaining_minor`.
+  If one patient's balance is answerable in Phase 3, the clinic-wide outstanding total probably is
+  too — it is the same column summed. Today's *revenue* genuinely still needs payment records and
+  stays out. Flagged rather than acted on: adding a figure to the dashboard is a scope change and
+  Q10 was ruled deliberately, so it is his to reopen.
 
 - **Q3, queue ordering, is open by ruling** and is the largest of the queue-side questions. It is a clinic-culture
   question and the answer comes from watching a reception desk. The ordering ships as one named
