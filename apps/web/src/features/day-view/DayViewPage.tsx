@@ -73,7 +73,7 @@ import { loadDay, type DayDescription } from "./day-view-api.ts";
  * `COMPLETED` is deliberately the one with no fill: outline only, per the ruling.
  */
 const TIMELINE_TONES: Record<AppointmentStatus, string> = {
-  BOOKED: "bg-warning border-warning",
+  BOOKED: "bg-amber border-amber-ink",
   CONFIRMED: "bg-green-mid border-green-strong",
   ARRIVED: "bg-green-strong border-green-ink",
   WAITING: "bg-green-ink border-green-ink",
@@ -82,7 +82,7 @@ const TIMELINE_TONES: Record<AppointmentStatus, string> = {
   // nearly invisible, and grey on pale blue has no hue difference to fall back on either. The
   // muted ink token is 5.17:1 against free and stays 1.84:1 apart from the break grey, so the two
   // greys on this bar remain distinguishable. Reported rather than absorbed.
-  IN_CONSULTATION: "bg-ink-muted border-ink",
+  IN_CONSULTATION: "bg-active-grey border-ink-muted",
   COMPLETED: "bg-transparent border-ink-muted",
   // Never drawn: both release the slot, so no busy block is ever built for them
   // (slot-engine-boundaries.spec.ts asserts it). Present so the map stays total.

@@ -976,6 +976,29 @@ Stated because a flagged question costs five minutes.
   *against* enforcing one-consultation-per-doctor, on the grounds that refusing it makes a real
   clinic situation unrepresentable. If real clinics never overlap, the refusal would have been a
   useful guard and this is the wrong call.
+- **The same statuses had two colour implementations, and no guard could see it.** Found by the
+  founder reading a screen on 1 September 2026, not by the suite. `STATUS_TONES` in
+  `design-system/display.tsx` and `TIMELINE_TONES` in `features/day-view/DayViewPage.tsx` both map
+  all eight `AppointmentStatus` values to Tailwind classes, deliberately differently — the badge's
+  pale tints are invisible as wide bars over the free-slot background, which is a real reason for
+  two maps and is documented at the second one.
+
+  What has no defence is that they could disagree about *which colour a status is* and nothing
+  would say so. `web-colour-tokens.spec.ts` asserts every colour utility names a token that exists.
+  Both files passed it while `BOOKED` was a pale cream chip in one and a solid orange bar in the
+  other, because `warning-soft` and `warning` are both real tokens. **A guard that checks tokens
+  exist cannot check that two files agree** — it validates each map against the palette and never
+  against the other map. The founder's wording, and it generalises past colour: every conformance
+  check in this project so far compares one artefact to a source of truth, and none compares two
+  artefacts that are supposed to say the same thing.
+
+  Two things followed from it and are done: `BOOKED` has its own `--color-amber` instead of
+  borrowing `--color-warning` (the shared token was *why* the two maps could diverge — neither was
+  wrong about the token, they just took different halves of it), and the green ramp is re-spaced on
+  deltaE rather than L*. The guard that would actually catch a recurrence — one asserting the two
+  maps agree on the status *family* each colour belongs to — is not written yet, and is a known gap
+  rather than a finished item.
+
 - **Q5's no-phone case is ruled but untested against reality.** Recording the accompanying person's
   number works schematically because phone is not unique, but whether reception finds two patients
   on one number confusing is a thing to watch, not a thing to reason about.
