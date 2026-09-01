@@ -5,6 +5,9 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { interpolate } from "../../i18n/interpolate.tsx";
+import { BookAppointmentDialog } from "../booking/BookAppointmentDialog.tsx";
+import { bookAppointment, type PatientMatch, type Slot } from "../booking/booking-api.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { QUEUE_POLL_MS } from "../../lib/polling.ts";
 import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
@@ -104,6 +107,10 @@ export function QueuePage() {
   /** Which row's detail panel is open. Null closes it. */
   const [openId, setOpenId] = useState<string | null>(null);
 
+  /** The booking dialog. Reception's most-used action, and it had no screen until now. */
+  const [booking, setBooking] = useState(false);
+  const [bookingBusy, setBookingBusy] = useState(false);
+
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   /** Which queue row is having a transfer raised against it. Null closes the dialog. */
   const [transferFor, setTransferFor] = useState<QueueEntry | null>(null);
@@ -170,6 +177,24 @@ export function QueuePage() {
     if (transfer.status === "PENDING") pendingByAppointment.set(transfer.appointmentId, transfer);
   }
   const pending = transfers.filter((transfer) => transfer.status === "PENDING");
+
+  const book = useCallback(
+    async (slot: Slot, patient: PatientMatch): Promise<void> => {
+      setBookingBusy(true);
+      try {
+        const result = await bookAppointment(authFetch, {
+          slotToken: slot.token,
+          patientId: patient.id,
+        });
+        push(result.ok ? "success" : "error", result.ok ? t("booking.booked") : result.refusal.message);
+        if (result.ok) setBooking(false);
+      } finally {
+        setBookingBusy(false);
+        await refresh();
+      }
+    },
+    [authFetch, push, refresh, t],
+  );
 
   const submitTransfer = useCallback(
     async (entry: QueueEntry, toDoctorId: string, reason: string): Promise<void> => {
@@ -333,10 +358,27 @@ export function QueuePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-xl font-semibold text-ink">{t("queue.title")}</h1>
-        <p className="text-sm text-ink-muted">{t("queue.subtitle")}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">{t("queue.title")}</h1>
+          <p className="text-sm text-ink-muted">{t("queue.subtitle")}</p>
+        </div>
+        <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button>
       </header>
+
+      {booking && (
+        <BookAppointmentDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setBooking(false);
+          }}
+          doctors={doctors}
+          pinnedDoctorId={myDoctorId}
+          busy={bookingBusy}
+          authFetch={authFetch}
+          onBook={(slot, patient) => void book(slot, patient)}
+        />
+      )}
 
       {/*
        * A rejection has to REACH reception, not merely change a status. A toast would not do it --
@@ -350,10 +392,16 @@ export function QueuePage() {
           className="flex flex-wrap items-center gap-3 rounded-xl border border-danger bg-danger-soft px-4 py-3 text-sm text-danger"
         >
           <span className="flex-1">
-            {t("transfer.rejectedBanner")
-              .replace("{patient}", rejected.patientName)
-              .replace("{doctor}", rejected.toDoctorName)
-              .replace("{reason}", rejected.decisionNote ?? "—")}
+            {/*
+              Three substituted values, two of them Arabic names, inside a sentence that is English
+              when the interface is. Built with interpolate() so each one is isolated -- with
+              .replace() the names appeared to swap places and the banner accused the wrong doctor.
+            */}
+            {interpolate(t("transfer.rejectedBanner"), {
+              patient: rejected.patientName,
+              doctor: rejected.toDoctorName,
+              reason: rejected.decisionNote ?? "—",
+            })}
           </span>
           <Button
             size="sm"

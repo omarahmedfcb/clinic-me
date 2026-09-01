@@ -4,6 +4,7 @@ import { Card } from "../../design-system/display.tsx";
 import { Select, Textarea } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { interpolate } from "../../i18n/interpolate.tsx";
 import type { DoctorSummary } from "../schedules/schedules-api.ts";
 import { waitedMinutes, type Transfer } from "./transfers-api.ts";
 
@@ -26,9 +27,11 @@ export function TransferBadge({ transfer, now }: { transfer: Transfer; now: Date
   return (
     <span
       className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning"
+      // A plain-text attribute cannot carry <bdi>, so the tooltip keeps the raw replace. It is the
+      // one place the reordering is harmless: a tooltip is read on its own, not inside a sentence.
       title={t("transfer.badge.title").replace("{doctor}", transfer.toDoctorName)}
     >
-      {t("transfer.badge.pending").replace("{doctor}", transfer.toDoctorName)}
+      {interpolate(t("transfer.badge.pending"), { doctor: transfer.toDoctorName })}
       {" · "}
       <span className="numeric">{t("transfer.badge.waiting").replace("{minutes}", String(minutes))}</span>
     </span>
@@ -69,6 +72,8 @@ export function RequestTransferDialog({
       onOpenChange={onOpenChange}
       title={t("transfer.request.title")}
       description={t("transfer.request.description").replace("{patient}", patientName)}
+      /* Modal description is a string prop; the only substituted value is one name, alone at the
+         end of the sentence, where isolation changes nothing. */
       footer={
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
@@ -140,9 +145,10 @@ export function TransferDecisionList({ transfers, ownDoctorId, now, busyId, onDe
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{transfer.patientName}</span>
                 <span className="text-sm text-ink-muted">
-                  {t("transfer.pending.fromTo")
-                    .replace("{from}", transfer.fromDoctorName)
-                    .replace("{to}", transfer.toDoctorName)}
+                  {interpolate(t("transfer.pending.fromTo"), {
+                    from: transfer.fromDoctorName,
+                    to: transfer.toDoctorName,
+                  })}
                 </span>
                 <span className="numeric rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning">
                   {t("transfer.badge.waiting").replace(
@@ -154,7 +160,9 @@ export function TransferDecisionList({ transfers, ownDoctorId, now, busyId, onDe
 
               {transfer.reason !== null && (
                 <p className="text-sm text-ink-muted">
-                  {t("transfer.pending.reason")}: {transfer.reason}
+                  {/* The label is interface language, the reason is whatever reception typed --
+                      usually Arabic. Isolated so the colon stays with the label. */}
+                  {t("transfer.pending.reason")}: <bdi>{transfer.reason}</bdi>
                 </p>
               )}
 
