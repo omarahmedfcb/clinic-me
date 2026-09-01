@@ -98,7 +98,8 @@ function tokens(): Map<string, string> {
   const css = readFileSync(THEME_FILE, "utf8");
   const found = new Map<string, string>();
   for (const m of css.matchAll(/--color-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) {
-    found.set(m[1], m[2].toLowerCase());
+    const [, name, hex] = m;
+    if (name !== undefined && hex !== undefined) found.set(name, hex.toLowerCase());
   }
   return found;
 }
@@ -110,20 +111,26 @@ function toneMap(file: string, name: string): Map<string, string> {
   if (start === -1) throw new Error(`${name} not found in ${file} — the guard is checking nothing`);
   const body = src.slice(start, src.indexOf("\n};", start));
   const map = new Map<string, string>();
-  for (const m of body.matchAll(/^\s*([A-Z_]+):\s*"([^"]+)"/gm)) map.set(m[1], m[2]);
+  for (const m of body.matchAll(/^\s*([A-Z_]+):\s*"([^"]+)"/gm)) {
+    const [, status, classes] = m;
+    if (status !== undefined && classes !== undefined) map.set(status, classes);
+  }
   return map;
 }
 
 /**
  * The colour carrying the signal for one channel.
  *
- * `bg-transparent` is a ruling, not an omission — COMPLETED is outline-only — so the border stands
- * in for the fill there. Returning null means this status has nothing on this channel to compare.
+ * Returning null means this status has nothing on this channel to compare — `bg-transparent` is one
+ * such case, and it is handled by `hasNoFill` rather than by substituting the border. Standing the
+ * border in for an absent fill is what produced the false collision this guard reported on its
+ * first run: COMPLETED's ink-muted border against IN_CONSULTATION's active-grey, deltaE 14.6,
+ * comparing an outline to a fill as though they were the same channel.
  */
 function channel(classes: string, kind: "bg" | "text", palette: Map<string, string>): Lab | null {
   const pick = (prefix: string): string | null => {
     const m = new RegExp(`(?:^| )${prefix}-([a-z0-9-]+?)(?:/\\d+)?(?:$| )`).exec(` ${classes} `);
-    return m === null ? null : m[1];
+    return m === null ? null : (m[1] ?? null);
   };
   const token = pick(kind);
   if (token === null || token === "transparent") return null;
