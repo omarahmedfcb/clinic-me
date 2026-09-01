@@ -68,10 +68,19 @@ export async function pendingNoShowsForDate(
   caller: CallerContext,
   query: { date: string; now: Date },
 ): Promise<NoShowCandidate[]> {
-  const bounds = await withTenant(caller.tenantId, caller.actor, (tx) =>
-    boundsFor(tx, caller.tenantId, query.date),
-  );
-  return pendingNoShows(caller, { ...bounds, now: query.now });
+  const scoped = await withTenant(caller.tenantId, caller.actor, async (tx) => ({
+    bounds: await boundsFor(tx, caller.tenantId, query.date),
+    // This endpoint takes no `doctorId` at all, which is exactly why it was missed when every
+    // reader that *took* one was scoped on 2026-09-01: an audit that asks "which endpoints accept a
+    // doctorId" cannot see an endpoint that accepts none and returns every doctor's patients by
+    // name. Scoped on the same rule as the queue it sits beside.
+    doctorId: await resolveReadableDoctorId(tx, caller, undefined),
+  }));
+
+  // A pinned role with no doctors row. No candidates, rather than the clinic's.
+  if (scoped.doctorId === null) return [];
+
+  return pendingNoShows(caller, { ...scoped.bounds, now: query.now, doctorId: scoped.doctorId });
 }
 
 /**
@@ -155,7 +164,7 @@ export async function describeQueue(
  */
 export async function pendingNoShows(
   caller: CallerContext,
-  query: { dayStart: Date; dayEnd: Date; now: Date },
+  query: { dayStart: Date; dayEnd: Date; now: Date; doctorId?: string },
 ): Promise<NoShowCandidate[]> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const tenant = await tx.tenant.findUnique({
@@ -171,6 +180,7 @@ export async function pendingNoShows(
       where: {
         scheduledStart: { gte: query.dayStart, lt: query.dayEnd },
         status: { in: ["BOOKED", "CONFIRMED"] },
+        ...(query.doctorId === undefined ? {} : { doctorId: query.doctorId }),
       },
       select: {
         id: true,

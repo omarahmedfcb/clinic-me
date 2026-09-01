@@ -428,6 +428,38 @@ Left OPEN rather than ruled because it depends on the transfer design that §9 s
 detail is checkpoint 9, so transfers land first and this screen can show the state from its first
 commit rather than gaining it in a later patch.
 
+### Q20. A named failure shape: ownership checked on write, open on read — **RULED: name it, and test the read verb**
+
+Founder's instruction, 2026-09-01, after the server-side scoping landed. The shape is worth a name
+because it is not a bug in one endpoint; it is a bias in how ownership gets tested.
+
+**Say the uncomfortable half plainly: PR #29 hid the doctor selector while the read stayed open.**
+The picker disappeared from the day view and the schedule editor, the screens looked correct, and
+the endpoints behind them still served any colleague's data to a doctor who edited a query
+parameter. A UI change made the problem *look* addressed for a full day. That is the most expensive
+kind of half-fix, because it removes the symptom that would otherwise have prompted the real one.
+
+**Why the read verb is where holes survive.** Ownership is conspicuous on a write — a mutation
+against someone else's record is the thing a reviewer imagines — so the write paths get the check
+and the tests. Reads feel passive. In this codebase every schedules test asserted a *mutation*, so
+the read was correct and unproven, which is not the same as safe: "correct today, untested" is how a
+hole reappears in a refactor nobody flags.
+
+**Two corrections to the record, because the pattern is right and one instance was not:**
+
+- `GET /doctors/:doctorId/schedule` was **already scoped**, before any of this work.
+  `getDoctorSchedule()` calls `resolveWritableDoctor()` exactly as the three write paths do
+  (`schedules.service.ts:120`). It was the *test coverage* that was write-only, not the enforcement.
+  A read-side test now exists so the verb is proven rather than merely correct.
+- The endpoint that actually was open is **`GET /no-shows/pending`**, and it was missed by the first
+  audit for an instructive reason: **it takes no `doctorId` at all.** An audit framed as "every
+  endpoint that accepts a `doctorId`" structurally cannot see an endpoint that accepts none and
+  returns every doctor's patients by name. The founder's wider instruction — audit every `GET` that
+  takes an id, and assume the pattern until proven otherwise — is what found it.
+
+The rule that follows, and it is general: **an `own`-scoped resource ships with a test per verb, and
+the read is the one to write first**, because it is the verb whose absence looks like nothing.
+
 ---
 
 ## 5. Schema changes

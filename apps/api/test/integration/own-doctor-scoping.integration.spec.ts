@@ -8,6 +8,7 @@ import { ActorContextInterceptor } from "../../src/common/actor-context.intercep
 import { AppointmentsController } from "../../src/modules/appointments/appointments.controller.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { QueueController } from "../../src/modules/queue/queue.controller.ts";
+import { SchedulesController } from "../../src/modules/schedules/schedules.controller.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
@@ -44,7 +45,7 @@ import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixtur
  * cross-tenant 404 in `CLAUDE.md`.
  */
 @Module({
-  controllers: [AppointmentsController, QueueController],
+  controllers: [AppointmentsController, QueueController, SchedulesController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })
 class ScopingTestModule {}
@@ -61,6 +62,14 @@ describe("own scoping for every doctorId reader", () => {
 
   const DATE = "2026-09-01"; // A Tuesday, clear of any Egyptian DST transition.
   const NOON = new Date("2026-09-01T09:00:00Z"); // 12:00 Cairo, +03
+
+  /**
+   * A day comfortably in the past, for the no-show list. Those rows must be `BOOKED` (the only
+   * statuses `MARK_NO_SHOW` is legal from) and past the grace period measured against the server's
+   * real clock, which the endpoint supplies itself.
+   */
+  const PAST_DATE = "2026-08-25";
+  const PAST_NOON = new Date("2026-08-25T09:00:00Z");
 
   /** A uuid that names nothing. The control for the existence-oracle assertions. */
   const NOWHERE = "00000000-0000-4000-8000-000000000000";
@@ -119,6 +128,28 @@ describe("own scoping for every doctorId reader", () => {
       await make(fixture.doctorId, 30);
       await make(fixture.doctorId, 60);
       await make(colleagueDoctorId, 90);
+
+      // For the no-show list: BOOKED and long past grace. Unequal again -- two and one.
+      const makeBooked = async (doctorId: string, minute: number): Promise<void> => {
+        const start = new Date(PAST_NOON.getTime() + minute * 60_000);
+        await tx.appointment.create({
+          data: injected({
+            id: randomUUID(),
+            patientId: fixture.patientId,
+            doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: start,
+            scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          }),
+        });
+      };
+      await makeBooked(fixture.doctorId, 0);
+      await makeBooked(fixture.doctorId, 30);
+      await makeBooked(colleagueDoctorId, 60);
     });
 
     doctorToken = await issueAccessToken({
@@ -225,6 +256,67 @@ describe("own scoping for every doctorId reader", () => {
       expect(new Set(body.entries.map((e) => e.doctorId))).toEqual(
         new Set([fixture.doctorId, colleagueDoctorId]),
       );
+    });
+  });
+
+  /**
+   * The endpoint that takes **no** `doctorId` at all, which is why the first audit missed it: a
+   * sweep for "endpoints accepting a doctorId" cannot see one that accepts none and returns every
+   * doctor's patients by name. Both appointments here are `ARRIVED`, so neither is actually a
+   * no-show candidate -- what is asserted is the *scope of the query*, which is the thing that was
+   * wrong, and it is asserted by counting rows rather than by trusting the filter.
+   */
+  describe("the pending no-show list", () => {
+    const candidatesFrom = async (token: string): Promise<{ doctorId: string }[]> => {
+      const response = await get(`/no-shows/pending?date=${PAST_DATE}`, token);
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { candidates?: { doctorId: string }[] } | { doctorId: string }[];
+      return Array.isArray(body) ? body : (body.candidates ?? []);
+    };
+
+    /**
+     * Asserted first, and deliberately. Every other assertion in this block is satisfied by an empty
+     * list, so without this one the whole block would pass against an endpoint that returned
+     * nothing at all -- which is the vacuous-guard failure this project keeps finding.
+     */
+    test("reception sees candidates from both doctors — the list is not empty", async () => {
+      const rows = await candidatesFrom(receptionToken);
+      expect(rows).toHaveLength(3);
+      expect(new Set(rows.map((c) => c.doctorId))).toEqual(
+        new Set([fixture.doctorId, colleagueDoctorId]),
+      );
+    });
+
+    test("a doctor gets only their own two, never the colleague's third", async () => {
+      const rows = await candidatesFrom(doctorToken);
+      expect(rows).toHaveLength(2);
+      expect(rows.every((c) => c.doctorId === fixture.doctorId)).toBe(true);
+    });
+  });
+
+  /**
+   * `getDoctorSchedule()` already narrowed through `resolveWritableDoctor()` before any of this
+   * work, and the audit confirmed it. But **every schedules test asserted a mutation**, so the read
+   * verb was correct and unproven — and "correct today, untested" is how the same hole reappears in
+   * a refactor nobody flags. This is the missing half of that coverage, not a fix.
+   */
+  describe("the schedule read — already scoped, previously untested", () => {
+    test("a doctor reading a colleague's schedule gets 404", async () => {
+      const response = await get(`/doctors/${colleagueDoctorId}/schedule`, doctorToken);
+      expect(response.status).toBe(404);
+    });
+
+    test("a doctor reading their own schedule gets it", async () => {
+      const response = await get(`/doctors/${fixture.doctorId}/schedule`, doctorToken);
+      expect(response.status).toBe(200);
+    });
+
+    test("that 404 is indistinguishable from a doctor who does not exist", async () => {
+      const forbidden = await get(`/doctors/${colleagueDoctorId}/schedule`, doctorToken);
+      const nonexistent = await get(`/doctors/${NOWHERE}/schedule`, doctorToken);
+
+      expect(forbidden.status).toBe(nonexistent.status);
+      expect(await forbidden.json()).toEqual(await nonexistent.json());
     });
   });
 });
