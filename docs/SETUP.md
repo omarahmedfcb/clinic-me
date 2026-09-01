@@ -1,6 +1,8 @@
 # Setup — fresh clone to a green test suite
 
-For a machine that has never seen this project. End state: `228` unit tests and `127` integration tests passing, the demo data loaded, and the component gallery running in a browser. (Those two numbers were `134` and `52` until 2026-08-25 and had been stale for a while — if they disagree with what you see, trust your run and correct this line.)
+For a machine that has never seen this project. End state: `497` unit tests and `198` integration tests, the demo data loaded, and the web app running in a browser. (The pair has been stale twice — `134`/`52` until 2026-08-25, then `228`/`127` until 2026-09-01. If they disagree with what you see, trust your run and correct this line.)
+
+**One of those 198 does not reliably pass, and it is not your machine's fault.** `throttle-isolation.integration.spec.ts` sends 61 sequential login attempts — one past the per-IP limit of 60 — each of which bcrypt-verifies a password, against Jest's default 5000 ms per-test timeout. It passes on CI and times out on a slower machine. Reported as an open question rather than quietly retimed, because the test itself is sound and only its budget is wrong.
 
 **This whole document was rehearsed end to end**, on 2026-08-23, against commit `a3aaf1e`: a fresh `git clone` into an empty directory, a brand-new Postgres volume, no `.env` files of any kind. Every command below is one that actually ran. The two places it can go wrong on you are called out in **Step 5** and **Step 6** — read those two before you start, not after they bite.
 
@@ -307,9 +309,23 @@ npm ci
 npm run dev
 ```
 
-That serves the **component gallery** at <http://localhost:5173/> and opens a browser automatically (`server.open` in `vite.config.ts`). The gallery at `/` is the only page that exists today — there is no login page and no application shell yet.
+That serves the app at <http://localhost:5173/> and opens a browser automatically (`server.open` in `vite.config.ts`).
 
-It needs no `.env` file, no database, and no running API: the gallery renders design-system components against local fixtures. So it works even if Steps 4–7 failed.
+**This section said "the gallery at `/` is the only page that exists today — there is no login page and no application shell yet" until 2026-09-01, and had been wrong since 2026-08-27**, when the login screen and the authenticated shell merged. That is the second time §9 has gone stale in exactly this way; the note at the top of this document brags about catching the first. A setup document is only load-bearing on a machine that has never seen the project, which is the machine nobody tests on.
+
+What is actually there now: the component gallery, the login screen, the authenticated shell, the schedule editor, the day view, and reception's queue screen. The gallery still needs no `.env`, no database and no running API, so it works even if Steps 4–7 failed — but **every other screen needs a logged-in session, and therefore a running API and a seeded database.**
+
+### Pointing the frontend at an API that is not your dev one
+
+The dev server proxies `/api` to `http://localhost:3000` by default. Override it:
+
+```bash
+VITE_API_TARGET=http://localhost:3100 npm run dev      # or npm run review
+```
+
+This exists because of the rule in `CLAUDE.md`: **never drive a browser against the dev database.** A browser session is a write session — a click lands where the pixels are, not where the intent was — so a review stack gets its own database and its own API port, and this variable is how the frontend is told about it. It was hardcoded until 2026-09-01, which meant a review session silently hit the long-running dev API instead: the port answered, so nothing looked wrong. The rule was in place and the tooling made it unfollowable.
+
+It is optional and defaults to 3000, so nothing changes if you do not set it.
 
 **`apps/web/README.md` is the authority for the frontend** — the scripts table, the RTL rules (`dir`/`lang` set in `index.html` before first paint, CSS logical properties, the `.numeric` wrapper for digit runs), and the directory layout all live there rather than being duplicated here.
 
