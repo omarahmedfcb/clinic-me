@@ -5,11 +5,26 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { interpolate } from "../../i18n/interpolate.tsx";
+import { BookAppointmentDialog } from "../booking/BookAppointmentDialog.tsx";
+import { bookAppointment, type PatientMatch, type Slot } from "../booking/booking-api.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { QUEUE_POLL_MS } from "../../lib/polling.ts";
 import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { useSession } from "../auth/session.tsx";
 import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
+import { isDoctorRole, ownDoctorId } from "../auth/own-doctor.ts";
+import {
+  RequestTransferDialog,
+  TransferBadge,
+  TransferDecisionList,
+} from "../transfers/TransferPanel.tsx";
+import {
+  decideTransfer,
+  loadTransfers,
+  requestTransfer,
+  type Transfer,
+} from "../transfers/transfers-api.ts";
 import {
   loadNoShowCandidates,
   loadQueue,
@@ -81,7 +96,7 @@ function clockOf(iso: string): string {
 
 export function QueuePage() {
   const { t } = useLocale();
-  const { authFetch } = useSession();
+  const { authFetch, me } = useSession();
   const { push } = useToast();
 
   const [entries, setEntries] = useState<QueueEntry[] | null>(null);
@@ -92,6 +107,30 @@ export function QueuePage() {
   /** Which row's detail panel is open. Null closes it. */
   const [openId, setOpenId] = useState<string | null>(null);
 
+  /** The booking dialog. Reception's most-used action, and it had no screen until now. */
+  const [booking, setBooking] = useState(false);
+  const [bookingBusy, setBookingBusy] = useState(false);
+
+  const [transfers, setTransfers] = useState<Transfer[]>([]);
+  /** Which queue row is having a transfer raised against it. Null closes the dialog. */
+  const [transferFor, setTransferFor] = useState<QueueEntry | null>(null);
+  const [transferBusy, setTransferBusy] = useState<string | null>(null);
+  /**
+   * Rejections seen since this screen loaded, kept until dismissed.
+   *
+   * The founder's requirement: **a rejection must reach reception visibly, not just change a status
+   * somewhere.** A toast would not do it -- reception may be away from the desk when the doctor
+   * answers, and a toast that nobody was looking at is the "silently reverts" failure with extra
+   * steps. This is a banner that stays until somebody acknowledges it.
+   */
+  const [rejections, setRejections] = useState<Transfer[]>([]);
+
+  /**
+   * Re-read on every poll rather than held still, so "waiting 12 minutes" is honest. There is no
+   * timeout by ruling -- reception can walk over -- which only works if the elapsed time is real.
+   */
+  const [now, setNow] = useState(() => new Date());
+
   const date = today();
 
   // Kept in a ref so the poll effect does not restart every time a refresh lands. Restarting the
@@ -100,19 +139,101 @@ export function QueuePage() {
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
-      const [queue, pending] = await Promise.all([
+      const [queue, pending, allTransfers] = await Promise.all([
         loadQueue(authFetch, date),
         loadNoShowCandidates(authFetch, date),
+        // Not openOnly: a rejection has to be seen, and an "open requests" list is exactly where a
+        // rejected one stops appearing.
+        loadTransfers(authFetch, false),
       ]);
       setEntries(queue.entries);
       setCandidates(pending);
+      setTransfers(allTransfers);
+      setNow(new Date());
+
+      setRejections((current) => {
+        const seen = new Set(current.map((item) => item.id));
+        const fresh = allTransfers.filter((item) => item.status === "REJECTED" && !seen.has(item.id));
+        return fresh.length === 0 ? current : [...current, ...fresh];
+      });
       setFailed(false);
-    } catch {
+    } catch (err) {
+      // Logged, not swallowed. The bare `catch {}` this replaced turned a wrong API path into a
+      // silent "failed to load" panel with nothing in the console, and finding the cause took an
+      // hour of bisecting network requests. Same principle as the render-error boundary: a failure
+      // the user can see must leave something the next person can read.
+      console.error("[queue-refresh]", err);
       setFailed(true);
     }
   }, [authFetch, date]);
 
   refreshRef.current = refresh;
+
+  const myDoctorId = isDoctorRole(me) ? ownDoctorId(me, doctors) : null;
+
+  /** Open requests, keyed by the appointment they hang off, for the badge on that row. */
+  const pendingByAppointment = new Map<string, Transfer>();
+  for (const transfer of transfers) {
+    if (transfer.status === "PENDING") pendingByAppointment.set(transfer.appointmentId, transfer);
+  }
+  const pending = transfers.filter((transfer) => transfer.status === "PENDING");
+
+  const book = useCallback(
+    async (slot: Slot, patient: PatientMatch): Promise<void> => {
+      setBookingBusy(true);
+      try {
+        const result = await bookAppointment(authFetch, {
+          slotToken: slot.token,
+          patientId: patient.id,
+        });
+        push(result.ok ? "success" : "error", result.ok ? t("booking.booked") : result.refusal.message);
+        if (result.ok) setBooking(false);
+      } finally {
+        setBookingBusy(false);
+        await refresh();
+      }
+    },
+    [authFetch, push, refresh, t],
+  );
+
+  const submitTransfer = useCallback(
+    async (entry: QueueEntry, toDoctorId: string, reason: string): Promise<void> => {
+      setTransferBusy(entry.appointmentId);
+      try {
+        const result = await requestTransfer(authFetch, {
+          appointmentId: entry.appointmentId,
+          toDoctorId,
+          reason,
+        });
+        // A refusal is a sentence the server wrote, not a status code translated here -- one place
+        // decides what a refusal means and it is the service.
+        push(result.ok ? "success" : "error", result.ok ? t("transfer.sent") : result.refusal.message);
+        if (result.ok) setTransferFor(null);
+      } finally {
+        setTransferBusy(null);
+        await refresh();
+      }
+    },
+    [authFetch, push, refresh, t],
+  );
+
+  const decide = useCallback(
+    async (transfer: Transfer, decision: "accept" | "reject", note: string): Promise<void> => {
+      setTransferBusy(transfer.id);
+      try {
+        const result = await decideTransfer(authFetch, transfer.id, decision, note);
+        push(
+          result.ok ? "success" : "error",
+          result.ok ? t(decision === "accept" ? "transfer.accepted" : "transfer.rejected") : result.refusal.message,
+        );
+      } finally {
+        setTransferBusy(null);
+        await refresh();
+      }
+    },
+    [authFetch, push, refresh, t],
+  );
+
 
   useEffect(() => {
     void loadDoctors(authFetch)
@@ -237,10 +358,83 @@ export function QueuePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-xl font-semibold text-ink">{t("queue.title")}</h1>
-        <p className="text-sm text-ink-muted">{t("queue.subtitle")}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">{t("queue.title")}</h1>
+          <p className="text-sm text-ink-muted">{t("queue.subtitle")}</p>
+        </div>
+        <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button>
       </header>
+
+      {booking && (
+        <BookAppointmentDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setBooking(false);
+          }}
+          doctors={doctors}
+          pinnedDoctorId={myDoctorId}
+          busy={bookingBusy}
+          authFetch={authFetch}
+          onBook={(slot, patient) => void book(slot, patient)}
+        />
+      )}
+
+      {/*
+       * A rejection has to REACH reception, not merely change a status. A toast would not do it --
+       * reception may be away from the desk when the doctor answers, and a toast nobody saw is the
+       * "silently reverts" failure with extra steps. This stays until acknowledged.
+       */}
+      {rejections.map((rejected) => (
+        <div
+          key={rejected.id}
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-danger bg-danger-soft px-4 py-3 text-sm text-danger"
+        >
+          <span className="flex-1">
+            {/*
+              Three substituted values, two of them Arabic names, inside a sentence that is English
+              when the interface is. Built with interpolate() so each one is isolated -- with
+              .replace() the names appeared to swap places and the banner accused the wrong doctor.
+            */}
+            {interpolate(t("transfer.rejectedBanner"), {
+              patient: rejected.patientName,
+              doctor: rejected.toDoctorName,
+              reason: rejected.decisionNote ?? "—",
+            })}
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setRejections((current) => current.filter((item) => item.id !== rejected.id))}
+          >
+            {t("transfer.rejectedBanner.dismiss")}
+          </Button>
+        </div>
+      ))}
+
+      {/* Visible to all three: reception sees every open request, each doctor sees their own. */}
+      <TransferDecisionList
+        transfers={pending}
+        ownDoctorId={myDoctorId}
+        now={now}
+        busyId={transferBusy}
+        onDecide={(transfer, decision, note) => void decide(transfer, decision, note)}
+      />
+
+      {transferFor !== null && (
+        <RequestTransferDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setTransferFor(null);
+          }}
+          doctors={doctors}
+          currentDoctorId={transferFor.doctorId}
+          patientName={transferFor.patientName ?? ""}
+          busy={transferBusy === transferFor.appointmentId}
+          onSubmit={(toDoctorId, reason) => void submitTransfer(transferFor, toDoctorId, reason)}
+        />
+      )}
 
       {rows.length === 0 ? (
         <EmptyState title={t("queue.empty.title")} message={t("queue.empty.body")} />
@@ -276,6 +470,17 @@ export function QueuePage() {
                             {t("queue.walkIn")}
                           </span>
                         )}
+                        {/*
+                          Q16: the patient stays in the ORIGINAL doctor's queue while a request is
+                          open. A badge on this row, never a second list and never a move -- exactly
+                          one queue, always.
+                        */}
+                        {pendingByAppointment.has(entry.appointmentId) && (
+                          <TransferBadge
+                            transfer={pendingByAppointment.get(entry.appointmentId)!}
+                            now={now}
+                          />
+                        )}
                       </div>
                       <div className="text-xs text-ink-muted">
                         <span className="numeric">{clockOf(entry.scheduledStart)}</span>
@@ -299,6 +504,19 @@ export function QueuePage() {
                           onClick={() => void act(entry, move)}
                         >
                           {busy ? t("queue.action.working") : t(MOVE_LABEL[move])}
+                        </Button>
+                      )}
+                      {/* Hidden once a request is open: one open request per patient, and the
+                          server refuses a second anyway. Offering a button that always fails is
+                          worse than not offering it. */}
+                      {!pendingByAppointment.has(entry.appointmentId) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={transferBusy === entry.appointmentId}
+                          onClick={() => setTransferFor(entry)}
+                        >
+                          {t("transfer.action")}
                         </Button>
                       )}
                     </div>

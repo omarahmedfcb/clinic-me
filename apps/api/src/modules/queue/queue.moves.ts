@@ -2,6 +2,7 @@ import type { AppointmentStatus } from "../../generated/prisma/client.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
+import { lapseOpenRequests } from "../transfers/transfers.service.ts";
 import { transition, type AppointmentEvent } from "../appointments/domain/transition.ts";
 import { graceReferenceInstant } from "./domain/no-show.ts";
 import { doctorFreeAt } from "./queue.readiness.ts";
@@ -145,6 +146,13 @@ async function applyEvent(
       actorUserId: caller.actor.userId,
     }),
   });
+
+  // Hooked here rather than in each mover, because this is the single choke point every queue
+  // transition passes through -- a future terminal event gets the behaviour without anyone
+  // remembering to add it. No-ops unless the new status actually closes a request (D24), and runs
+  // in this transaction, not a job: an appointment that ends and a request that closes must commit
+  // together or the desk sees a request waiting on a patient who has gone home.
+  await lapseOpenRequests(tx, caller.actor.userId, row.id, decision.next, context.now);
 
   return { ok: true, status: decision.next };
 }

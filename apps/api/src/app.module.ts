@@ -11,6 +11,7 @@ import { ServicesModule } from "./modules/services/services.module.ts";
 import { PatientsModule } from "./modules/patients/patients.module.ts";
 import { ClinicalModule } from "./modules/clinical/clinical.module.ts";
 import { QueueModule } from "./modules/queue/queue.module.ts";
+import { TransfersModule } from "./modules/transfers/transfers.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
 
 /**
@@ -33,6 +34,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     SchedulesModule,
     AppointmentsModule,
     QueueModule,
+    TransfersModule,
     ClinicalModule,
     NotificationsModule,
   ],

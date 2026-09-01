@@ -6,6 +6,7 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { loadSlots, rescheduleAppointment, type Slot } from "../booking/booking-api.ts";
 import { ErrorBoundary } from "../../design-system/ErrorBoundary.tsx";
 import { ClinicalSection } from "./ClinicalSection.tsx";
 import {
@@ -44,6 +45,35 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
+
+  /**
+   * Rescheduling. Previously this section carried only a note explaining how it *would* work —
+   * `rescheduleAppointment` and the availability call existed in the client and nothing called
+   * them, so the endpoint §8 grants reception was unreachable from any screen.
+   */
+  const [moving, setMoving] = useState(false);
+  const [moveDate, setMoveDate] = useState("");
+  const [moveSlots, setMoveSlots] = useState<Slot[] | null>(null);
+  const [movingBusy, setMovingBusy] = useState(false);
+
+  const onReschedule = useCallback(
+    async (slot: Slot): Promise<void> => {
+      if (appointmentId === null) return;
+      setMovingBusy(true);
+      try {
+        const result = await rescheduleAppointment(authFetch, appointmentId, slot.token);
+        push(result.ok ? "success" : "error", result.ok ? t("booking.rescheduled") : result.refusal.message);
+        if (result.ok) {
+          setMoving(false);
+          setMoveSlots(null);
+          onChanged();
+        }
+      } finally {
+        setMovingBusy(false);
+      }
+    },
+    [appointmentId, authFetch, onChanged, push, t],
+  );
 
   const refresh = useCallback(async (): Promise<void> => {
     if (appointmentId === null) return;
@@ -187,6 +217,50 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
               no_double_booking exclusion constraint.
             */}
             <p className="text-xs text-ink-subtle">{t("detail.reschedule.note")}</p>
+
+            {!moving ? (
+              <Button size="sm" variant="secondary" onClick={() => setMoving(true)}>
+                {t("booking.reschedule")}
+              </Button>
+            ) : (
+              <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <span className="text-sm font-medium">{t("booking.reschedule.title")}</span>
+                <input
+                  type="date"
+                  value={moveDate}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setMoveDate(next);
+                    setMoveSlots(null);
+                    // The slot list must come from the server for THIS doctor and service: the
+                    // token carries both, so a slot minted elsewhere is not a reschedule of this
+                    // appointment. Passing the detail's own ids is what keeps that true.
+                    void loadSlots(authFetch, detail.doctorId, detail.serviceId, next).then(setMoveSlots);
+                  }}
+                  className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm"
+                />
+                {moveSlots !== null &&
+                  (moveSlots.length === 0 ? (
+                    <p className="text-sm text-ink-muted">{t("booking.noSlots")}</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {moveSlots.map((slot) => (
+                        <Button
+                          key={slot.token}
+                          size="sm"
+                          variant="secondary"
+                          disabled={movingBusy}
+                          onClick={() => void onReschedule(slot)}
+                        >
+                          <span className="numeric">
+                            {new Date(slot.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  ))}
+              </div>
+            )}
           </section>
         </div>
       )}

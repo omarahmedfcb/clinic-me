@@ -295,12 +295,14 @@ describe("own scoping for every doctorId reader", () => {
   });
 
   /**
-   * `getDoctorSchedule()` already narrowed through `resolveWritableDoctor()` before any of this
-   * work, and the audit confirmed it. But **every schedules test asserted a mutation**, so the read
-   * verb was correct and unproven — and "correct today, untested" is how the same hole reappears in
-   * a refactor nobody flags. This is the missing half of that coverage, not a fix.
+   * **A duplicate, kept deliberately and labelled as one.** `getDoctorSchedule()` already narrowed
+   * through `resolveWritableDoctor()` before any of this work, *and* the read was already asserted
+   * by `schedules-own-scope.integration.spec.ts:146`. An earlier version of this block claimed to
+   * be filling a coverage gap; there was no gap. It is kept only because it exercises the route
+   * through this file's combined controller set, alongside the three readers that were genuinely
+   * open — a reader comparing them should see the same shape of assertion for all four.
    */
-  describe("the schedule read — already scoped, previously untested", () => {
+  describe("the schedule read — already scoped and already covered elsewhere", () => {
     test("a doctor reading a colleague's schedule gets 404", async () => {
       const response = await get(`/doctors/${colleagueDoctorId}/schedule`, doctorToken);
       expect(response.status).toBe(404);

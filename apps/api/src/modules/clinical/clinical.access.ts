@@ -2,6 +2,7 @@ import type { AppointmentStatus } from "../../generated/prisma/client.ts";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
+import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
 
 /**
  * Who may read what, and what gets recorded when they do — `PHASE-4.md`.
@@ -16,6 +17,13 @@ import type { CallerContext } from "../appointments/appointments.service.ts";
  * IN_CONSULTATION on that doctor's own queue. "Has an appointment" is too weak a gate because
  * reception creates bookings; a doctor could otherwise read any record by having someone book it.
  * "Is physically here and being seen" cannot be manufactured from a booking screen.
+ *
+ * **Or an accepted, unexpired transfer** (`SCHEMA-DECISIONS.md` D24). This is the second door into
+ * Level 2 and the only one that does not require presence, because the clinical need it serves is a
+ * receiving doctor reading the file of a patient they are taking on — before or between visits.
+ * It cannot be manufactured either: it takes a request somebody else raised and this doctor
+ * accepted, it is bounded by a window computed on every read, and every read under it is audited as
+ * `READ_SENSITIVE` like any other cross-doctor read.
  *
  * ## Why this is not a permission-matrix change
  *
@@ -42,8 +50,10 @@ export interface AccessContext {
   callerDoctorId: string | null;
   /** True when this appointment belongs to someone other than the caller. */
   isAnotherDoctorsPatient: boolean;
-  /** True when Level 2 may be served: the caller's own patient, and present. */
+  /** True when Level 2 may be served: own patient and present, **or** a live transfer grant. */
   mayReadFullHistory: boolean;
+  /** Which of the two doors opened Level 2. Recorded in the audit row, not used for control flow. */
+  fullHistoryVia: "PRESENT" | "TRANSFER_GRANT" | null;
 }
 
 /** The doctor row for a user in this tenant, or null if they are not a doctor here. */
@@ -68,6 +78,11 @@ export async function resolveAccess(
   tx: TransactionClient,
   caller: CallerContext,
   appointmentId: string,
+  /**
+   * Passed in, never read from the clock here: the transfer window is compared against it, and a
+   * boundary that reads its own clock cannot be tested at the boundary (CLAUDE.md).
+   */
+  now: Date,
 ): Promise<{ ok: true; access: AccessContext } | { ok: false; refusal: ClinicalRefusal }> {
   const appointment = await tx.appointment.findFirst({
     where: { id: appointmentId },
@@ -81,6 +96,16 @@ export async function resolveAccess(
   const callerDoctorId = await doctorIdForUser(tx, caller.actor.userId);
   const isAnotherDoctorsPatient = callerDoctorId === null || callerDoctorId !== appointment.doctorId;
 
+  const presentWithCaller = !isAnotherDoctorsPatient && PRESENT.includes(appointment.status);
+
+  // Only asked when presence has already failed. Not an optimisation -- it keeps the ordinary
+  // consultation path exactly as it was, so the transfer feature cannot change the behaviour of a
+  // doctor seeing their own patient.
+  const viaGrant =
+    !presentWithCaller &&
+    callerDoctorId !== null &&
+    (await hasActiveTransferGrant(tx, { patientId: appointment.patientId, doctorId: callerDoctorId }, now));
+
   return {
     ok: true,
     access: {
@@ -90,7 +115,8 @@ export async function resolveAccess(
       status: appointment.status,
       callerDoctorId,
       isAnotherDoctorsPatient,
-      mayReadFullHistory: !isAnotherDoctorsPatient && PRESENT.includes(appointment.status),
+      mayReadFullHistory: presentWithCaller || viaGrant,
+      fullHistoryVia: presentWithCaller ? "PRESENT" : viaGrant ? "TRANSFER_GRANT" : null,
     },
   };
 }
@@ -129,6 +155,9 @@ export async function recordSensitiveRead(
       // patient, when, and under what pretext" without copying clinical content into the log.
       newState: {
         level,
+        // Which door opened it. "A doctor read this under a transfer grant" and "a doctor read this
+        // because the patient was in front of them" are different events to anyone reading the log.
+        via: access.fullHistoryVia,
         appointmentId: access.appointmentId,
         appointmentStatus: access.status,
         appointmentDoctorId: access.doctorId,
