@@ -470,17 +470,13 @@ nothing in the tooling reports the bias back.
 The rule that follows, and it is general: **an `own`-scoped resource ships with a test per verb, and
 the read is the one to write first**, because it is the verb whose absence looks like nothing.
 
-### Q21. Transfers — a proposed design. **NOT RULED. Written by Claude, awaiting the founder.**
+### Q21. Transfers — the design. **RULED 2026-09-01**, with one item corrected by the founder
 
-**Read this heading literally.** Everything below is a proposal, not a decision, and it is recorded
-here rather than left in a chat transcript only so that it survives the session. Q16 and Q17 *are*
-the founder's; this section is the base design they amend, which does not exist anywhere in the
-repository and was reconstructed from what the schema and the rules already imply. **Nothing here
-may be built until he has ruled on it.** If it is wrong, it is wrong in the confident-sounding way
-that a document is always wrong, which is exactly why the heading says so.
-
-It exists because four attempts to obtain the original design produced the same answer — *"per the
-approved design"* — and a proposal he can correct in one line is more useful than a fifth request.
+This began as a proposal written by Claude and marked NOT RULED, because the base design Q16 and Q17
+amend did not exist anywhere in the repository. The founder approved it on 2026-09-01 and **changed
+one thing, for the better** — see item 2. The heading is now a ruling; the history is kept because
+the difference between "reconstructed and approved" and "specified from the start" matters to anyone
+weighing how firm each line is.
 
 **1. What an episode is → the transfer record itself, not `treatment_plans`.**
 A `patient_transfers` row carries the scope: `patient_id`, `from_doctor_id`, `to_doctor_id`,
@@ -490,10 +486,22 @@ small clinic — so anchoring to `treatment_plans` would make the ordinary trans
 "Episode-scoped" then means *scoped to this transfer*, which is narrower than a clinical episode and
 cannot outlive it.
 
-**2. The window → an explicit `access_expires_at` timestamp, set to 30 days after acceptance.**
-Stored, not computed. A stored instant is a fact the expiry test can move; a derivation is a rule
-two code paths can disagree about. Thirty days is a guess and is the number most in need of his
-correction.
+**2. The window → 30 days, and expiry is COMPUTED AT READ TIME, never stored. Founder's correction.**
+
+The proposal here was the opposite — a stored `access_expires_at` — and it was wrong. **This
+correction is his, not Claude's**, recorded that way because the reasoning is what a future reader
+needs and mis-crediting it would obscure where it came from:
+
+> *"a column updated by a job that doesn't exist yet would have meant access never expiring, and
+> nothing would have told us. Computing it at read time means the guarantee holds from day one."*
+
+A grant is active when the request is `ACCEPTED` **and** `now < decided_at + window`, evaluated on
+every read. There is no `EXPIRED` status and no job that writes one. Full reasoning, and the
+warning for whoever later proposes a cleanup job as an optimisation, is `SCHEMA-DECISIONS.md` **D24**
+— which is where the transfer rationale lives. *(It was called D22 three times in conversation; D22
+is `tenants` is scoped by neither layer.)*
+
+Thirty days remains a guess, and is now the only unexamined number in the design.
 
 **3. What the grant permits → read of that one patient's `visits` clinical content, authored by the
 from-doctor, until expiry.** Nothing else. Not the whole patient list, not other patients of that
@@ -661,6 +669,17 @@ what he wants to see when transfers land, and both are written as the harder hal
       is exactly the drift D7 exists to prevent
 - [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
       ruling, not a first cut
+- [ ] **A rejected transfer notifies reception explicitly** — founder, 2026-09-01: *"a rejection
+      that silently reverts is how a patient gets forgotten in a waiting room."* `LAPSED` — the
+      appointment ended while the request was still open — notifies on the same path, for the same
+      reason: a request that closes itself quietly is worse than one that stays visibly open
+- [ ] **Expiry proven at the endpoint that returns visit detail**, not merely at a list — founder's
+      addition, and the sharper half of the requirement. A doctor whose window has lapsed must lose
+      the *clinical content*, not just stop seeing the patient in a listing. Same grant, same
+      patient, same endpoint: 200 before the window closes and 404 after, with only the clock moved
+- [ ] **A patient physically present appears in exactly one queue at all times** — the invariant Q16
+      exists to serve. Not zero, which is a patient nobody calls; not two, which is two
+      receptionists each assuming the other has them
 - [ ] CI green on the branch before the PR opens
 - [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
       person who has not seen the system, not asserted
