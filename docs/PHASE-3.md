@@ -592,6 +592,74 @@ The thread joining this to Q20 is that both times **a label stood in for a check
 the permission matrix meant nobody looked for a scope; here, the phrase "episode-scoped access" in a
 design document meant nobody asked what it was scoping.
 
+### Q23. The writes audit, and what a silent fix proves - **RULED 2026-09-01**
+
+**The headline the founder asked for, with the measured numbers rather than the remembered ones.**
+The read-scoping fix changed behaviour on **four** endpoints - `/queue/today`, `/schedule/day`,
+`/schedule/range`, `/no-shows/pending` - and **broke nothing**. Six pre-existing integration spec
+files were touched and **not one assertion changed**: every edit was the caller literal gaining
+`role` and `membershipId`, which the compiler demanded. 212 tests, zero behavioural failures, on a
+change that altered who can read what on four endpoints.
+
+That is the proof, and it is stronger than a count of open endpoints. **Nothing failed because
+nothing was testing the behaviour that changed.** A suite can be large, green, and completely silent
+about a property it never asserts; its size is evidence about the code it exercises and no evidence
+at all about the code it does not.
+
+*(The figure "six of eight" was recalled in conversation and is not the measured one - four
+endpoints, six spec files. Recorded because a number in a document outlives the conversation that
+produced it.)*
+
+#### The writes audit, since the tests that covered writes were written by the same reasoning
+
+| Write | Guard | Ownership? |
+|---|---|---|
+| `PUT /doctors/:doctorId/schedule/templates` | `doctorSchedules.manage` = `OWN` | **Enforced** via `resolveWritableDoctor()`, and tested |
+| `POST /doctors/:doctorId/schedule/exceptions` | same | **Enforced**, and tested |
+| `DELETE .../exceptions/:exceptionId` | same | **Enforced**, and tested |
+| `POST /appointments` | `appointments.write` | **None** - and structurally cannot leak: no `doctorId` in the request, it comes from the signed slot token (Q24) |
+| `PATCH /appointments/:id/reschedule` \| `/cancel` \| `/confirm` | `appointments.write` | **None.** `findFirst({ where: { id } })`, tenant only |
+| `PATCH /queue/:id/check-in` \| `/start` \| `/complete` \| `/no-show` | `appointments.write` | **None.** Tenant only |
+| `POST /patients`, `PATCH /patients/:id` | `patients.write` | **None.** Tenant only, and correct - a patient belongs to the clinic, not a doctor |
+| `POST /doctors`, `PATCH /doctors/:id`, services | `users.manage` / `services.manage` | **None needed** - `NONE` for DOCTOR, so there is no `own` case |
+
+**So: writes are unscoped everywhere except schedules — and for reception that is deliberate and
+ruled.** Q13 reuses `appointments.write` for queue actions and §3 records that it is FULL for all
+four roles, matching `ARCHITECTURE.md`'s "Check-in / queue actions ✓ ✓ ✓ ✓". Reception must check in
+any patient for any doctor; that is the job.
+
+**But the same capability also lets a DOCTOR cancel, reschedule, complete or no-show a colleague's
+appointment, and nobody ever decided that.** It is the Q20 finding again, now on the write side: one
+capability doing two jobs, where the `FULL` that is right for reception silently authorises
+doctor-on-colleague writes that were never discussed. There is no test asserting either behaviour,
+because there is no rule to test. **This is a ruling the founder owes, not a defect to fix quietly** -
+`ARCHITECTURE.md` may well intend it, since a covering doctor completing a colleague's consultation
+is a real clinic act.
+
+#### The reports endpoint is not "clean by accident" - it does not exist
+
+The founder asked for an ownership test on the reports endpoint because it was correct for a reason
+that was not ownership enforcement. Checked: **there is no reports endpoint at all.**
+`ARCHITECTURE.md` §18 cuts the reports screen from the pilot, and `reports.financial` is a
+capability in the matrix that no route, service or DTO reads. So is
+`appointments.overrideSlotConflict`. **Two capabilities declare `DOCTOR: OWN` and are enforced by
+nothing.**
+
+His instinct was exactly right and applies with more force than he knew: an `own` that nothing
+consumes is a promise nobody keeps, and it is worse than an absent one, because the person who
+eventually builds that endpoint will find `OWN` already in the matrix and reasonably conclude the
+scoping is handled. That is the Q22 pattern - a label standing in for a check - pre-loaded for a
+future author.
+
+A test on a nonexistent endpoint was impossible, so the guard is one level up:
+`common/own-capability-enforcement.ts` registers every `own` capability as either *enforced* (naming
+the service and the spec that proves it) or *no-endpoint-yet* (naming what is owed), and
+`own-capability-enforcement.spec.ts` fails when a capability gains an `own` level and is not
+classified, and when a classification outlives the `own` it described. **Proven by breaking it:**
+granting `patients.merge` a `DOCTOR: OWN` made it fail immediately, naming the unclassified
+capability; reverted, 536 green. Building the reports screen now requires editing that registry,
+which is the moment the scoping debt becomes visible.
+
 ---
 
 ## 5. Schema changes
@@ -812,6 +880,14 @@ Stated because a flagged question costs five minutes.
   too — it is the same column summed. Today's *revenue* genuinely still needs payment records and
   stays out. Flagged rather than acted on: adding a figure to the dashboard is a scope change and
   Q10 was ruled deliberately, so it is his to reopen.
+
+- **May a DOCTOR write to a colleague's appointment? Nobody has ruled, and today they can.** Q23's
+  writes audit found queue moves and appointment status changes scoped by tenant only. For
+  reception that is deliberate (Q13, and `ARCHITECTURE.md`'s "✓ ✓ ✓ ✓"), but the same
+  `appointments.write` also lets a doctor cancel, reschedule, complete or no-show a colleague's
+  appointment. That may well be intended — a covering doctor finishing a colleague's consultation is
+  a real clinic act — but it has never been decided, and there is no test either way because there
+  is no rule. **The founder's ruling is owed before the write side can be called audited.**
 
 - **Restricting `GET /patients/:id/visits` would break Q18, and is not done.** The founder asked for
   it to be scoped to "own patients, or an active transfer grant, or 404". Applied literally that
