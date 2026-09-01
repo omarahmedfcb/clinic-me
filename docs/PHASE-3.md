@@ -441,26 +441,44 @@ looking.** No-change leaves the symptom visible and someone eventually pulls the
 control removes the symptom and leaves the hole, and the next person to arrive sees a screen that
 behaves properly.
 
-**What hid it was the shape of the test suite, not the shape of the code.** This is the part worth
-carrying to other modules. Ownership *was* enforced on every mutation — `replaceTemplates`,
-`addException`, `removeException` all narrow through `resolveWritableDoctor()`, and each has a test.
-The enforcement was not sloppy and the code was not obviously wrong anywhere a reviewer would look.
-What was uniform was the **testing**: every ownership assertion in the codebase was written against
-a write. A mutation against someone else's record is the thing a reviewer imagines, so that is the
-test that gets written; reads feel passive and get none.
+**Correction, 2026-09-01 — the first version of this note was wrong, and it was wrong in the way
+this project keeps punishing.** It said the suite hid the hole because *every ownership test asserted
+a mutation and no read was ever tested*. That was written from a plausible-sounding framing without
+checking it, and the repository disproves it in one file:
+`schedules-own-scope.integration.spec.ts:146`, **"cannot read a colleague's schedule, and cannot tell
+it exists"** — a read-side ownership test, present before any of this work, whose own docstring calls
+itself *"the heart of it: the guard allowed this request; the scoping is in the query."* The read
+verb was tested. Leaving the original claim standing would have taught every future reader a lesson
+that is not true, in a document they cannot check against a session transcript.
 
-So the gap was invisible in exactly the way a green suite is invisible. Nothing failed, nothing was
-skipped, no reviewer read a wrong line — the suite simply never asked the question in the read
-direction, for any endpoint, in any module. A codebase can enforce a rule in nine places, miss the
-tenth, and look identical from the outside, because the shape of what is asserted has a bias and
-nothing in the tooling reports the bias back.
+**What actually hid it: the gap was module-shaped, and the permission matrix drew the module
+boundary.** `doctorSchedules.manage` is `DOCTOR: OWN` in `common/permissions.ts`, so the schedules
+module was written knowing it had a scope to enforce — it got `resolveWritableDoctor()`, and it got
+tests on **both** verbs. `appointments.write` is `DOCTOR: FULL`, so the day view, the week grid, the
+queue and the no-show list were written as though no scope existed. They had no ownership tests
+because they had no ownership enforcement, and they had no ownership enforcement because **the matrix
+said there was nothing to enforce.**
+
+**The root cause is one capability doing two jobs.** `appointments.write` means both *may act on the
+queue* — where `DOCTOR: FULL` is correct and deliberate, matching `ARCHITECTURE.md`'s "check-in /
+queue actions ✓ ✓ ✓ ✓" — and *may read any doctor's day*, where it is wrong. The `FULL` that is right
+for the first silently authorised the second, and no reviewer reading either the matrix or the
+endpoints would see a contradiction, because there is only one word there.
+
+So the transferable lesson is not "test the read verb". It is: **where a capability governs more
+than one kind of act, its level is only correct for one of them.** A capability whose name is a verb
+(`write`) but which also gates reads is the shape to look for. The fix that would have prevented all
+of this is a separate capability for reading another doctor's day — which is now the open question in
+§9, because changing the matrix is the founder's call.
 
 **Two corrections to the record, because the pattern is right and one instance was not:**
 
-- `GET /doctors/:doctorId/schedule` was **already scoped**, before any of this work.
-  `getDoctorSchedule()` calls `resolveWritableDoctor()` exactly as the three write paths do
-  (`schedules.service.ts:120`). It was the *test coverage* that was write-only, not the enforcement.
-  A read-side test now exists so the verb is proven rather than merely correct.
+- `GET /doctors/:doctorId/schedule` was **already scoped and already tested**, before any of this
+  work — `getDoctorSchedule()` calls `resolveWritableDoctor()` (`schedules.service.ts:120`) and
+  `schedules-own-scope.integration.spec.ts:146` asserts the read refusal. The read-side case added to
+  `own-doctor-scoping.integration.spec.ts` is therefore a **duplicate**, kept only because it
+  exercises the route through the combined controller set. It closed no gap, and this note previously
+  claimed it did.
 - The endpoint that actually was open is **`GET /no-shows/pending`**, and it was missed by the first
   audit for an instructive reason: **it takes no `doctorId` at all.** An audit framed as "every
   endpoint that accepts a `doctorId`" structurally cannot see an endpoint that accepts none and
@@ -747,6 +765,15 @@ Stated because a flagged question costs five minutes.
   too — it is the same column summed. Today's *revenue* genuinely still needs payment records and
   stays out. Flagged rather than acted on: adding a figure to the dashboard is a scope change and
   Q10 was ruled deliberately, so it is his to reopen.
+
+- **`appointments.write` is one capability doing two jobs, and that is what actually caused the
+  read-side hole (Q20).** It means both *may act on the queue* — where `DOCTOR: FULL` is correct and
+  matches `ARCHITECTURE.md` — and *may read any doctor's day*, where it is not. `doctor-scope.ts`
+  now narrows the readers by role, which works but states the rule in a second place rather than in
+  the matrix that everyone reads first. The durable fix is a separate capability, something like
+  `appointments.readAnyDoctor` at `DOCTOR: NONE`, so the matrix says what is true and a future
+  reader of `permissions.ts` cannot conclude a doctor may read every day. **A matrix change is the
+  founder's call**, which is why this is a question and not a commit.
 
 - **`GET /availability` is deliberately not `own`-scoped, and that is a ruling waiting to happen.**
   The three readers that return a colleague's *patients* are now pinned. Availability returns free
