@@ -367,33 +367,48 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
 
 - [ ] Every queue transition reachable through the endpoints, and every one **refused** correctly —
       the full matrix exercised through HTTP, not only through `transition()`
-- [ ] `transition()` unchanged. This phase adds endpoints, not logic; any change to the state
-      machine is a finding to report, not a routine edit
-- [ ] **Compare-and-set proven under concurrency**: two clients acting on the same row, exactly one
-      winner, the loser told *what happened* rather than "illegal transition" — the shape of
-      `booking-concurrency.integration.spec.ts`, stable over three consecutive runs
-- [ ] **`ARRIVED → WAITING` twice does not silently overwrite the first `waiting_started_at`** — the
-      case the state machine cannot catch, asserted directly
+- [x] `transition()`'s **matrix** unchanged — no edge added, removed or re-targeted. It is *not*
+      literally untouched: `f2973c4` added an optional `graceReference` field so the no-show guard
+      can measure from the Q9 readiness instant instead of `scheduledStart`. Reported at Q9 rather
+      than absorbed, which is what this box actually requires. Every existing caller is unaffected,
+      the field being optional and defaulting to `scheduledStart`
+- [x] **Compare-and-set proven under concurrency** — `queue.integration.spec.ts:172` "under
+      concurrency exactly one of N identical moves wins", and through HTTP at
+      `queue-endpoints.integration.spec.ts:347`, which also tells a stale action apart from a
+      genuinely illegal one. **The "stable over three consecutive runs" half is not evidenced** —
+      no such run has been recorded since the merge
+- [x] **`ARRIVED → WAITING` twice does not silently overwrite the first `waiting_started_at`** —
+      `queue.integration.spec.ts:145`, asserting the second call leaves the first timestamp equal
 - [ ] A walk-in creates patient + appointment + check-in **in one transaction**; a failure at any
       step leaves no orphan patient — proven by forcing a failure at each step
 - [ ] Searching by a phone shared by two patients returns both, and the UI never assumes one (Q5)
-- [ ] No-show cannot be applied before the grace period, measured from the **Q9 readiness instant**
-      and not from `scheduled_start` — asserted at the boundary
-- [ ] **The no-show job marks nothing.** Asserted, not just implemented: a test proves the candidate
-      query has no write path (Q8)
-- [ ] A no-show releases its slot and that slot is immediately bookable — asserted, because it is
-      the consequence people forget
+- [x] No-show cannot be applied before the grace period, measured from the **Q9 readiness instant**
+      — `queue.integration.spec.ts:278` at the boundary, and the reference itself in
+      `queue-domain.spec.ts:155` "transition() honours the readiness reference"
+- [x] **The no-show job marks nothing** — `queue.integration.spec.ts:256` "reading the list changes
+      no status and writes no history"
+- [x] A no-show releases its slot and that slot is immediately bookable —
+      `queue.integration.spec.ts:291`
 - [ ] Queue "today" agrees with the day view for a cross-midnight session — the same Thursday-night
       clinic, asserted in both places (Q12)
-- [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the code
+- [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the
+      code — searched on 2026-08-31 and **no such test exists**. `apps/web/src/lib/polling.ts`
+      implements it; nothing counts requests to prove it
 - [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id
 - [ ] Seed produces a reviewable queue for both tenants, **with different counts per tenant**,
-      including a walk-in and a past-grace no-show candidate
+      including a walk-in and a past-grace no-show candidate — **checked and actively false as of
+      2026-08-31.** `prisma/seed/generate.ts` emits only `CONFIRMED`, `COMPLETED`, `CANCELLED` and
+      `NO_SHOW`; no `ARRIVED`, `WAITING` or `IN_CONSULTATION` is ever written, so a freshly seeded
+      queue screen is empty. Left unticked and stated, because this is the box a visual review of
+      the queue depends on
 - [ ] Arabic and English complete — enforced by the completeness test
 - [ ] Every new colour utility names a real token — enforced by `web-colour-tokens.spec.ts`
 - [ ] Every guard added in this phase proven by breaking what it guards, with the contrast recorded
 - [ ] `ARCHITECTURE.md` corrected: the SSE line in the locked-decisions table, and the three
-      dashboard figures
+      dashboard figures — **half done.** The locked-decisions row is corrected (`ARCHITECTURE.md:69`,
+      "Polling. Not SSE, not WebSocket"), but the architecture diagram at line 34 still reads
+      `HTTPS / REST + SSE`. Two of three now agree and the diagram is the survivor of exactly the
+      inconsistency that correction set out to remove
 - [ ] CI green on the branch before the PR opens
 - [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
       person who has not seen the system, not asserted
@@ -440,22 +455,32 @@ Stated because a flagged question costs five minutes.
 
 ---
 
-## 10. Where things stand — 2026-08-29
+## 10. There is no status section here, deliberately
 
-For a session starting cold. **Run `gh pr list` and `git branch -r` first anyway** — this paragraph
-is a snapshot and branches outlive snapshots.
+**This document does not record what is done, what is in flight, or what comes next. Read that from
+`gh pr list` and `git log --oneline --graph`, which is the first thing `CLAUDE.md` asks of a session
+anyway.**
 
-**Done and on `develop`:** Phase 2 complete except the founder's visual review of the schedule
-editor and the day view. This document, ruled.
+A section titled "Where things stand" with a date on it is a snapshot, and a snapshot goes stale the
+next time anything merges. The one that used to be here was written 2026-08-29 and was wrong by the
+following morning: PR #28 landed checkpoints 3, 4 **and** 5 — the queue service, the endpoints with
+their tenant-isolation and permission tests, and reception's live queue screen — while the section
+still said `feature/queue-service` was "awaiting merge" and named checkpoint 4 as "next".
 
-**Done and awaiting merge:** `feature/queue-service` — checkpoint 3. The queue service, the two
-pure domain functions (ordering, no-show candidacy), and their tests. CI green. No HTTP, no UI.
+On 2026-08-31 a session was briefed from it and told to open a pull request that was already merged
+and to build two checkpoints that already existed. Only the mandatory `gh pr list` / `git branch -r`
+check caught it. The section carried its own warning — *"this paragraph is a snapshot and branches
+outlive snapshots"* — and that did not save it, because **a document that admits it might be wrong
+is still read as true.** Hedging text does not survive contact with a reader who wants an answer.
 
-**Next:** checkpoint 4, the endpoints — `/queue/today`, the four `PATCH` moves, `/no-shows/pending`
-— plus tenant-isolation and permission tests. Then the queue screen, which is a founder review.
+So the section is deleted rather than corrected or annotated. Correcting it only resets the clock on
+the same failure; annotating it asks every future reader to do the branch check *and* read the prose,
+when the branch check alone is sufficient and authoritative. Git already knows the answer and cannot
+go stale. A second copy of that answer in prose has nothing keeping it honest.
 
-**Not yet started:** walk-in registration (§6, checkpoint 6) and the today dashboard (checkpoint 7).
+The founder's ruling, 2026-08-31: *"I'd rather it stopped existing. Git already knows the answer and
+cannot go stale."*
 
-**Carried, and the one to read first:** `PHASE-2.md` §17 — `bookAppointment` throws instead of
-returning `SLOT_TAKEN` about one run in ten. Open, reproducing, and on the path a real clinic hits
-when two receptionists book at once. The next red run on that spec is the starting point.
+What belongs in a phase document is what git cannot tell you: the scope, the rulings and their
+reasons, the Definition of Done, and the open questions in §9. Those are decisions, and decisions do
+not go stale when a branch merges.

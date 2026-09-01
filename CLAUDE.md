@@ -133,3 +133,23 @@ If you hit technical debt, an ambiguity in the spec, or a decision that should b
 - `docs/ARCHITECTURE.md` — full design, schema, state machines, security model
 - `docs/PRICING.md` — commercial model (context, not implementation)
 - `docs/PHASE-*.md` — scope and Definition of Done per phase
+
+**No phase document carries a status section.** No "Where things stand", no "current state", no
+dated snapshot of what is done and what is next — in any `docs/PHASE-*.md`. Status is read from `gh
+pr list` and `git log`, which the session-start rule already requires and which cannot go stale.
+
+A snapshot is a second copy of a fact git holds authoritatively, and nothing keeps the copy honest.
+`PHASE-3.md` §10 was written on 29 August 2026 and was wrong the next morning — PR #28 merged three
+checkpoints it described as one-merged-one-next. On 31 August a session was briefed from it and
+instructed to open an already-merged pull request and rebuild two finished checkpoints; the
+mandatory branch check was the only thing that caught it. The section even carried the caveat
+"branches outlive snapshots", which did not help: **a document that admits it might be wrong is
+still read as true.** So the fix is deletion, not a warning label and not a correction — correcting
+it just resets the clock on the same failure.
+
+Phase documents hold what git cannot: scope, rulings and their reasons, the Definition of Done, and
+open questions. Those are decisions, and decisions do not go stale when a branch merges.
+
+**Tick a Definition of Done box only against evidence you actually have.** Leave the rest unticked.
+An unticked box costs nothing; a wrongly ticked one is indistinguishable from a verified one and is
+exactly how a finished thing gets rebuilt and an unfinished one gets shipped.
