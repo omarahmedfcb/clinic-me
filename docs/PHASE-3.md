@@ -819,8 +819,12 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
       `NO_SHOW`; no `ARRIVED`, `WAITING` or `IN_CONSULTATION` is ever written, so a freshly seeded
       queue screen is empty. Left unticked and stated, because this is the box a visual review of
       the queue depends on
-- [ ] Arabic and English complete — enforced by the completeness test
-- [ ] Every new colour utility names a real token — enforced by `web-colour-tokens.spec.ts`
+- [x] Arabic and English complete — enforced by the completeness test. `web-locale.spec.ts:214`
+      "English is complete, because the toggle is reachable from every screen"; green in the
+      541-test unit run of 1 September 2026
+- [x] Every new colour utility names a real token — enforced by `web-colour-tokens.spec.ts`, and
+      the guard was proven rather than trusted: `bg-amber` → `bg-amberr` made it fail naming
+      `DayViewPage.tsx:76`, reverted and it passes
 - [ ] Every guard added in this phase proven by breaking what it guards, with the contrast recorded
 - [ ] `ARCHITECTURE.md` corrected: the SSE line in the locked-decisions table, and the three
       dashboard figures — **half done.** The locked-decisions row is corrected (`ARCHITECTURE.md:69`,
@@ -835,7 +839,7 @@ what he wants to see when transfers land, and both are written as the harder hal
       doctor's. His reasoning: reception initiated it, so reception needs to see it sitting there.
       The failure this prevents is a request that exists only in the inbox of the person who has not
       acted on it, which is indistinguishable from a request that was never made
-- [ ] **Episode-scoped access actually expires** — a test that proves a doctor **loses** access once
+- [x] **Episode-scoped access actually expires** — a test that proves a doctor **loses** access once
       the window closes, not only that they gain it when the transfer is made. His words: *"gaining
       access is the easy half."* This is the same shape as every other guard in this project: the
       grant working is visible, the expiry silently not working is not, and both produce a green
@@ -855,18 +859,19 @@ what he wants to see when transfers land, and both are written as the harder hal
       is exactly the drift D7 exists to prevent
 - [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
       ruling, not a first cut
-- [ ] **A rejected transfer notifies reception explicitly** — founder, 2026-09-01: *"a rejection
+- [x] **A rejected transfer notifies reception explicitly** — founder, 2026-09-01: *"a rejection
       that silently reverts is how a patient gets forgotten in a waiting room."* `LAPSED` — the
       appointment ended while the request was still open — notifies on the same path, for the same
       reason: a request that closes itself quietly is worse than one that stays visibly open
-- [ ] **Expiry proven at the endpoint that returns visit detail**, not merely at a list — founder's
+- [x] **Expiry proven at the endpoint that returns visit detail**, not merely at a list — founder's
       addition, and the sharper half of the requirement. A doctor whose window has lapsed must lose
       the *clinical content*, not just stop seeing the patient in a listing. Same grant, same
       patient, same endpoint: 200 before the window closes and 404 after, with only the clock moved
 - [ ] **A patient physically present appears in exactly one queue at all times** — the invariant Q16
       exists to serve. Not zero, which is a patient nobody calls; not two, which is two
       receptionists each assuming the other has them
-- [ ] CI green on the branch before the PR opens
+- [x] CI green on the branch before the PR opens — two runs passed on
+      `fix/correct-q20-and-transfers-schema` before PR #31 was opened; merged 2026-09-01T16:31:48Z
 - [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
       person who has not seen the system, not asserted
 
@@ -976,6 +981,29 @@ Stated because a flagged question costs five minutes.
   *against* enforcing one-consultation-per-doctor, on the grounds that refusing it makes a real
   clinic situation unrepresentable. If real clinics never overlap, the refusal would have been a
   useful guard and this is the wrong call.
+- **The same statuses had two colour implementations, and no guard could see it.** Found by the
+  founder reading a screen on 1 September 2026, not by the suite. `STATUS_TONES` in
+  `design-system/display.tsx` and `TIMELINE_TONES` in `features/day-view/DayViewPage.tsx` both map
+  all eight `AppointmentStatus` values to Tailwind classes, deliberately differently — the badge's
+  pale tints are invisible as wide bars over the free-slot background, which is a real reason for
+  two maps and is documented at the second one.
+
+  What has no defence is that they could disagree about *which colour a status is* and nothing
+  would say so. `web-colour-tokens.spec.ts` asserts every colour utility names a token that exists.
+  Both files passed it while `BOOKED` was a pale cream chip in one and a solid orange bar in the
+  other, because `warning-soft` and `warning` are both real tokens. **A guard that checks tokens
+  exist cannot check that two files agree** — it validates each map against the palette and never
+  against the other map. The founder's wording, and it generalises past colour: every conformance
+  check in this project so far compares one artefact to a source of truth, and none compares two
+  artefacts that are supposed to say the same thing.
+
+  Two things followed from it and are done: `BOOKED` has its own `--color-amber` instead of
+  borrowing `--color-warning` (the shared token was *why* the two maps could diverge — neither was
+  wrong about the token, they just took different halves of it), and the green ramp is re-spaced on
+  deltaE rather than L*. The guard that would actually catch a recurrence — one asserting the two
+  maps agree on the status *family* each colour belongs to — is not written yet, and is a known gap
+  rather than a finished item.
+
 - **Q5's no-phone case is ruled but untested against reality.** Recording the accompanying person's
   number works schematically because phone is not unique, but whether reception finds two patients
   on one number confusing is a thing to watch, not a thing to reason about.

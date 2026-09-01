@@ -101,6 +101,42 @@ const EDGES: Readonly<Record<AppointmentEvent, ReadonlyArray<AppointmentStatus>>
   MARK_NO_SHOW: ["BOOKED", "CONFIRMED"],
 };
 
+/**
+ * The statuses an event is legal from — the edge table read outwards, terminal states removed.
+ *
+ * Exported so a screen can **ask** which actions are legal instead of restating the rules in a
+ * hardcoded list. The founder's instruction, 1 September 2026, after the detail panel offered
+ * cancel on a COMPLETED appointment: *"drive it from the state machine, not from a hardcoded list
+ * — the transition table already knows which moves are legal, so the panel should ask it."*
+ *
+ * Terminal statuses are subtracted here because `transition()` refuses them before it consults
+ * `EDGES` at all. A caller reading `EDGES` directly would get an answer that disagrees with the
+ * function by exactly the three cases that matter.
+ */
+export function legalSourcesFor(event: AppointmentEvent): ReadonlyArray<AppointmentStatus> {
+  return EDGES[event].filter((status) => !TERMINAL.has(status));
+}
+
+/**
+ * Whether an appointment at this status may be moved to a different slot.
+ *
+ * **Reschedule is not an event and has no row in `EDGES`** — §9 makes it a mutation of the times
+ * rather than a status change, which is why `rescheduleAppointment()` never called `transition()`.
+ * That is also how it came to have no status check at all: sitting outside the state machine put
+ * it outside every guard the state machine provides. A COMPLETED appointment could be moved to a
+ * future slot, where — COMPLETED being a status that still occupies time — it would silently block
+ * a real booking.
+ *
+ * So the rule is stated here, beside the table it belongs next to, rather than left implicit in
+ * the absence of a check. The set matches CANCEL's deliberately: both ask "has this visit already
+ * happened or already begun?", and the answer is the same one. ARRIVED and WAITING are included
+ * because "the doctor is running late, come back Tuesday" is an ordinary thing to do to a patient
+ * standing at the desk.
+ */
+export function canReschedule(current: AppointmentStatus): boolean {
+  return legalSourcesFor("CANCEL").includes(current);
+}
+
 const TARGET: Readonly<Record<AppointmentEvent, AppointmentStatus>> = {
   CONFIRM: "CONFIRMED",
   ARRIVE: "ARRIVED",

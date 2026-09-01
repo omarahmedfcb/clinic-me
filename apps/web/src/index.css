@@ -39,24 +39,73 @@
   --color-warning: #b54708;
   --color-warning-soft: #fffaeb;
 
+  /*
+   * BOOKED's own colour, and the reason it is not `warning`.
+   *
+   * PHASE-2.md §18 ruled BOOKED **amber**. It was implemented as `--color-warning`, which measures
+   * L* 44.7 at hue 52deg -- a burnt orange, not an amber -- and the founder read it off the screen
+   * as orange on 1 September 2026. Nothing had drifted; the ruling was simply never given a token.
+   *
+   * Borrowing `warning` was also why the badge and the timeline disagreed about what BOOKED looks
+   * like: the badge took the pale `warning-soft` and the timeline took the solid `warning`, so one
+   * status had two appearances with no single place to change it. `--color-amber` is that place.
+   * `warning` keeps its own meaning -- a real warning, on the transfer badge and the schedule
+   * editor -- and BOOKED no longer rides on it.
+   */
+  --color-amber: #e2a53c;
+  --color-amber-soft: #fef6e7;
+  --color-amber-ink: #7a4a02;
+
   --color-success: #067647;
   --color-success-soft: #ecfdf3;
 
   /*
    * The arrival ramp: CONFIRMED -> ARRIVED -> WAITING, one hue getting darker as the patient gets
-   * closer to the doctor's door. Three steps of a single colour only work if they are spaced far
-   * enough apart to survive a chip two centimetres wide, so these are placed on measured lightness
-   * rather than by eye: L* 93.0, 68.9, 44.9 -- an even 24 points apart, which also keeps them
-   * separable in a greyscale print. Three pale tints would have read as one colour.
+   * closer to the doctor's door, with green-ink as the fourth step the timeline uses.
    *
-   * The hue (155deg) is the existing --color-success, so the ramp belongs to this palette rather
+   * ## Spaced on deltaE, because even lightness steps were not even steps
+   *
+   * These were previously placed on L* alone at 93.0 / 68.9 / 44.9 -- "an even 24 points apart",
+   * which was true, was correctly measured, and did not produce three distinguishable greens. The
+   * founder read them off the screen as two.
+   *
+   * The reason equal lightness is not equal separation: the first step also gained 37 points of
+   * chroma (12.8 -> 49.9) and the second gained none (49.9 -> 44.8). Measured as deltaE76 the old
+   * ramp ran **44.3 / 24.9 / 35.9** -- the CONFIRMED->ARRIVED step was nearly twice the
+   * ARRIVED->WAITING one, so the bottom pair collapsed together exactly as reported.
+   *
+   * Placed on deltaE instead, the ladder now runs **30.7 / 31.2 / 28.5**. L* is no longer even
+   * (92.9 / 70.1 / 40.1 / 19.8) and that is the point: lightness was the wrong ruler, not a ruler
+   * being read wrongly. A guarantee stated in the units that hide the defect is worse than none,
+   * because it reads as verified -- the old figure was accurate for four months and never rechecked.
+   *
+   * The hue (158deg) stays close to --color-success, so the ramp belongs to this palette rather
    * than importing a second green.
    */
-  --color-green-soft: #d3f2e5;
-  --color-green-mid: #3fbd88;
-  --color-green-strong: #067a4a;
-  /* Text for the two lighter steps: 11.1:1 on green-soft, 5.6:1 on green-mid. */
-  --color-green-ink: #04372a;
+  --color-green-soft: #b8f9d4;
+  --color-green-mid: #49c087;
+  --color-green-strong: #006d41;
+  /* Text for the two lighter steps: 11.06:1 on green-soft, 5.78:1 on green-mid. White is 6.43:1
+     on green-strong and 13.24:1 on green-ink. */
+  --color-green-ink: #0c3723;
+
+  /*
+   * IN_CONSULTATION. Founder's ruling, 1 September 2026: *"it should read as ACTIVE, not as heavy
+   * ... distinguishable by being different, not by being darkest"* -- and his own note that the
+   * original "light grey" was his wording rather than a measurement.
+   *
+   * So the separation here is **hue, not weight**: it is the only achromatic fill among four
+   * greens, which is what makes it findable at a glance without being the darkest thing on the
+   * screen. At L* 58.0 it sits above WAITING in both mappings -- 18 points above the badge's
+   * green-strong (40.1) and 38 above the timeline's green-ink (19.8).
+   *
+   * L* 58 is not a round number, it is the **lightest value that still clears 3:1 against the
+   * free-slot background** (`info-soft`, #eff8ff) at 3.15:1 -- the non-text threshold a wide
+   * colour bar has to meet. Going lighter is where this stops working: L* 62 measures 2.77:1 and
+   * L* 70 only 2.13:1. That constraint is why "lighter" has a floor, and it is the same wall the
+   * previous attempt hit from the other side with #cbd4d8 at 1.40:1.
+   */
+  --color-active-grey: #888c8f;
 
   --color-info: #175cd3;
   --color-info-soft: #eff8ff;

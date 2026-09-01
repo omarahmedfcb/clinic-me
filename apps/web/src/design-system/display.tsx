@@ -34,21 +34,23 @@ export function Card({ title, subtitle, actions, children, padded = true }: Card
  * Status colours, ruled 2026-08-29.
  *
  * ```
- * BOOKED           amber            not yet confirmed
+ * BOOKED           amber (own token, not `warning`)  not yet confirmed
  * CONFIRMED        green, lightest   * ARRIVED          green, mid        > one hue darkening as the patient nears the door
  * WAITING          green, darkest   /
- * IN_CONSULTATION  light grey       in with the doctor right now
+ * IN_CONSULTATION  active grey      the one happening now: different, not darkest
  * COMPLETED        no fill          outline and neutral text only
  * CANCELLED        red + struck through
  * NO_SHOW          red
  * ```
  *
- * ## The three greens are spaced on measured lightness, not by eye
+ * ## The three greens are spaced on deltaE, not on lightness
  *
  * Three tints of one hue only read as three things if they are far enough apart to survive a chip
- * two centimetres wide. These sit at L* 93.0 / 68.9 / 44.9 -- an even 24 points per step -- which
- * is why the darkest is a solid fill with white text rather than a third pale wash. Three pale
- * washes were the obvious first cut and they were indistinguishable side by side.
+ * two centimetres wide. They used to sit at L* 93.0 / 68.9 / 44.9 -- an even 24 points per step,
+ * correctly measured, and still only two distinguishable greens on screen, because chroma jumped
+ * 37 points on the first step and none on the second. As deltaE76 that ramp was 44.3 / 24.9 / 35.9.
+ * Re-spaced on deltaE it is 30.7 / 31.2 / 28.5; see `index.css` for the full derivation. The
+ * darkest is still a solid fill with white text rather than a third pale wash.
  *
  * ## Why CANCELLED is struck through and NO_SHOW is not
  *
@@ -68,11 +70,11 @@ export function Card({ title, subtitle, actions, children, padded = true }: Card
  * The text label remains underneath it either way, so nothing depends on the reader noticing.
  */
 const STATUS_TONES: Record<AppointmentStatus, string> = {
-  BOOKED: "bg-warning-soft text-warning border-warning/30",
+  BOOKED: "bg-amber-soft text-amber-ink border-amber/40",
   CONFIRMED: "bg-green-soft text-green-ink border-green-mid/40",
   ARRIVED: "bg-green-mid text-green-ink border-green-strong/40",
   WAITING: "bg-green-strong text-white border-green-strong",
-  IN_CONSULTATION: "bg-surface-sunken text-ink-muted border-border-strong",
+  IN_CONSULTATION: "bg-active-grey text-white border-active-grey",
   // "No colour" is a fill decision, not an absence of styling: it still needs a border to read as
   // a badge rather than as stray text next to seven that do.
   COMPLETED: "bg-transparent text-ink-muted border-border-strong",

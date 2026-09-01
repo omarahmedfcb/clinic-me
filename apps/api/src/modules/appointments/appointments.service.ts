@@ -4,7 +4,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { describeDay, type DayDescription } from "./domain/describe-day.ts";
 import { generateSlots } from "./domain/generate-slots.ts";
-import { transition, type AppointmentEvent } from "./domain/transition.ts";
+import { canReschedule, legalSourcesFor, transition, type AppointmentEvent } from "./domain/transition.ts";
 import type { DayPlanInput, Slot } from "./domain/types.ts";
 import { addDays, loadContext, loadDayInput, loadWeekInput } from "./appointments.fetch.ts";
 import { recordNotification } from "../notifications/notifications.service.ts";
@@ -424,7 +424,7 @@ export async function rescheduleAppointment(
   appointmentId: string,
   slotToken: string,
   now: Date,
-): Promise<BookingResult | { ok: false; reason: "NOT_FOUND"; detail: string }> {
+): Promise<BookingResult | { ok: false; reason: "NOT_FOUND" | "ILLEGAL"; detail: string }> {
   const verified = verifySlotToken(slotToken, caller.tenantId, now);
   if (!verified.ok) {
     const expired = verified.failure === "EXPIRED";
@@ -443,6 +443,21 @@ export async function rescheduleAppointment(
       const existing = await tx.appointment.findFirst({ where: { id: appointmentId } });
       if (existing === null) {
         return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
+      }
+
+      // Reschedule is not an event, so `transition()` never saw it and this check did not exist:
+      // a COMPLETED appointment could be moved to a future slot, and COMPLETED still occupies
+      // time, so it would sit there blocking a real booking with no status ever looking wrong.
+      // The rule lives beside the edge table (`canReschedule`), not here, so the screen can ask
+      // the same question this does rather than restating the answer.
+      if (!canReschedule(existing.status)) {
+        return {
+          ok: false as const,
+          reason: "ILLEGAL" as const,
+          detail:
+            `An appointment that is ${existing.status} cannot be moved. Legal from: ` +
+            `${legalSourcesFor("CANCEL").join(", ")}.`,
+        };
       }
 
       const updated = await tx.appointment.update({
