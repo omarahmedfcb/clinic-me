@@ -1004,6 +1004,47 @@ Stated because a flagged question costs five minutes.
   maps agree on the status *family* each colour belongs to — is not written yet, and is a known gap
   rather than a finished item.
 
+- **Not every appointment rule is a state transition, and the ones that are not have no automatic
+  home.** Found on 1 September 2026 while checking a different bug: the founder reported the detail
+  panel offering cancel on a COMPLETED appointment, asked whether the API actually refused it, and
+  the answer split. Cancel was already enforced — `changeAppointmentStatus()` consults
+  `transition()`, which refuses terminal statuses before it reaches the edge table. **Reschedule was
+  not enforced at all**, and had never been.
+
+  The reason is structural rather than an oversight, which is why it is worth writing down. §9 rules
+  that *reschedule is not a status*: it mutates `scheduled_start` and `scheduled_end`, increments
+  `reschedule_count`, and appends an `appointment_events` row, deliberately **without** adding an
+  edge to the state machine. That ruling is right — a reschedule genuinely is not a move between
+  states. But it had a consequence nobody drew: `rescheduleAppointment()` never called
+  `transition()`, and **being outside the state machine put it outside every guard the state machine
+  provides.** It checked the slot token, found the appointment, and updated it unconditionally.
+
+  What that allowed: a COMPLETED appointment moved to a future slot. `COMPLETED` is not in
+  `RELEASING_STATUSES`, so it still occupies time — the finished visit would sit in next week's
+  calendar blocking a real booking, with no status anywhere looking wrong. A `CANCELLED` one could
+  be given a new time it would never show up for.
+
+  **The general form, and the reason this is a note rather than just a commit.** The state machine
+  is the obvious place to look for "which appointments may this happen to", so a rule that lives
+  there is found by anyone who looks, and a rule that cannot live there is found by nobody. The
+  transition table is not a complete index of the constraints on an appointment; it is a complete
+  index of the *status changes*. Every other mutation — the times today, and whatever is added
+  next: moving an appointment to a different doctor, changing its service, attaching it to a
+  different patient after a merge — needs its rule stated explicitly and enforced explicitly,
+  because there is no table it will fall into by default.
+
+  The shape to watch for is a function that mutates an appointment and never mentions
+  `transition()`. That absence reads as "this is not a status change", which is true, and as "so no
+  status rule applies here", which does not follow.
+
+  Done: `canReschedule()` and `legalSourcesFor()` now sit beside the edge table in
+  `domain/transition.ts` — beside it deliberately, so the next person reading the state machine
+  finds the rules that are not in it. `apps/web` mirrors both and
+  `appointment-actions-conformance.spec.ts` compares the two in both directions across all eight
+  statuses. Proven by breaking it: with the reschedule guard removed the suite went 2 failed / 2
+  passed, and the two that still passed were the cancel cases — the contrast showing cancel was
+  already covered and reschedule was not.
+
 - **Q5's no-phone case is ruled but untested against reality.** Recording the accompanying person's
   number works schematically because phone is not unique, but whether reception finds two patients
   on one number confusing is a thing to watch, not a thing to reason about.
