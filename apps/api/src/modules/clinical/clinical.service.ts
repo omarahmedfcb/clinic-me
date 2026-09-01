@@ -45,9 +45,11 @@ export async function getClinicalSummary(
   caller: CallerContext,
   actorRole: string,
   appointmentId: string,
+  /** The instant the transfer window is compared against. Injected so the boundary is testable. */
+  now: Date = new Date(),
 ): Promise<Result<ClinicalSummary>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const resolved = await resolveAccess(tx, caller, appointmentId);
+    const resolved = await resolveAccess(tx, caller, appointmentId, now);
     if (!resolved.ok) return { ok: false as const, refusal: resolved.refusal };
     const { access } = resolved;
 
@@ -143,9 +145,11 @@ export async function getClinicalHistory(
   caller: CallerContext,
   actorRole: string,
   appointmentId: string,
+  /** The instant the transfer window is compared against. Injected so the boundary is testable. */
+  now: Date = new Date(),
 ): Promise<Result<ClinicalHistory>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const resolved = await resolveAccess(tx, caller, appointmentId);
+    const resolved = await resolveAccess(tx, caller, appointmentId, now);
     if (!resolved.ok) return { ok: false as const, refusal: resolved.refusal };
     const { access } = resolved;
 

@@ -545,6 +545,53 @@ Both of §7's transfer acceptance criteria are compatible with this and neither 
 pending request is visible to both doctors and reception, and the expiry is proven by a test that
 watches access be *lost*.
 
+### Q22. Prove the hole before you build the wall - **RULED 2026-09-01**
+
+The founder asked for a note naming a third instance of "ownership enforced on writes, missing on
+reads - schedules, then templates, now visits". **Checked, and that is not what happened.** This is
+the second time the framing has been asserted and the second time the repository disagrees, so it is
+recorded as a correction rather than a third repetition:
+
+| Read | Guard | Open? |
+|---|---|---|
+| `GET /patients/:id/visits` | `visits.readIndex`, all four staff roles | **Metadata only** - `listVisitHistory()` selects date, doctor, service, status, follow-up. No diagnosis, examination, plan or notes. Q18 *requires* reception to have exactly this |
+| `GET /appointments/:id/clinical-summary` | `visits.readContent`, DOCTOR only | Open to any doctor **by deliberate ruling** - a safety summary behind a gate is one a busy doctor does not read - and every cross-doctor read writes `READ_SENSITIVE` |
+| `GET /appointments/:id/clinical-history` | `visits.readContent`, DOCTOR only | **Walled**: `mayReadFullHistory = own patient && present`. A colleague's patient is refused |
+| `GET /appointments/:id/detail` | `appointments.write` | Non-clinical: contact details reception needs |
+| `GET /doctors/:doctorId/schedule` | `doctorSchedules.manage` = `OWN` | Scoped **and** tested, since before this work |
+
+Clinical content was never open. The wall existed.
+
+**But the conclusion was right, by a different mechanism, and it is the more interesting one.** The
+transfer grant as specified in Q21 - "read of the patient's `visits` content authored by the
+from-doctor" - granted **nothing**. Level 2 was already gated on presence, and the query behind it
+is `visit.findMany({ where: { patientId } })`, *every* visit whoever wrote it. So a receiving doctor
+with the patient in front of them already read the previous doctor's notes with no transfer; and
+without the patient in front of them the grant was refused anyway. A door in a frame with no hinges.
+
+**That is why the expiry test could not be written, and the founder was right that the failure was
+the finding.** Expiry of a permission that grants nothing is unobservable: the test passes whatever
+the implementation does, because there is no state in which the answer differs. An unfalsifiable
+security test is worse than none - it is the vacuous guard this project keeps finding, wearing a
+security label.
+
+**The fix was to change what the grant relaxes: presence, not authorship.** A live grant now opens
+Level 2 *without* the patient being present, which is the actual clinical need - reading the file of
+a patient you are taking on, before they arrive. It cannot be manufactured (it takes a request
+someone else raised and this doctor accepted), it is bounded by the computed window, and it is
+audited. Expiry became observable, so the test the founder asked for exists and **fails when either
+half is broken**: removing the grant door fails the two "inside the window" assertions, ignoring the
+window fails the three "past the window" ones.
+
+**The rule: before building a guard, prove the thing it guards is currently reachable without it.**
+If the unguarded access cannot be made to happen, the guard grants nothing and its test cannot fail
+whatever you write. This generalises the standing "prove a guard by breaking what it guards" rule
+backwards by one step - that rule assumes the hole exists, and here it did not.
+
+The thread joining this to Q20 is that both times **a label stood in for a check**: there, `FULL` in
+the permission matrix meant nobody looked for a scope; here, the phrase "episode-scoped access" in a
+design document meant nobody asked what it was scoping.
+
 ---
 
 ## 5. Schema changes
@@ -765,6 +812,15 @@ Stated because a flagged question costs five minutes.
   too — it is the same column summed. Today's *revenue* genuinely still needs payment records and
   stays out. Flagged rather than acted on: adding a figure to the dashboard is a scope change and
   Q10 was ruled deliberately, so it is his to reopen.
+
+- **Restricting `GET /patients/:id/visits` would break Q18, and is not done.** The founder asked for
+  it to be scoped to "own patients, or an active transfer grant, or 404". Applied literally that
+  returns 404 to **reception** for every patient, and Q18 - his own ruling - puts visit-history
+  metadata on reception's patient detail screen. Scoping it for `DOCTOR` alone would leave a doctor
+  seeing *less* than a receptionist about their own clinic, while that doctor already receives the
+  clinical *summary* for any appointment by deliberate ruling. Left unchanged pending his decision,
+  because the two rulings genuinely conflict and picking one silently is how a screen gets built
+  twice.
 
 - **`appointments.write` is one capability doing two jobs, and that is what actually caused the
   read-side hole (Q20).** It means both *may act on the queue* — where `DOCTOR: FULL` is correct and
