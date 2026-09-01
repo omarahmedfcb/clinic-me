@@ -34,7 +34,7 @@ describe("the queue", () => {
 
   beforeAll(async () => {
     fixture = await seedClinic();
-    caller = { tenantId: fixture.tenantId, actor: actorFor(fixture.userId) };
+    caller = { tenantId: fixture.tenantId, actor: actorFor(fixture.userId), role: "RECEPTIONIST", membershipId: fixture.membershipId };
 
     await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
       await tx.scheduleTemplate.create({

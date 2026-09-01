@@ -30,7 +30,7 @@ describe("schedule range", () => {
 
   beforeAll(async () => {
     fixture = await seedClinic();
-    caller = { tenantId: fixture.tenantId, actor: actorFor(fixture.userId) };
+    caller = { tenantId: fixture.tenantId, actor: actorFor(fixture.userId), role: "RECEPTIONIST", membershipId: fixture.membershipId };
 
     await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
       // Two working days with different hours, so the range has variety rather than seven

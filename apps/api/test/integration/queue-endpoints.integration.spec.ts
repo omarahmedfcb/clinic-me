@@ -117,8 +117,8 @@ describe("the queue over HTTP", () => {
   beforeAll(async () => {
     clinicA = await seedClinic();
     clinicB = await seedClinic();
-    callerA = { tenantId: clinicA.tenantId, actor: actorFor(clinicA.userId) };
-    callerB = { tenantId: clinicB.tenantId, actor: actorFor(clinicB.userId) };
+    callerA = { tenantId: clinicA.tenantId, actor: actorFor(clinicA.userId), role: "RECEPTIONIST", membershipId: clinicA.membershipId };
+    callerB = { tenantId: clinicB.tenantId, actor: actorFor(clinicB.userId), role: "RECEPTIONIST", membershipId: clinicB.membershipId };
     await giveTuesdayHours(clinicA);
     await giveTuesdayHours(clinicB);
 

@@ -511,8 +511,16 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
 - [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the
       code — searched on 2026-08-31 and **no such test exists**. `apps/web/src/lib/polling.ts`
       implements it; nothing counts requests to prove it
-- [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id —
-      **checked on 2026-09-01 and actively false.** There is no role narrowing anywhere in
+- [x] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id —
+      **done 2026-09-01**, and widened past the queue because the same hole was in every reader.
+      `common/doctor-scope.ts` states the rule once; `own-doctor-scoping.integration.spec.ts` proves
+      it over HTTP with a real `DOCTOR` token against a real colleague's id, for `/queue/today`,
+      `/schedule/day` and `/schedule/range`, including that a colleague's id and a nonexistent one
+      are byte-identical. Proven by breaking it: with the scoping disabled, 5 of the 20 fail and the
+      four "reception still sees everything" assertions keep passing, which is what shows they test
+      the scoping rather than the plumbing. The original finding follows.
+
+      ~~**checked on 2026-09-01 and actively false.**~~ There is no role narrowing anywhere in
       `src/modules/queue/`: no `permissionLevel`, no `membershipId`, no `"own"`. `GET /queue/today`
       requires `appointments.write`, which is `DOCTOR: FULL`, and takes `doctorId` as an *optional*
       query parameter — so a doctor who omits it receives every colleague's queue, and one who
@@ -629,6 +637,15 @@ Stated because a flagged question costs five minutes.
   too — it is the same column summed. Today's *revenue* genuinely still needs payment records and
   stays out. Flagged rather than acted on: adding a figure to the dashboard is a scope change and
   Q10 was ruled deliberately, so it is his to reopen.
+
+- **`GET /availability` is deliberately not `own`-scoped, and that is a ruling waiting to happen.**
+  The three readers that return a colleague's *patients* are now pinned. Availability returns free
+  time and nothing else, and pinning it would make a real situation unrepresentable: a doctor
+  referring a patient to a colleague must see when that colleague is free, and `POST /appointments`
+  takes no `doctorId` at all (Q24 puts it inside the signed slot token), so availability is the only
+  place that lookup can happen. The line drawn is **free/busy is shared, who is in the chair is
+  not.** Stated here because it is a security boundary chosen by judgement, and a boundary nobody
+  ruled on is one nobody will recheck.
 
 - **Q3, queue ordering, is open by ruling** and is the largest of the queue-side questions. It is a clinic-culture
   question and the answer comes from watching a reception desk. The ordering ships as one named

@@ -38,7 +38,12 @@ import { getClinicalHistory, getClinicalSummary } from "./clinical.service.ts";
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
 export class ClinicalController {
   private caller(request: AuthenticatedRequest): CallerContext {
-    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+    return {
+      tenantId: request.authClaims.tenantId,
+      actor: actorContext.getOrThrow(),
+      role: request.authClaims.role,
+      membershipId: request.authClaims.membershipId,
+    };
   }
 
   /** The non-clinical panel. Everything reception is entitled to, and nothing more. */

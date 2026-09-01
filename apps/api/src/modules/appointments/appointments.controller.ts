@@ -60,7 +60,14 @@ import {
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
 export class AppointmentsController {
   private caller(request: AuthenticatedRequest): CallerContext {
-    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+    return {
+      tenantId: request.authClaims.tenantId,
+      actor: actorContext.getOrThrow(),
+      // From the validated token, never the request -- the same rule as tenantId. `own` cannot be
+      // decided without them; see common/doctor-scope.ts.
+      role: request.authClaims.role,
+      membershipId: request.authClaims.membershipId,
+    };
   }
 
   /**
@@ -70,6 +77,19 @@ export class AppointmentsController {
    * lead time of zero is the right answer for a receptionist booking a walk-in for right now, and
    * the wrong one for a remote self-service channel (Q22) — so letting a caller name its own
    * channel would let the strictest limit be opted out of by the party it exists to limit.
+   */
+  /**
+   * **Deliberately NOT `own`-scoped, unlike the day view, the week grid and the queue.** Flagged for
+   * ruling rather than decided here (`PHASE-3.md` §9).
+   *
+   * Those three return a colleague's *patients*. This returns free time and nothing else — no
+   * patient, no appointment, no reason for a gap. Pinning it to the caller would make one real
+   * clinic situation unrepresentable: a doctor referring a patient to a colleague has to see when
+   * that colleague is free in order to book it, and `POST /appointments` takes no `doctorId` at all
+   * (Q24 puts it inside the signed slot token), so availability is the only place that lookup can
+   * happen.
+   *
+   * The line drawn: **free/busy is shared, who is in the chair is not.**
    */
   @Get("availability")
   @RequirePermission("appointments.write")

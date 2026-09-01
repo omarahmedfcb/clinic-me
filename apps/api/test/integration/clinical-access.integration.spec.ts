@@ -78,7 +78,7 @@ describe("clinical access", () => {
 
   beforeAll(async () => {
     clinic = await seedClinic();
-    caller = { tenantId: clinic.tenantId, actor: actorFor(clinic.userId) };
+    caller = { tenantId: clinic.tenantId, actor: actorFor(clinic.userId), role: "RECEPTIONIST", membershipId: clinic.membershipId };
 
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       await tx.scheduleTemplate.create({
@@ -208,7 +208,7 @@ describe("clinical access", () => {
     it("a cross-tenant appointment is 404 on every route", async () => {
       const other = await seedClinic();
       try {
-        const otherCaller = { tenantId: other.tenantId, actor: actorFor(other.userId) };
+        const otherCaller = { tenantId: other.tenantId, actor: actorFor(other.userId), role: "RECEPTIONIST", membershipId: other.membershipId };
         const foreign = await withTenant(other.tenantId, actorFor(other.userId), (tx) =>
           tx.appointment.findFirst({ where: { patientId: other.patientId }, select: { id: true } }),
         );
