@@ -361,6 +361,10 @@ defined anywhere in the project, and none of them can be chosen silently — see
 - **What the access actually grants.** Read of the originating doctor's `visits` clinical columns is
   the obvious reading, and it is the one that touches `CLAUDE.md`'s doctor-only rule head on.
 
+Two acceptance criteria are already fixed regardless of how those are answered, and are in §7: a
+pending request is visible to both doctors *and* reception, and the expiry is proven by a test that
+watches access be lost rather than gained.
+
 ---
 
 ## 5. Schema changes
@@ -444,7 +448,15 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
 - [ ] Polling pauses on a hidden tab, **proven by counting requests** rather than by reading the
       code — searched on 2026-08-31 and **no such test exists**. `apps/web/src/lib/polling.ts`
       implements it; nothing counts requests to prove it
-- [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id
+- [ ] A doctor sees only their own queue — 404, and *indistinguishable* from a nonexistent id —
+      **checked on 2026-09-01 and actively false.** There is no role narrowing anywhere in
+      `src/modules/queue/`: no `permissionLevel`, no `membershipId`, no `"own"`. `GET /queue/today`
+      requires `appointments.write`, which is `DOCTOR: FULL`, and takes `doctorId` as an *optional*
+      query parameter — so a doctor who omits it receives every colleague's queue, and one who
+      supplies a colleague's id receives that colleague's, 200. Unlike the day view and the schedule
+      editor, the queue screen has no doctor picker to hide (Q11 groups all doctors on purpose for
+      reception), so there is no UI half to this: the whole fix is server-side, and the pattern to
+      copy is `resolveWritableDoctor()` in `schedules.service.ts:99`
 - [ ] Seed produces a reviewable queue for both tenants, **with different counts per tenant**,
       including a walk-in and a past-grace no-show candidate — **checked and actively false as of
       2026-08-31.** `prisma/seed/generate.ts` emits only `CONFIRMED`, `COMPLETED`, `CANCELLED` and
@@ -459,6 +471,20 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
       "Polling. Not SSE, not WebSocket"), but the architecture diagram at line 34 still reads
       `HTTPS / REST + SSE`. Two of three now agree and the diagram is the survivor of exactly the
       inconsistency that correction set out to remove
+**Transfers** — added 2026-09-01 with the scope ruling. Both of these are the founder's, stated as
+what he wants to see when transfers land, and both are written as the harder half deliberately.
+
+- [ ] **A pending transfer request is visible from all three vantage points** — the originating
+      doctor's screen, the receiving doctor's screen, **and reception's**. Not just the receiving
+      doctor's. His reasoning: reception initiated it, so reception needs to see it sitting there.
+      The failure this prevents is a request that exists only in the inbox of the person who has not
+      acted on it, which is indistinguishable from a request that was never made
+- [ ] **Episode-scoped access actually expires** — a test that proves a doctor **loses** access once
+      the window closes, not only that they gain it when the transfer is made. His words: *"gaining
+      access is the easy half."* This is the same shape as every other guard in this project: the
+      grant working is visible, the expiry silently not working is not, and both produce a green
+      run. Assert the 404 after expiry against the same endpoint that returned 200 before it, so
+      the contrast is in one test
 - [ ] CI green on the branch before the PR opens
 - [ ] **The gate: a real receptionist reaches competence in under ten minutes.** Measured with a
       person who has not seen the system, not asserted
