@@ -19,6 +19,12 @@ The screen a receptionist has open all day, and the state changes that move a pa
 - **No-show marking** — the manual action, the nightly job, and the grace period that already has a
   column (`tenants.no_show_grace_minutes`, default 30).
 - **The today dashboard** — the landing screen for reception.
+- **Patient transfers** — moving a patient's care from one doctor to another, and what the
+  receiving doctor may then read. **Added 2026-09-01 by founder ruling**, after this document was
+  written: *"transfers ARE in Phase 3 ... the document was written before the requirement existed,
+  and it's the document that's out of date, not the requirement."* The two amendments he attached
+  are recorded as Q16 and Q17. The rest of the design is **not** recorded anywhere and is the
+  blocking question in §9.
 
 ## 2. Out of scope
 
@@ -320,10 +326,53 @@ invent a mechanism that Phase 4 will immediately replace.
 
 ---
 
+### Q16. Where does the pending appointment go on transfer? — **RULED: it stays put**
+
+Founder's amendment, 2026-09-01: **the pending appointment stays in the original doctor's queue.**
+
+A transfer changes who looks after the patient going forward; it does not silently reshuffle today's
+board. Reception has already told the patient a time and a doctor, and a queue that rearranges
+itself underneath the desk is exactly the failure the queue screen exists to prevent. The receiving
+doctor picks the patient up from the next appointment onward.
+
+This has a consequence worth stating: for as long as that appointment is open, **the originating
+doctor is still the treating doctor for it**, which is what makes the Q17 access window necessary
+rather than merely convenient.
+
+### Q17. How long does the receiving doctor's access last? — **RULED: episode-scoped, with a window**
+
+Founder's amendment, 2026-09-01: **transfer access is episode-scoped rather than permanent, with a
+stated window.**
+
+Permanent access would mean one transfer, once, grants a doctor standing read of another doctor's
+clinical record for that patient forever — which is a quiet repeal of the strongest rule in
+`CLAUDE.md` ("clinical content is doctor-only, enforced by separate endpoints and separate DTOs").
+Scoping it to the episode keeps the grant proportionate to the reason it was given.
+
+**What is ruled here is the shape, not the values.** Three things this amendment names are not yet
+defined anywhere in the project, and none of them can be chosen silently — see §9:
+
+- **What an episode *is*.** There is no `episodes` table and no episode concept in the schema. The
+  nearest existing thing is `treatment_plans`, which already carries `patient_id`, `doctor_id`, a
+  status and a start — a plausible anchor, but a guess until ruled. `visits` is a single encounter
+  and is too narrow.
+- **The window.** "A stated window" states that there is one, not what it is. Days from the
+  transfer? Until the episode's status closes? Both, whichever comes first?
+- **What the access actually grants.** Read of the originating doctor's `visits` clinical columns is
+  the obvious reading, and it is the one that touches `CLAUDE.md`'s doctor-only rule head on.
+
+---
+
 ## 5. Schema changes
 
-**None.** Phase 1 built the whole schema and §3 lists what this phase inherits from it. That is not
-an aspiration — it is the current state of every question in §4:
+**Transfers need schema; nothing else in this phase does.** The table below is unchanged and still
+true of the queue work. Patient transfers were added to §1 on 2026-09-01, after it was written, and
+they cannot be built without at least a transfer record — a grant has to be stored somewhere, with
+who granted it, to whom, over what episode, and until when. **That schema is not designed yet**, and
+designing it depends on the Q17 rulings that do not exist. It is not listed here as a migration
+because writing one now would be inventing the answer.
+
+The queue half:
 
 | Would have needed schema | Ruling that avoids it |
 |---|---|
@@ -357,6 +406,7 @@ refusals are values with machine-readable reasons, never framework exceptions.
 | `POST` | `/walk-ins` | Find-or-create patient, create appointment as an authorised overlap, check in — one transaction |
 | `GET` | `/no-shows/pending` | The candidate list a human confirms (Q8) |
 | `GET` | `/dashboard/today` | The five figures from Q10 |
+| — | *transfer endpoints* | **Not designed.** Added to scope 2026-09-01; blocked on §9's open design questions. Whatever they are, the receiving doctor's clinical read is a **separate endpoint with its own DTO**, never a widened response on an existing one — `CLAUDE.md` admits no other way to do it |
 
 **Every mutating endpoint takes `expectedStatus`** and refuses with `QUEUE_MOVED_ON` if the row has
 moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
@@ -427,6 +477,10 @@ eyes, so his hours go where only his eyes will do.
 5. **The queue screen** → **checkpoint** (founder's visual review)
 6. **Walk-in registration** → **checkpoint**
 7. **The today dashboard** → **checkpoint**
+8. **Patient transfers** — design ruled first, then schema → service → endpoints → screen, each its
+   own checkpoint. Added 2026-09-01. It sits last not by importance but because it is the only item
+   in this phase whose design is still open, and because it touches clinical access, which
+   `CLAUDE.md` requires be asked about before it is built
 
 Frontend one screen at a time, per the standing preference. Steps 5–7 are three separate reviews,
 not one.
@@ -437,7 +491,30 @@ not one.
 
 Stated because a flagged question costs five minutes.
 
-- **Q3, queue ordering, is open by ruling** and is the largest of these. It is a clinic-culture
+- **Patient transfers are in scope and their design is not written down. This is now the largest
+  open item in the phase, and it blocks every line of transfer code.** Two amendments are ruled
+  (Q16, Q17) and they are amendments *to* a base design that exists in the founder's memory of an
+  earlier conversation and nowhere in this repository — checked on 2026-09-01 across every document,
+  the schema, the full source tree, every commit message and every branch. The pointer given was
+  `SCHEMA-DECISIONS.md` D22, which is in fact *"`tenants` is scoped by neither layer"*; the decisions
+  document ends at D23. Recorded this plainly rather than reconstructing a design from two
+  amendments, because a reconstruction would read exactly like a ruling and nothing would keep it
+  honest. What is needed before code:
+    - **What an episode is**, and what row it hangs off. No episode concept exists;
+      `treatment_plans` is the nearest candidate and `visits` is too narrow.
+    - **The window** — a duration, a status change, or the earlier of the two.
+    - **What the grant actually permits.** If it is read of another doctor's `visits` clinical
+      columns, that is the first deliberate exception to the doctor-only rule and belongs in
+      `SCHEMA-DECISIONS.md` as a numbered decision (D24), not in a service.
+    - **What moves, given Q16.** With the pending appointment staying put, a transfer changes future
+      care rather than today's board — so whether it retargets future appointments, only the care
+      relationship, or something else, is unstated.
+    - **Who may initiate and revoke one**, against `common/permissions.ts`. Transfers touch clinical
+      access, and `CLAUDE.md` requires that be asked about before it is built, not after.
+    - **Whether a transfer can be undone.** Medical records are never hard-deleted, so a revocation
+      is a row, not a delete — which is a schema consequence, not an afterthought.
+
+- **Q3, queue ordering, is open by ruling** and is the largest of the queue-side questions. It is a clinic-culture
   question and the answer comes from watching a reception desk. The ordering ships as one named
   function so that switching it is one edit and a changed test.
 - **Q7 reverses the draft's own proposal**, which is a reason to look at it twice. I now argue
