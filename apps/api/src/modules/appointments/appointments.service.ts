@@ -8,6 +8,7 @@ import { transition, type AppointmentEvent } from "./domain/transition.ts";
 import type { DayPlanInput, Slot } from "./domain/types.ts";
 import { addDays, loadContext, loadDayInput, loadWeekInput } from "./appointments.fetch.ts";
 import { recordNotification } from "../notifications/notifications.service.ts";
+import { lapseOpenRequests } from "../transfers/transfers.service.ts";
 import { mintSlotToken, verifySlotToken } from "./slot-token.ts";
 
 /**
@@ -575,6 +576,11 @@ export async function changeAppointmentStatus(
         },
       });
     }
+
+    // A cancellation closes any open transfer request on this appointment, in the same
+    // transaction, and notifies. D24: the patient left and there is still a request waiting for an
+    // answer -- which from the desk is indistinguishable from still-pending.
+    await lapseOpenRequests(tx, caller.actor.userId, appointmentId, decision.next, options.now);
 
     return { ok: true as const, status: decision.next };
   });

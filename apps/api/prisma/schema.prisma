@@ -285,6 +285,12 @@ enum NotificationKind {
   APPOINTMENT_BOOKED
   APPOINTMENT_CANCELLED
   APPOINTMENT_RESCHEDULED
+  TRANSFER_REQUESTED
+  TRANSFER_ACCEPTED
+  /// A rejection that only flips a status is invisible to the desk that raised it. D24.
+  TRANSFER_REJECTED
+  /// The appointment ended while the request was still open -- closed by nobody. D24.
+  TRANSFER_LAPSED
 }
 
 enum AttachmentCategory {
