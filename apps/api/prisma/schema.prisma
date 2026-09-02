@@ -350,6 +350,8 @@ model Tenant {
   appointmentEvents        AppointmentEvent[]
   visits                   Visit[]
   patientTransfers         PatientTransfer[]
+  insurancePolicies        InsurancePolicy[]
+  patientInsurance         PatientInsurance[]
   visitRevisions           VisitRevision[]
   prescriptions            Prescription[]
   prescriptionItems        PrescriptionItem[]
@@ -583,6 +585,8 @@ model Contact {
   conversations            Conversation[]
   messages                 Message[]
   prescriptionAccessTokens PrescriptionAccessToken[]
+  /// One phone, several patients, one policy — the policy hangs off the household, not the person.
+  insurancePolicies        InsurancePolicy[]
 
   // @@unique([tenantId, phoneE164]) already covers tenantId-only lookups (leftmost prefix) — no bare index added.
   @@unique([tenantId, phoneE164])
@@ -632,6 +636,9 @@ model Patient {
   attachments    Attachment[]
   notifications  Notification[]
   allergies      PatientAllergy[]
+  /// Coverage is per patient, never inferred from the household contact: a live-in grandparent on
+  /// their own government scheme is the ordinary case. See prisma/sql/21-patient-insurance.sql.
+  insuranceCoverage PatientInsurance[]
 
   /// When a clinician last confirmed the allergy list. NULL means nobody has asked, which the
   /// safety summary must show differently from "no known allergies" — an empty list alone is
@@ -647,6 +654,79 @@ model Patient {
   // The two GIN trigram indexes on name_search_ar / name_search_latin are created in
   // prisma/sql/10-patient-bilingual-names.sql — Prisma cannot express an operator-class index.
   @@map("patients")
+}
+
+/// A household's insurance policy. `PHASE-3.md` Q18; `prisma/sql/21-patient-insurance.sql` carries
+/// the full reasoning and is the authority.
+///
+/// **It hangs off `contacts`, not `patients`** — one phone, several patients, one policy. A father's
+/// policy covering a wife and two children is one row here and four `patient_insurance` rows, not
+/// four copies of a policy number that drift apart the day one of them is corrected.
+///
+/// **There is no `isActive` column, deliberately.** A policy is in force when
+/// `validFrom <= the date asked about AND (validTo IS NULL OR that date <= validTo)`, compared on
+/// every read against an instant the caller passes in. Same argument as D24: a status column
+/// flipped by a nightly sweep looks exactly like expiry and reports a lapsed policy as live forever
+/// if the sweep is never written. `validTo` NULL means open-ended, which is a real case — several
+/// Egyptian corporate schemes renew silently — and must read as neither "expired" nor "unknown".
+///
+/// **No money here.** No coverage percentage, ceiling or co-payment; those belong with the payer
+/// split on `payments`. A percentage here invites a service to multiply by it and store the result,
+/// which is the derived-money drift D7 exists to prevent. Claims are Phase 5.
+model InsurancePolicy {
+  id               String    @id @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  contactId        String    @map("contact_id") @db.Uuid
+  /// Free text, not an enum: there is no registry to validate against, and a closed list the desk
+  /// cannot extend is always worked around by picking a wrong value from it.
+  insurerName      String    @map("insurer_name")
+  policyNumber     String    @map("policy_number")
+  /// The policyholder as the card names them. Deliberately not a foreign key to `patients` — the
+  /// holder is very often an employer's employee who is not a patient of this clinic.
+  policyholderName String    @map("policyholder_name")
+  validFrom        DateTime  @map("valid_from") @db.Date
+  validTo          DateTime? @map("valid_to") @db.Date
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant             @relation(fields: [tenantId], references: [id])
+  contact          Contact            @relation(fields: [contactId], references: [id])
+  patientInsurance PatientInsurance[]
+
+  @@unique([tenantId, insurerName, policyNumber])
+  @@index([tenantId, contactId])
+  @@map("insurance_policies")
+}
+
+/// Which patients a policy actually covers, and as what.
+///
+/// The join table is not ceremony: being under a household's phone does not mean being on that
+/// household's policy. Coverage is stated per patient rather than inferred from the contact.
+///
+/// Not unique on `(tenantId, patientId)` — a patient may hold several policies at once (last year's
+/// lapsed corporate scheme and this year's, or a government scheme alongside an employer's). Which
+/// applies on a given date is the read-time comparison's job, and more than one may apply; the
+/// screen shows what it finds rather than picking a winner.
+model PatientInsurance {
+  id                         String              @id @db.Uuid
+  tenantId                   String              @map("tenant_id") @db.Uuid
+  patientId                  String              @map("patient_id") @db.Uuid
+  policyId                   String              @map("policy_id") @db.Uuid
+  /// The existing `PatientRelationship` enum, not a new one: `patients.relationshipToContact`
+  /// already answers a question of exactly this shape, and a second enum saying SPOUSE in different
+  /// letters would be one more thing to keep in step for no gain.
+  relationshipToPolicyholder PatientRelationship @map("relationship_to_policyholder")
+  createdAt                  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id])
+  patient Patient         @relation(fields: [patientId], references: [id])
+  policy  InsurancePolicy @relation(fields: [policyId], references: [id])
+
+  @@unique([tenantId, patientId, policyId])
+  @@index([tenantId, patientId])
+  @@index([tenantId, policyId])
+  @@map("patient_insurance")
 }
 
 // ============================================================================

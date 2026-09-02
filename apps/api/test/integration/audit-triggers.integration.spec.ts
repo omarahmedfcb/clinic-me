@@ -271,6 +271,11 @@ describe("audit triggers", () => {
       SELECT count(*) AS n FROM pg_trigger
       WHERE NOT tgisinternal AND tgname LIKE '%\\_audit'
     `;
+    // 35 as of 2026-09-02: 33 plus `insurance_policies` and `patient_insurance` (prisma/sql/21,
+    // PHASE-3.md Q18). The founder asked specifically that an edit to a patient's contact or cover
+    // be traceable, and `audit_row_change()` writes whole-row JSON on UPDATE — so a corrected
+    // policy number carries both spellings, which is the point.
+    //
     // 33 as of 2026-09-01: 32 plus `patient_transfers` (prisma/sql/19, SCHEMA-DECISIONS.md D24).
     // Who opened whose record under a transfer grant, and when, is the entire accountability story
     // for the first deliberate exception to the doctor-only rule, so that table is audited like any
@@ -282,6 +287,6 @@ describe("audit triggers", () => {
     // therefore -- by this test's own rule -- an audit trigger. Its trigger fires on UPDATE only,
     // because creating a clinic is structurally unbound and an actor-requiring trigger would make
     // it impossible; see prisma/sql/15-tenants-audit.sql.
-    expect(Number(counted[0]?.n)).toBe(33);
+    expect(Number(counted[0]?.n)).toBe(35);
   });
 });

@@ -15,7 +15,8 @@ describe("tenant-scoped-models registry", () => {
     // test: it fails when a model is added to schema.prisma and not classified here, which is the
     // moment the tenant-scoping extension would otherwise start silently defaulting.
     // 38 as of 2026-09-01: PatientTransfer joined (SCHEMA-DECISIONS.md D24).
-    expect(allModelNames).toHaveLength(38);
+    // 40 as of 2026-09-02: InsurancePolicy and PatientInsurance joined (PHASE-3.md Q18).
+    expect(allModelNames).toHaveLength(40);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none"]).toContain(tenantPolicyOf(name));
     }
@@ -54,7 +55,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 33 scoped, 2 nullable, and 3 none models (33 + 2 + 3 = 38)", () => {
+  test("has exactly 35 scoped, 2 nullable, and 3 none models (35 + 2 + 3 = 40)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -62,6 +63,8 @@ describe("tenant-scoped-models registry", () => {
     // Notification and NotificationRead are both plainly scoped: every row belongs to exactly one
     // clinic, and neither has a nullable tenantId where null would mean something.
     // 33 as of 2026-09-01: patient_transfers joined (prisma/sql/19, SCHEMA-DECISIONS.md D24).
-    expect(counts).toEqual({ scoped: 33, nullable: 2, none: 3 });
+    // 35 as of 2026-09-02: insurance_policies and patient_insurance joined (prisma/sql/21,
+    // PHASE-3.md Q18). Both are plainly scoped -- a policy belongs to exactly one clinic.
+    expect(counts).toEqual({ scoped: 35, nullable: 2, none: 3 });
   });
 });
