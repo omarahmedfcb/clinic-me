@@ -30,6 +30,7 @@ import {
   loadQueue,
   moveQueue,
   type NoShowCandidate,
+  type QueueCoverage,
   type QueueEntry,
   type QueueMove,
   type QueueRefusal,
@@ -92,6 +93,55 @@ function today(): string {
 
 function clockOf(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/**
+ * Insurance at the desk. `PHASE-3.md` Q18.
+ *
+ * Minimal by ruling: the insurer's name and whether the patient is covered. **Not** the policy
+ * number and not the validity dates — those live on the profile. This exists to answer one
+ * question, "do I ask this person for money", at the moment it is asked.
+ *
+ * ## Three states, and they must not look alike
+ *
+ * `LAPSED` is rendered in the warning colour and **names the insurer**, because "your cover with
+ * MedRight ended" is a conversation reception can actually have. `NONE` is muted and names nobody,
+ * because there is nothing to discuss — the patient pays. Collapsing the two into one grey
+ * "not covered" chip would be the same defect as a boolean on the wire: it deletes the distinction
+ * at the exact moment it is useful.
+ *
+ * `COVERED` is deliberately the quietest of the three despite being the good news. It is the
+ * ordinary case, and a board where every second row shouts in green trains people to stop reading
+ * the rows that do not.
+ */
+function CoverageBadge({ coverage }: { coverage: QueueCoverage }) {
+  const { t } = useLocale();
+
+  if (coverage.standing === "NONE") {
+    return (
+      <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted">
+        {t("queue.cover.none")}
+      </span>
+    );
+  }
+
+  const lapsed = coverage.standing === "LAPSED";
+  return (
+    <span
+      className={
+        lapsed
+          ? "inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning"
+          : "inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-xs text-success"
+      }
+      // The insurer's name is user-supplied free text and may be Latin inside an Arabic page, so it
+      // is isolated: without <bdi> a name ending in punctuation reorders the label around it.
+      title={coverage.insurerName}
+    >
+      <bdi>{coverage.insurerName}</bdi>
+      {" · "}
+      {t(lapsed ? "queue.cover.lapsed" : "queue.cover.covered")}
+    </span>
+  );
 }
 
 export function QueuePage() {
@@ -470,6 +520,12 @@ export function QueuePage() {
                             {t("queue.walkIn")}
                           </span>
                         )}
+                        {/*
+                          Q18: beside the name, not in an actions column. Reception reads this row
+                          with the patient standing in front of them, and "do I ask for money" is
+                          answered next to who the person is.
+                        */}
+                        <CoverageBadge coverage={entry.coverage} />
                         {/*
                           Q16: the patient stays in the ORIGINAL doctor's queue while a request is
                           open. A badge on this row, never a second list and never a move -- exactly
