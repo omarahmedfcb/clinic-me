@@ -84,7 +84,7 @@ note in the table saying when it changed and why.
 
 ## 4. Questions and rulings
 
-Twenty-five. Twenty-three are ruled; Q3 is deliberately left open for the pilot doctor and Q19
+Twenty-six. Twenty-four are ruled; Q3 is deliberately left open for the pilot doctor and Q19
 waits on a decision. §9 lists what remains genuinely uncertain inside the ruled ones.
 
 ### Q1. What refreshes the queue, and how often? — **RULED: 5s visible, paused when hidden**
@@ -815,6 +815,66 @@ above, and the `PATCH` write paths that Q23 audited were **flagged and not fixed
 that a `DOCTOR` may cancel, reschedule, complete or no-show a colleague's appointment, and that the
 ruling is owed. If the PATCH gap was a fifth occurrence rather than his name for one of these, this
 table is short by one.
+
+---
+
+### Q26. The clinical leak that was not there, and the guard that now exists anyway — **RULED 2026-09-02**
+
+The founder reported, as the finding of the session: *"`GET /queue` returned diagnosis, examination
+and treatment plan to reception… invisible because the UI didn't render it."*
+
+**Checked before changing anything, and it is not the case.** Recorded as a correction rather than
+a fix, because the reasoning he attached to it is right and outlives the report.
+
+| Claim | What the repository has |
+|---|---|
+| `GET /queue` | **No such route.** The queue is `GET /queue/today`; the module's other routes are four `PATCH`es and `GET /no-shows/pending` |
+| It returned clinical columns | `describeQueue` selects explicitly — `id, patientId, doctorId, serviceId, status, source`, three timestamps, and `patient: { select: { fullNameAr: true } }`. No clinical column, and no unscoped relation |
+| A nested include bypassed the DTO | Every `include:` in `src/modules/` is scoped by a nested `select` or names a non-clinical relation. Verified one by one: `service → bufferMinutes`; `WITH_NAME → membership.user.fullName`; `breaks` (times and a label); notifications `reads → id`; transfers `INCLUDE` (patient name, doctor names, appointment status); insurance `COVERAGE_INCLUDE` |
+| Clinical columns elsewhere | `diagnosis`, `examination`, `treatmentPlan`, `doctorNotes` and `medicalHistory` appear **nowhere** in `src/modules/` outside `clinical/`, except in four comments saying they must not. `listVisitHistory` is raw SQL with an explicit seven-column list. No `visit.find*` exists outside `clinical/` |
+
+#### But the reasoning is right, and it survived being wrong
+
+His formulation is worth keeping verbatim: **"A DTO boundary means nothing if a relation is included
+wholesale beneath it."** `ARCHITECTURE.md` §8 says *separate endpoints, separate DTOs, never filter
+fields out of one response*, and a hand-written response type genuinely says nothing about what
+`include: { patient: true }` drags along underneath it. A reviewer reading the DTO would see no
+problem. That the codebase is currently clean is a property of sixteen individually careful call
+sites, which is Q25's finding restated: **an invariant held by care rather than by a check.**
+
+So the audit was converted into a standing guard rather than a paragraph:
+`clinical-leak-guard.integration.spec.ts` writes a visit carrying five distinctive sentinel strings,
+proves a **doctor** reaches all five through `clinical-history` — or the file proves nothing — and
+then sweeps **ten** reception-facing endpoints as raw response text. Raw text, not field-by-field:
+a nested object passes a key check and fails this one, which is exactly the failure being guarded.
+
+#### What breaking it taught, which the audit alone would have got wrong
+
+The guard was proven by introducing the reported leak. **The first attempt did not fail**, and that
+is the useful part.
+
+Adding `visits: { select: { diagnosis, examination, treatmentPlan } }` beneath the queue's
+`patient` include changed nothing observable: `describeQueue` maps rows into `QueueEntry` field by
+field, so the extra columns were fetched from Postgres and then dropped on the floor. The sweep
+went red only when the fetched row was **also spread into the response**.
+
+That distinction matters for how this class is audited in future. A nested include is not itself a
+leak — it is a leak *in waiting*, harmless until someone returns the row. So "audit the includes"
+is the wrong audit: it flags safe code and, more importantly, would pass a service that selects
+narrowly today and is refactored to `return row` tomorrow. **The right question is what reaches the
+response, which only a behavioural sweep can answer** — and it answers it for every future endpoint,
+not just today's.
+
+The list of swept routes is the load-bearing part of that file and is named as such in it: an
+endpoint nobody adds to the list is an endpoint nobody sweeps. That is the same shape as
+`/no-shows/pending` escaping the ownership audit of PR #30 because that audit was framed around
+endpoints taking a `doctorId`, and this one takes none.
+
+**One vacuity trap caught in the writing, recorded because it nearly shipped green.** The sweep was
+first written as `test.each(receptionFacing())`, whose table is built at *collection* time — before
+`beforeAll` runs. The patient and appointment ids were still `undefined`, four URLs 400'd, and a
+400 contains no clinical content either. The `expect(status).toBe(200)` that sits **before** the
+sentinel check is what caught it, and is why it is written in that order.
 
 ---
 
