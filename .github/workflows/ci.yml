@@ -162,3 +162,24 @@ jobs:
       # the Tailwind and React plugins, emitting CSS — so it fails on things a typecheck passes,
       # which is exactly the gap this job exists for.
       - run: npm run build
+
+      # Chromium for the smoke test below.
+      #
+      # **A separate step on purpose, and it must not be `|| true`.** If the download fails, this
+      # step fails and the job stops — the alternative is `npm run smoke` skipping itself and CI
+      # going green while nothing ran a browser, which is the failure shape this project has found
+      # in its own tooling five times. `--with-deps` installs the system libraries Chromium needs on
+      # a bare ubuntu runner; without it the browser is present and cannot launch.
+      - run: npx playwright install --with-deps chromium
+
+      # **The layer nothing had: the built bundle, executed in a real browser.**
+      #
+      # Between "it compiles" and "it renders" there is a gap that had swallowed a bug for two
+      # review cycles — 062ae51, every route blank because a plugin injected its preamble into a
+      # comment, with compilation perfectly happy throughout.
+      #
+      # Deliberately narrow: load the routes, assert the app mounted and threw nothing. No content
+      # assertions, ever — the moment this checks what a screen *says* it becomes a second suite
+      # duplicating the first, and it rots. It builds its own bundle via `preview:fresh`, so it can
+      # never test a stale `dist/`.
+      - run: npm run smoke
