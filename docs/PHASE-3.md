@@ -84,8 +84,8 @@ note in the table saying when it changed and why.
 
 ## 4. Questions and rulings
 
-Fifteen. Twelve are ruled, one is deliberately left open for the pilot, and §9 lists what remains
-genuinely uncertain inside the ruled ones.
+Twenty-five. Twenty-three are ruled; Q3 is deliberately left open for the pilot doctor and Q19
+waits on a decision. §9 lists what remains genuinely uncertain inside the ruled ones.
 
 ### Q1. What refreshes the queue, and how often? — **RULED: 5s visible, paused when hidden**
 
@@ -712,6 +712,109 @@ appointment gets **404**.
 The sweep also found a capability that is not merely unbuilt: **`appointments.queueActions` is
 consumed by nothing.** Q13 ruled that queue actions reuse `appointments.write`, the queue shipped
 that way, and this entry was left in the matrix reading as a live rule. Either wire it or delete it.
+
+---
+
+### Q25. The fourth occurrence, and what the four have in common — **RULED 2026-09-02**
+
+Founder's instruction, on merging PR #34: say plainly what this was, and say what the four have in
+common if the commonality can be seen.
+
+**What it was, without softening.** `requestTransfer` shipped in PR #31 with no caller-identity
+check at all, on the write that creates a clinical-access grant. `appointments.write` is
+`DOCTOR: FULL`, so `PermissionGuard` admitted every doctor in the tenant, and the from-doctor was
+read off the appointment and never compared to the caller. A doctor could raise a transfer on a
+colleague's patient naming **themselves** as the destination, then accept it — the receiving doctor
+is the one who decides — and hold a thirty-day grant over a patient they had never been involved
+with, audited as legitimate. `SAME_DOCTOR` does not catch it: that compares `toDoctorId` against the
+*appointment's* doctor, and the attacker is neither of them.
+
+**Not a design gap.** D24 is written, Q16, Q17 and Q21 are ruled, and none of them is ambiguous
+about who may hand a patient on. Nor was the tool missing: `callerDoctorId()` sat **twenty lines
+above** the hole in the same file, and `decideTransfer` and `listTransfers` — the file's other two
+public methods — both called it and both scope correctly. This was one method of three, and it was
+the one that mattered most, on the endpoint that is this phase's single deliberate exception to the
+doctor-only clinical rule. *(The founder's framing was "a whole module with zero caller-identity
+checks"; the audit found two of three methods correct. That is worse rather than better as a signal,
+and it is recorded accurately here because a number in a document outlives the conversation that
+made it.)*
+
+**CI passed, the tests passed, and the founder's review passed.** All three, and none of them was
+being negligent. That fact is the subject of the rest of this section.
+
+#### The four occurrences
+
+Reconstructed from the repository rather than from recollection, in order:
+
+| | Where | The gap | What was already true |
+|---|---|---|---|
+| **1** | PR #29 — day view and schedule editor | The doctor **picker** was removed from the UI; the reads behind it stayed open. A doctor editing a query parameter still got a colleague's day, 200 | Q20's ruling: a UI change that resembles a permission fix is worse than no change, because it removes the symptom that would have prompted the real one |
+| **2** | PR #30 `13a9b45` — `/schedule/day`, `/schedule/range`, `/queue/today` | Took `doctorId` straight from the request under `appointments.write` = `DOCTOR: FULL`. The queue's was **optional**, so a doctor had only to *omit* a parameter, not forge one, to receive the whole clinic | `schedules.service.ts` had had `resolveWritableDoctor()` since Phase 2, with tests on **both** verbs |
+| **3** | PR #30 `c84b0ed` — `GET /no-shows/pending` | Returned every doctor's patients, by name. Missed by the audit that had just fixed #2 | That audit was framed as *"every endpoint taking a `doctorId`"*, and this endpoint takes none |
+| **4** | PR #31, fixed in PR #34 — `requestTransfer` | No caller-identity check on the grant-creating write | `callerDoctorId()` was in the same file, used by both sibling methods; `common/doctor-scope.ts` existed and was written to be the one home for this rule |
+
+#### What the four have in common
+
+**First, the boring one, already known and still unfixed: three of the four are `appointments.write`.**
+§9 has flagged since 2026-09-01 that this is one capability doing two jobs — *may act on the queue*,
+where `DOCTOR: FULL` is correct and deliberate, and *may read or write against a particular doctor's
+patients*, where it is not. The `FULL` that is right for the first silently authorises the second,
+and a reviewer reading either the matrix or the endpoint sees no contradiction, because there is
+only one word there. The matrix change is the founder's call and remains owed.
+
+**Second, the one worth the section.** Every remedy this project built after an occurrence was keyed
+to *the symptom of that occurrence*, never to the invariant — so each one was structurally incapable
+of seeing the next.
+
+- After #1, the fix was to scope the reads. A behaviour change, not a guardrail.
+- After #2, the fix was `common/doctor-scope.ts`, whose own docstring says it exists so that
+  "adding a fourth reader is a call to this function rather than a fourth chance to forget."
+  **But calling it is voluntary.** It is a helper, and a helper cannot fail when nobody calls it.
+  `requestTransfer` was the fourth reader, and it forgot.
+- After #3, the recorded lesson was to audit every `GET` that takes an id. `requestTransfer` is a
+  `POST`, and it takes an `appointmentId`, not a `doctorId`.
+- After Q23/Q24, the guardrail was `own-capability-enforcement.ts` — a real, breakable registry, and
+  the best thing built so far. **But it keys on `own` in the permission matrix.**
+  `appointments.write` is `FULL`, so transfers was never in its scope.
+
+Each remedy drew its boundary around the last hole. Occurrence 4 sat outside all four boundaries at
+once: not a `GET`, no `doctorId`, not an `own` capability, and the helper optional.
+
+**That is why CI, the tests and the review all passed, and none of them was at fault.** A missing
+check leaves no artefact. Every test in the suite asserts something the code *does*; nothing asserts
+what it fails to do, and an unscoped query is byte-for-byte as plausible as a scoped one. The only
+test that catches this shape is a hostile one written by someone who already suspects the specific
+hole — which means the test can only ever trail the discovery and can never lead it. Review has the
+same property: `requestTransfer` performed five correct checks, and five careful checks read as
+care. **Competence in the surrounding code is what makes the omission invisible.**
+
+#### The ruling
+
+The founder's standing principle applies to this project's own remedies, and so far it has not been
+applied to them: *"if code is the only thing standing between a mistake and the database, it's a
+comment."* A helper you must remember to call is that comment. A registry keyed on `own` is that
+comment for every capability that is `FULL`. **Four occurrences is enough evidence that remembering
+does not work, and the shape will recur until a new endpoint has to opt *out* of caller-identity
+scoping rather than remember to opt in.**
+
+So the fix is a guardrail on the same pattern as `own-capability-enforcement.ts` — which is proven
+to work, having been broken deliberately and watched to fail — but keyed on the **route**, not on
+the capability's label. Every controller route that takes a resource id must be classified: either
+*caller identity enforced*, naming the service function and the spec that proves it, or
+*deliberately clinic-wide*, naming the ruling that says so. Derived by scanning the controllers, so
+a route that appears with no entry fails the build. That is a check that can be proven by breaking
+it: add a route, watch the suite go red, revert.
+
+**Not built in this commit, because it is a new guardrail across every module and that is a scope
+decision, not a note.** Recorded here so the next occurrence is not diagnosed a fifth time from
+scratch.
+
+**One open thread.** The founder referred to a *"PATCH `doctorId` gap"* as a separate, already-fixed
+defect. No distinct commit for it was found in the repository; the nearest candidates are #2 and #3
+above, and the `PATCH` write paths that Q23 audited were **flagged and not fixed** — §9 still records
+that a `DOCTOR` may cancel, reschedule, complete or no-show a colleague's appointment, and that the
+ruling is owed. If the PATCH gap was a fifth occurrence rather than his name for one of these, this
+table is short by one.
 
 ---
 
