@@ -18,10 +18,26 @@ shell yet.
 
 | | |
 |---|---|
-| `npm run dev` | Dev server with hot reload |
+| `npm run dev` | Dev server with hot reload. The right tool while writing code |
 | `npm run build` | Typecheck then production build into `dist/` |
-| `npm run preview` | Serve the production build |
+| **`npm run preview:fresh`** | **Build, then serve what was just built, on 4173. The one command for reviewing a screen** |
+| `npm run preview` | Alias of `preview:fresh` |
+| `npm run review` | Alias of `preview:fresh` |
 | `npm run typecheck` | `tsc --noEmit` |
+
+**No script here serves a build it did not just make.** `npm run preview` used to be plain
+`vite preview`, which serves whatever is already in `dist/` — and a `dist/` older than the source
+does not look like a tooling failure, it looks like the work was never done. That cost three review
+cycles, the last on 2026-09-02 when a full day of merged work was invisible behind a three-day-old
+build. Each one produced confident and completely wrong review feedback.
+
+`docs/SETUP.md` had said "use `npm run review`, not `npm run preview`" since the second occurrence.
+The advice was right and it did not hold, because the command it warned against still worked. So the
+aliases above are the fix: the stale path is gone rather than discouraged. To serve `dist/` untouched
+on purpose, run `npx vite preview` — deliberately not a script, so habit cannot reach it.
+
+Reviewing against the review database rather than the dev one also needs
+`VITE_API_TARGET=http://localhost:3100`; see `docs/SETUP.md` §9.
 
 ## RTL
 
