@@ -38,10 +38,36 @@ export type QueueMoveResult =
       movedBy?: string | null;
     };
 
+/**
+ * What the desk needs to decide about money, and deliberately nothing more. `PHASE-3.md` Q18.
+ *
+ * The founder's ruling: *"Keep it minimal on the queue row: insurer name and covered/not-covered.
+ * Not the policy number, not the validity dates — those live on the profile. Enough to know whether
+ * to ask for money."*
+ *
+ * **Three states, because `LAPSED` and `NONE` are different conversations.** "Your cover ended last
+ * month" and "you have no insurance with us" lead reception to say completely different things to
+ * the person in front of them, and collapsing them into one not-covered flag would delete that
+ * distinction at exactly the moment it is needed. This is the same reason `policy-window.ts`
+ * refuses to derive "expired" from "not in force".
+ *
+ * A patient holding both a live policy and a lapsed one is `COVERED`: the live one decides.
+ */
+export type QueueCoverage =
+  | { standing: "COVERED"; insurerName: string }
+  | { standing: "LAPSED"; insurerName: string }
+  | { standing: "NONE" };
+
 export interface QueueEntry {
   appointmentId: string;
   patientId: string;
   patientName: string | null;
+  /**
+   * Resolved in the same query as the rest of the queue — **never a per-row lookup.** The board
+   * polls every five seconds (Q1), so one request per row would multiply the whole screen's cost by
+   * the number of patients waiting, forever, for one label.
+   */
+  coverage: QueueCoverage;
   doctorId: string;
   serviceId: string;
   status: AppointmentStatus;

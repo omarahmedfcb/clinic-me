@@ -15,10 +15,28 @@ import type { AppointmentStatus } from "../../domain/appointment-status.ts";
  * out of date.
  */
 
+/**
+ * Enough to decide about money at the desk, and deliberately nothing more — the policy number and
+ * the validity dates live on the profile.
+ *
+ * **Three states, not a boolean.** "Cover lapsed" and "cash patient" are different conversations to
+ * have with the person standing at the desk, and this is the moment reception has them. A boolean
+ * would delete that distinction exactly where it is needed.
+ *
+ * It arrives **on the queue row**, in the same response as everything else. The board polls every
+ * five seconds, so a per-row lookup would multiply the whole screen's cost by the number of patients
+ * waiting, permanently, to render one label.
+ */
+export type QueueCoverage =
+  | { standing: "COVERED"; insurerName: string }
+  | { standing: "LAPSED"; insurerName: string }
+  | { standing: "NONE" };
+
 export interface QueueEntry {
   appointmentId: string;
   patientId: string;
   patientName: string | null;
+  coverage: QueueCoverage;
   doctorId: string;
   serviceId: string;
   status: AppointmentStatus;

@@ -256,6 +256,108 @@ export async function createPatient(ctx: CallerContext, input: CreatePatientInpu
 }
 
 /**
+ * Every field reception may correct. Optional means "not supplied, leave alone"; `null` means
+ * "clear it", which is why these are not merged with `undefined`.
+ *
+ * **`status`, `mergedIntoPatientId` and every clinical field are absent, deliberately.** Merging is
+ * `patients.merge`, a different capability that is `NONE` for reception and doctors, and archiving
+ * is not an edit. A DTO that accepted `status` would let a correction to a phone number archive a
+ * patient, and the mistake would look exactly like a successful save.
+ */
+export interface UpdatePatientInput {
+  fullNameAr?: string;
+  fullNameEn?: string | null;
+  phoneE164?: string;
+  secondaryPhone?: string | null;
+  gender?: string | null;
+  dateOfBirth?: Date | null;
+  nationalId?: string | null;
+  email?: string | null;
+  address?: string | null;
+  notes?: string | null;
+  relationshipToContact?: PatientRelationship;
+}
+
+/**
+ * Corrects a patient's demographics and contact details. Reception's edit path.
+ *
+ * ## `nameSearchLatin` is recomputed here, and that is the whole risk in this function
+ *
+ * `createPatient` computes it from `fullNameAr` + `fullNameEn` (D19). Until this function existed
+ * there was no way to change either, so there was no way for the column to go stale — which is
+ * exactly why the omission would have been so easy to make and so hard to see. A patient renamed
+ * from a misspelling would keep the **old** transliteration as their only Latin search key: search
+ * would still find them by the wrong spelling and stop finding them by the right one, silently, and
+ * the desk would conclude the patient is not registered and create a duplicate. D19 records why
+ * that specific outcome is a safety problem rather than a search-quality one — duplicates split a
+ * medical history permanently.
+ *
+ * Recomputed from the **post-update** values of both fields, never from the incoming patch alone:
+ * changing only `fullNameEn` still has to fold the unchanged Arabic name back in, and computing
+ * from the patch would quietly drop it.
+ *
+ * `nameSearchAr` is not touched. Postgres generates it from `full_name_ar` (D19) and the scoping
+ * extension rejects any attempt to write it, so the database keeps that half in step by itself.
+ */
+export async function updatePatient(
+  ctx: CallerContext,
+  patientId: string,
+  input: UpdatePatientInput,
+): Promise<PatientProfile | null> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    // Read first, under the tenant filter: a patient in another tenant is invisible here, so this
+    // returns null and the controller answers 404 -- never 403, which would confirm the row exists.
+    const existing = await tx.patient.findUnique({ where: { id: patientId } });
+    if (existing === null) return null;
+
+    const fullNameAr = input.fullNameAr ?? existing.fullNameAr;
+    const fullNameEn = input.fullNameEn === undefined ? existing.fullNameEn : input.fullNameEn;
+    const nameChanged = fullNameAr !== existing.fullNameAr || fullNameEn !== existing.fullNameEn;
+
+    await tx.patient.update({
+      where: { id: patientId },
+      data: {
+        ...(input.fullNameAr === undefined ? {} : { fullNameAr: input.fullNameAr }),
+        ...(input.fullNameEn === undefined ? {} : { fullNameEn: input.fullNameEn }),
+        // Only when a name actually moved. Rewriting it on every save would be harmless but would
+        // make the audit trail claim the search key changed when nothing about the name did.
+        ...(nameChanged ? { nameSearchLatin: latinSearchKey(fullNameAr, fullNameEn) } : {}),
+        ...(input.phoneE164 === undefined ? {} : { phoneE164: input.phoneE164 }),
+        ...(input.secondaryPhone === undefined ? {} : { secondaryPhone: input.secondaryPhone }),
+        ...(input.gender === undefined ? {} : { gender: input.gender }),
+        ...(input.dateOfBirth === undefined ? {} : { dateOfBirth: input.dateOfBirth }),
+        ...(input.nationalId === undefined ? {} : { nationalId: input.nationalId }),
+        ...(input.email === undefined ? {} : { email: input.email }),
+        ...(input.address === undefined ? {} : { address: input.address }),
+        ...(input.notes === undefined ? {} : { notes: input.notes }),
+        ...(input.relationshipToContact === undefined
+          ? {}
+          : { relationshipToContact: input.relationshipToContact }),
+      },
+    });
+
+    const updated = await tx.patient.findUniqueOrThrow({ where: { id: patientId } });
+    return {
+      id: updated.id,
+      fullNameAr: updated.fullNameAr,
+      fullNameEn: updated.fullNameEn,
+      phoneE164: updated.phoneE164,
+      secondaryPhone: updated.secondaryPhone,
+      gender: updated.gender,
+      dateOfBirth: updated.dateOfBirth,
+      nationalId: updated.nationalId,
+      email: updated.email,
+      address: updated.address,
+      notes: updated.notes,
+      relationshipToContact: updated.relationshipToContact,
+      status: updated.status,
+      mergedIntoPatientId: updated.mergedIntoPatientId,
+      createdAt: updated.createdAt,
+    };
+  });
+}
+
+/**
  * Visit **metadata** for a patient, newest first. Never clinical content — see the module note.
  *
  * Returns an empty array for a patient in another tenant, for the same reason `getPatient` returns

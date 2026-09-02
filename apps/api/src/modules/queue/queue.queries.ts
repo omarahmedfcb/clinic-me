@@ -5,7 +5,14 @@ import { graceReferenceInstant, isNoShowCandidate } from "./domain/no-show.ts";
 import { orderQueue, type QueueOrdering } from "./domain/ordering.ts";
 import { clinicDayBounds } from "./queue.day.ts";
 import { doctorFreeAt } from "./queue.readiness.ts";
-import { ON_QUEUE, type NoShowCandidate, type QueueEntry, type QueueQuery } from "./queue.types.ts";
+import { standingOf } from "../insurance/domain/policy-window.ts";
+import {
+  ON_QUEUE,
+  type NoShowCandidate,
+  type QueueCoverage,
+  type QueueEntry,
+  type QueueQuery,
+} from "./queue.types.ts";
 
 /**
  * The queue's reads. Mutations live in `queue.moves.ts`.
@@ -13,6 +20,55 @@ import { ON_QUEUE, type NoShowCandidate, type QueueEntry, type QueueQuery } from
  * Nothing in this file writes, and in `pendingNoShows()`'s case that is a ruling rather than a
  * property of the current implementation — see the note on it.
  */
+
+interface PolicyRow {
+  patientId: string;
+  policy: { insurerName: string; validFrom: Date; validTo: Date | null };
+}
+
+/**
+ * Folds every policy row for the board into one badge per patient.
+ *
+ * `onDay` is the **clinic-local** date the queue is already built around (`QueueQuery.date`, Q12),
+ * not a fresh reading of the clock and not UTC. That matters at the edges of a day for exactly the
+ * reason `getPatientCoverage` takes a timezone: a policy ending on the 31st is live at 01:00 Cairo
+ * on the 31st, which is 23:00 UTC on the 30th, and the desk would be told to charge a covered
+ * patient. Reusing the day the rest of the screen agrees on also means the badge cannot disagree
+ * with the row it sits on.
+ *
+ * Precedence is deliberate: **a live policy beats a lapsed one.** A patient who renewed is covered,
+ * and the expired row is history the profile shows — not a reason to ask them for money.
+ *
+ * A policy that has not started yet folds into `NONE` rather than `LAPSED`. Both are "do not bill
+ * the insurer today", which is the only decision this badge exists to support, and calling
+ * next Monday's cover "lapsed" would be an outright lie at the desk. The profile shows it properly.
+ */
+function coverageByPatient(rows: PolicyRow[], onDay: string): Map<string, QueueCoverage> {
+  const byPatient = new Map<string, QueueCoverage>();
+
+  for (const row of rows) {
+    const standing = standingOf(
+      {
+        validFrom: row.policy.validFrom.toISOString().slice(0, 10),
+        validTo: row.policy.validTo === null ? null : row.policy.validTo.toISOString().slice(0, 10),
+      },
+      onDay,
+    );
+    if (standing === "FUTURE") continue;
+
+    const current = byPatient.get(row.patientId);
+    if (standing === "ACTIVE") {
+      byPatient.set(row.patientId, { standing: "COVERED", insurerName: row.policy.insurerName });
+      continue;
+    }
+    // LAPSED: recorded only if nothing better has been seen, so a renewal always wins.
+    if (current === undefined) {
+      byPatient.set(row.patientId, { standing: "LAPSED", insurerName: row.policy.insurerName });
+    }
+  }
+
+  return byPatient;
+}
 
 /** The tenant's zone, and the day's bounds resolved in it. Shared by the two date-based entries. */
 async function boundsFor(
@@ -98,8 +154,8 @@ export async function describeQueue(
   caller: CallerContext,
   query: QueueQuery,
 ): Promise<{ date: string; entries: QueueEntry[] }> {
-  const rows = await withTenant(caller.tenantId, caller.actor, (tx) =>
-    tx.appointment.findMany({
+  const { rows, coverage } = await withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const appointments = await tx.appointment.findMany({
       where: {
         scheduledStart: { gte: query.dayStart, lt: query.dayEnd },
         status: { in: [...ON_QUEUE] },
@@ -119,13 +175,37 @@ export async function describeQueue(
         consultationStartedAt: true,
         patient: { select: { fullNameAr: true } },
       },
-    }),
-  );
+    });
+
+    // ---- One query for the whole board, not one per row. ----
+    //
+    // The founder's constraint, and it is a real cost rather than a tidiness point: this screen
+    // polls every five seconds (Q1), so a per-row lookup multiplies the board's cost by the number
+    // of patients waiting, every five seconds, permanently, to render one label. Every patient on
+    // the queue is fetched in a single `IN (...)` against
+    // `patient_insurance_patient_idx (tenant_id, patient_id)`.
+    //
+    // Skipped entirely when the board is empty -- `IN ()` is a query issued to learn nothing.
+    const patientIds = [...new Set(appointments.map((row) => row.patientId))];
+    const policies =
+      patientIds.length === 0
+        ? []
+        : await tx.patientInsurance.findMany({
+            where: { patientId: { in: patientIds } },
+            select: {
+              patientId: true,
+              policy: { select: { insurerName: true, validFrom: true, validTo: true } },
+            },
+          });
+
+    return { rows: appointments, coverage: coverageByPatient(policies, query.date) };
+  });
 
   const entries: QueueEntry[] = rows.map((r) => ({
     appointmentId: r.id,
     patientId: r.patientId,
     patientName: r.patient?.fullNameAr ?? null,
+    coverage: coverage.get(r.patientId) ?? { standing: "NONE" },
     doctorId: r.doctorId,
     serviceId: r.serviceId,
     status: r.status,

@@ -296,6 +296,11 @@ const AR = {
   "queue.waitingFor": "منتظر منذ {minutes} دقيقة",
   "queue.notArrived": "لم يصل بعد",
   "queue.walkIn": "بدون موعد",
+  // Insurance at the desk (PHASE-3.md Q18). Three states on purpose: an expired policy and no
+  // policy at all are different conversations, and the desk is where reception has them.
+  "queue.cover.covered": "مؤمَّن",
+  "queue.cover.lapsed": "انتهت التغطية",
+  "queue.cover.none": "بدون تأمين",
   "queue.scheduledAt": "الموعد {time}",
   "queue.noDoctor": "بدون طبيب محدد",
 
@@ -501,6 +506,9 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "queue.waitingFor": "Waiting {minutes} min",
   "queue.notArrived": "Not arrived yet",
   "queue.walkIn": "Walk-in",
+  "queue.cover.covered": "Covered",
+  "queue.cover.lapsed": "Cover lapsed",
+  "queue.cover.none": "No insurance",
   "queue.scheduledAt": "Appointment {time}",
   "queue.noDoctor": "No doctor assigned",
 

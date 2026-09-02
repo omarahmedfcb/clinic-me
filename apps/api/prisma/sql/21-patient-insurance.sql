@@ -108,17 +108,28 @@ CREATE INDEX patient_insurance_policy_idx ON patient_insurance ("tenant_id", "po
 -- RLS, same shape as every other tenant-scoped table (D4, D15): ENABLE **and** FORCE, because
 -- without FORCE the table owner bypasses the policy, and USING **and** WITH CHECK, because read
 -- visibility and write legality are separate questions.
+--
+-- The comparison is spelled out inline rather than wrapped in a helper. The first draft of this
+-- file (2026-09-01, unwired) called `current_tenant_id()`, a function that is defined nowhere in
+-- this project -- so the file could not have been applied to any database, and had not been: no
+-- migration referenced it and none of the three databases carried the tables. That is worth a
+-- sentence rather than a silent correction, because a `.sql` file sitting in `prisma/sql/` looks
+-- exactly like sixteen others that ARE applied, and nothing about its name says otherwise.
+--
+-- NULLIF(...) is not decoration either (01-constraints.sql): a bare `current_setting(...)::uuid`
+-- throws on the empty string, while NULLIF turns "unset" into NULL, and `tenant_id = NULL` is
+-- never true -- so an unbound session fails closed with zero rows visible and zero writable.
 ALTER TABLE insurance_policies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE insurance_policies FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON insurance_policies
-    USING ("tenant_id" = current_tenant_id())
-    WITH CHECK ("tenant_id" = current_tenant_id());
+    USING ("tenant_id" = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
+    WITH CHECK ("tenant_id" = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 ALTER TABLE patient_insurance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patient_insurance FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON patient_insurance
-    USING ("tenant_id" = current_tenant_id())
-    WITH CHECK ("tenant_id" = current_tenant_id());
+    USING ("tenant_id" = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
+    WITH CHECK ("tenant_id" = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 -- Audit triggers. 07-audit-triggers.sql builds these by looping over an explicit list of the
 -- tenant-scoped tables; these two tables are new since that file was written, so they get the
