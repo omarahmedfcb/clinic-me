@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { TransferStatus } from "../../generated/prisma/enums.ts";
+import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
@@ -128,6 +129,28 @@ export async function requestTransfer(
       select: { id: true, patientId: true, doctorId: true, status: true },
     });
     if (appointment === null) {
+      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
+    }
+
+    // ---- The guard permitted the request; this scopes it. ----
+    //
+    // `appointments.write` is `DOCTOR: FULL`, so the route guard admits every doctor in the tenant,
+    // and the from-doctor below is read off the appointment rather than supplied. Without this
+    // check a doctor could raise a transfer on a *colleague's* patient naming **themselves** as the
+    // destination, then -- as the receiving doctor, who is the one who decides -- accept it, and
+    // walk away with a thirty-day clinical grant over a patient they were never involved with. The
+    // DTO's refusal to accept a `fromDoctorId` does not prevent that: it fixes *whose* handover is
+    // described, not *who may describe one*.
+    //
+    // Routed through `resolveReadableDoctorId` rather than a local `role === "DOCTOR"` test, so this
+    // is the fifth call to the one function that owns the rule instead of a fifth chance to forget
+    // it -- `common/doctor-scope.ts` says exactly why. Reception, admins and owners are not pinned
+    // and pass through unchanged; they raise most requests.
+    //
+    // 404 with the *same sentence* as a missing appointment, never 403: a 403 would confirm the
+    // appointment exists and tell a doctor which of a colleague's patients are in the building.
+    const permittedDoctorId = await resolveReadableDoctorId(tx, caller, appointment.doctorId);
+    if (permittedDoctorId === null) {
       return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
     }
 

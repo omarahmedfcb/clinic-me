@@ -346,6 +346,78 @@ describe("patient transfers over HTTP", () => {
     });
   });
 
+  /**
+   * The caller-identity hole, found 2026-09-02.
+   *
+   * `requestTransfer` validated five things — the appointment exists, the receiving doctor exists,
+   * it is not the doctor the patient is already with, no request is already open, and the DTO
+   * refuses a `fromDoctorId` — and never asked **who was calling**. `appointments.write` is
+   * `DOCTOR: FULL` (`common/permissions.ts`), so the guard let any doctor in, and the from-doctor
+   * was read off the appointment rather than checked against the caller.
+   *
+   * The consequence is not merely a mis-attributed request. The receiving doctor is the one who
+   * *decides*, so a doctor could raise a transfer of a colleague's patient **to themselves** and
+   * then accept it — `hasActiveTransferGrant` would hand them thirty days of clinical read on a
+   * patient they had never been involved with, correctly audited as a legitimate grant. Self-service
+   * access to a colleague's patient, through the one endpoint built as a deliberate exception to the
+   * doctor-only rule.
+   *
+   * This is the same defect class as the day/week/queue readers fixed on 2026-09-01, and the reason
+   * `common/doctor-scope.ts` exists: *the guard permits the request; the query has to scope it.*
+   */
+  describe("a doctor may only raise a transfer for their own patient", () => {
+    test("a doctor cannot raise one on a colleague's appointment — to themselves or anyone", async () => {
+      const appointmentId = await openAppointment();
+
+      // The appointment belongs to `clinic.doctorId`. This caller is a different doctor entirely,
+      // naming themselves as the destination: the grab, in one request.
+      const grab = await api("POST", "/transfers", toDoctorToken, { appointmentId, toDoctorId });
+      expect(grab.status).toBe(404);
+
+      // And nothing was written. A refusal that still creates the row would pass the assertion above
+      // while leaving the patient's one open-request slot taken.
+      const rows = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patientTransfer.findMany({ where: { appointmentId } }),
+      );
+      expect(rows).toHaveLength(0);
+    });
+
+    test("the refusal is indistinguishable from an appointment that does not exist", async () => {
+      // PHASE-3.md's Definition of Done, and CLAUDE.md's cross-tenant rule: 404, not 403. A 403 here
+      // would confirm the appointment exists and tell a doctor which of their colleagues' patients
+      // are in the building.
+      const appointmentId = await openAppointment();
+
+      const colleagues = await api("POST", "/transfers", toDoctorToken, { appointmentId, toDoctorId });
+      const nonexistent = await api("POST", "/transfers", toDoctorToken, {
+        appointmentId: randomUUID(),
+        toDoctorId,
+      });
+
+      expect(colleagues.status).toBe(nonexistent.status);
+      expect(colleagues.json["message"]).toBe(nonexistent.json["message"]);
+    });
+
+    test("the appointment's own doctor may still raise one", async () => {
+      // Non-vacuity. Every assertion above would also pass against an endpoint that refused every
+      // doctor, which would break the founder's case for the feature: a doctor mid-consultation
+      // decides the patient is not theirs.
+      const appointmentId = await openAppointment();
+
+      const own = await api("POST", "/transfers", fromDoctorToken, { appointmentId, toDoctorId });
+      expect(own.status).toBe(201);
+      expect(own.json["fromDoctorId"]).toBe(clinic.doctorId);
+    });
+
+    test("reception may still raise one for any doctor's patient", async () => {
+      // The other half of non-vacuity: reception is pinned to nobody and raises most requests.
+      const appointmentId = await openAppointment();
+
+      const desk = await api("POST", "/transfers", receptionToken, { appointmentId, toDoctorId });
+      expect(desk.status).toBe(201);
+    });
+  });
+
   describe("one open request per patient", () => {
     test("a second request while one is open is refused", async () => {
       const appointmentId = await openAppointment();
