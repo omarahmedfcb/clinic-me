@@ -63,6 +63,22 @@ const API_PROXY = {
 };
 
 export default defineConfig({
+  /**
+   * Source maps in the production build.
+   *
+   * Added 2026-09-02 after a runtime crash on the built app produced a stack with mangled names
+   * only — `Cannot read properties of undefined (reading 'standing')` — and the reported field name
+   * could not be told apart from a minifier artefact without going back to source by hand. That is
+   * a slow way to find a one-line bug, and it was the second screen-level defect that compiled
+   * cleanly.
+   *
+   * The trade is real and small here: source maps make the application's source readable to anyone
+   * who can load the app. This SPA is served to clinic staff behind a login on a single-tenant
+   * host, not to the public, and it contains no secrets — every credential lives in the API. A
+   * readable stack from a real device is worth more than obscurity that was never a control.
+   */
+  build: { sourcemap: true },
+
   plugins: [
     react(),
     tailwindcss(),
