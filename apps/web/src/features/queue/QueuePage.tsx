@@ -114,8 +114,24 @@ function clockOf(iso: string): string {
  * ordinary case, and a board where every second row shouts in green trains people to stop reading
  * the rows that do not.
  */
-function CoverageBadge({ coverage }: { coverage: QueueCoverage }) {
+function CoverageBadge({ coverage }: { coverage: QueueCoverage | undefined }) {
   const { t } = useLocale();
+
+  /**
+   * `QueueEntry.coverage` is not optional in the type, and the API does send it. **A type is a claim
+   * about a payload, not a validation of one** — TypeScript describes what the server promises and
+   * cannot check what actually arrives.
+   *
+   * This crashed on 2026-09-02 for exactly that reason: the built frontend carried this badge while
+   * the running API was an hour older and had no `coverage` field at all, so `coverage.standing`
+   * threw and took the whole board down with it. Reception's all-day screen must not stop because
+   * one badge is missing, and a frontend deployed ahead of its API is an ordinary state during a
+   * rollout rather than an impossible one.
+   *
+   * Rendering nothing is the right degradation: an absent badge is invisible, and inventing "no
+   * insurance" would be a confident lie about whether to ask someone for money.
+   */
+  if (coverage === undefined) return null;
 
   if (coverage.standing === "NONE") {
     return (
