@@ -2,10 +2,10 @@
 
 **Nothing here is built.** Scope and rulings, for review before the first line.
 
-Sixteen questions.
+Seventeen questions.
 
-- **Ten ruled by the founder** on 2026-09-02, marked with his words: Q1, Q2, Q3, Q6, Q8, Q9, Q10,
-  Q11, Q14, Q15.
+- **Eleven ruled by the founder** on 2026-09-02, marked with his words: Q1, Q2, Q3, Q6, Q8, Q9, Q10,
+  Q11, Q14, Q15, Q17.
 - **Five ruled by me** where the reasoning was clear, each saying plainly what I chose so it is
   cheap to overturn: Q4, Q5, Q7, Q12, Q13.
 - **Three of his carry an implementation decision of mine inside them** — where the draft physically
@@ -445,6 +445,34 @@ long is the abandonment window? A day is aggressive for a doctor who resumes aft
 week means the "unfinished visits" list is stale for a week. I would start at **48 hours** and make
 it a parameter rather than a literal, so it is one config change and not a code change.
 
+### Q17. How many drafts can one doctor have open? — **RULED by the founder: as many as they have unfinished visits. The store is per draft, never a single slot.**
+
+His words: *"a doctor with two half-written visits open is the ordinary case in a clinic, not an edge
+case, and a single-slot store loses one of them silently."*
+
+**The server side already satisfies this by construction** and it is worth saying why, so nobody
+"fixes" it later: a draft is a `visits` row keyed by appointment and author (Q2), so N unfinished
+visits are N rows and there is nowhere for a second one to collide with a first. The partial unique
+index added in Q2 constrains only `COMPLETED` rows, deliberately — several drafts, one finished
+visit.
+
+**The client side is where a single slot would appear**, and it would be an easy thing to write
+without noticing: one "current draft" object in a store, one autosave timer, one "unsaved changes"
+flag. Every one of those is a single slot, and each loses the other draft silently — which is the
+failure mode that matters, because nothing errors and the doctor discovers it later or never.
+
+So the requirement, stated as a requirement rather than left implied:
+
+- draft state is **keyed by visit id**, never held as "the open draft";
+- autosave is **per draft**, so two drafts in flight save independently and one failing does not
+  block or discard the other;
+- the save indicator (Q4) reports on **the draft being looked at**, not a global status — a shared
+  indicator would show "saved" while a different draft's save was failing.
+
+The realistic path here is not two browser tabs. It is a doctor interrupted mid-visit, seeing an
+urgent patient, and coming back — which is an ordinary morning, and the reason this is not filed as
+an edge case.
+
 ### Q16. What would it take to test one screen on a real iPhone? — **His question. Answered here; his decision.**
 
 Checked on 2026-09-02, not assumed.
@@ -558,6 +586,9 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
 - [ ] Reopening a draft **says** it is resuming one, with a timestamp
 - [ ] Two clients editing one visit: the second is refused with a message, not silently overwritten
       (Q7)
+- [ ] **Two drafts open at once both save independently** — proven by typing into one while the
+      other has a failing save, and asserting neither loses text and the indicator reports per
+      draft rather than globally (Q17)
 
 **Record integrity**
 

@@ -1,3 +1,7 @@
 dist/
 node_modules/
 tsconfig.tsbuildinfo
+
+# Local dev TLS certificate for testing on a real device (docs/SETUP.md §9).
+# Generated, never committed: a private key in git is a committed secret even in development.
+.certs/
