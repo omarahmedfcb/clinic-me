@@ -2,10 +2,17 @@
 
 **Nothing here is built.** Scope and rulings, for review before the first line.
 
-Sixteen questions. **Six ruled by the founder on 2026-09-02** and marked with his words. **Nine
-ruled by me** where the reasoning was clear, each saying plainly what I chose so it is cheap to
-overturn. **One is a question back to him** (Q16, the iPhone), and **two carry a flagged
-uncertainty** inside an otherwise settled ruling — Q6 and Q11.
+Sixteen questions.
+
+- **Ten ruled by the founder** on 2026-09-02, marked with his words: Q1, Q2, Q3, Q6, Q8, Q9, Q10,
+  Q11, Q14, Q15.
+- **Five ruled by me** where the reasoning was clear, each saying plainly what I chose so it is
+  cheap to overturn: Q4, Q5, Q7, Q12, Q13.
+- **Three of his carry an implementation decision of mine inside them** — where the draft physically
+  lives (Q2), what act completes a visit (Q6), and which storage backend (Q11). Those are marked
+  where they occur.
+- **One is a question back to him**: Q16, the iPhone.
+- **Three carry a flagged uncertainty** inside an otherwise settled ruling: Q6, Q11, Q15.
 
 ---
 
@@ -70,9 +77,9 @@ protected.**
 | **The access rule** | `clinical.access.ts` implements `own patient && PRESENT`; the transfer grant relaxes presence (D24) |
 | **The leak sweep** | `clinical-leak-guard.integration.spec.ts` (Phase 3 Q26) sweeps ten reception-facing endpoints. Every endpoint added here must join it — see Q13 |
 
-**The likely total schema change for this phase is one integer column.** That is the opposite of
-what the phase title suggests and should change how it is estimated: this is almost entirely write
-paths, guards and screens over a schema that already exists.
+**The likely total schema change for this phase is one integer column and one partial unique index**
+(§5). That is the opposite of what the phase title suggests and should change how it is estimated:
+this is almost entirely write paths, guards and screens over a schema that already exists.
 
 ---
 
@@ -117,6 +124,26 @@ nothing has ever written a `DRAFT` row. The two alternatives I considered and re
 Choosing either would also leave `DRAFT` in the schema with nothing producing it — the
 `appointments.queueActions` shape Q24 found, a value that reads as a live rule and is enforced by
 nothing.
+
+**One appointment can therefore carry more than one draft — see Q15 — and that needs a constraint
+the schema does not currently have.** `ARCHITECTURE.md` §4 describes `appointments 1:0..1 visits`,
+but **checked on 2026-09-02, nothing in the database enforces it**: `visits` has a primary key and
+two ordinary indexes, and no unique index on `appointment_id` at all. So the relationship is a
+statement in a document rather than an invariant, which is the shape `CLAUDE.md` calls a comment.
+
+The invariant that actually matters is not "one visit row per appointment" — it is **one *finished*
+visit per appointment**. Drafts are working copies and several may exist; exactly one of them can
+become the record. That is expressible directly:
+
+```sql
+CREATE UNIQUE INDEX visits_one_completed_per_appointment
+  ON visits (tenant_id, appointment_id) WHERE status = 'COMPLETED';
+```
+
+The same partial-unique idiom as `patient_transfers_one_open_per_patient`, and it makes Q15's
+"expires as an abandoned draft rather than attaching to the visit" true by construction: an
+unfinished draft never becomes the visit because it never becomes `COMPLETED`, and the database
+refuses a second one that tries.
 
 **Author-only visibility is the load-bearing half, and it is a filter — which is this project's
 most-repeated failure.** Every reader of `visits` must exclude other people's drafts:
@@ -321,25 +348,102 @@ never what a query selects; it is what reaches the wire, and only a behavioural 
 **The same guard covers Q2's draft filter**, which is the same shape: a reader that forgets is
 caught by the build rather than by review.
 
-### Q14. Does reception see that a visit is in progress? — **RULED by the founder: no. Draft is visible to its author only.**
+### Q14. Does reception see that a visit is in progress? — **RULED by the founder: yes — the status, and nothing else.**
 
-I had recommended a "notes started" flag on the queue — no clinical content, just a workflow fact,
-and a reason not to interrupt. **His ruling is unambiguous and I am following it**: a flag about the
-draft is still visibility of the draft, and the boundary is easier to hold when it has no
-exceptions.
+His words: *"reception sees that a visit is IN PROGRESS. Nothing about its content… the queue DTO
+carries `visitStatus` — draft or completed — and nothing else. No complaint, no diagnosis, no field
+from the draft."*
 
-Recorded because it is cheap to overturn later if reception turns out to need it, and because the
-alternative should be visible rather than silently discarded. Reception already sees
-`IN_CONSULTATION` on the queue, which carries most of the same signal.
+The operational case he gave, and it is the part I had missed when I first recommended against
+this: **a patient whose visit is in progress must not be checked in again, and the queue has to be
+able to say why someone is neither waiting nor finished.** That is a scheduling fact reception owns,
+not a clinical one.
 
-### Q15. What happens to a draft when the appointment is cancelled or no-showed? — **RULED by me: it survives, visibly, to its author.**
+`QueueEntry` gains exactly one field:
 
-A `DRAFT` visit whose appointment turns `CANCELLED` or `NO_SHOW` is the transfers `LAPSED` problem
-in another costume: something left open that no workflow will close.
+```ts
+/** DRAFT while the doctor is writing, COMPLETED once finished, null when no visit exists yet. */
+visitStatus: "DRAFT" | "COMPLETED" | null;
+```
 
-Clinical content is never hard-deleted (CLAUDE.md), so the draft is kept and surfaced to its author
-as an unfinished visit. Silently discarding typed clinical text because a queue status changed would
-be the worst available resolution — and it would be invisible, which is worse than wrong.
+It is the status of the visit belonging to **the appointment's own doctor** — well-defined because
+Phase 3 Q16 ruled that a pending transfer leaves the appointment in the originating doctor's queue,
+so `appointment.doctorId` does not move under this field. Another doctor's draft on the same
+appointment (Q15) is not reception's business and is not what this reports.
+
+#### The line this field sits on, stated because the next person to widen it needs to find it here
+
+**Metadata is a fact *about* the record. Content is anything a clinician typed.** The boundary is
+not "sensitive fields" or "fields reception shouldn't need" — both are judgement calls that drift.
+It is authorship:
+
+| | |
+|---|---|
+| **Metadata — reception may see** | that a visit exists; its status; when it started or finished; which doctor; which service; the follow-up *date* |
+| **Content — reception must never see** | complaint, medical history, examination, diagnosis, treatment plan, doctor notes, prescription items, attachment contents — **and any excerpt, preview, summary, character count or truncation of them** |
+
+The middle column is where this goes wrong. A "first 40 characters of the complaint" is content. A
+"has notes" boolean is metadata. A "notes look empty" heuristic computed from the text is content
+wearing a boolean's clothes, because it is derived from what the doctor typed.
+
+**So the rule for `QueueEntry`, and for every reception-facing DTO: a field may be added only if its
+value can be computed without reading a clinician-authored column.** `visitStatus` passes — it is a
+status column the workflow sets. `complaintPreview` fails. If a proposed field needs a clinical
+column to compute, it is content no matter how small the result is.
+
+This is the exact boundary `clinical-leak-guard.integration.spec.ts` sweeps, and Q13's classification
+guard is what stops a new endpoint escaping the sweep. **Neither of them can catch a field that is
+deliberately added to an already-swept DTO** — the sweep checks for known sentinel *strings*, and a
+character count of a diagnosis contains none of them. That gap is why this reasoning is written here
+rather than left to the tests: the next person adding a field to this DTO has to pass a human, and
+this paragraph is what they should meet.
+
+### Q15. Who does a draft belong to, and what happens to one nobody finishes? — **RULED by the founder: the author, not the appointment.**
+
+His words: *"the draft belongs to the AUTHOR, not to the appointment… Dr. B starts their own draft.
+Dr. A's draft stays Dr. A's — visible to them, and if they never complete it, it expires as an
+abandoned draft rather than attaching to the visit."*
+
+**The two failures this prevents, in his framing, and they are different from each other.** If Dr. B
+accepts a transfer and opens Dr. A's half-written diagnosis:
+
+- **Dr. B may adopt reasoning they did not form.** A partial diagnosis is not a neutral starting
+  point — it is an anchor, and the second clinician is now less likely to reach an independent
+  conclusion. That is a clinical harm with no audit trail, because the record will look like one
+  doctor's assessment.
+- **Dr. A ends up named on a record they did not finish.** `visits.doctor_id` and every audit row
+  would attribute to Dr. A text that Dr. B completed and signed, which is a legal problem regardless
+  of whether the medicine was right.
+
+So a transfer produces a **new draft owned by the receiving doctor**, and never a handover of the
+first one. The originating doctor's draft stays theirs.
+
+**The pending case needs no special handling, and that follows from a ruling that already exists.**
+Phase 3 Q16: a pending transfer leaves the appointment in the originating doctor's queue. So while a
+request is open, the patient is still Dr. A's and Dr. A writing notes is legitimate — nothing about
+drafts changes until the transfer is *accepted*. That is worth stating because the tempting
+implementation is to freeze the draft the moment a request is raised, which would stop a doctor
+working on a patient who is still theirs.
+
+**Abandonment is derived, not stored, and no job writes it.** A draft is abandoned when it is still
+`DRAFT` and has not been touched for some window, computed on read against an instant the caller
+passes in. This is D24's argument for the third time in this codebase — after transfer grants and
+insurance windows — and for the same reason: a status column flipped by a nightly sweep looks
+exactly like expiry, passes every test written against it, and leaves drafts live forever if the
+sweep is never written or dies quietly.
+
+**Abandoned does not mean deleted.** Clinical content is never hard-deleted (CLAUDE.md). The row
+stays, its author can still see it, and it is simply never the visit — which the partial unique
+index in Q2 guarantees, since only a `COMPLETED` row can be.
+
+**A cancelled or no-showed appointment is the same case.** The draft survives and surfaces to its
+author as unfinished. Silently discarding typed clinical text because a queue status changed would
+be the worst available resolution, and it would be invisible, which is worse than wrong.
+
+**Open sub-question, and it is small enough that I would guess if pushed but would rather not:** how
+long is the abandonment window? A day is aggressive for a doctor who resumes after a ward round; a
+week means the "unfinished visits" list is stale for a week. I would start at **48 hours** and make
+it a parameter rather than a literal, so it is one config change and not a code change.
 
 ### Q16. What would it take to test one screen on a real iPhone? — **His question. Answered here; his decision.**
 
@@ -403,8 +507,17 @@ compounds it.
 | ~~`DRAFT` in `VisitStatus`~~ — **already present** since Phase 1 | Q2 |
 | ~~Structured dose fields on `prescription_items`~~ — **already present** | Q8 |
 | **A revision counter on `visits`** for compare-and-set | Q7 |
+| **A partial unique index — one `COMPLETED` visit per appointment.** Not one *row* per appointment: several drafts may exist, one may finish | Q2, Q15 |
 | `visits.last_saved_at`, or reuse `updated_at` — reuse unless a reason appears | Q4, Q5 |
 | **No new table.** If one appears, a ruling went the other way | — |
+
+So: **one integer column and one partial unique index.**
+
+**A correction to `ARCHITECTURE.md` §4 belongs with this.** It describes
+`appointments 1:0..1 visits`; checked on 2026-09-02, nothing enforces that and `visits` carries no
+unique index on `appointment_id` at all. After Q15 the documented relationship is also no longer the
+one we want — several drafts, one completed visit — so §4 should be corrected to say that, rather
+than left describing a constraint that never existed and is now deliberately not wanted.
 
 **`prisma/sql/` next free number is 22**, checked against every branch rather than `develop` alone.
 
@@ -420,10 +533,22 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
       route **fails the build** — proven by adding one and watching it fail (Q13)
 - [ ] Every endpoint added here is in the sweep, or paired with a 403-at-the-guard test
 - [ ] `clinical-leak-guard` passes with the new endpoints included, against real clinical content
-- [ ] **A draft is invisible to everyone but its author** — proven with a second doctor's token and a
-      reception token, against a draft containing sentinel text (Q2)
+- [ ] **A draft's content is invisible to everyone but its author** — proven with a second doctor's
+      token and a reception token, against a draft containing sentinel text (Q2)
 - [ ] Every reader of `visits` goes through the one shared draft filter, and a reader that does not
       fails the build
+- [ ] **`visitStatus` on the queue is the only visit field reception receives** — asserted as an
+      allow-list over the DTO's keys, so a field added later fails this test rather than passing it
+      silently (Q14). The sentinel sweep cannot catch a derived field such as a character count, so
+      this box is the one that guards that
+- [ ] **Accepting a transfer gives the receiving doctor an empty draft**, and the originating
+      doctor's draft is neither visible to them nor attached to the finished visit (Q15)
+- [ ] **A pending transfer changes nothing** — the originating doctor can still write, because the
+      patient is still in their queue (Phase 3 Q16)
+- [ ] **Only one visit per appointment can be `COMPLETED`** — proven by attempting a second and
+      being refused by the database, not by the service (Q2)
+- [ ] An abandoned draft is **derived on read** against a passed-in instant. No job, no stored
+      status, and a test that moves only the clock (Q15)
 
 **The typing guarantee**
 
