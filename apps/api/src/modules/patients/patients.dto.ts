@@ -96,3 +96,74 @@ export class CreatePatientDto {
   @IsIn(["SELF", "CHILD", "SPOUSE", "PARENT", "SIBLING", "OTHER"])
   relationshipToContact!: "SELF" | "CHILD" | "SPOUSE" | "PARENT" | "SIBLING" | "OTHER";
 }
+
+/**
+ * Reception's correction path. `PHASE-3.md` Q18.
+ *
+ * Every field optional — a PATCH, not a PUT, so a screen editing one field does not have to resend
+ * the rest and cannot blank what it did not load.
+ *
+ * **Note what is absent, and that it is the same discipline as `CreateTransferDto`.** No `status`,
+ * no `mergedIntoPatientId`, and no clinical field of any kind. Archiving is not a correction, and
+ * merging is `patients.merge` — `NONE` for both reception and doctors. Accepting `status` here
+ * would let a phone-number fix archive a patient, and `whitelist: true, forbidNonWhitelisted: true`
+ * turns the attempt into a 400 rather than a silently dropped field.
+ */
+export class UpdatePatientDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(NAME_MAX)
+  fullNameAr?: string;
+
+  /**
+   * Nullable on purpose, unlike on create: clearing a wrongly-entered English name is a real
+   * correction. `null` reaches the service as "clear it"; omitting the key means "leave alone".
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(NAME_MAX)
+  fullNameEn?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(5)
+  @MaxLength(20)
+  phoneE164?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  secondaryPhone?: string | null;
+
+  @IsOptional()
+  @IsIn(["MALE", "FEMALE"])
+  gender?: string | null;
+
+  @IsOptional()
+  @IsISO8601()
+  dateOfBirth?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  nationalId?: string | null;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string | null;
+
+  @IsOptional()
+  @IsIn(["SELF", "CHILD", "SPOUSE", "PARENT", "SIBLING", "OTHER"])
+  relationshipToContact?: "SELF" | "CHILD" | "SPOUSE" | "PARENT" | "SIBLING" | "OTHER";
+}

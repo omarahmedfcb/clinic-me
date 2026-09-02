@@ -75,6 +75,20 @@ export function offsetMinutesAt(instant: Date, timeZone: string): number {
   return (asUtc - instant.getTime()) / 60_000;
 }
 
+/**
+ * The calendar date (`YYYY-MM-DD`) a clock in `timeZone` is showing at this instant.
+ *
+ * Exported for the insurance module, which asks "is this policy in force *today*" and must answer
+ * it on the clinic's calendar rather than UTC's: a policy lapsing on the 31st is still valid at
+ * 01:00 Cairo on the 31st, which is 23:00 UTC on the 30th. Both the instant and the zone are
+ * parameters, so nothing here reads the clock (CLAUDE.md).
+ */
+export function calendarDayIn(instant: Date, timeZone: string): string {
+  const parts = localPartsAt(instant, timeZone);
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+}
+
 /** `YYYY-MM-DD` plus a whole number of days, as `YYYY-MM-DD`. Pure calendar arithmetic, no zone. */
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];

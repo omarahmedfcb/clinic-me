@@ -1,15 +1,28 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { actorContext } from "../../common/actor-context.ts";
-import { CreatePatientDto, SearchPatientsDto } from "./patients.dto.ts";
+import { CreatePatientDto, SearchPatientsDto, UpdatePatientDto } from "./patients.dto.ts";
 import {
   createPatient,
   getPatient,
   listVisitHistory,
   searchPatients,
+  updatePatient,
   type CallerContext,
 } from "./patients.service.ts";
 
@@ -64,6 +77,42 @@ export class PatientsController {
     const patient = await getPatient(this.caller(request), id);
     // The one line this convention is about. Null means "not visible to you", which covers both
     // "does not exist" and "belongs to another tenant" -- and they are the same answer on purpose.
+    if (patient === null) throw new NotFoundException("Patient not found.");
+    return patient;
+  }
+
+  /**
+   * Reception corrects demographics and contact details. `PHASE-3.md` Q18.
+   *
+   * `patients.write`, which is `FULL` for all four staff roles — and unlike the day view or the
+   * transfer request, that `FULL` is **correct here rather than merely permissive**. Q23 settled
+   * it: a patient belongs to the clinic, not to a doctor, so there is no `own` to enforce and no
+   * caller-identity narrowing to add. Recorded explicitly because Q25's whole finding is that this
+   * capability governs more than one kind of act and its level is right for only some of them; this
+   * is one of the ones it is right for.
+   *
+   * A patient in another tenant is 404 by the same route as every read above: the service returns
+   * `null` because the row is not visible, never because a comparison failed.
+   */
+  @Patch(":id")
+  @RequirePermission("patients.write")
+  async update(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: UpdatePatientDto,
+  ) {
+    // Destructured rather than spread-then-overridden: the DTO's `dateOfBirth` is a string and the
+    // service's is a Date, and a spread would keep the string in the inferred type. The compiler
+    // caught exactly that, which is the `injected()` argument in miniature — a cast here would have
+    // silenced the whole object, not just this field.
+    const { dateOfBirth, ...rest } = body;
+    const patient = await updatePatient(this.caller(request), id, {
+      ...rest,
+      // Present-but-null must survive as null ("clear it"); absent must stay absent ("leave alone").
+      ...(dateOfBirth === undefined
+        ? {}
+        : { dateOfBirth: dateOfBirth === null ? null : new Date(dateOfBirth) }),
+    });
     if (patient === null) throw new NotFoundException("Patient not found.");
     return patient;
   }

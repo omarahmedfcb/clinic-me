@@ -1,0 +1,482 @@
+import { randomUUID } from "node:crypto";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Module, ValidationPipe } from "@nestjs/common";
+import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
+import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
+import { ClinicalController } from "../../src/modules/clinical/clinical.controller.ts";
+import { InsuranceController } from "../../src/modules/insurance/insurance.controller.ts";
+import { PatientsController } from "../../src/modules/patients/patients.controller.ts";
+import { latinSearchKey } from "../../src/modules/patients/domain/transliterate.ts";
+import { prisma } from "../../src/prisma/client.ts";
+import { injected } from "../../src/prisma/injected.ts";
+import { withTenant } from "../../src/prisma/with-tenant.ts";
+import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+
+/**
+ * The patient detail screen's backend. `PHASE-3.md` Q18.
+ *
+ * The founder asked for two things to be **proven**, not implemented, and they are the two
+ * `describe` blocks at the bottom of this file. Everything above them is the setup those proofs
+ * need in order to assert anything at all.
+ *
+ * The setup matters more than usual here. "Reception cannot retrieve clinical content" is trivially
+ * true of a database with no clinical content in it, and a test that passes for that reason is the
+ * vacuous guard this project keeps finding. So a real visit is written with a real diagnosis, a
+ * doctor token is used to prove that content is genuinely reachable, and only then is reception
+ * shown to be unable to reach it.
+ */
+@Module({
+  controllers: [PatientsController, InsuranceController, ClinicalController],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
+})
+class PatientDetailTestModule {}
+
+/** Distinctive enough that finding it anywhere in a payload is unambiguous. */
+const DIAGNOSIS = "التهاب الجيوب الأنفية الحاد";
+const DOCTOR_NOTES = "SENTINEL-DOCTOR-NOTES-must-never-reach-reception";
+const EXAMINATION = "SENTINEL-EXAMINATION-must-never-reach-reception";
+
+describe("patient detail — Q18", () => {
+  let app: NestExpressApplication;
+  let baseUrl: string;
+  let clinic: ClinicFixture;
+
+  let receptionToken: string;
+  let doctorToken: string;
+  let patientId: string;
+  let appointmentId: string;
+
+  const api = async (
+    method: string,
+    path: string,
+    token: string,
+    body?: unknown,
+  ): Promise<{ status: number; text: string; json: Record<string, unknown> }> => {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    return {
+      status: response.status,
+      text,
+      json: text.length === 0 ? {} : (JSON.parse(text) as Record<string, unknown>),
+    };
+  };
+
+  beforeAll(async () => {
+    clinic = await seedClinic();
+
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      // A household contact, because a policy hangs off `contacts` rather than `patients`.
+      const contactId = randomUUID();
+      await tx.contact.create({
+        data: injected({ id: contactId, phoneE164: `+2010${contactId.replace(/-/g, "").slice(0, 7)}` }),
+      });
+
+      patientId = randomUUID();
+      await tx.patient.create({
+        data: injected({
+          id: patientId,
+          contactId,
+          fullNameAr: "محمد أحمد",
+          nameSearchLatin: latinSearchKey("محمد أحمد", null),
+          phoneE164: `+2011${patientId.replace(/-/g, "").slice(0, 7)}`,
+          relationshipToContact: "SELF",
+          status: "ACTIVE",
+        }),
+      });
+
+      appointmentId = randomUUID();
+      const start = new Date("2026-09-02T09:00:00Z");
+      await tx.appointment.create({
+        data: injected({
+          id: appointmentId,
+          patientId,
+          doctorId: clinic.doctorId,
+          serviceId: clinic.serviceId,
+          scheduledStart: start,
+          scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+          // IN_CONSULTATION, not COMPLETED, and the distinction is load-bearing for this file.
+          // `clinical-history` is gated on `own patient && PRESENT` (clinical.access.ts), so with a
+          // closed appointment even the treating doctor is refused — and the non-vacuity test below
+          // would then pass for the wrong reason, proving only that nobody can read a diagnosis.
+          status: "IN_CONSULTATION",
+          source: "RECEPTION",
+          arrivedAt: start,
+          waitingStartedAt: start,
+          consultationStartedAt: start,
+          createdBy: clinic.userId,
+          updatedBy: clinic.userId,
+        }),
+      });
+
+      // The clinical content the proof is about. Without this row the negative assertions below
+      // would pass against an empty database and prove nothing whatsoever.
+      await tx.visit.create({
+        data: injected({
+          id: randomUUID(),
+          patientId,
+          doctorId: clinic.doctorId,
+          appointmentId,
+          complaint: "صداع",
+          examination: EXAMINATION,
+          diagnosis: DIAGNOSIS,
+          doctorNotes: DOCTOR_NOTES,
+          status: "COMPLETED",
+          completedAt: new Date(start.getTime() + 20 * 60_000),
+          createdBy: clinic.userId,
+        }),
+      });
+    });
+
+    const receptionUserId = await createTestUser();
+    let receptionMembershipId = "";
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      receptionMembershipId = randomUUID();
+      await tx.membership.create({
+        data: injected({
+          id: receptionMembershipId,
+          userId: receptionUserId,
+          role: "RECEPTIONIST",
+          status: "ACTIVE",
+        }),
+      });
+    });
+    receptionToken = await issueAccessToken({
+      sub: receptionUserId,
+      membershipId: receptionMembershipId,
+      tenantId: clinic.tenantId,
+      role: "RECEPTIONIST",
+    });
+    doctorToken = await issueAccessToken({
+      sub: clinic.userId,
+      membershipId: clinic.membershipId,
+      tenantId: clinic.tenantId,
+      role: "DOCTOR",
+    });
+
+    app = await NestFactory.create<NestExpressApplication>(PatientDetailTestModule, { logger: false });
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    await app.init();
+    await app.listen(0, "127.0.0.1");
+    baseUrl = `http://127.0.0.1:${((app.getHttpServer() as Server).address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    if (app !== undefined) await app.close();
+    await teardownClinic(clinic);
+    await prisma.$disconnect();
+  });
+
+  /**
+   * PROOF 1. The founder, by name: "a reception token cannot retrieve clinical content through this
+   * route."
+   */
+  describe("a reception token cannot retrieve clinical content through this route", () => {
+    test("the content genuinely exists and a doctor can read it — otherwise this proves nothing", async () => {
+      // Non-vacuity, and the load-bearing test of the block. Every assertion below is satisfied by
+      // a database containing no diagnosis at all, so this one has to fail if the content is not
+      // really there and really reachable.
+      //
+      // `clinical-history`, not `clinical-summary`: the summary is the *safety* view — allergies,
+      // medication, treatment plans and visit dates — and deliberately carries no diagnosis. That
+      // is a real distinction in `clinical.service.ts`, and writing this test against the wrong one
+      // is how it would have silently proved nothing.
+      const history = await api("GET", `/appointments/${appointmentId}/clinical-history`, doctorToken);
+      expect(history.status).toBe(200);
+      expect(history.text).toContain(DIAGNOSIS);
+      expect(history.text).toContain(DOCTOR_NOTES);
+    });
+
+    test("the profile carries no clinical content", async () => {
+      const profile = await api("GET", `/patients/${patientId}`, receptionToken);
+      expect(profile.status).toBe(200);
+      // Searched as raw text, not by key: field-by-field assertions pass a nested object through.
+      for (const secret of [DIAGNOSIS, DOCTOR_NOTES, EXAMINATION]) {
+        expect(profile.text).not.toContain(secret);
+      }
+    });
+
+    test("visit history is metadata only", async () => {
+      const visits = await api("GET", `/patients/${patientId}/visits`, receptionToken);
+      expect(visits.status).toBe(200);
+      // The row exists and is listed -- so this is not passing because the list is empty.
+      expect(Array.isArray(visits.json) ? visits.json : []).toHaveLength(1);
+      for (const secret of [DIAGNOSIS, DOCTOR_NOTES, EXAMINATION]) {
+        expect(visits.text).not.toContain(secret);
+      }
+    });
+
+    test("the insurance block carries no clinical content", async () => {
+      const insurance = await api("GET", `/patients/${patientId}/insurance`, receptionToken);
+      expect(insurance.status).toBe(200);
+      for (const secret of [DIAGNOSIS, DOCTOR_NOTES, EXAMINATION]) {
+        expect(insurance.text).not.toContain(secret);
+      }
+    });
+
+    test("the clinical endpoints refuse reception outright, at the guard", async () => {
+      // Refused before any handler runs -- `visits.readContent` is NONE for RECEPTIONIST. Not a
+      // filtered response: reception never reaches the code that reads a diagnosis, which is
+      // CLAUDE.md's "separate endpoints and separate DTOs, never filtering fields out of one".
+      const summary = await api("GET", `/appointments/${appointmentId}/clinical-summary`, receptionToken);
+      const history = await api("GET", `/appointments/${appointmentId}/clinical-history`, receptionToken);
+      expect(summary.status).toBe(403);
+      expect(history.status).toBe(403);
+    });
+
+    test("editing a patient does not echo clinical content back", async () => {
+      const updated = await api("PATCH", `/patients/${patientId}`, receptionToken, { address: "12 Nile St" });
+      expect(updated.status).toBe(200);
+      for (const secret of [DIAGNOSIS, DOCTOR_NOTES, EXAMINATION]) {
+        expect(updated.text).not.toContain(secret);
+      }
+    });
+  });
+
+  /**
+   * PROOF 2. The founder, by name: "editing full_name_ar recomputes name_search_latin, not just on
+   * create."
+   *
+   * This is the one that could not previously be written, because until this branch there was no
+   * update path at all — which is exactly why the omission would have been easy to make and
+   * invisible afterwards. D19 records the cost: search stops finding a renamed patient, reception
+   * concludes they are not registered, and creates a duplicate that splits the medical history
+   * permanently.
+   */
+  describe("editing full_name_ar recomputes name_search_latin", () => {
+    const readLatin = async (id: string): Promise<string | null> => {
+      const rows = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patient.findMany({ where: { id }, select: { nameSearchLatin: true } }),
+      );
+      return rows[0]?.nameSearchLatin ?? null;
+    };
+
+    test("the stored key changes, and matches the new name's transliteration", async () => {
+      const id = randomUUID();
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patient.create({
+          data: injected({
+            id,
+            fullNameAr: "خالد إبراهيم",
+            nameSearchLatin: latinSearchKey("خالد إبراهيم", null),
+            phoneE164: `+2012${id.replace(/-/g, "").slice(0, 7)}`,
+            relationshipToContact: "SELF",
+            status: "ACTIVE",
+          }),
+        }),
+      );
+
+      const before = await readLatin(id);
+      expect(before).toBe(latinSearchKey("خالد إبراهيم", null));
+
+      const renamed = await api("PATCH", `/patients/${id}`, receptionToken, { fullNameAr: "منصور عبد الله" });
+      expect(renamed.status).toBe(200);
+
+      const after = await readLatin(id);
+      expect(after).not.toBe(before);
+      expect(after).toBe(latinSearchKey("منصور عبد الله", null));
+    });
+
+    test("search finds the patient by the new spelling and no longer by the old", async () => {
+      // The assertion that describes the actual user-visible failure. A stale key means the desk
+      // searches the corrected name, finds nothing, and registers the patient a second time.
+      //
+      // The search terms are **derived from `latinSearchKey`, never guessed.** D19's transliterator
+      // is a table of names, not a general algorithm: it returns `null` for anything it does not
+      // recognise, and the first draft of this test searched a hand-written spelling of a name that
+      // maps to nothing at all — which fails while the code is correct, and would have been "fixed"
+      // by weakening the assertion.
+      const OLD_NAME = "خالد إبراهيم";
+      const NEW_NAME = "منصور عبد الله";
+      const firstToken = (name: string): string => (latinSearchKey(name, null) ?? "").split(" ")[0] ?? "";
+      expect(firstToken(OLD_NAME)).not.toBe("");
+      expect(firstToken(NEW_NAME)).not.toBe("");
+
+      const id = randomUUID();
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patient.create({
+          data: injected({
+            id,
+            fullNameAr: OLD_NAME,
+            nameSearchLatin: latinSearchKey(OLD_NAME, null),
+            phoneE164: `+2013${id.replace(/-/g, "").slice(0, 7)}`,
+            relationshipToContact: "SELF",
+            status: "ACTIVE",
+          }),
+        }),
+      );
+
+      const found = async (query: string): Promise<boolean> => {
+        const reply = await api("GET", `/patients?q=${encodeURIComponent(query)}`, receptionToken);
+        const results = (reply.json as unknown as { id: string }[]) ?? [];
+        return Array.isArray(results) && results.some((row) => row.id === id);
+      };
+
+      expect(await found(firstToken(OLD_NAME))).toBe(true);
+
+      await api("PATCH", `/patients/${id}`, receptionToken, { fullNameAr: NEW_NAME });
+
+      // Findable by the corrected name...
+      expect(await found(firstToken(NEW_NAME))).toBe(true);
+      // ...and no longer by the wrong one, which is the half a stale key would silently keep.
+      expect(await found(firstToken(OLD_NAME))).toBe(false);
+    });
+
+    test("changing only the English name still folds the unchanged Arabic name back in", async () => {
+      // Computing the key from the patch alone would silently drop the Arabic half here.
+      const id = randomUUID();
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patient.create({
+          data: injected({
+            id,
+            fullNameAr: "ياسين حسن",
+            nameSearchLatin: latinSearchKey("ياسين حسن", null),
+            phoneE164: `+2014${id.replace(/-/g, "").slice(0, 7)}`,
+            relationshipToContact: "SELF",
+            status: "ACTIVE",
+          }),
+        }),
+      );
+
+      await api("PATCH", `/patients/${id}`, receptionToken, { fullNameEn: "Yassin Hassan" });
+
+      const after = await readLatin(id);
+      expect(after).toBe(latinSearchKey("ياسين حسن", "Yassin Hassan"));
+    });
+
+    test("an edit that touches neither name leaves the key alone", async () => {
+      const id = randomUUID();
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patient.create({
+          data: injected({
+            id,
+            fullNameAr: "نور الهدى",
+            nameSearchLatin: latinSearchKey("نور الهدى", null),
+            phoneE164: `+2015${id.replace(/-/g, "").slice(0, 7)}`,
+            relationshipToContact: "SELF",
+            status: "ACTIVE",
+          }),
+        }),
+      );
+
+      const before = await readLatin(id);
+      await api("PATCH", `/patients/${id}`, receptionToken, { address: "5 Tahrir Sq" });
+      expect(await readLatin(id)).toBe(before);
+    });
+  });
+
+  /** The insurance block itself — active prominent, lapsed kept as history rather than hidden. */
+  describe("insurance", () => {
+    test("an active policy is returned as active, with everything reception needs at the desk", async () => {
+      const created = await api("POST", `/patients/${patientId}/insurance`, receptionToken, {
+        insurerName: "MedRight Egypt",
+        policyNumber: "MR-889231",
+        policyholderName: "أحمد محمود",
+        validFrom: "2026-01-01",
+        validTo: "2099-12-31",
+        relationshipToPolicyholder: "CHILD",
+      });
+      expect(created.status).toBe(201);
+
+      const coverage = await api("GET", `/patients/${patientId}/insurance`, receptionToken);
+      const active = coverage.json["active"] as Record<string, unknown>[];
+      expect(active).toHaveLength(1);
+      expect(active[0]).toMatchObject({
+        insurerName: "MedRight Egypt",
+        policyNumber: "MR-889231",
+        policyholderName: "أحمد محمود",
+        relationshipToPolicyholder: "CHILD",
+        validFrom: "2026-01-01",
+        validTo: "2099-12-31",
+        standing: "ACTIVE",
+      });
+    });
+
+    test("a lapsed policy is kept and reported as lapsed, not dropped", async () => {
+      // The founder's ruling: "a patient whose cover lapsed last month is a conversation reception
+      // needs to have, and if the screen only shows 'no active policy' they'll assume there never
+      // was one." So the API has to return it, not merely the screen render it.
+      await api("POST", `/patients/${patientId}/insurance`, receptionToken, {
+        insurerName: "OldCover Co",
+        policyNumber: "OC-100",
+        policyholderName: "أحمد محمود",
+        validFrom: "2020-01-01",
+        validTo: "2021-12-31",
+        relationshipToPolicyholder: "CHILD",
+      });
+
+      const coverage = await api("GET", `/patients/${patientId}/insurance`, receptionToken);
+      const lapsed = coverage.json["lapsed"] as Record<string, unknown>[];
+      expect(lapsed.some((row) => row["policyNumber"] === "OC-100")).toBe(true);
+      expect(lapsed.every((row) => row["standing"] === "LAPSED")).toBe(true);
+    });
+
+    test("an end date before the start date is refused with a sentence, not a constraint error", async () => {
+      const bad = await api("POST", `/patients/${patientId}/insurance`, receptionToken, {
+        insurerName: "Backwards Ltd",
+        policyNumber: "BW-1",
+        policyholderName: "أحمد محمود",
+        validFrom: "2026-06-01",
+        validTo: "2026-01-01",
+        relationshipToPolicyholder: "SELF",
+      });
+      expect(bad.status).toBe(422);
+      expect(bad.json["reason"]).toBe("INVALID_WINDOW");
+    });
+
+    test("a second patient on the same card reuses one policy row", async () => {
+      // One phone, several patients, one policy -- so a corrected policy number is corrected once.
+      const siblingId = randomUUID();
+      const contact = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patient.findUniqueOrThrow({ where: { id: patientId }, select: { contactId: true } }),
+      );
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.patient.create({
+          data: injected({
+            id: siblingId,
+            contactId: contact.contactId,
+            fullNameAr: "سارة محمود",
+            phoneE164: `+2016${siblingId.replace(/-/g, "").slice(0, 7)}`,
+            relationshipToContact: "SIBLING",
+            status: "ACTIVE",
+          }),
+        }),
+      );
+
+      await api("POST", `/patients/${siblingId}/insurance`, receptionToken, {
+        insurerName: "MedRight Egypt",
+        policyNumber: "MR-889231",
+        policyholderName: "أحمد محمود",
+        validFrom: "2026-01-01",
+        validTo: "2099-12-31",
+        relationshipToPolicyholder: "CHILD",
+      });
+
+      const policies = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.insurancePolicy.findMany({ where: { policyNumber: "MR-889231" }, select: { id: true } }),
+      );
+      expect(policies).toHaveLength(1);
+    });
+
+    test("another tenant's patient is 404, not an empty coverage list", async () => {
+      // An empty list would assert "this patient has no insurance", which is a statement about a
+      // patient the caller cannot see. Same reasoning as the visits endpoint.
+      const other = await seedClinic();
+      try {
+        const reply = await api("GET", `/patients/${other.patientId}/insurance`, receptionToken);
+        expect(reply.status).toBe(404);
+      } finally {
+        await teardownClinic(other);
+      }
+    });
+  });
+});
