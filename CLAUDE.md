@@ -75,9 +75,33 @@ claimed on an unmerged branch. Any of those is a question for the founder before
 something to resolve by picking one silently.
 
 **Session status comes from `gh pr list` and `git log`. From nothing else.** Not from a phase
-document's status section, and **not from the founder's recollection, including his own account of
-where the last session stopped.** Both are to be treated as claims to check, never as a brief to
-act on.
+document's status section, **not from the founder's recollection, including his own account of
+where the last session stopped**, and **not from a handoff summary — including one this session
+wrote itself an hour earlier.** All three are claims to check, never a brief to act on.
+
+The third was added on 2026-09-02, in the founder's words: *"a handoff summary is a snapshot and
+goes stale the moment anything merges. Same rule as phase-document status sections."* A summary is
+worse than a status section in one respect — it is written by whoever is about to be believed, so
+it carries the authority of having just been derived, and nothing re-derives it after the next
+merge.
+
+**A branch name is a claim too, and it is the one nobody checks.** The same morning, the founder
+twice stated that the patient detail screen existed and only insurance was missing from it. The
+belief was traceable: PR #32 merged a branch called `feature/patient-detail-and-insurance`. Its
+actual diff was an orphan SQL file, appointment transition guards, status colours and the
+*appointment* detail panel — no patient detail screen and no insurance code at all. `git log --all
+-- apps/web/src/features/patients` returns nothing on any branch that has ever existed.
+
+He had also read the i18n strings and found `patients`, `visits`, `payments` and no `insurance`,
+and concluded a screen existed with a gap in it. The data was real and read correctly; the
+conclusion was wrong. Those are `shell.nav.*` sidebar labels whose nav items have no `path` and
+render **"coming soon"**, plus `detail.*` strings belonging to the appointment panel. The router
+in `AppShell.tsx` has exactly three branches: `/day`, `/queue`, `/schedules`.
+
+So the check is never "does the name, the summary or the string table say it exists" but **"does
+the artefact exist"** — the file, the route, the endpoint, the row. `git log --all -- <path>` costs
+one second and answers it for every branch at once. Say the finding plainly when it comes back
+empty: the thing is not there.
 
 The first half of that rule was already learned: `PHASE-3.md` §10 sent a session to open an
 already-merged pull request and rebuild two finished checkpoints, and the section is now deleted
