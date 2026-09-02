@@ -420,19 +420,26 @@ on a port you are not looking at is how you review the wrong tab.
 against `clinic_os_review`, on its own port, with the frontend pointed at it:
 
 ```bash
-# terminal 1 — the review API
-cd apps/api && npm run build
+# terminal 1 — the review API. `start:fresh` builds first; plain `start` runs whatever
+# dist/ already holds, which is how a queue screen crashed on 2026-09-02 against an API
+# compiled an hour before the field it was reading existed.
+cd apps/api
 APP_DATABASE_URL="postgresql://clinic_os_app:PASSWORD@localhost:5432/clinic_os_review?schema=public" \
-  PORT=3100 npm start
+  PORT=3100 npm run start:fresh
 
 # terminal 2 — the frontend, proxied at it
 cd apps/web && VITE_API_TARGET=http://localhost:3100 npm run preview:fresh
 ```
 
-**`npm run build` in `apps/api` is not optional, and it is the same trap as the frontend's.**
-`npm start` is `node dist/main.js`, which runs whatever was last compiled. On 2026-09-02 that `dist/`
-was also three days old, so the API would have served a pre-fix `transfers.service.js` — including
-the endpoint that had no caller-identity check at all — while the source on disk was correct.
+**Use `start:fresh`, not `start`, and it is the same trap as the frontend's.** `npm start` is
+`node dist/main.js`, which runs whatever was last compiled. On 2026-09-02 that `dist/` was three days
+old, so the API would have served a pre-fix `transfers.service.js` — including the endpoint that had
+no caller-identity check at all — while the source on disk was correct. Later the same day the trap
+sprang for real from the other direction: a current frontend against an API compiled an hour earlier
+crashed the queue board, because every row arrived without the `coverage` field the bundle expected.
+
+`start` is deliberately left in place for running an already-built image, which is what production
+does. **In a review stack, always `start:fresh`.**
 
 **`clinic_os_review` is migrated by nothing you have already run.** `npm run test:integration`
 migrates `clinic_os_test`; no command touches this one. Check before trusting a review:

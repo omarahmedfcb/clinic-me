@@ -16,6 +16,56 @@ Seventeen questions.
 
 ---
 
+## 0. Before any of this: the review loop was broken, not the code
+
+**Stated first because it invalidates a day of review, and because Phase 4 is the most screen-heavy
+phase in the project.**
+
+On 2026-09-02 the founder reviewed several screens against a build of `apps/web` compiled on
+**30 August**. In the window between that build and its rebuild, **41 commits landed, 9 of them
+touching `apps/web`** — the booking dialog, the transfer screens, the re-spaced status colours, the
+mixed-direction sentence fix, the pinned doctor selector, and the error boundary. Every screen-level
+observation made that morning was about code that had already changed.
+
+**Nothing was wrong with the screens.** The feedback was accurate about what was on the glass and
+irrelevant to what was in the repository, which is the worst possible combination: it costs the
+reviewer's time, it costs a developer re-checking correct code, and it produces confident, specific,
+wrong conclusions that both people believe.
+
+That is why `dist/` being stale is not a minor inconvenience. **A stale build does not present as a
+tooling failure — it presents as work that was never done.**
+
+### It happened twice, on both sides, in one day
+
+The second occurrence was the mirror image and is the more instructive one. After the frontend was
+rebuilt, the queue crashed on the built app with
+`TypeError: Cannot read properties of undefined (reading 'standing')`. The bundle was current; the
+**API** was an hour old, compiled before the queue's `coverage` field existed, so every row arrived
+without it. Same class of fault, opposite half of the stack.
+
+So this is not "remember to rebuild the frontend". It is: **any artefact a review looks through can
+be older than the code it is supposed to represent, and each one needs closing separately.**
+
+### What is closed, and what was still open
+
+| | |
+|---|---|
+| **Frontend** | **Closed.** `npm run preview:fresh` builds and then serves what it just built, and `preview` and `review` are aliases of it. **No npm script in `apps/web` can serve a build it did not just make.** `docs/SETUP.md` had warned "use this, not `npm run preview`" since the second occurrence and the warning did not hold, because the command it warned about still worked — a convention rather than a guardrail |
+| **API** | **Was still open, and is what broke today.** `npm start` is `node dist/main.js`, which runs whatever was last compiled. Now `npm run start:fresh` builds first, and `docs/SETUP.md`'s review-stack recipe uses it |
+| **The review database** | **Not automatic, and worth knowing.** Nothing migrates `clinic_os_review`; the test suite migrates `clinic_os_test`. It was found two migrations behind and predating `patient_transfers` entirely, which would have made every transfer screen fail at the database while looking like a frontend bug |
+
+### The rule for Phase 4
+
+**Before any screen is put in front of the founder, both halves are rebuilt and the review database
+is migrated.** Not remembered — the commands exist so that the fresh path is the only path, and
+where a stale path still exists it should be removed rather than documented against.
+
+And when a screen looks wrong, **the first question is whether the artefact is current**, not what
+the code does. Three of this project's review cycles have been lost to answering that question
+second.
+
+---
+
 ## 1. What this phase is
 
 The first phase in which **clinical content is created**. Everything before it moved patients around
