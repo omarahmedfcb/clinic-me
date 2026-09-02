@@ -320,7 +320,7 @@ What is actually there now: the component gallery, the login screen, the authent
 The dev server proxies `/api` to `http://localhost:3000` by default. Override it:
 
 ```bash
-VITE_API_TARGET=http://localhost:3100 npm run dev      # or npm run review
+VITE_API_TARGET=http://localhost:3100 npm run dev      # or npm run preview:fresh
 ```
 
 This exists because of the rule in `CLAUDE.md`: **never drive a browser against the dev database.** A browser session is a write session — a click lands where the pixels are, not where the intent was — so a review stack gets its own database and its own API port, and this variable is how the frontend is told about it. It was hardcoded until 2026-09-01, which meant a review session silently hit the long-running dev API instead: the port answered, so nothing looked wrong. The rule was in place and the tooling made it unfollowable.
@@ -387,14 +387,69 @@ Ranked by how likely they are to cost you the evening.
 ### Reviewing a screen
 
 ```bash
-cd apps/web && npm run review        # typecheck, build, then serve on http://localhost:4173
+cd apps/web && npm run preview:fresh        # typecheck, build, then serve on http://localhost:4173
 ```
 
-**Use this, not `npm run preview`.** `vite preview` serves whatever is already in `dist/` and does
-not rebuild — so a screen edited since the last build is served stale, and it looks exactly like a
-change that was never made. That cost this project two review cycles: work was reported done, and
-the founder looked at the previous build and reported it undone. The one command removes the gap
-between "built" and "served".
+**This is the only command for reviewing a screen.** It typechecks, builds, and serves the result it
+just built, so there is no gap between "built" and "served".
+
+**`npm run preview` and `npm run review` are now aliases of it, and that is the point.** This section
+previously read "use `npm run review`, not `npm run preview`" — correct advice, written after two
+review cycles were lost to a stale build. It did not hold, and a **third** was lost on 2026-09-02: a
+full day of merged frontend work was invisible because `dist/` was three days old, and `npm run
+preview` was still sitting there to serve it. A document telling you not to use a command that still
+works is a convention, not a guardrail, and `CLAUDE.md`'s standing rule is that an invariant which
+depends on someone remembering it is not enforced at all.
+
+So the stale path was removed rather than documented against. Every npm script that serves the app
+builds first, and none can serve a previous build. If you genuinely want to serve `dist/` untouched —
+to inspect what is *already* there — that is `npx vite preview`, deliberately not an npm script so it
+cannot be reached by habit.
+
+**Why this is expensive rather than annoying.** A stale build does not look like a tooling failure.
+It looks like the work was not done. The reviewer gives confident, specific, wrong feedback; the
+developer re-checks correct code; and the round trip costs more than the feature did.
+
+`--strictPort` is deliberate. If 4173 is already held — usually by a preview left running from an
+earlier session — this **fails loudly** rather than quietly moving to 4174, because a second server
+on a port you are not looking at is how you review the wrong tab.
+
+### Reviewing against the review database, not your dev one
+
+`CLAUDE.md` forbids driving a browser against the dev database, so a real review runs its own API
+against `clinic_os_review`, on its own port, with the frontend pointed at it:
+
+```bash
+# terminal 1 — the review API
+cd apps/api && npm run build
+APP_DATABASE_URL="postgresql://clinic_os_app:PASSWORD@localhost:5432/clinic_os_review?schema=public" \
+  PORT=3100 npm start
+
+# terminal 2 — the frontend, proxied at it
+cd apps/web && VITE_API_TARGET=http://localhost:3100 npm run preview:fresh
+```
+
+**`npm run build` in `apps/api` is not optional, and it is the same trap as the frontend's.**
+`npm start` is `node dist/main.js`, which runs whatever was last compiled. On 2026-09-02 that `dist/`
+was also three days old, so the API would have served a pre-fix `transfers.service.js` — including
+the endpoint that had no caller-identity check at all — while the source on disk was correct.
+
+**`clinic_os_review` is migrated by nothing you have already run.** `npm run test:integration`
+migrates `clinic_os_test`; no command touches this one. Check before trusting a review:
+
+```bash
+DATABASE_URL="postgresql://clinic_os:PASSWORD@localhost:5432/clinic_os_review?schema=public" \
+  npx prisma migrate status
+```
+
+On 2026-09-02 it was **two migrations behind** and predated `patient_transfers` entirely, so every
+transfer screen would have failed at the database while looking like a frontend bug.
+
+**Flagged, not decided:** `VITE_API_TARGET` still defaults to `3000`, the *dev* API — so
+`npm run preview:fresh` with no variable set reviews against the dev database, which is what
+`CLAUDE.md` forbids. Defaulting it to `3100` would make the safe path the default, but setting an
+environment variable inside an npm script portably needs `cross-env`, and adding a dependency is the
+founder's call.
 
 `npm run dev` (port 5173) is the hot-reloading server and is the right tool while writing code —
 but see the loose end in `docs/PHASE-2.md` about `@vitejs/plugin-react` peers before relying on it.

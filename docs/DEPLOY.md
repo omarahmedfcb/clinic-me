@@ -50,6 +50,19 @@ Redis is deliberately absent. Nothing in Phase 1 reads `REDIS_PASSWORD`; BullMQ 
 The SPA and API are **same-origin** — Caddy serves both under one hostname. That is why CORS stays
 off and why the refresh cookie is same-site by construction rather than by configuration.
 
+**Both images compile from source inside their build stage. Nothing here ever ships a build artefact
+from the machine you deploy from.** `docker/Dockerfile.web` runs `npm run build` and copies
+`/app/dist` out of that stage; `docker/Dockerfile.api` runs `npx prisma generate && npm run build`
+and copies its own `dist`. A host `dist/` directory is never read, so the stale-build class of fault
+does not exist on this path.
+
+Said explicitly because the *local* review loop has now been bitten three times by exactly that fault
+— a served bundle older than its source, which does not look like a tooling failure, it looks like
+the work was never done (`docs/SETUP.md` §9; every serving script in `apps/web/package.json` now
+builds first). **Do not "optimise" either Dockerfile by copying a pre-built `dist/` in from the
+host.** It saves seconds of build time and imports that failure into production, where the symptom
+is a running version nobody can account for.
+
 ---
 
 ## 1b. Linux is the server's operating system. No clinic ever sees it.
