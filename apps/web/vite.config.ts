@@ -1,37 +1,42 @@
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import mkcert from "vite-plugin-mkcert";
 
 /**
- * HTTPS for the dev server, when — and only when — a local certificate has been generated.
+ * HTTPS for the dev server, so the app can be opened on a real phone.
  *
- * **This exists to make the app testable on a real iPhone, and the reason is a cookie rather than
- * anything about Safari.** `auth.controller.ts` sets the refresh cookie `httpOnly; Secure;
- * SameSite=Strict`, with `secure: true` hardcoded. Safari will not store a `Secure` cookie
- * delivered over plain `http://192.168.x.x`, so over the LAN a login *appears* to succeed, the app
- * runs for the fifteen minutes of the access token's life, and the first page reload logs the
- * reviewer out — which presents as "Safari doesn't keep me logged in" rather than as a cookie flag.
- * Serving dev over HTTPS makes the origin secure and the cookie is stored normally.
+ * **The blocker is a cookie of ours, not anything about Safari.** `auth.controller.ts` sets the
+ * refresh cookie `httpOnly; Secure; SameSite=Strict`, with `secure: true` hardcoded. Safari will not
+ * store a `Secure` cookie delivered over plain `http://192.168.x.x`, so over the LAN a login
+ * *appears* to succeed, the app runs for the fifteen minutes of the access token's life, and the
+ * first page reload logs the reviewer out — presenting as "Safari doesn't keep me logged in" rather
+ * than as a cookie flag. An HTTPS origin stores the cookie normally, which is why this is a
+ * dev-server change and not a change to how auth cookies are issued.
  *
  * **Vite has no `--https` flag.** It was removed in Vite 5; there is no `--experimental-https`
  * either, and `vite --help` on 8.2.2 lists only `--host`. HTTPS is configured here or not at all.
  *
- * No new dependency: the certificate is generated with the OpenSSL that ships with Git for Windows.
- * `@vitejs/plugin-basic-ssl` would do the same job and adds a package for it.
+ * `vite-plugin-mkcert` is a **devDependency and must stay one** — a certificate helper for a
+ * developer's machine has no business in a browser bundle.
+ * `apps/api/test/unit/web-dev-only-packages.spec.ts` fails if it is ever imported from
+ * `apps/web/src`, or if it moves out of `devDependencies`.
  *
- * Absent certificates this is a no-op and `npm run dev` is unchanged, so nobody who does not want
- * HTTPS has to opt out of it.
+ * **Opt-in, so `npm run dev` is unchanged.** HTTPS turns on with `--host`, which is
+ * `npm run dev:https`. Making it the default would put a certificate prompt in front of every
+ * ordinary dev session for the sake of a device test that happens occasionally.
  */
-const CERT_DIR = fileURLToPath(new URL("./.certs/", import.meta.url));
-const KEY_PATH = `${CERT_DIR}dev-key.pem`;
-const CERT_PATH = `${CERT_DIR}dev-cert.pem`;
 
-const httpsOptions =
-  existsSync(KEY_PATH) && existsSync(CERT_PATH)
-    ? { key: readFileSync(KEY_PATH, "utf8"), cert: readFileSync(CERT_PATH, "utf8") }
-    : undefined;
+// Declared locally rather than pulling in @types/node: this file is the only place in apps/web
+// that touches `process`, and it runs in Node by definition. Adding a dependency for one global
+// would be the larger change.
+declare const process: { env: Record<string, string | undefined>; argv: string[] };
+
+// `--host` is exactly the case that needs it: binding to the LAN is when a phone can reach the
+// server, and a phone cannot log in over plain http because of the Secure cookie above. Keying off
+// the flag rather than an environment variable keeps this working identically in Git Bash,
+// PowerShell and cmd, where `VAR=1 vite` does not.
+const DEV_HTTPS = process.argv.includes("--host");
 
 /**
  * In development the SPA is on its own port and the API on 3000, so a bare fetch("/api/...") would
@@ -47,11 +52,6 @@ const httpsOptions =
  * long-running dev API instead, because the port answered and the proxy could not be told
  * otherwise. Defaults to 3000, so nothing changes for anyone not setting it.
  */
-// Declared locally rather than pulling in @types/node: this file is the only place in apps/web
-// that touches `process`, and it runs in Node by definition. Adding a dependency for one global
-// would be the larger change.
-declare const process: { env: Record<string, string | undefined> };
-
 const API_TARGET = process.env["VITE_API_TARGET"] ?? "http://localhost:3000";
 
 const API_PROXY = {
@@ -63,14 +63,21 @@ const API_PROXY = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // Generates a certificate and, where it can, adds its CA to the machine's trust store. Present
+    // only under the flag: the plugin turns HTTPS on by its own presence, so including it
+    // unconditionally would make every dev session HTTPS.
+    ...(DEV_HTTPS ? [mkcert()] : []),
+  ],
   server: {
     port: 5173,
-    // Not opened automatically when serving over HTTPS: the browser lands on a certificate warning
-    // rather than the app, which reads as a broken dev server.
-    open: httpsOptions === undefined,
+    // Not opened automatically over HTTPS: on a machine whose trust store the CA could not be
+    // written to, the browser lands on a certificate warning rather than the app, which reads as a
+    // broken dev server.
+    open: !DEV_HTTPS,
     proxy: API_PROXY,
-    ...(httpsOptions === undefined ? {} : { https: httpsOptions }),
   },
 
   /**
@@ -81,6 +88,5 @@ export default defineConfig({
   preview: {
     port: 4173,
     proxy: API_PROXY,
-    ...(httpsOptions === undefined ? {} : { https: httpsOptions }),
   },
 });
