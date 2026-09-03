@@ -79,6 +79,7 @@ a board; this one writes what happened to them.
 | **Attachments** | Lab results, scans, photographs, against a patient and optionally a visit |
 | **Clinic-managed services** | Admin creates, prices and deactivates services, instead of them arriving seeded. Added 2026-09-03 by ruling 1 of `docs/PHASE-5-DESIGN.md` §7 |
 | **The quoted price snapshot** | `appointments.quoted_price_minor`, written at booking. One column, and it is here because of what the row above does |
+| **The patient book** | A paged list ordered by most recently seen, with the existing search on the same screen, rows opening the patient detail screen. Reception and admin. Added 2026-09-03 by founder ruling: *"reception answering a phone call about a balance should not have to open a booking dialog and abandon it"* |
 
 **Payments stay out**, by ruling. Phase 3 already reads `remaining_minor` for display; recording,
 adjusting, discounting and refunding are not here.
@@ -913,6 +914,17 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
 - [ ] **A seeded service uses `CONSULTATION`** (§2.4), so the type dropdown shows no option that no
       row in the system exercises
 
+**The patient book** — added 2026-09-03 by ruling
+
+- [ ] Reception can find a patient who is not in today's queue **without opening a booking dialog**
+- [ ] The list is ordered by most recently seen, where "seen" is a **completed** appointment — proven
+      with a patient booked in the future who does not rank above one seen last week
+- [ ] Paging does not repeat or skip a row
+- [ ] **A doctor is refused the book at the guard, and still reads an individual patient** — the
+      second half matters as much as the first, or the ruling gets mistaken for an ownership rule
+- [ ] The book is in the `clinical-leak-guard` sweep
+- [ ] Rows open the Q18 detail screen, which shows visit **metadata** only
+
 **Attachments**
 
 - [ ] Content is fetched **through the API** under `visits.readContent`, never a public or
@@ -944,14 +956,16 @@ write paths, because that is what it exists to make self-proving.
 
 1. **Clinic-managed services** — the screen over the backend that already exists, plus its tests,
    plus `appointments.quoted_price_minor` and the write at booking. → **checkpoint**
-2. **The route-classification guard** (Q13) — before the clinical write paths, because it makes every
+2. **The patient book and the patient detail screen** — the list, the search on the same screen, and
+   the Q18 detail screen its rows open, which Phase 3 ruled and never built. → **checkpoint**
+3. **The route-classification guard** (Q13) — before the clinical write paths, because it makes every
    later checkpoint's boundary self-proving instead of hand-audited. → **checkpoint**
-3. **Visit write path, draft, autosave, the shared draft filter**, with the crash test and the
+4. **Visit write path, draft, autosave, the shared draft filter**, with the crash test and the
    author-only visibility tests. → **checkpoint**
-4. **Prescriptions: service, endpoints, autocomplete.** → **checkpoint**
-5. **Attachments: storage provider, upload, sniffing, gated download.** → **checkpoint**
-6. **The visit screen** — one screen, progressive disclosure. The founder's eyes. → **checkpoint**
-7. **Prescription printing and the attachment UI.** → **checkpoint**
+5. **Prescriptions: service, endpoints, autocomplete.** → **checkpoint**
+6. **Attachments: storage provider, upload, sniffing, gated download.** → **checkpoint**
+7. **The visit screen** — one screen, progressive disclosure. The founder's eyes. → **checkpoint**
+8. **Prescription printing and the attachment UI.** → **checkpoint**
 
 ---
 
@@ -974,14 +988,44 @@ write paths, because that is what it exists to make self-proving.
 - **Virus scanning is a known gap** (Q10), flagged rather than half-built, in his own framing.
 
 - **Phase 3's unbuilt items, inherited explicitly rather than folded in:** the patient detail
-  **screen** (its backend exists, the screen does not); the **outstanding balance** and
-  **appointment history** endpoints; and **the seed produces an empty queue** — recorded as actively
+  **screen** (its backend exists, the screen does not — ~~and the **outstanding balance** and
+  **appointment history** endpoints~~, **struck 2026-09-03: PR #45 built both**, and the line is
+  struck rather than edited so the correction is visible); and **the seed produces an empty queue** — recorded as actively
   false on 2026-08-31, since `generate.ts` emits no `ARRIVED`/`WAITING`/`IN_CONSULTATION`. That last
   one blocks visual review of anything queue-shaped, **including this phase's own entry point**, and
   is probably the first thing to fix.
 
 - **`appointments.write` is still one capability doing two jobs** (Phase 3 Q25). The matrix change
   remains the founder's call.
+
+### Deferred by ruling, not by omission
+
+**A week or month calendar — deferred indefinitely, 2026-09-03.** The founder's words: *"not now.
+Reception works one day at a time, and a week view is a convenience rather than a gap. Revisit if a
+pilot clinic asks for it."*
+
+This is recorded because the deferral was previously invisible in the wrong direction. It was never
+in any phase document; `ARCHITECTURE.md` §18 cuts it by name — *"Week/month calendar | Reception
+works one day at a time. Day view plus a date picker is enough."* — but the sidebar carried a
+**المواعيد** item badged "قريبًا", which is a promise nobody made and which reception would keep
+clicking. The nav item is removed rather than left as a badge; the deferral lives here, where it
+cannot be mistaken for something scheduled.
+
+The same ruling removed **التقارير**. `ARCHITECTURE.md` §18 cuts the reports screen — *"Three
+dashboard numbers answer 90% of what a small clinic asks. Reports are a month-four feature."* — and
+`PHASE-3.md` records that `reports.financial` is a capability no route, service or DTO reads.
+Nothing scheduled it in any phase.
+
+**المدفوعات stays**, because payments genuinely are Phase 5 by ruling 1 of `PHASE-5-DESIGN.md` §7,
+and **الزيارات stays**, because the visit detail screen is this phase.
+
+**Two remain, and they are the founder's call rather than mine:** **المستخدمون** and **إعدادات
+العيادة**. Both meet his stated test exactly — `ARCHITECTURE.md` §18 cuts both (*"Pilot clinics have
+2–5 users. Seed them"* and *"Ship a settings JSON edited by the operator; build the UI when a clinic
+asks twice"*), and neither is scoped in any phase document. They were left in place rather than
+removed with the other two because `shell-navigation.spec.ts` carries a deliberate assertion that
+only OWNER and ADMIN see them, which is a sign they were placed on purpose, and removing them means
+deleting that test.
 
 - **The doctor's validated intent is a sample of one.** §1 rests on it entirely. Worth re-asking
   after the first week of real use.
