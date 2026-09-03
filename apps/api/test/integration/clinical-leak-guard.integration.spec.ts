@@ -189,6 +189,7 @@ describe("no reception-facing endpoint returns clinical content", () => {
       { name: "the queue board", path: `/queue/today?date=${today}` },
       { name: "the no-show list", path: `/no-shows/pending?date=${today}` },
       { name: "patient search", path: `/patients?q=${encodeURIComponent("مريض")}` },
+      { name: "the patient book", path: "/patients/recent?limit=50" },
       { name: "the patient profile", path: `/patients/${patientId}` },
       { name: "visit history metadata", path: `/patients/${patientId}/visits` },
       { name: "appointment history", path: `/patients/${patientId}/appointments` },

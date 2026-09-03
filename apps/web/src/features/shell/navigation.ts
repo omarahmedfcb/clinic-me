@@ -31,13 +31,11 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.today", path: "/day" },
-  { key: "shell.nav.appointments", capability: "appointments.write" },
   { key: "shell.nav.queue", capability: "appointments.queueActions", path: "/queue" },
-  { key: "shell.nav.patients", capability: "patients.write" },
+  { key: "shell.nav.patients", capability: "patients.browse", path: "/patients" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).
   { key: "shell.nav.visits", capability: "visits.readContent" },
   { key: "shell.nav.payments", capability: "payments.record" },
-  { key: "shell.nav.reports", capability: "reports.financial" },
   { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules" },
   { key: "shell.nav.services", capability: "services.manage", path: "/services" },
   { key: "shell.nav.users", capability: "users.manage" },

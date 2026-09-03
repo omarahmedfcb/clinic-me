@@ -62,6 +62,32 @@ describe("sidebar sections follow the permission matrix", () => {
     }
   });
 
+  test("the patient book is reception's and admin's, and not the doctor's", () => {
+    // The founder's ruling of 2026-09-03: doctors reach patients through their own queue and
+    // history. This asserts the sidebar follows `patients.browse` rather than `patients.write`,
+    // which every staff role holds -- the two are one character apart at the call site and the
+    // wrong one would put the whole patient book back on the doctor's screen with nothing failing.
+    for (const role of ["OWNER", "ADMIN", "RECEPTIONIST"] as const) {
+      expect(visibleNavItems(permissionSummary(role)).map((i) => i.key)).toContain("shell.nav.patients");
+    }
+    expect(visibleNavItems(permissionSummary("DOCTOR")).map((i) => i.key)).not.toContain("shell.nav.patients");
+  });
+
+  test("no section is a permanent coming-soon: every item either has a path or is genuinely next", () => {
+    // The founder's rule, 2026-09-03: "a permanent 'coming soon' that nothing is scheduled to
+    // deliver is a promise nobody made -- and reception will keep clicking it." The two items cut
+    // from the pilot in ARCHITECTURE.md §18 -- the week/month calendar and the reports screen --
+    // were removed from the sidebar rather than left as badges. This pins that, so a later change
+    // cannot quietly reintroduce a section with nothing behind it.
+    const unbuilt = NAV_ITEMS.filter((item) => item.path === undefined).map((item) => item.key);
+    expect(unbuilt).toEqual([
+      "shell.nav.visits", // Phase 4, the visit detail screen
+      "shell.nav.payments", // Phase 5, with charges and settlement
+      "shell.nav.users", // cut from the pilot; awaiting the founder's word
+      "shell.nav.settings", // cut from the pilot; awaiting the founder's word
+    ]);
+  });
+
   test("every role sees at least one section, so nobody lands on an empty shell", () => {
     for (const role of ["OWNER", "ADMIN", "DOCTOR", "RECEPTIONIST"] as const) {
       expect(visibleNavItems(permissionSummary(role)).length).toBeGreaterThan(1);

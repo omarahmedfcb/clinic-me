@@ -16,12 +16,18 @@ import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { actorContext } from "../../common/actor-context.ts";
-import { CreatePatientDto, SearchPatientsDto, UpdatePatientDto } from "./patients.dto.ts";
+import {
+  CreatePatientDto,
+  ListPatientsDto,
+  SearchPatientsDto,
+  UpdatePatientDto,
+} from "./patients.dto.ts";
 import {
   createPatient,
   getPatient,
   getOutstandingBalance,
   listAppointmentHistory,
+  listRecentPatients,
   listVisitHistory,
   searchPatients,
   updatePatient,
@@ -71,6 +77,23 @@ export class PatientsController {
       ...body,
       dateOfBirth: body.dateOfBirth === undefined ? null : new Date(body.dateOfBirth),
     });
+  }
+
+  /**
+   * The patient book, most recently seen first. `PHASE-4.md`, ruled 2026-09-03.
+   *
+   * **Declared before `@Get(":id")` deliberately.** Nest matches routes in declaration order, so
+   * putting this after the parameterised route would send `/patients/recent` into `ParseUUIDPipe`
+   * and answer 400 for a path that exists.
+   *
+   * `patients.browse`, not `patients.write`: the founder ruled the book is reception's and admin's,
+   * and doctors reach patients through their own queue and history. See the note in
+   * `permissions.ts` for what that does and does not protect.
+   */
+  @Get("recent")
+  @RequirePermission("patients.browse")
+  async recent(@Req() request: AuthenticatedRequest, @Query() query: ListPatientsDto) {
+    return listRecentPatients(this.caller(request), query.limit, query.offset);
   }
 
   @Get(":id")

@@ -541,3 +541,71 @@ export async function getOutstandingBalance(
     };
   });
 }
+
+/** One page of the patient book, plus what the caller needs to ask for the next one. */
+export interface PatientPage {
+  patients: RecentPatient[];
+  /** Total matching rows, so the screen can say "60 of 200" rather than guessing at an end. */
+  total: number;
+}
+
+export interface RecentPatient extends PatientSearchResult {
+  /**
+   * When this patient was last actually seen — the start of their most recent `COMPLETED`
+   * appointment — or `null` for someone registered and not yet seen.
+   *
+   * `COMPLETED` rather than "most recent appointment" on purpose: a patient with a booking next
+   * Tuesday has not been seen, and ordering the book by appointments that have not happened puts
+   * the future at the top of a list whose whole purpose is "who was here recently".
+   */
+  lastSeenAt: Date | null;
+}
+
+
+/**
+ * The patient book, ordered by who was seen most recently — `PHASE-4.md`, founder's ruling of
+ * 2026-09-03: reception answering a phone call about a balance should not have to open a booking
+ * dialog and abandon it.
+ *
+ * **Deliberately not alphabetical.** `SCHEMA-DECISIONS.md` D19 settles that: under code-point
+ * ordering Latin sorts entirely before Arabic, so a mixed list pins the handful of English-named
+ * patients to the top and reads as a bug. Ordering by last seen sidesteps the collation question
+ * rather than answering it, which is what that decision asks for — and it is also the more useful
+ * order, since the patient who phones is usually one who was recently here.
+ *
+ * Patients never seen sort after everyone seen, most recently registered first, so a walk-in
+ * registered this morning is near the top rather than lost at the end.
+ */
+export async function listRecentPatients(
+  ctx: CallerContext,
+  limit: number = DEFAULT_LIMIT,
+  offset: number = 0,
+): Promise<PatientPage> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    // Ties are broken by created_at and then id, so paging through the book cannot repeat or skip
+    // a row: without a total order, two patients sharing a last-seen instant may come back in
+    // either order on either page.
+    const patients = await tx.$queryRaw<RecentPatient[]>`
+      SELECT p.id,
+             p.full_name_ar  AS "fullNameAr",
+             p.full_name_en  AS "fullNameEn",
+             p.phone_e164    AS "phoneE164",
+             p.date_of_birth AS "dateOfBirth",
+             p.status,
+             (SELECT max(a.scheduled_start)
+                FROM appointments a
+               WHERE a.patient_id = p.id
+                 AND a.status = 'COMPLETED') AS "lastSeenAt"
+        FROM patients p
+       WHERE p.tenant_id = ${ctx.tenantId}::uuid
+       ORDER BY "lastSeenAt" DESC NULLS LAST, p.created_at DESC, p.id DESC
+       LIMIT ${limit} OFFSET ${offset}
+    `;
+
+    const totals = await tx.$queryRaw<{ total: bigint }[]>`
+      SELECT count(*) AS total FROM patients WHERE tenant_id = ${ctx.tenantId}::uuid
+    `;
+
+    return { patients, total: Number(totals[0]?.total ?? 0) };
+  });
+}
