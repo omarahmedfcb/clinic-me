@@ -306,7 +306,7 @@ docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env exec -
 
 **What "assert the restore is real" means.** `pg_restore` exiting 0 is not the check — it will
 happily restore an empty schema. Compare the counts against the live database. On a seeded staging
-environment they should be `2 / 200 / 1224` (`docs/PHASE-1.md` records the current figures; if they
+environment they should be `2 / 200 / 1234` (`docs/PHASE-1.md` records the current figures; if they
 disagree, trust the live database and correct the document).
 
 **Record each drill** — date, dump timestamp, elapsed time, row counts, and anything that went
@@ -321,7 +321,7 @@ First actual run, against the local stack seeded with `npm run seed`.
 |---|---|
 | Dump size | 489,926 bytes gzipped (size guard passed) |
 | **Elapsed, dump to verified restore** | **5 seconds** |
-| Live | 2 tenants, 200 patients, 1,224 appointments, 5,469 audit_logs |
+| Live | 2 tenants, 200 patients, 1,234 appointments, 5,527 audit_logs |
 | Restored into `restore_drill` | identical on all four |
 
 Five seconds is not a useful prediction for production — 200 patients on a laptop. It is a
