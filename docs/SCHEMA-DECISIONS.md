@@ -143,9 +143,9 @@ In the schema, IDs are `String @id @db.Uuid` with no `@default`. If a create eve
 
 ---
 
-## D7 — `remaining` — assumption rejected
+## D7 — `remaining` — assumption rejected — **amended 2026-09-03**
 
-**Use a Postgres generated column.**
+**Use a Postgres generated column** where the derivation lives inside one row. Where it does not, read the amendment at the end of this decision before reaching for a mechanism: the rule is that the *database* computes derived money, and the column is only the single-row form of it.
 
 ```sql
 ALTER TABLE payments
@@ -160,6 +160,22 @@ A generated column cannot drift, and it is indexable for the "who owes us money"
 Prisma cannot write to it. Declare it in the schema as a nullable read field and mark it in the client extension as never-writable; the value comes from the hand-edited SQL in D4.
 
 Apply the same reasoning anywhere else a stored total appears.
+
+### Amended 2026-09-03 — the principle is *database-computed*, not `GENERATED`
+
+**The rule is: derived money is computed by the database, never by application code. A generated column is one way to satisfy that rule; it is not the rule.**
+
+Where the derivation stays inside a single row, `GENERATED ALWAYS … STORED` remains the form to use, and `payments.remaining_minor` above is unchanged by this amendment.
+
+Phase 5's charge design forces the distinction. A `visit_charges` row is settled by *many* `payments` rows, so its balance is a **cross-table aggregate** — and `GENERATED ALWAYS` cannot express one, because a generated column may only read other columns of its own row. The three available forms, and where the ruling went:
+
+- **A view, `visit_charge_balances` — ruled by the founder on 2026-09-03.** It cannot drift for the same structural reason the generated column cannot: there is no second write path to get wrong, because there is no write at all. The balance is recomputed from its inputs every time it is read.
+- **A stored column maintained by a trigger. Rejected.** This satisfies D7's *letter* — the balance would be a column — while reintroducing precisely the failure D7 exists to prevent. A trigger is a write path, and a write path can be bypassed: a bulk `COPY`, a restore run under `session_replication_role = replica`, or a `DISABLE TRIGGER` during some future migration each produce a stored balance that silently disagrees with the rows beneath it. Silent, financial, discovered by a customer — the same sentence as the original reason.
+- **Application-side summation. Rejected outright.** It is the thing D7 was written to forbid.
+
+**Why this is recorded as an amendment to D7 rather than as a new decision.** The original text names a mechanism in its opening line — *"Use a Postgres generated column"* — and a reader who has only that line, meeting a view where the rule says column, would reasonably conclude the view is a violation and "restore" the column. Restoring it would mean a trigger, since a generated column is impossible across a one-to-many, so the restoration would be a regression carrying the authority of the numbered decision it was made in obedience to. **The mechanism was never the point. Drift was.** A new decision number would have left the misleading sentence sitting in D7 unqualified, which is the state that produces the bad restore.
+
+**What is lost, stated so the trade is visible rather than discovered.** The original reason cites indexability for the "who owes us money" query reception runs daily, and a view's computed balance is not directly indexable. The mitigation is that the aggregate's *inputs* are: an index on the settlement side of `payments` covers the summation. If receivables ever measures too slow against real clinic data, the answer is a materialised view with an explicit refresh — still database-computed — and not a trigger-maintained column.
 
 ---
 

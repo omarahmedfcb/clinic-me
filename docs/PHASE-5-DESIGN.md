@@ -10,10 +10,15 @@ session that only sees the conclusion.
 `gh pr list` and `git log`, per `CLAUDE.md`. What is recorded here is decisions, open questions and
 their arguments, which do not go stale when a branch merges.
 
-**Nothing in this document has been built.** Six decisions are the founder's and are listed
-explicitly in section 7. Two further questions raised in the same conversation live in
-`docs/PHASE-4.md` as **Q19** (payment can arrive before the invoice exists) and **Q20**
-(`startConsultation` sends a WhatsApp message), and are referenced rather than duplicated here.
+**The design is ruled; nothing in it is built.** All seven decisions were ruled by the founder on
+2026-09-03 and are recorded in section 7. Two of them were raised as questions in `docs/PHASE-4.md`
+and their rulings are written there as well as here: **Q19** (payment can arrive before the invoice
+exists) and **Q20** (`startConsultation` sends a WhatsApp message).
+
+**Two items inside section A are still unruled and are named where they arise**, because ruling 1
+moved A into Phase 4 and both must be settled before that screen is built: what deactivating a
+service does to appointments already in the diary (section 2.3), and the `CONSULTATION` enum value
+that no seeded service uses (section 2.4).
 
 ---
 
@@ -124,7 +129,10 @@ away — the latter forbidden outright by the never-hard-delete rule.
 The live question is not delete-versus-deactivate; it is **what deactivation does to appointments
 already in the diary.**
 
-**Ruling proposed: nothing.** Future appointments booked on a now-inactive service keep their
+**Ruling proposed, and still unruled as of 2026-09-03 — it is now a Phase 4 blocker.** Ruling 1 moved
+A into Phase 4, and this is the behaviour the deactivate button will have, so it needs an answer
+before that screen is built rather than before Phase 5. The proposal: **nothing.** Future
+appointments booked on a now-inactive service keep their
 snapshot and are honoured. Deactivation removes the service from the *booking* dropdown and from
 nothing else. The UI warns *"N future appointments use this service"* and proceeds.
 
@@ -133,7 +141,7 @@ stops offering a service still has three of them booked next week and will still
 Refusal makes the system disagree with the building, and the workaround is renaming the service to
 "DO NOT USE", which is worse than either.
 
-### 2.4 A consequence worth catching now
+### 2.4 A consequence worth catching now — unruled, and now a Phase 4 blocker
 
 `ServiceType` is `NEW | CONSULTATION | FOLLOW_UP | PROCEDURE`, and **`CONSULTATION` is used by zero
 seeded services** — a finding carried over from Phase 3 and still open. While services were seeded, a
@@ -167,8 +175,9 @@ behaviours for the doctor to learn.
 
 ### 3.2 Can the doctor price an ad-hoc item
 
-**Recommended: yes, and the line is provisional until reviewed. This is a controls decision and it is
-the founder's** (see section 7).
+**Ruled by the founder on 2026-09-03: yes, and the line is provisional until reviewed.** His reason:
+*"pushing the price to reception moves the guess to someone who wasn't in the room."* The argument
+below is what he was agreeing with.
 
 Requiring admin approval *before* the invoice exists blocks the patient at the desk, waiting for
 someone who is frequently not in the building. That is unusable in a clinic and will be routed around
@@ -235,7 +244,10 @@ does; an invoice row pretending to be a receipt cannot.
 
 `visit_charge_lines.source` is an enum: `CATALOGUE | AD_HOC | MATERIAL`. Its purpose is section 5.
 
-**A D7 ruling is required and it is the founder's** (see section 7). `remaining` becomes a property
+**Ruled by the founder on 2026-09-03: the view — and D7 itself is amended** so that the reason
+survives, in his words, *"so nobody 'restores' the column later."* `SCHEMA-DECISIONS.md` D7 now
+carries an `Amended 2026-09-03` section stating that the principle is *database-computed*, not
+specifically `GENERATED`. The argument he ruled on: `remaining` becomes a property
 of the charge, and it is a **sum across payment rows**. A `GENERATED ALWAYS … STORED` column cannot
 express a cross-table aggregate. The options:
 
@@ -295,8 +307,16 @@ rush the first and telephone the admin about the second. The control that matter
 
 ### 4.4 Discounts
 
-**Who:** reception up to a **tenant-configured ceiling** (an amount or a percentage); owner and admin
-above it.
+**Who:** reception up to a **tenant-configured ceiling**; owner and admin above it. **Ruled
+2026-09-03, with the default set: 10% or 50 EGP, whichever is lower.**
+
+Note what the ruling does to the shape: the question offered *an amount or a percentage* and the
+answer is **both, taking the lower**. So the configuration is two nullable values and the effective
+ceiling is the lower of those set — the percentage keeps the ceiling proportionate on a large
+invoice, and the flat amount stops 10% of a very large invoice from becoming a discount nobody meant
+to authorise. And "50 EGP" is stored as 5000 minor units applied at tenant creation in the tenant's
+own currency, never as an EGP constant read by the check: `CLAUDE.md` puts currency on `tenants`, and
+a hardcoded default is wrong rather than merely unconverted the day a non-EGP tenant exists.
 
 **Alternative rejected — admin-only discounts.** This is the rule that gets worked around at 6pm when
 no admin is present, and the founder's own framing is the argument: *"if it isn't in the system it
@@ -377,12 +397,18 @@ should stand.
 
 ---
 
-## 6. Phasing, and where this design disagrees with the founder
+## 6. Phasing — the disagreement, and how it was resolved
 
-**The founder's read:** A and B in Phase 4, C in Phase 5 with payments, D later or never.
+**The founder's original read:** A and B in Phase 4, C in Phase 5 with payments, D later or never.
 
 **This design's position:** **A in Phase 4. B *and* C together in Phase 5. D's line item inside C.
 Full inventory unscheduled.**
+
+**Ruled 2026-09-03 in favour of the design**, in the founder's words: *"You're right, I was wrong. B
+and C are one feature and splitting them means writing charge lines into a table nothing reads. Phase
+4 gets A plus `quoted_price_minor`; Phase 5 gets B and C together with D's line item."* The argument
+that persuaded him is 6.1 below and it is left standing rather than summarised, because the next
+session to propose splitting B from C will need it.
 
 ### 6.1 The argument against B in Phase 4
 
@@ -422,27 +448,89 @@ screens for all of it.
 **That is the largest phase in the project, larger than Phase 3.** It is better to decide that with
 the number in view than to discover it in week three.
 
+**Endorsed by the founder on 2026-09-03 as an instruction for when Phase 5 is scoped:** *"your point
+about Phase 5 being the largest phase in the project is worth saying out loud now rather than
+discovering in week three. When we scope it, scope it honestly."* Recorded here rather than in a
+status section, because it is a ruling about how the phase document gets written and it does not go
+stale.
+
 ---
 
-## 7. The six open decisions, awaiting the founder's ruling
+## 7. The seven decisions — all ruled by the founder on 2026-09-03
 
-Nothing below should be built until it is ruled. Each names the recommendation so that agreeing is one
-word.
+Every decision in this document is ruled. Each row states what was decided and, where the reason
+changes how it must be built, why.
 
-| # | Decision | Recommendation | Where argued |
-|---|---|---|---|
-| 1 | **Phasing.** A in Phase 4, B and C together in Phase 5 — against the founder's A+B in Phase 4 | as stated | section 6 |
-| 2 | **Ad-hoc pricing control.** May the doctor price an ad-hoc line, flagged `needs_review`, or may only reception price it? | doctor prices, flagged | section 3.2 |
-| 3 | **D7 and the charge balance.** A view, a trigger-maintained column, or a reinterpretation of D7? | a view | section 4.1 |
-| 4 | **Discount ceiling.** What may reception discount without escalation, as an amount or a percentage? | tenant-configured, non-zero | section 4.4 |
-| 5 | **Abandoned pre-payment.** Money taken, patient never attends — refund, clinic credit, or forfeit? | none offered; this is local practice | `PHASE-4.md` Q19 |
-| 6 | **Is the your-turn message always, or a clinic setting?** It decides whether `PRICING.md`'s 0.25 per visit stands or becomes 1.00 | none offered; commercial | `PHASE-4.md` Q20 |
+**A naming note that is load-bearing.** In conversation these were numbered D1–D7.
+**They are written here as Rulings 1–7 deliberately**, because `docs/SCHEMA-DECISIONS.md` already
+carries a numbered **D7** — derived money — and *ruling 3 amends that very decision*. Two different
+things called D7, one of which changes the other, is exactly the collision that produces a confident
+wrong reading six weeks later.
 
-Decisions 5 and 6 arise from the two carried-forward items and are argued in full in `docs/PHASE-4.md`
-**Q19** and **Q20**. They are listed here because they gate this design: Q19 decides what an unsettled
-appointment means, which the charge schema must express, and Q20 changes the per-visit message budget
-by 29% on the bundled figure.
+| # | Decision | Ruling |
+|---|---|---|
+| 1 | **Phasing** | **Phase 4 takes A plus `quoted_price_minor`. Phase 5 takes B and C together, with D's line item.** The founder's words: *"You're right, I was wrong. B and C are one feature and splitting them means writing charge lines into a table nothing reads."* |
+| 2 | **Ad-hoc pricing control** | **The doctor prices the line; it carries `needs_review`; the invoice proceeds and settles.** Admin gets a review queue. His reason: *"pushing the price to reception moves the guess to someone who wasn't in the room."* |
+| 3 | **D7 and the charge balance** | **A view, not a generated column** — and `SCHEMA-DECISIONS.md` D7 is **amended** to say the principle is *database-computed*, not specifically `GENERATED`, with the reason recorded so nobody restores the column later. Done: D7 now carries an `Amended 2026-09-03` section |
+| 4 | **Discount ceiling** | **Reception up to a tenant-configured ceiling; owner and admin above it.** Default ceiling **10% or 50 EGP, whichever is lower**. The reason is mandatory **as a `CHECK` constraint, not a DTO rule** |
+| 5 | **Abandoned pre-payment** | **Clinic credit by default, refundable on request, never forfeit** — and **to be confirmed with the pilot doctor**, below |
+| 6 | **Your-turn message** | **A per-clinic setting, default OFF** |
+| 7 | **Retry policy** | **Per message type, not one global policy.** Recorded in `docs/PHASE-4.md` Q20, where Phase 6 will look for it |
 
+### Ruling 4 has two consequences that are not obvious from the sentence
+
+**"10% or 50 EGP, whichever is lower" is two settings and a `LEAST`, not one number.** The design
+above offered *an amount or a percentage*; the ruling is *both, taking the lower*. So the tenant
+configuration carries two nullable values — a percentage and a minor-unit amount — and the effective
+ceiling for a given charge is the lower of those that are set. That is a better rule than either
+alone: the percentage keeps the ceiling proportionate on a large invoice, and the flat amount stops a
+percentage of a very large invoice from becoming a discount nobody intended to authorise.
+
+**"50 EGP" cannot be stored as EGP, and this is a real constraint rather than pedantry.** `CLAUDE.md`
+forbids a column named or formatted as EGP; currency lives in `tenants.currency`. So the *default* is
+5000 minor units, correct for an Egyptian tenant and meaningless for any other — and the moment a
+non-EGP tenant exists, that default is wrong rather than merely unconverted. It is recorded as a
+default applied at tenant creation in the tenant's own currency, not as a constant the discount check
+reads.
+
+### Ruling 5 is ruled and still goes to the pilot doctor
+
+The founder ruled clinic credit and then said: *"But ask the pilot doctor. This is a business-practice
+question and he'll answer it in one sentence."*
+
+Both halves stand. The ruling is what gets built, so nothing is blocked; the question is a check on
+whether the ruling matches what an Egyptian outpatient clinic actually does at the desk. His argument
+for credit is that forfeit-by-default is *"the kind of rule that ends up being overridden manually
+every time — which means it isn't the rule"*, and that credit is what actually happens: the patient
+rebooks and it is applied.
+
+**What that implies for the schema, and it should be settled before C is built:** clinic credit is a
+patient-level balance that outlives the appointment it came from. It is not a property of the
+abandoned appointment, because it is consumed by a different one. Whether that is a `patient_credits`
+ledger or an unallocated `payments` row that later attaches to a charge is a design question this
+document has not answered, and it belongs with C.
+
+### Ruling 6, and what it protects
+
+Default OFF, the clinic switches it on, and the pricing page states what it costs. The founder's
+reason: a message that cannot bundle, is time-critical, and lands **+29% per visit on the thinnest
+tier** is not something to switch on for everyone by default — *"a clinic with a waiting room where
+everyone can hear their name called gains nothing from it."*
+
+The consequence for `PRICING.md` is the point: **0.25 survives honestly as a blended average across
+clinics**, which is what it always claimed to be. Had the message been always-on, 0.25 would have
+been a figure the product itself contradicted.
+
+### Ruling 7 — retry policy, per message type
+
+| Message type | Policy | Why |
+|---|---|---|
+| **Your-turn** | **One retry within 60 seconds, then stop and surface to reception** | Late is worse than absent. A your-turn message arriving four minutes on is worse than none, because the patient has already been called or has already missed the turn |
+| **Reminders and follow-ups** | **Retry hard** | Not time-critical |
+| **Prescription and payment links** | **Retry hard** | Not time-critical |
+
+Recorded in `docs/PHASE-4.md` Q20 so that Phase 6 builds a per-type policy rather than discovering
+the distinction after building one global one.
 ---
 
 ## 8. Where the rest of this lives

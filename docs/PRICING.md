@@ -89,10 +89,14 @@ Unbundled, the Layer 1 feature set generates 4.55 messages per visit:
 | Booking confirmation | 1.00 |
 | Prescription secure link | 1.00 |
 | Payment request | 1.00 |
-| Queue / your-turn notification | 0.25 |
+| Queue / your-turn notification | 0.25 — **opt-in, see below** |
 | Follow-up recall | 0.30 |
 
 Combining reminder with confirmation, and prescription with payment request, brings this to **2.55 — a 44% cost reduction with no loss of value to the patient.** Bundling is therefore a product requirement, not an optimisation. Every new outbound message type must justify why it cannot ride along with an existing one.
+
+**The your-turn notification is the one line above that cannot bundle, and it is therefore opt-in — ruled 2026-09-03.** It is time-critical and fires mid-visit, so it can never ride along with the reminder or with the prescription-plus-payment message; it is the only row in the table that fails the bundling requirement outright and is kept anyway. If it were always-on its rate would be **1.00, not 0.25**, taking the bundled figure from 2.55 to **3.30 — plus 29% per visit**, and landing it on the single-doctor clinic at 37% margin that this document already names as the thinnest case. The 1,000-message base allowance covers roughly 390 visits at 2.55 and roughly 303 at 3.30.
+
+So the message is **a per-clinic setting, default OFF**, and **the pricing page must state what switching it on costs.** That is what keeps 0.25 honest: it was always a blended average across clinics, and an opt-in feature is precisely the thing a blended average correctly describes. A clinic whose waiting room is small enough that everyone hears their name called gains nothing from it and should not be paying for it by default. See `docs/PHASE-4.md` Q20 for the queued-intent design and the per-message-type retry policy.
 
 ### Quota transparency is a build requirement
 

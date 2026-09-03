@@ -77,9 +77,20 @@ a board; this one writes what happened to them.
 | **The visit screen** | Complaint, history, examination, diagnosis, plan, notes, follow-up. Reached from the queue when a patient is `IN_CONSULTATION` |
 | **Prescriptions** | Written by the doctor during the visit, and printed |
 | **Attachments** | Lab results, scans, photographs, against a patient and optionally a visit |
+| **Clinic-managed services** | Admin creates, prices and deactivates services, instead of them arriving seeded. Added 2026-09-03 by ruling 1 of `docs/PHASE-5-DESIGN.md` §7 |
+| **The quoted price snapshot** | `appointments.quoted_price_minor`, written at booking. One column, and it is here because of what the row above does |
 
 **Payments stay out**, by ruling. Phase 3 already reads `remaining_minor` for display; recording,
 adjusting, discounting and refunding are not here.
+
+**Why two rows arrived in this phase after it was written.** Phase 5's design proposed services
+management (its "A") for Phase 4 and the founder ruled it in on 2026-09-03. The price snapshot came
+with it and is not optional: `appointments` stores `service_id` and **no price**, so the only record
+of what an appointment costs is a live join to `services.price_minor` — a mutable row. That is
+harmless only while nothing edits prices, and **clinic-managed services is precisely the feature that
+starts editing them.** Ship the screen without the column and every past appointment's price silently
+becomes whatever the service costs today, unrecoverably, because the old value was never written
+anywhere. The two belong in the same phase for that reason and no other.
 
 ### The assumption the whole phase rests on
 
@@ -128,9 +139,18 @@ protected.**
 | **The access rule** | `clinical.access.ts` implements `own patient && PRESENT`; the transfer grant relaxes presence (D24) |
 | **The leak sweep** | `clinical-leak-guard.integration.spec.ts` (Phase 3 Q26) sweeps ten reception-facing endpoints. Every endpoint added here must join it — see Q13 |
 
-**The likely total schema change for this phase is one integer column and one partial unique index**
-(§5). That is the opposite of what the phase title suggests and should change how it is estimated:
-this is almost entirely write paths, guards and screens over a schema that already exists.
+**The likely total schema change for this phase is two integer columns and one partial unique index**
+(§5) — the revision counter on `visits`, and `appointments.quoted_price_minor` after the 2026-09-03
+scope ruling. That is the opposite of what the phase title suggests and should change how it is
+estimated: this is almost entirely write paths, guards and screens over a schema that already exists.
+
+**And most of clinic-managed services already exists as backend.** Verified on 2026-09-03:
+`apps/api/src/modules/services/` has `list`, `get`, `create` and `update`; `services.manage` is in
+the permission matrix as OWNER and ADMIN full, DOCTOR and RECEPTIONIST none — which is exactly what
+`PHASE-5-DESIGN.md` §2.1 ruled, already enforced; and `updateService` already documents deactivation
+rather than deletion. What does not exist is **any screen** (`apps/web/src/features/` has no
+`services` directory on any branch that has ever existed) and **any test** (no spec file in the
+repository names services).
 
 ---
 
@@ -637,7 +657,7 @@ compounds it.
 
 ---
 
-### Q19. Money can arrive before the invoice exists. What does an unsettled appointment mean? — **OPEN. His, and it blocks the charge schema.**
+### Q19. Money can arrive before the invoice exists. What does an unsettled appointment mean? — **RULED by the founder 2026-09-03: clinic credit by default, refundable on request, never forfeit.**
 
 Raised by the founder on 2026-09-03, out of how the clinic actually runs: patients reach the clinic
 through the WhatsApp bot or by walking in, an initial consultation is opened either way, and
@@ -672,13 +692,30 @@ recording because it is close to something real: `schema.prisma:673` rules that
 `payments`"* — a split that was designed, written down, and never given columns. Q20 is where it
 gets them.
 
-**The sub-question pre-payment actually forces, and it is his:** money is taken, and the patient
-then cancels or never arrives. There is now a payment against an appointment that will never produce
-a charge. Refund, clinic credit against a future visit, or forfeit? Each is defensible and only one
-of them is what an Egyptian outpatient clinic actually does at the desk. Nothing should be built
-here until he says which.
+**The sub-question pre-payment forces — money is taken and the patient never arrives — is ruled.**
+There is a payment against an appointment that will never produce a charge. **Clinic credit by
+default, refundable on request, never forfeit.**
 
-### Q20. `startConsultation` sends a WhatsApp message. What does it do before WhatsApp exists? — **OPEN. Recommendation below; the ruling is his.**
+His argument, and it is the reason rather than the preference: *"A clinic that keeps money for a
+visit that didn't happen will be arguing about it at the desk, and forfeit-by-default is the kind of
+rule that ends up being overridden manually every time — which means it isn't the rule. Credit is
+what actually happens: the patient rebooks and it's applied."*
+
+That is a general test worth keeping: **a default that will be manually overridden every time is not
+a default, it is a data-entry tax with a policy written on it.**
+
+**Still to be checked with the pilot doctor**, at his instruction — *"this is a business-practice
+question and he'll answer it in one sentence."* The ruling is what gets built and nothing waits on
+the answer; the question is whether the ruling matches what an Egyptian outpatient clinic actually
+does at the desk. If it comes back differently, the change is a default, not a migration.
+
+**What the ruling implies for the charge schema, and it must be settled before Phase 5's C is
+built:** clinic credit is a **patient-level** balance that outlives the appointment that produced it,
+because it is consumed by a different appointment entirely. So it cannot be modelled as a property of
+the abandoned appointment. Whether it is a `patient_credits` ledger or an unallocated payment row
+that later attaches to a charge is an open design question, and it belongs with C rather than here.
+
+### Q20. `startConsultation` sends a WhatsApp message. What does it do before WhatsApp exists? — **RULED by the founder 2026-09-03: queue the intent; the message is a per-clinic setting, default OFF; and retry policy is per message type.**
 
 Also raised on 2026-09-03: when the doctor presses **START CONSULTATION**, the patient receives a
 WhatsApp message telling them to go in.
@@ -717,12 +754,20 @@ cosmetic: the response to a failed your-turn message is a human walking out and 
 failure only visible in a log is worse than no message at all, because the desk believes the patient
 was told.
 
-**Sub-question, and it should be ruled now because Phase 6 will otherwise build one global retry
-policy:** should a failed your-turn message retry? My view is **at most one retry inside about sixty
-seconds, then stop and show the badge.** A your-turn message that arrives four minutes late is worse
-than none — the patient has already been called, or has already missed the turn. A reminder is the
-opposite and should retry hard. So **retry policy is per message type**, which is a design decision
-and not a configuration detail.
+**Retry policy — RULED 2026-09-03, per message type, so that Phase 6 does not build one global
+policy and then discover the distinction.**
+
+| Message type | Policy | Why |
+|---|---|---|
+| **Your-turn** | **One retry within 60 seconds, then stop and surface to reception** | *"Late is worse than absent."* A your-turn message arriving four minutes on is worse than none: the patient has already been called, or has already missed the turn |
+| **Appointment reminders** | **Retry hard** | Not time-critical |
+| **Follow-up recalls** | **Retry hard** | Not time-critical |
+| **Prescription links** | **Retry hard** | Not time-critical |
+| **Payment links** | **Retry hard** | Not time-critical |
+
+The shape this implies: retry policy is a property looked up **by message type** when an intent is
+drained, not a constant in the drainer and not a per-tenant setting. Phase 6 owns the drainer; this
+table is what it must implement.
 
 **Message budget — it is already counted, but at the wrong rate.**
 
@@ -745,10 +790,28 @@ That is **+29% per visit on the bundled figure**, and it lands on the case `PRIC
 names as thinnest — the single-doctor clinic at 37% margin. The 1,000-message base allowance covers
 roughly 390 visits at 2.55 and roughly 303 at 3.30.
 
-**So the ruling he needs to make is not "is it counted" but "is it always".** If the your-turn
-message is a per-clinic setting rather than an always-on behaviour, 0.25 survives as a blended
-average across clinics and the pricing model needs no change. If it is part of how the queue works,
-the model does. That is a commercial decision and it is his.
+**The ruling was never "is it counted" but "is it always" — and it is: RULED 2026-09-03, a per-clinic
+setting, default OFF.** The clinic switches it on, and the pricing page states what it costs.
+
+His reason: a message that **cannot bundle**, is **time-critical**, and lands **+29% per visit on the
+tier `PRICING.md` already names as thinnest** is not something to switch on for everyone by default —
+*"a clinic with a waiting room where everyone can hear their name called gains nothing from it."*
+
+So **`PRICING.md`'s 0.25 stands, and stands honestly**: it was always described as a blended average
+across clinics, and an opt-in setting is exactly what makes a blended average the right figure. Had
+the message been always-on, 0.25 would have been a number the product itself contradicted.
+
+**Two consequences to carry into Phase 6, both of which follow from "default OFF" rather than from
+the message itself:**
+
+- **The intent is written only when the setting is on.** A `PENDING` row for a clinic that has the
+  feature switched off is not a queued message, it is a message the clinic declined; draining it
+  later would send something nobody asked for.
+- **Therefore the volume measurement narrows, and this is a real cost of the ruling.** The queued
+  intents were argued above as a way to measure a live clinic's true outbound volume before paying
+  for a single message. With default OFF, that measurement now comes only from clinics that opted
+  in — which is a biased sample, since a clinic that opts in is one that expects to use it. The
+  number is still worth having; it is no longer a projection of the whole book.
 
 ---
 ## 5. Schema changes
@@ -760,9 +823,21 @@ the model does. That is a commercial decision and it is his.
 | **A revision counter on `visits`** for compare-and-set | Q7 |
 | **A partial unique index — one `COMPLETED` visit per appointment.** Not one *row* per appointment: several drafts may exist, one may finish | Q2, Q15 |
 | `visits.last_saved_at`, or reuse `updated_at` — reuse unless a reason appears | Q4, Q5 |
+| **`appointments.quoted_price_minor`** — nullable, written at booking, never backfilled | `PHASE-5-DESIGN.md` §2.2, ruling 1 |
 | **No new table.** If one appears, a ruling went the other way | — |
 
-So: **one integer column and one partial unique index.**
+So: **two integer columns and one partial unique index.**
+
+**Why `quoted_price_minor` is nullable, which looks like the weaker choice and is not.** Every
+appointment booked from now on writes it, so the column is `NOT NULL` in practice for every row the
+feature touches. It cannot be `NOT NULL` in the schema without backfilling the rows that already
+exist — and the only value available to backfill them with is **today's** `services.price_minor`,
+which is exactly the falsification the column was added to prevent. A backfilled row would assert
+"reception quoted this patient 300" about a conversation that either never happened or happened at a
+different number, and it would be indistinguishable from a row that recorded a real quote. **`NULL`
+means "no quote was recorded", which is the truth about every appointment booked before this column
+existed.** A screen must render that as *"not recorded"*, never as zero and never as the current
+price.
 
 **A correction to `ARCHITECTURE.md` §4 belongs with this.** It describes
 `appointments 1:0..1 visits`; checked on 2026-09-02, nothing enforces that and `visits` carries no
@@ -820,6 +895,22 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
 - [ ] `visit_revisions` cannot be updated or deleted — the D5 trigger proven by attempting both
 - [ ] A draft survives its appointment being cancelled, and its author can still see it (Q15)
 
+**Clinic-managed services and the price snapshot** — added 2026-09-03 by ruling 1
+
+- [ ] An admin can create, price, edit and deactivate a service from a screen, in Arabic and RTL
+- [ ] **A doctor's token and a reception token are both refused** on create, update and deactivate —
+      proven at the guard, not by the screen hiding a button
+- [ ] **Booking writes `quoted_price_minor`**, proven by booking one and reading the row — not by
+      reading the code that writes it
+- [ ] **Changing a service's price leaves every existing appointment's `quoted_price_minor`
+      untouched** — proven by booking, changing the price, and re-reading the appointment
+- [ ] **No read path for a past amount joins to `services.price_minor`** — the §2.2 rule, enforced
+      mechanically rather than documented, and proven by adding such a join and watching it fail
+- [ ] An appointment booked before the column existed renders as **"not recorded"**, never as zero
+      and never as the service's current price
+- [ ] Deactivating a service does what §2.3 is ruled to do, once it is ruled — **this box cannot be
+      ticked while that ruling is open**
+
 **Attachments**
 
 - [ ] Content is fetched **through the API** under `visits.readContent`, never a public or
@@ -845,14 +936,20 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
 Backend first, screen last: the founder's review time is the scarce resource, and backend
 correctness is proven by tests.
 
-1. **The route-classification guard** (Q13) — deliberately first, because it makes every later
-   checkpoint's boundary self-proving instead of hand-audited. → **checkpoint**
-2. **Visit write path, draft, autosave, the shared draft filter**, with the crash test and the
+**Order set by the founder on 2026-09-03:** services and the price snapshot first, then attachments
+and the visit detail screen. The route-classification guard keeps its place ahead of the clinical
+write paths, because that is what it exists to make self-proving.
+
+1. **Clinic-managed services** — the screen over the backend that already exists, plus its tests,
+   plus `appointments.quoted_price_minor` and the write at booking. → **checkpoint**
+2. **The route-classification guard** (Q13) — before the clinical write paths, because it makes every
+   later checkpoint's boundary self-proving instead of hand-audited. → **checkpoint**
+3. **Visit write path, draft, autosave, the shared draft filter**, with the crash test and the
    author-only visibility tests. → **checkpoint**
-3. **Prescriptions: service, endpoints, autocomplete.** → **checkpoint**
-4. **Attachments: storage provider, upload, sniffing, gated download.** → **checkpoint**
-5. **The visit screen** — one screen, progressive disclosure. The founder's eyes. → **checkpoint**
-6. **Prescription printing and the attachment UI.** → **checkpoint**
+4. **Prescriptions: service, endpoints, autocomplete.** → **checkpoint**
+5. **Attachments: storage provider, upload, sniffing, gated download.** → **checkpoint**
+6. **The visit screen** — one screen, progressive disclosure. The founder's eyes. → **checkpoint**
+7. **Prescription printing and the attachment UI.** → **checkpoint**
 
 ---
 
