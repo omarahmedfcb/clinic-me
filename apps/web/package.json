@@ -13,6 +13,7 @@
     "preview:fresh": "npm run build && vite preview --port 4173 --strictPort",
     "preview": "npm run preview:fresh",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "smoke": "playwright test",
     "review": "npm run preview:fresh"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "react": "^18.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
