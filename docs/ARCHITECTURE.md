@@ -376,7 +376,8 @@ Role-based, with a per-membership override for edge cases.
 | Merge patient records | ✓ | ✓ | — | — |
 | Create/reschedule appointments | ✓ | ✓ | ✓ | ✓ |
 | Override slot conflict | ✓ | ✓ | own | ✗ (configurable) |
-| Check-in / queue actions | ✓ | ✓ | ✓ | ✓ |
+| Check-in, start consultation, mark no-show | ✓ | ✓ | ✓ | ✓ |
+| **Complete a consultation** (`IN_CONSULTATION → COMPLETED`) | — | — | ✓ | — |
 | Read visit **index** (dates, doctor, service, status) | ✓ | ✓ | ✓ | ✓ |
 | Read visit **content** (diagnosis, plan, notes) | — | — | ✓ | — |
 | Read prescription **existence** | ✓ | ✓ | ✓ | ✓ |
@@ -388,6 +389,20 @@ Role-based, with a per-membership override for edge cases.
 | Adjust/refund payments | ✓ | ✓ | — | — |
 | Financial reports | ✓ | ✓ | own | — |
 | Audit log | ✓ | ✓ | — | — |
+
+**The queue row was split on 2026-09-03.** It previously read "Check-in / queue actions ✓ ✓ ✓ ✓",
+and `PHASE-3.md` Q13 matched it by putting every queue move on `appointments.write`. Reception
+could therefore end a consultation, and both the screen and the API agreed on it.
+
+**Completing a visit is a clinical assertion, not a scheduling act** — it says the doctor finished
+and recorded their notes. Under `PHASE-4.md` Q6 it is also what finalises the record, so after it
+the doctor adding a forgotten sentence must file a `visit_revisions` row with a reason. A
+receptionist tidying the board could do that to a doctor who is mid-sentence.
+
+So `IN_CONSULTATION → COMPLETED` is now `appointments.completeVisit`, `DOCTOR` only — including not
+`OWNER` or `ADMIN`, because the assertion is about who saw the patient. Check-in, start and no-show
+are `appointments.queueActions`, unchanged for all four roles. **This is a revision of Q13, not a
+correction of it**: Q13 anticipated a split for a different reason and said so.
 
 ### Clinical Visibility Split — APPROVED
 

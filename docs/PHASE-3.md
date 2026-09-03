@@ -304,13 +304,58 @@ queue must agree, or a patient seen at 00:30 vanishes from the screen they are s
 That means reusing `describeDay()`'s notion of the day rather than `date_trunc('day',
 scheduled_start)`, which is the tempting and wrong shortcut.
 
-### Q13. Do queue actions need their own permission? — **RULED: reuse `appointments.write`**
+### Q13. Do queue actions need their own permission? — **RULED: reuse `appointments.write`. REVISED 2026-09-03 for COMPLETE only.**
 
 No new permission. `appointments.write` is FULL for all four human roles, which matches
 `ARCHITECTURE.md`'s "Check-in / queue actions ✓ ✓ ✓ ✓". Adding `queue.act` with an identical matrix
 would be a distinction with no difference and one more row for the permission conformance test to
 keep true. If a clinic ever wants a receptionist who books but cannot check in, that is the moment
 to split it — not before.
+
+#### Revised 2026-09-03: `COMPLETE` is the doctor's, and only `COMPLETE`
+
+**The original ruling stands for what it decided.** It said the moment to split would be a clinic
+wanting a receptionist who books but cannot check in — and that is still not why this split
+happened, so this is a revision on a ground Q13 did not consider rather than a correction of it.
+Saying so matters: read as a mistake, it teaches that Q13 was careless, and it was not.
+
+**What surfaced.** The queue offered reception أنهِ الكشف and the API answered **200**. Both layers
+agreed, and the screen was faithfully reflecting the matrix — so this was case (b), a matrix
+decision to change deliberately, not a UI defect to patch. Q20 is why that distinction was worth
+establishing before touching anything: a UI change resembling a permission fix is worse than none,
+because it removes the symptom that would have prompted the real fix.
+
+**The founder's reason, and the sharper version of it.** Completing a visit is a clinical assertion
+— it says the doctor finished and recorded their notes. Reception ending it can close a visit while
+the doctor still has an unsaved draft open. And under `PHASE-4.md` Q6, ruled the day before, it does
+more than close a queue row: `COMPLETE` is what **finalises the record**, after which the doctor
+adding a forgotten sentence must file a `visit_revisions` row *with a reason*. So a receptionist
+tidying the board could force a doctor into an amendment to finish a sentence they were mid-way
+through typing. That argument only exists because Phase 4 was ruled first.
+
+**What changed.**
+
+| | |
+|---|---|
+| Check-in, start, no-show | `appointments.queueActions` — FULL for all four human roles, unchanged in effect |
+| `IN_CONSULTATION → COMPLETED` | **`appointments.completeVisit` — `DOCTOR` only**, including not OWNER or ADMIN: the assertion is about who saw the patient, and an owner who is not the treating clinician is in reception's position |
+| Queue reads (`/queue/today`, `/no-shows/pending`) | still `appointments.write` — reading the board is not acting on it |
+
+**A dead capability died in the process.** `appointments.queueActions` already existed in the matrix
+and was consumed by **no route at all** — Q24 found it and said *"either wire it or delete it;
+leaving it is how a future reader concludes queue actions are separately gated when they are not."*
+Wiring it removed its entry from the no-consumer registry, which the registry's own test enforces in
+both directions.
+
+`nextMove()` in the queue screen now takes the capability, so the board stops offering an action the
+API refuses — read from the permission summary rather than `role === "DOCTOR"`, because a role test
+in the frontend is a second copy of the §8 matrix that drifts the first time the matrix moves.
+
+`ARCHITECTURE.md` §8 was split in the same change. Leaving it saying "Check-in / queue actions
+✓ ✓ ✓ ✓" would have left the document people read first contradicting the code.
+
+**Proven by breaking it:** restoring `appointments.completeVisit` to FULL for everyone turns the new
+test red with `Expected: 403, Received: 200`. Restored, 16/16.
 
 ### Q14. Does the nightly job need BullMQ? — **RULED: deferred with reason, not skipped**
 

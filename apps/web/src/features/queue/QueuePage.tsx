@@ -69,8 +69,26 @@ const MOVE_LABEL: Record<QueueMove, TranslationKey> = {
   "no-show": "queue.action.noShow",
 };
 
-/** The one obvious next action for a row, or none when the patient has left the queue. */
-function nextMove(status: AppointmentStatus): QueueMove | null {
+/**
+ * The one obvious next action for a row, or none.
+ *
+ * **Takes the role, because one of these moves is not reception's.** `PHASE-3.md` Q13, revisited
+ * 2026-09-03: `IN_CONSULTATION → COMPLETED` is `appointments.completeVisit`, which is `DOCTOR` only.
+ * Completing a visit asserts the doctor finished and recorded their notes, and under `PHASE-4.md`
+ * Q6 it finalises the record — after it, adding a forgotten sentence costs a `visit_revisions` row
+ * with a reason. A receptionist tidying the board must not be able to do that to a doctor
+ * mid-sentence.
+ *
+ * **This is not the access control.** `@RequirePermission("appointments.completeVisit")` on the
+ * route is, and it refuses whatever this function returns. Hiding a button the server would reject
+ * is a courtesy to the user, and Q20 is emphatic that a UI change which *looks* like a permission
+ * fix is worse than none — so the server-side half landed in the same change, and a test asserts
+ * the refusal rather than the absence of a button.
+ *
+ * Reception keeps check-in, start and no-show, so a row mid-consultation simply offers them nothing
+ * — which is honest: the next move genuinely belongs to somebody else.
+ */
+function nextMove(status: AppointmentStatus, canComplete: boolean): QueueMove | null {
   switch (status) {
     case "BOOKED":
     case "CONFIRMED":
@@ -79,7 +97,7 @@ function nextMove(status: AppointmentStatus): QueueMove | null {
     case "WAITING":
       return "start";
     case "IN_CONSULTATION":
-      return "complete";
+      return canComplete ? "complete" : null;
     default:
       return null;
   }
@@ -236,6 +254,18 @@ export function QueuePage() {
   refreshRef.current = refresh;
 
   const myDoctorId = isDoctorRole(me) ? ownDoctorId(me, doctors) : null;
+
+  /**
+   * Read from the permission summary rather than from `role === "DOCTOR"`.
+   *
+   * A role check here would be a second copy of the §8 matrix kept by hand in the frontend, which
+   * `navigation.ts` already refuses to do for the sidebar and for the same reason: it drifts the
+   * first time the matrix changes and nothing notices. Naming the capability means this follows the
+   * matrix wherever it goes — including if a clinic later grants it to an owner who also practises.
+   *
+   * A display hint, never the control. The route's `@RequirePermission` is what refuses.
+   */
+  const canCompleteVisit = me.permissions["appointments.completeVisit"] !== "none";
 
   /** Open requests, keyed by the appointment they hang off, for the badge on that row. */
   const pendingByAppointment = new Map<string, Transfer>();
@@ -510,7 +540,7 @@ export function QueuePage() {
           <Card key={doctorId} title={doctorName(doctorId)}>
             <ul className="flex flex-col">
               {group.map((entry) => {
-                const move = nextMove(entry.status);
+                const move = nextMove(entry.status, canCompleteVisit);
                 const busy = busyId === entry.appointmentId;
                 return (
                   <li

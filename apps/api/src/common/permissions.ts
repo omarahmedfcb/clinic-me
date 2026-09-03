@@ -43,6 +43,7 @@ export const CAPABILITIES = [
   "appointments.write",
   "appointments.overrideSlotConflict",
   "appointments.queueActions",
+  "appointments.completeVisit",
   "visits.readIndex",
   "visits.readContent",
   "prescriptions.readExistence",
@@ -72,7 +73,23 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "patients.merge": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "appointments.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "appointments.overrideSlotConflict": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  // Check-in, start and no-show. Wired to the queue's three reception moves on 2026-09-03; until
+  // then this row existed and no route read it, which reads as a live rule and is not one (Q24).
   "appointments.queueActions": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /**
+   * `IN_CONSULTATION -> COMPLETED`, and nothing else. **`PHASE-3.md` Q13, revisited 2026-09-03.**
+   *
+   * Q13 folded every queue move into `appointments.write` and said the moment to split would be "a
+   * clinic that wants a receptionist who books but cannot check in". The reason it actually split is
+   * a different one: **completing a visit is a clinical assertion**, not a scheduling act — it says
+   * the doctor finished and recorded their notes. Under `PHASE-4.md` Q6 it is also what finalises
+   * the record, so after it the doctor adding a forgotten sentence must file a `visit_revisions`
+   * row with a reason. A receptionist tidying the board could do that to a doctor mid-sentence.
+   *
+   * `DOCTOR` only, including not `OWNER` or `ADMIN`: the assertion is about who saw the patient, and
+   * an owner who is not the treating clinician is in the same position as reception.
+   */
+  "appointments.completeVisit": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "visits.readIndex": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "visits.readContent": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "prescriptions.readExistence": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
