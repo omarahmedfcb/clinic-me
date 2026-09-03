@@ -15,10 +15,10 @@ their arguments, which do not go stale when a branch merges.
 and their rulings are written there as well as here: **Q19** (payment can arrive before the invoice
 exists) and **Q20** (`startConsultation` sends a WhatsApp message).
 
-**Two items inside section A are still unruled and are named where they arise**, because ruling 1
-moved A into Phase 4 and both must be settled before that screen is built: what deactivating a
-service does to appointments already in the diary (section 2.3), and the `CONSULTATION` enum value
-that no seeded service uses (section 2.4).
+**The two items inside section A that were open when this document was first written are now ruled
+too**, both on 2026-09-03: deactivating a service does nothing to appointments already booked
+(section 2.3), and `CONSULTATION` stays in the enum with the seed gap fixed rather than the schema
+(section 2.4). Nothing in this document is now awaiting a decision.
 
 ---
 
@@ -114,6 +114,18 @@ only the quote makes the invoice a fiction.
 is read **only to populate a new row**. No query for a past amount may join to it. A test-level guard
 on that join is the mechanical form of this rule.
 
+**A reschedule is a new row for this purpose — RULED 2026-09-03.** `rescheduleAppointment` rewrites
+`service_id` from the new slot token, so it can move an appointment onto a different service and
+therefore a different price; a quote left pointing at the service the appointment is no longer for
+reads as a recorded fact and is a stale one. So the quote is re-taken on reschedule, **including when
+the service is unchanged and only the price has moved since**.
+
+The founder ratified this rather than corrected it, and asked for it to be written down so it is not
+re-litigated: *"a reschedule is a desk conversation and the patient hears the current price."* The
+alternative — preserving the original quote across a reschedule — was rejected because it would make
+the stored quote disagree with what was actually said at the desk, which is the one thing this column
+exists to record.
+
 **Alternative rejected — versioning the service row** (a price-history table with effective dating,
 and historical reads resolving against the date). Rejected because it answers *"what was this
 service's price on 3 March"*, which nobody asks, at the cost of every price read becoming a temporal
@@ -129,10 +141,10 @@ away — the latter forbidden outright by the never-hard-delete rule.
 The live question is not delete-versus-deactivate; it is **what deactivation does to appointments
 already in the diary.**
 
-**Ruling proposed, and still unruled as of 2026-09-03 — it is now a Phase 4 blocker.** Ruling 1 moved
-A into Phase 4, and this is the behaviour the deactivate button will have, so it needs an answer
-before that screen is built rather than before Phase 5. The proposal: **nothing.** Future
-appointments booked on a now-inactive service keep their
+**RULED by the founder 2026-09-03: nothing.** In his words: *"deactivating a service does nothing to
+appointments already booked. They keep their quoted price and are honoured. Warn 'N future
+appointments use this service' and proceed. A clinic that stops offering something still has three
+booked."* Future appointments booked on a now-inactive service keep their
 snapshot and are honoured. Deactivation removes the service from the *booking* dropdown and from
 nothing else. The UI warns *"N future appointments use this service"* and proceeds.
 
@@ -141,13 +153,22 @@ stops offering a service still has three of them booked next week and will still
 Refusal makes the system disagree with the building, and the workaround is renaming the service to
 "DO NOT USE", which is worse than either.
 
-### 2.4 A consequence worth catching now — unruled, and now a Phase 4 blocker
+### 2.4 A consequence worth catching now — RULED 2026-09-03: the enum is fine, the seed is not
 
 `ServiceType` is `NEW | CONSULTATION | FOLLOW_UP | PROCEDURE`, and **`CONSULTATION` is used by zero
-seeded services** — a finding carried over from Phase 3 and still open. While services were seeded, a
-dead enum value was invisible. Once an admin picks a type from a dropdown it is a user-facing choice,
-and one of four options meaning nothing is a support question. The enum needs a review before A
-ships, not after.
+seeded services** — a finding carried over from Phase 3. While services were seeded, a dead enum
+value was invisible. Once an admin picks a type from a dropdown it is a user-facing choice, and one
+of four options meaning nothing is a support question.
+
+**The founder's ruling, and it corrects where the fault was placed:** *"CONSULTATION stays in the
+enum. The seed not using it is a seed gap, not a schema one. Add a seeded service that uses it so the
+dropdown isn't showing an option nothing exercises."*
+
+That is the right diagnosis and worth recording as a general one: **an enum value with no rows is
+evidence about the seed before it is evidence about the schema.** The original framing — "the enum
+needs a review" — assumed the value was wrong because nothing used it, which is the same inference
+that would delete a legitimate value the seed simply never exercised. The check that distinguishes
+them is whether the value is meaningful to a clinic, not whether a fixture happens to contain one.
 
 ---
 
@@ -477,7 +498,12 @@ wrong reading six weeks later.
 | 6 | **Your-turn message** | **A per-clinic setting, default OFF** |
 | 7 | **Retry policy** | **Per message type, not one global policy.** Recorded in `docs/PHASE-4.md` Q20, where Phase 6 will look for it |
 
-### Ruling 4 has two consequences that are not obvious from the sentence
+### Ruling 4 has two consequences that are not obvious from the sentence — both confirmed by the founder 2026-09-03
+
+He read both back and ruled them in: *"you're right that '10% or 50 EGP, whichever is lower' is two
+settings and a LEAST, not one number. And the currency point is right: 5000 minor units in the
+tenant's own currency, never a hardcoded EGP default."* So neither paragraph below is analysis
+awaiting a decision; both are the decision.
 
 **"10% or 50 EGP, whichever is lower" is two settings and a `LEAST`, not one number.** The design
 above offered *an amount or a percentage*; the ruling is *both, taking the lower*. So the tenant

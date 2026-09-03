@@ -908,8 +908,10 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
       mechanically rather than documented, and proven by adding such a join and watching it fail
 - [ ] An appointment booked before the column existed renders as **"not recorded"**, never as zero
       and never as the service's current price
-- [ ] Deactivating a service does what §2.3 is ruled to do, once it is ruled — **this box cannot be
-      ticked while that ruling is open**
+- [ ] **Deactivating a service leaves every future appointment on it untouched and honoured** (§2.3),
+      and the screen warns "N future appointments use this service" and proceeds — never refuses
+- [ ] **A seeded service uses `CONSULTATION`** (§2.4), so the type dropdown shows no option that no
+      row in the system exercises
 
 **Attachments**
 
