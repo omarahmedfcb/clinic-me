@@ -85,12 +85,6 @@ export const NO_CONSUMER: Record<string, string> = {
   "payments.adjust":
     "No payments endpoints yet; Phase 4. An adjustment writes a payment_adjustments row rather " +
     "than mutating the payment, and that table is append-only by trigger (D5).",
-  "appointments.queueActions":
-    "**Consumed by nothing, and it is not simply unbuilt.** PHASE-3.md Q13 ruled that queue actions " +
-    "reuse appointments.write rather than take their own capability, and the queue then shipped " +
-    "that way -- but this entry was left in the matrix, where it reads as a live rule governing " +
-    "the queue. Either wire it or delete it; leaving it is how a future reader concludes queue " +
-    "actions are separately gated when they are not.",
   "prescriptions.readExistence":
     "No prescription endpoints yet; Phase 4. Reception may learn that a prescription exists but " +
     "never its items, so this and prescriptions.readItems must stay SEPARATE endpoints with " +

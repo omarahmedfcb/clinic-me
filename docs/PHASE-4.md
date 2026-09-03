@@ -2,17 +2,18 @@
 
 **Nothing here is built.** Scope and rulings, for review before the first line.
 
-Seventeen questions.
+Eighteen questions.
 
-- **Eleven ruled by the founder** on 2026-09-02, marked with his words: Q1, Q2, Q3, Q6, Q8, Q9, Q10,
-  Q11, Q14, Q15, Q17.
+- **Twelve ruled by the founder**, marked with his words: Q1, Q2, Q3, Q6, Q8, Q9, Q10, Q14, Q15 and
+  Q17 on 2026-09-02; Q11 (storage) and Q18 (visit detail) on 2026-09-03.
 - **Five ruled by me** where the reasoning was clear, each saying plainly what I chose so it is
   cheap to overturn: Q4, Q5, Q7, Q12, Q13.
-- **Three of his carry an implementation decision of mine inside them** — where the draft physically
-  lives (Q2), what act completes a visit (Q6), and which storage backend (Q11). Those are marked
-  where they occur.
+- **Two of his carry an implementation decision of mine inside them** — where the draft physically
+  lives (Q2) and what act completes a visit (Q6). Q11 no longer does: the founder ruled the storage
+  backend directly on 2026-09-03, overruling my MinIO recommendation.
 - **One is a question back to him**: Q16, the iPhone.
-- **Three carry a flagged uncertainty** inside an otherwise settled ruling: Q6, Q11, Q15.
+- **Two carry a flagged uncertainty** inside an otherwise settled ruling: Q6 and Q15. Q11 no longer
+  does — keeping files on the clinic's own machine retires the data-residency question for the pilot.
 
 ---
 
@@ -338,27 +339,39 @@ What is done instead, and it is cheap:
 
 **Recorded as an open gap**, in the founder's own framing, for a later ruling.
 
-### Q11. Where do the files actually live? — **RULED: outside the database (his), and MinIO behind an S3 interface (mine). One flagged uncertainty.**
+### Q11. Where do the files actually live? — **RULED by the founder 2026-09-03: the local filesystem, behind a `StorageProvider` interface. No S3, no bucket, no cloud account.**
 
-`attachments.storage_key` exists; nothing reads or writes it. `ARCHITECTURE.md` §5 says
-"S3-compatible (MinIO self-hosted option)" behind a `StorageProvider` interface, and **no
-environment variable for it exists anywhere** — `.env.example` has no bucket, endpoint or
-credential.
+His words: *"It's a dev and pilot deployment on one machine; the interface is what makes moving
+cheap later. `ARCHITECTURE.md` §19 already names that seam."*
 
-**Mine: MinIO in `docker-compose`, spoken to over the S3 API**, so development and production differ
-by configuration rather than by code path. The alternatives:
+**This overrules my MinIO recommendation, and it is the better call for the pilot.** My argument was
+that a filesystem volume breaks the moment there is a second API container — true, and irrelevant
+until there is one. Against it, MinIO costs a container, a bucket, four environment variables and a
+credential to rotate, on a deployment that is one machine. Buying the *interface* is cheap; buying
+the operational dependency ahead of the problem is not.
 
-- **A local filesystem volume** — simplest, and wrong the moment there is a second API container:
-  the file is on the other machine and the symptom is a broken image rather than an error.
-- **A managed S3 from the start** — fewest moving parts, but see below.
+So `attachments.storage_key` becomes a path under a configured root, one required environment
+variable rather than four, and a `StorageProvider` with one implementation. **The seam is the
+deliverable** — the day this moves to S3, the change is a new class and a config value, and nothing
+above it knows.
 
-**The flagged uncertainty, which is genuinely not mine to settle:** whether patient scans may
-lawfully sit in a third-party bucket outside Egypt is an open legal question neither of us can
-answer. The design keeps it a configuration change either way — one `StorageProvider`, one endpoint
-variable — so answering it later costs a config edit rather than a rewrite.
+**Two things that do not change with the backend, and both are the security half:**
 
-**This checkpoint adds a service and a required environment variable, so `docs/SETUP.md` and
-`docs/DEPLOY.md` both change**, per CLAUDE.md.
+- **Attachments are never served from a public URL, a static path, or a redirect to storage.** They
+  are fetched through the API under `visits.readContent`, which puts a doctor-only file behind the
+  same gate as the notes it belongs to. A filesystem root that Caddy could serve directly would be a
+  hole with a URL in it.
+- **The configured root sits outside the repository and outside any served directory**, and the
+  download sets `Content-Disposition: attachment` (Q10).
+
+**The flagged legal uncertainty is retired rather than answered.** Whether patient scans may lawfully
+sit in a third-party bucket outside Egypt was an open question; keeping the files on the clinic's own
+machine means it is not asked at all for the pilot. It returns the day somebody proposes S3, and the
+`StorageProvider` seam is what keeps that a decision rather than a migration.
+
+**Still adds a required environment variable, so `docs/SETUP.md` and `docs/DEPLOY.md` both change** —
+and DEPLOY.md gains a backup consideration it does not have today, because attachments become state
+on the host that `pg_dump` does not cover and the §7 restore drill would not catch.
 
 ### Q12. Can the doctor photograph a document with the phone? — **RULED by me: yes.**
 
@@ -494,6 +507,52 @@ be the worst available resolution, and it would be invisible, which is worse tha
 long is the abandonment window? A day is aggressive for a doctor who resumes after a ward round; a
 week means the "unfinished visits" list is stale for a week. I would start at **48 hours** and make
 it a parameter rather than a literal, so it is one config change and not a code change.
+
+### Q18. Can a doctor open a past visit on its own? — **RULED by the founder 2026-09-03: yes. `GET /visits/:id`, doctor-only, full clinical content.**
+
+His words: *"Clinical content reachable only through an appointment was a reasonable default when
+nothing needed otherwise; a doctor opening a past visit needs otherwise."*
+
+**What made it necessary.** `ClinicalSection.tsx` renders the doctor's history as two lists and
+neither is interactive: `recentVisits` from `clinical-summary` as bare dates, and `clinical-history`
+as blocks showing date, diagnosis and complaint, **capped at `.slice(0, 5)`**. So the doctor can see
+that a visit happened and read one line of it, and can do nothing else — no examination, no plan, no
+notes, no attachments. History that cannot be opened is a list of dates.
+
+**Why it could not simply be made clickable.** There was nowhere to click *to*. Every clinical read
+in the system is keyed by appointment — `GET /appointments/:id/clinical-summary` and
+`/clinical-history` — and a visit had no address of its own. That was not an oversight: it fell out
+of the queue being the only way anyone reached clinical content, and it held until a doctor needed
+to look backwards rather than at the patient in front of them.
+
+**The shape.**
+
+| | |
+|---|---|
+| Route | `GET /visits/:id` |
+| Capability | `visits.readContent` — `DOCTOR` only, unchanged. The same gate the appointment-keyed routes already use |
+| Returns | One visit's full clinical content: complaint, medical history, examination, diagnosis, treatment plan, notes, follow-up — plus its attachments (Q10/Q11) |
+| Not found | 404 for another tenant's visit, indistinguishable from one that never existed |
+
+**The access question this reopens, and it is the real work.** `clinical.access.ts` currently gates
+level 2 on `own patient && PRESENT`, with a transfer grant relaxing presence (D24). A doctor opening
+a visit from *history* is by definition not looking at a present patient — so `PRESENT` cannot be
+the rule for this route, or it refuses exactly the case it was built for.
+
+The honest reading is that presence was always a proxy for *"this patient is your business right
+now"*, and for a past visit the better question is **"was this your visit"**. So the rule to build:
+a doctor may open a visit they authored, unconditionally; a colleague's visit follows the existing
+level-2 rule and its transfer grant. That keeps the cross-doctor boundary exactly where D24 put it
+while removing a presence check that would make the feature useless.
+
+**It must join the leak sweep.** A route returning full clinical content is precisely what
+`clinical-leak-guard.integration.spec.ts` exists to police, and Q13's classification guard means it
+cannot merge unclassified — it will be registered *doctor-only* and owe a paired test that a
+`RECEPTIONIST` token gets **403 at the guard**.
+
+**Ordering.** This lands with the attachments checkpoint rather than before it, because the payload
+includes attachments and building it twice — once without them, once with — would mean two reviews
+of one screen.
 
 ### Q17. How many drafts can one doctor have open? — **RULED by the founder: as many as they have unfinished visits. The store is per draft, never a single slot.**
 

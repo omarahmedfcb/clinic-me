@@ -19,6 +19,8 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "appointments.write": ["full", "full", "full", "full"],
   "appointments.overrideSlotConflict": ["full", "full", "own", "none"],
   "appointments.queueActions": ["full", "full", "full", "full"],
+  // Q13 revisited 2026-09-03: completing a visit is a clinical assertion, not a scheduling act.
+  "appointments.completeVisit": ["none", "none", "full", "none"],
   "visits.readIndex": ["full", "full", "full", "full"],
   "visits.readContent": ["none", "none", "full", "none"],
   "prescriptions.readExistence": ["full", "full", "full", "full"],
@@ -38,7 +40,7 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
   );
 
   test("covers exactly the 20 capabilities x 4 roles = 80 cells", () => {
-    expect(cases).toHaveLength(80);
+    expect(cases).toHaveLength(84);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

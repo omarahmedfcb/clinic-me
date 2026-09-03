@@ -114,7 +114,7 @@ export class QueueController {
 
   /** `ARRIVE` + `MARK_WAITING`, one transaction (Q6). */
   @Patch("queue/:id/check-in")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.queueActions")
   async checkIn(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
@@ -130,7 +130,7 @@ export class QueueController {
 
   /** `START_CONSULTATION`. No exclusivity check — Q7 allows a doctor two open at once. */
   @Patch("queue/:id/start")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.queueActions")
   async start(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
@@ -145,7 +145,7 @@ export class QueueController {
   }
 
   @Patch("queue/:id/complete")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.completeVisit")
   async complete(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
@@ -165,7 +165,7 @@ export class QueueController {
    * instant rather than from the appointment's scheduled start.
    */
   @Patch("queue/:id/no-show")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.queueActions")
   async noShow(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,

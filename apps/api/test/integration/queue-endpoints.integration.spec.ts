@@ -44,6 +44,7 @@ describe("the queue over HTTP", () => {
   let callerB: CallerContext;
 
   let receptionToken: string;
+  let doctorToken: string;
   let agentToken: string;
   let tokenB: string;
 
@@ -138,9 +139,19 @@ describe("the queue over HTTP", () => {
       role: "RECEPTIONIST",
     });
 
-    // AI_AGENT holds NONE on every capability, deliberately — `permissions.ts`. It is the only
-    // role that can prove PermissionGuard is doing anything, because all four human roles hold
-    // `appointments.write` in full (Q13).
+    // Completing a visit is DOCTOR-only as of 2026-09-03 (Q13 revisited), so the happy path for
+    // IN_CONSULTATION -> COMPLETED needs a doctor. Reception keeps check-in, start and no-show.
+    doctorToken = await issueAccessToken({
+      sub: clinicA.userId,
+      membershipId: randomUUID(),
+      tenantId: clinicA.tenantId,
+      role: "DOCTOR",
+    });
+
+    // AI_AGENT holds NONE on every capability, deliberately — `permissions.ts`. It *used* to be the
+    // only role that could prove PermissionGuard does anything, because all four human roles held
+    // `appointments.write` in full (Q13). Since Q13 was revisited that is no longer true:
+    // RECEPTIONIST now proves it on the complete route.
     agentToken = await issueAccessToken({
       sub: clinicA.userId,
       membershipId: randomUUID(),
@@ -180,7 +191,7 @@ describe("the queue over HTTP", () => {
       expect(started.status).toBe(200);
       expect(started.body["status"]).toBe("IN_CONSULTATION");
 
-      const completed = await patch(`/queue/${id}/complete`, receptionToken, {
+      const completed = await patch(`/queue/${id}/complete`, doctorToken, {
         expectedStatus: "IN_CONSULTATION",
       });
       expect(completed.status).toBe(200);
@@ -191,7 +202,7 @@ describe("the queue over HTTP", () => {
       const id = await book(callerA, clinicA);
       await patch(`/queue/${id}/check-in`, receptionToken, { expectedStatus: "BOOKED" });
       await patch(`/queue/${id}/start`, receptionToken, { expectedStatus: "WAITING" });
-      await patch(`/queue/${id}/complete`, receptionToken, { expectedStatus: "IN_CONSULTATION" });
+      await patch(`/queue/${id}/complete`, doctorToken, { expectedStatus: "IN_CONSULTATION" });
 
       // COMPLETED is terminal (Q15): transition() refuses every event out of it.
       const again = await patch(`/queue/${id}/start`, receptionToken, {
@@ -213,7 +224,7 @@ describe("the queue over HTTP", () => {
       expect(listed).toContain(id);
 
       await patch(`/queue/${id}/start`, receptionToken, { expectedStatus: "WAITING" });
-      await patch(`/queue/${id}/complete`, receptionToken, { expectedStatus: "IN_CONSULTATION" });
+      await patch(`/queue/${id}/complete`, doctorToken, { expectedStatus: "IN_CONSULTATION" });
 
       const after = await get(`/queue/today?date=${DATE}`, receptionToken);
       const stillListed = (after.body["entries"] as { appointmentId: string }[]).map(
@@ -318,6 +329,47 @@ describe("the queue over HTTP", () => {
       for (const response of routes) expect(response.status).toBe(403);
     });
 
+    /**
+     * **`PHASE-3.md` Q13, revisited 2026-09-03: completing a visit is the doctor's.**
+     *
+     * Not a UI rule. Before this, the queue offered reception أنهِ الكشف and the API answered 200 —
+     * both layers agreed, and they agreed on the wrong thing. The screen was faithfully reflecting
+     * the matrix, which is why the fix had to be the matrix and not the button: Q20 records that a
+     * UI change resembling a permission fix is worse than none, because it removes the symptom that
+     * would have prompted the real one.
+     *
+     * The reason is not tidiness about roles. Completing asserts the doctor finished and recorded
+     * their notes, and under `PHASE-4.md` Q6 it also finalises the record — after it, adding a
+     * forgotten sentence costs a `visit_revisions` row with a reason. A receptionist tidying the
+     * board could do that to a doctor who is still typing.
+     */
+    it("reception cannot complete a consultation, and the other three moves are still theirs", async () => {
+      const id = await book(callerA, clinicA);
+
+      // The three that stay with reception, asserted first so the refusal below cannot be mistaken
+      // for reception having lost the queue altogether.
+      expect((await patch(`/queue/${id}/check-in`, receptionToken, { expectedStatus: "BOOKED" })).status).toBe(200);
+      expect((await patch(`/queue/${id}/start`, receptionToken, { expectedStatus: "WAITING" })).status).toBe(200);
+
+      const refused = await patch(`/queue/${id}/complete`, receptionToken, {
+        expectedStatus: "IN_CONSULTATION",
+      });
+      expect(refused.status).toBe(403);
+
+      // And the row is untouched -- a refusal that still moved the patient would be worse than one
+      // that did not refuse at all.
+      const board = await get(`/queue/today?date=${DATE}`, receptionToken);
+      const entries = (board.body["entries"] ?? []) as { appointmentId: string; status: string }[];
+      expect(entries.find((entry) => entry.appointmentId === id)?.status).toBe("IN_CONSULTATION");
+
+      // The doctor can, which is what makes the refusal a rule about who rather than a broken route.
+      const completed = await patch(`/queue/${id}/complete`, doctorToken, {
+        expectedStatus: "IN_CONSULTATION",
+      });
+      expect(completed.status).toBe(200);
+      expect(completed.body["status"]).toBe("COMPLETED");
+    });
+
     it("an unauthenticated request never reaches the service", async () => {
       const response = await fetch(`${baseUrl}/queue/today?date=${DATE}`);
       expect(response.status).toBe(401);
@@ -411,7 +463,7 @@ describe("the queue over HTTP", () => {
       const donePatient = await book(callerA, clinicA);
       await patch(`/queue/${donePatient}/check-in`, receptionToken, { expectedStatus: "BOOKED" });
       await patch(`/queue/${donePatient}/start`, receptionToken, { expectedStatus: "WAITING" });
-      await patch(`/queue/${donePatient}/complete`, receptionToken, {
+      await patch(`/queue/${donePatient}/complete`, doctorToken, {
         expectedStatus: "IN_CONSULTATION",
       });
       // Correct expectation, genuinely illegal move: COMPLETED is terminal (Q15).
