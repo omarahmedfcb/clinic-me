@@ -1106,6 +1106,42 @@ changes — unlike `name_search_ar`, which Postgres recomputes because it is `GE
 through `withTenant()` per tenant rather than connecting as the migration superuser, and leaves an
 audit row per changed patient attributed to the system actor.
 
+#### Every write path that touches a name must recompute `name_search_latin`
+
+The two derived name columns are maintained by **different things**, and that asymmetry is the trap
+in this decision:
+
+| Column | Maintained by | On an `UPDATE` |
+|---|---|---|
+| `name_search_ar` | **Postgres.** `GENERATED ALWAYS … STORED` from `normalize_arabic_name(full_name_ar)` | Recomputed automatically. Nothing can forget it — the scoping extension rejects writing it at all |
+| `name_search_latin` | **The application.** `latinSearchKey(full_name_ar, full_name_en)` | **Nothing happens unless the write path does it** |
+
+**The trap is that the Arabic key working looks like proof the pair is handled.** Change a name
+through a path that forgets the Latin key and Arabic search keeps finding the patient perfectly,
+because Postgres maintained that column itself. Only Latin search is wrong — and wrong in the worst
+available direction: the patient stays findable under the **old** spelling and stops being findable
+under the **corrected** one. A receptionist searching the name as it is now written finds nothing,
+concludes the patient is not registered, and creates exactly the duplicate this decision exists to
+prevent. Nothing errors. The symptom surfaces months later as a split history.
+
+Stated as a rule: **any write path that sets `full_name_ar` or `full_name_en` must also set
+`name_search_latin`, computed from the post-update value of *both* fields.** Computing it from the
+incoming patch alone is the same bug in miniature — changing only the English name would drop the
+Arabic half out of the key.
+
+**Historical accuracy, because a decision document that overstates is as damaging as one that goes
+stale.** No update path has ever shipped without the recompute. `PATCH /patients/:id` did not exist
+at all until 2026-09-02 — Q24 recorded *"patients has a POST and no PATCH and no DELETE at all"* —
+and `updatePatient()` arrived in `9bf01c8` with the recompute in the same commit. **This is a trap
+anticipated, not a bug that happened.**
+
+It is written down because the next write path is where it bites, and several are coming: a patient
+merge, a bulk import, an admin correction screen, and the AI tool layer's own `update_patient`. Each
+is a fresh chance to see Arabic search working and conclude the pair is fine.
+`patient-detail.integration.spec.ts` holds the rule for the one path that exists — proven by
+breaking it, where removing the recompute fails exactly the three name tests and nothing else — and
+a new write path should extend that block rather than trust the column.
+
 #### The two GIN trigram indexes are not used by the search query — measured 2026-09-03
 
 `prisma/sql/10-patient-bilingual-names.sql` creates `patients_name_search_ar_trgm_idx` and
