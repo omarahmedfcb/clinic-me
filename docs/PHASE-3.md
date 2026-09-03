@@ -391,9 +391,19 @@ filtering, because "one careless `select: *` or a forgotten serializer and the w
 over the wire". The endpoints exist and the matrix already enforces it —
 `GET /patients/:id/visits` is `visits.readIndex` (FULL for all four staff roles, metadata only),
 while `clinical-summary` and `clinical-history` are `visits.readContent`, which is **NONE for
-OWNER, ADMIN and RECEPTIONIST and FULL only for DOCTOR**. What does *not* exist is the proof, and he
-asked for it by name: **a test that a reception token cannot retrieve clinical content through this
-route.** That is the deliverable, not the decorator.
+OWNER, ADMIN and RECEPTIONIST and FULL only for DOCTOR**. He asked for the proof by name: **a test
+that a reception token cannot retrieve clinical content through this route.** That is the
+deliverable, not the decorator.
+
+~~What does *not* exist is the proof.~~ **Struck 2026-09-03, and struck rather than deleted because
+it was already false when it was written on 2026-09-01** — this is exactly the kind of sentence that
+sends a session to rebuild something finished, and correcting it silently would reset the clock on
+that failure. `clinical-access.integration.spec.ts` case 3, *"is refused both levels at the route,
+by the permission matrix"*, predates it; so does `patients-http.integration.spec.ts:155`, which
+already asserted metadata-only visit history under a `RECEPTIONIST` token. What was genuinely
+missing was a proof covering the **new** Q18 routes — now in
+`patient-detail.integration.spec.ts`, with twelve reception-facing endpoints swept by
+`clinical-leak-guard.integration.spec.ts`.
 
 **2. Outstanding balance comes from `remaining_minor`, the generated column — never recomputed in
 the service.** This is D7 applied rather than restated: `remaining_minor` is
@@ -1037,10 +1047,34 @@ what he wants to see when transfers land, and both are written as the harder hal
       the entire block would have gone green while proving nothing at all. It now reads
       `clinical-history`, which requires the patient to be present — so the fixture appointment is
       `IN_CONSULTATION` rather than `COMPLETED`
-- [ ] **Outstanding balance reads `remaining_minor` and nothing recomputes it** — D7. Proven the way
+- [x] **Outstanding balance reads `remaining_minor` and nothing recomputes it** — D7. Proven the way
       this project proves guards: change `amount_paid_minor` directly and confirm the screen's figure
       moves with the generated column. A service-side subtraction would pass every ordinary test and
-      is exactly the drift D7 exists to prevent
+      is exactly the drift D7 exists to prevent.
+
+      **Done 2026-09-03, and the box is ticked against a *different* proof than the one this line
+      asks for — because the one it asks for cannot fail.** `GET /patients/:id/balance` sums the
+      generated column, and changing `amount_paid_minor` underneath it does move the figure
+      (30000/10000 → 20000, then 5000, then 0). But the identical test passes with the service
+      recomputing `sum(amount_due_minor - amount_paid_minor)`: all 21 integration tests stayed green
+      through that break.
+
+      That is a property of the thing, not a weak test. `remaining_minor` is
+      `GENERATED ALWAYS … STORED`, so Postgres maintains it on every write and the column can never
+      disagree with its own defining expression — no database state distinguishes the two
+      implementations, so no behavioural test can. **This line's stated method is therefore
+      unfalsifiable, and following it without checking would have produced a green tick over
+      nothing.**
+
+      The guard that does hold is static: `d7-derived-money.spec.ts` scans `src/` for the
+      subtraction in either spelling, comments stripped, with one registry entry permitting
+      `tenant-scoping.extension.ts` — which names the expression in the error it raises when
+      application code tries to *write* the column, i.e. the code enforcing D7. Checked in both
+      directions so the allow-list cannot outlive its reason. Proven by breaking it: recomputing in
+      the service fails two tests, one naming the file
+- [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
+      ruling, not a first cut. **Unticked deliberately: the screen does not exist yet**, so there is
+      nothing to have got right or wrong
 - [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
       ruling, not a first cut
 - [x] **A rejected transfer notifies reception explicitly** — founder, 2026-09-01: *"a rejection
