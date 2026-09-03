@@ -637,6 +637,120 @@ compounds it.
 
 ---
 
+### Q19. Money can arrive before the invoice exists. What does an unsettled appointment mean? — **OPEN. His, and it blocks the charge schema.**
+
+Raised by the founder on 2026-09-03, out of how the clinic actually runs: patients reach the clinic
+through the WhatsApp bot or by walking in, an initial consultation is opened either way, and
+**payment may happen before or after the visit**. A patient who pays at the desk on the way in has
+created money that exists before any invoice does.
+
+That collides directly with "the invoice is generated at COMPLETE". His resolution, and it is the
+right one: the model is not invoice-then-payment. **Payments are recorded against an appointment at
+any time, and COMPLETE produces the charge, which settles against whatever was already paid.**
+
+**Does the schema support that ordering? Partly — and one thing must move.**
+
+`payments.appointment_id` and `payments.visit_id` are separate and both nullable, so a payment can
+already be attached to an appointment that has no visit. The ordering is expressible today.
+
+What does not survive: `payments.service_price_minor` and `payments.amount_due_minor` are both
+`NOT NULL`. A pre-payment has no due amount, because the thing that would decide it has not
+happened. Filling them at booking by copying `services.price_minor` *is* the invoice-at-booking
+model wearing different column names, and it silently reintroduces everything Q20's charge design
+exists to avoid.
+
+**So `amount_due_minor` means nothing before COMPLETE, and that is the argument for it not living on
+`payments` at all.** The balance is not zero and not negative — it is undefined. A desk screen must
+say *"paid 300, not yet invoiced"* and must never render *"remaining −300"*. Under the charge design
+`payments` keeps only what a receipt knows: patient, appointment, amount, method, status, who took
+it, when. Price, discount and due move to the charge.
+
+**Note on the founder's wording.** He asked what `patient_due_minor` means. There is no such column,
+on `payments` or anywhere else — checked across the schema on 2026-09-03. The name is worth
+recording because it is close to something real: `schema.prisma:673` rules that
+`insurance_policies` carries **no money** and that coverage belongs to *"the payer split on
+`payments`"* — a split that was designed, written down, and never given columns. Q20 is where it
+gets them.
+
+**The sub-question pre-payment actually forces, and it is his:** money is taken, and the patient
+then cancels or never arrives. There is now a payment against an appointment that will never produce
+a charge. Refund, clinic credit against a future visit, or forfeit? Each is defensible and only one
+of them is what an Egyptian outpatient clinic actually does at the desk. Nothing should be built
+here until he says which.
+
+### Q20. `startConsultation` sends a WhatsApp message. What does it do before WhatsApp exists? — **OPEN. Recommendation below; the ruling is his.**
+
+Also raised on 2026-09-03: when the doctor presses **START CONSULTATION**, the patient receives a
+WhatsApp message telling them to go in.
+
+This is unlike everything built so far. Every notification in the system today is in-app and aimed
+at staff. This one leaves the building, and it means `startConsultation` has a side effect beyond a
+status change — in a state machine that was signed off in Phase 3.
+
+**Consequence 1 — the queue now depends on Phase 6. Recommendation: queue an intent, do not do
+nothing.**
+
+Doing nothing until WhatsApp lands means that on the day it does, someone reopens a Phase 3
+transition, adds a side effect to a state machine two phases old, and re-verifies it — with no
+record anywhere of what the message was supposed to say or when it was supposed to fire. Queuing
+costs one insert now and makes Phase 6 a *consumer* rather than an editor, which is exactly the seam
+`ARCHITECTURE.md` §19 already specifies: *"future modules subscribe rather than reaching into other
+modules' tables."*
+
+The shape: an append-only, tenant-scoped `outbound_message_intents` row written **inside the same
+transaction as the status change**, status `PENDING`. Phase 6 drains it. Until Phase 6 there is no
+drainer, so rows accumulate `PENDING` — harmless, and worth more than they cost: they measure the
+real outbound volume of a live clinic before a single message is paid for, which is the number
+`PRICING.md` is currently guessing at (see below).
+
+**Consequence 2 — a send can fail and the consultation still started. Recommendation: the intent is
+transactional, the send is not.**
+
+The intent write shares the transaction so it cannot be lost; the send is a job outside it. A failed
+send therefore cannot block or roll back a transition that has already happened in the room. That is
+the ordinary outbox pattern and it is the correct one here.
+
+**The failure must reach reception, not a log.** The intent carries `status`
+(`PENDING` / `SENT` / `FAILED`), `attempts`, `last_error`, `failed_at`, and the queue row shows a
+small indicator when this patient's your-turn message failed. The reason is operational, not
+cosmetic: the response to a failed your-turn message is a human walking out and calling the name. A
+failure only visible in a log is worse than no message at all, because the desk believes the patient
+was told.
+
+**Sub-question, and it should be ruled now because Phase 6 will otherwise build one global retry
+policy:** should a failed your-turn message retry? My view is **at most one retry inside about sixty
+seconds, then stop and show the badge.** A your-turn message that arrives four minutes late is worse
+than none — the patient has already been called, or has already missed the turn. A reminder is the
+opposite and should retry hard. So **retry policy is per message type**, which is a design decision
+and not a configuration detail.
+
+**Message budget — it is already counted, but at the wrong rate.**
+
+Confirmed against `docs/PRICING.md`: the per-visit table lists **`Queue / your-turn notification |
+0.25`**. It is a row of the existing four-plus-two model, not a fifth type appearing from nowhere.
+So the founder's question is answered: **already counted.**
+
+But 0.25 means one visit in four. If `startConsultation` always sends, the rate is **1.00**, and the
+message cannot bundle — it is time-critical and fires mid-visit, so it cannot ride along with the
+reminder or the prescription-plus-payment message. `PRICING.md`'s standing rule (*"every new
+outbound message type must justify why it cannot ride along with an existing one"*) is satisfied,
+but at full price:
+
+| | Unbundled | Bundled |
+|---|---|---|
+| PRICING.md as written | 4.55 | 2.55 |
+| With your-turn at 1.00 | 5.30 | **3.30** |
+
+That is **+29% per visit on the bundled figure**, and it lands on the case `PRICING.md` already
+names as thinnest — the single-doctor clinic at 37% margin. The 1,000-message base allowance covers
+roughly 390 visits at 2.55 and roughly 303 at 3.30.
+
+**So the ruling he needs to make is not "is it counted" but "is it always".** If the your-turn
+message is a per-clinic setting rather than an always-on behaviour, 0.25 survives as a blended
+average across clinics and the pricing model needs no change. If it is part of how the queue works,
+the model does. That is a commercial decision and it is his.
+
+---
 ## 5. Schema changes
 
 | Change | From |
