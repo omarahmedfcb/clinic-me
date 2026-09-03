@@ -104,6 +104,57 @@ export interface CreatePatientInput {
  * see the note on `searchPatients`.
  */
 const SIMILARITY_THRESHOLD = 0.3;
+
+/**
+ * How far below the best match a result may be and still be shown.
+ *
+ * **This is a floor on results, not a stricter match, and the distinction is the whole point.**
+ * D19 fixed `SIMILARITY_THRESHOLD` at 0.3 on the founder's reasoning that a miss creates a
+ * duplicate, and duplicates split a medical history permanently. That reasoning is untouched here:
+ * the threshold above still decides what *matches*, and nothing is excluded unless something
+ * strictly better was found for the same query.
+ *
+ * ## Why it was needed, measured rather than guessed
+ *
+ * Searching `احمد` returned five محمد patients and no أحمد at all. `احمد` and `محمد` share the
+ * trigram `حمد`, and that is the most common name pair in Egypt, so it fires on almost every
+ * search. The scores, on real seeded data:
+ *
+ * ```
+ * word_similarity(احمد, محمد) = 0.400   -- above the threshold, hence the noise
+ *      similarity(احمد, محمد) = 0.250   -- below it
+ * ```
+ *
+ * The second line is the uncomfortable one: the false positive is a direct consequence of the
+ * deliberate Phase-1 switch from `similarity` to `word_similarity`, which was itself right — a
+ * first name scored against a three-part full name returns nothing under `similarity`.
+ *
+ * Measured across every match for `احمد` in both branches:
+ *
+ * ```
+ * Arabic  true 1.000   false 0.400 - 0.600   (محمد …)
+ * Latin   true 1.000   false 0.333           (mohamed …, and emad/imad -- عماد)
+ * ```
+ *
+ * True matches sit at 1.000 and false ones at or below 0.600, **in both branches, with no
+ * overlap.** So the honest fix is the one the founder named before seeing the numbers: rank on
+ * score and cut off relative to the best, rather than raise the global threshold.
+ *
+ * ## Why relative and not absolute
+ *
+ * An absolute floor is a second threshold wearing a different hat, and it would reintroduce exactly
+ * the miss D19 forbids: a genuinely fuzzy but correct match — a misspelling, an unusual
+ * transliteration — scores 0.5, and an absolute floor of 0.7 discards the only row the receptionist
+ * was looking for. Relative means **weak matches are suppressed only when something strong exists**;
+ * when the best available is itself 0.5, everything down to 0.35 is still offered.
+ *
+ * 0.7 is chosen against the measurement: it clears the highest observed false positive (0.600)
+ * while leaving room beneath a weak-but-genuine best match.
+ *
+ * **Phone matches are exempt**, because they score zero on both name columns — a relative floor
+ * computed from name similarity would silently delete the single most reliable way to find somebody.
+ */
+const RELATIVE_FLOOR = 0.7;
 const DEFAULT_LIMIT = 20;
 
 /**
@@ -158,25 +209,32 @@ export async function searchPatients(
 
   return withTenant(ctx.tenantId, ctx.actor, async (tx) =>
     tx.$queryRaw<PatientSearchResult[]>`
-      SELECT id,
-             full_name_ar   AS "fullNameAr",
-             full_name_en   AS "fullNameEn",
-             phone_e164     AS "phoneE164",
-             date_of_birth  AS "dateOfBirth",
-             status
-        FROM patients
-       WHERE tenant_id = ${ctx.tenantId}::uuid
-         AND status <> 'MERGED'
-         AND (
-              phone_e164 ILIKE '%' || ${query} || '%'
-           OR word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')) >= ${SIMILARITY_THRESHOLD}
-           OR word_similarity(${latin}, coalesce(name_search_latin, '')) >= ${SIMILARITY_THRESHOLD}
-         )
-       ORDER BY greatest(
-                  word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')),
-                  word_similarity(${latin}, coalesce(name_search_latin, ''))
-                ) DESC,
-                full_name_ar ASC
+      WITH scored AS (
+        SELECT id,
+               full_name_ar   AS "fullNameAr",
+               full_name_en   AS "fullNameEn",
+               phone_e164     AS "phoneE164",
+               date_of_birth  AS "dateOfBirth",
+               status,
+               phone_e164 ILIKE '%' || ${query} || '%' AS phone_hit,
+               greatest(
+                 word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')),
+                 word_similarity(${latin}, coalesce(name_search_latin, ''))
+               ) AS score
+          FROM patients
+         WHERE tenant_id = ${ctx.tenantId}::uuid
+           AND status <> 'MERGED'
+           AND (
+                phone_e164 ILIKE '%' || ${query} || '%'
+             OR word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')) >= ${SIMILARITY_THRESHOLD}
+             OR word_similarity(${latin}, coalesce(name_search_latin, '')) >= ${SIMILARITY_THRESHOLD}
+           )
+      )
+      SELECT id, "fullNameAr", "fullNameEn", "phoneE164", "dateOfBirth", status
+        FROM scored
+       WHERE phone_hit
+          OR score >= ${RELATIVE_FLOOR} * (SELECT max(score) FROM scored WHERE NOT phone_hit)
+       ORDER BY score DESC, "fullNameAr" ASC
        LIMIT ${limit}
     `,
   );
