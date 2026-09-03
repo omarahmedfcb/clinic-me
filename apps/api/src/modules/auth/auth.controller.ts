@@ -214,10 +214,26 @@ export class AuthController {
     });
     if (!user) throw new UnauthorizedException("Not authenticated.");
 
+    // The clinic's currency, for every screen that renders money.
+    //
+    // It has to come from here because `CLAUDE.md` puts currency in `tenants.currency` and forbids
+    // a column or a constant that says EGP. `formatMinor()` in the web app takes the code as a
+    // parameter for exactly that reason, and until now nothing supplied it — the only callers were
+    // in the component gallery, against a hardcoded `CURRENCY = "EGP"` fixture. The services screen
+    // is the first real one, and a screen that formats a price cannot invent the currency it is in.
+    //
+    // Filtered by the tenant id from the validated token, never from anything the client sent.
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: claims.tenantId },
+      select: { currency: true },
+    });
+    if (!tenant) throw new UnauthorizedException("Not authenticated.");
+
     return {
       user,
       membershipId: claims.membershipId,
       tenantId: claims.tenantId,
+      currency: tenant.currency,
       role: claims.role,
       memberships: await listActiveMemberships(claims.sub),
 

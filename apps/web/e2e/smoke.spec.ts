@@ -11,7 +11,7 @@ import { expect, test, type ConsoleMessage, type Page } from "@playwright/test";
  */
 
 /** Every path `AppShell.tsx` routes, plus one it does not, which must still render its placeholder. */
-const ROUTES = ["/", "/day", "/queue", "/schedules", "/patients"] as const;
+const ROUTES = ["/", "/day", "/queue", "/schedules", "/services", "/patients"] as const;
 
 /**
  * No API is running, so the app's own calls fail — that is expected and is not what this asserts.

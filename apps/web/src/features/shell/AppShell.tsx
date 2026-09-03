@@ -8,6 +8,7 @@ import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
 import { QueuePage } from "../queue/QueuePage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
+import { ServicesPage } from "../services/ServicesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
 
@@ -180,6 +181,8 @@ export function AppShell() {
             <QueuePage />
           ) : path === "/schedules" ? (
             <SchedulesPage />
+          ) : path === "/services" ? (
+            <ServicesPage />
           ) : (
             <div className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8 text-center">
               <h1 className="text-lg font-semibold">{t("shell.placeholder.title")}</h1>

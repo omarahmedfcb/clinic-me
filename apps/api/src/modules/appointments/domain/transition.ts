@@ -224,6 +224,22 @@ export const ALL_STATUSES: ReadonlyArray<AppointmentStatus> = [
   "NO_SHOW",
 ];
 
+/**
+ * The statuses an appointment can be in and still be going to happen.
+ *
+ * Exported for the same reason `legalSourcesFor` is: so a caller asks the state machine rather than
+ * restating its rules. The services screen needs "how many future appointments use this service"
+ * before deactivating one (`PHASE-5-DESIGN.md` §2.3), and the honest answer excludes the ones that
+ * are already cancelled, completed or marked absent — a warning that counts three cancellations as
+ * three upcoming visits is worse than no warning, because it makes an admin hesitate over nothing.
+ *
+ * Derived by subtracting the terminal set rather than typed out, so a fourth terminal status added
+ * to §9 leaves here without anyone having to remember this line exists.
+ */
+export const LIVE_STATUSES: ReadonlyArray<AppointmentStatus> = ALL_STATUSES.filter(
+  (status) => !TERMINAL.has(status),
+);
+
 export const ALL_EVENTS: ReadonlyArray<AppointmentEvent> = [
   "CONFIRM",
   "ARRIVE",
