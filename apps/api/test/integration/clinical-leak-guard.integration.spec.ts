@@ -191,6 +191,8 @@ describe("no reception-facing endpoint returns clinical content", () => {
       { name: "patient search", path: `/patients?q=${encodeURIComponent("مريض")}` },
       { name: "the patient profile", path: `/patients/${patientId}` },
       { name: "visit history metadata", path: `/patients/${patientId}/visits` },
+      { name: "appointment history", path: `/patients/${patientId}/appointments` },
+      { name: "the outstanding balance", path: `/patients/${patientId}/balance` },
       { name: "the insurance block", path: `/patients/${patientId}/insurance` },
       { name: "the appointment detail panel", path: `/appointments/${appointmentId}/detail` },
       { name: "the transfer list", path: `/transfers?openOnly=false` },
