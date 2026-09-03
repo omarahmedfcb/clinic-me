@@ -104,6 +104,17 @@ export async function seedClinical(
 
   const appointments = generateAppointments(clinic, staff, rng, patients, referenceDate);
 
+  // Every appointment booked through this system from now on carries the price reception quoted
+  // (PHASE-4.md §5). The seed describes a clinic that books through this system, so leaving the
+  // column NULL here would render "not recorded" across a review build on rows that, in the
+  // fiction the seed is telling, were quoted at the desk like any other.
+  //
+  // Deterministic: the price comes from the blueprint via the service the generator already chose,
+  // not from a second draw on the RNG and not from the clock.
+  const quotedPriceByServiceId = new Map(
+    staff.serviceIds.map((serviceId, index) => [serviceId, staff.servicePrices[index]!]),
+  );
+
   await inChunks(appointments, tenantId, actor, async (tx, batch) => {
     await tx.appointment.createMany({
       data: batch.map((appointment) =>
@@ -112,6 +123,7 @@ export async function seedClinical(
           patientId: appointment.patientId,
           doctorId: appointment.doctorId,
           serviceId: appointment.serviceId,
+          quotedPriceMinor: quotedPriceByServiceId.get(appointment.serviceId) ?? null,
           scheduledStart: appointment.scheduledStart,
           scheduledEnd: appointment.scheduledEnd,
           status: appointment.status,
