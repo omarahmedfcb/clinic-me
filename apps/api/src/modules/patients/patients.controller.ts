@@ -20,6 +20,8 @@ import { CreatePatientDto, SearchPatientsDto, UpdatePatientDto } from "./patient
 import {
   createPatient,
   getPatient,
+  getOutstandingBalance,
+  listAppointmentHistory,
   listVisitHistory,
   searchPatients,
   updatePatient,
@@ -133,5 +135,38 @@ export class PatientsController {
     const patient = await getPatient(caller, id);
     if (patient === null) throw new NotFoundException("Patient not found.");
     return listVisitHistory(caller, id);
+  }
+
+  /**
+   * Appointment history — scheduling facts, never clinical ones.
+   *
+   * `patients.write` rather than `visits.readIndex`: an appointment is a scheduling record and
+   * reception owns it. Deliberately **not** the same list as `/visits` — a cancelled or no-showed
+   * appointment produces no visit and would vanish there, while being exactly what reception needs
+   * when a patient says "but I came last Tuesday".
+   */
+  @Get(":id/appointments")
+  @RequirePermission("patients.write")
+  async appointments(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    const caller = this.caller(request);
+    const patient = await getPatient(caller, id);
+    if (patient === null) throw new NotFoundException("Patient not found.");
+    return listAppointmentHistory(caller, id);
+  }
+
+  /**
+   * Outstanding balance, read from the generated column and never recomputed (D7).
+   *
+   * Fetched behind the patient lookup so an unknown or other-tenant id is 404 rather than a
+   * confident `0` — "this patient owes nothing" is a statement about a patient the caller may not
+   * be entitled to know exists.
+   */
+  @Get(":id/balance")
+  @RequirePermission("patients.write")
+  async balance(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    const caller = this.caller(request);
+    const patient = await getPatient(caller, id);
+    if (patient === null) throw new NotFoundException("Patient not found.");
+    return getOutstandingBalance(caller, id);
   }
 }

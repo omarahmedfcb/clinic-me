@@ -72,6 +72,37 @@ export interface PatientProfile extends PatientSearchResult {
   createdAt: Date;
 }
 
+/**
+ * What this patient still owes, in integer minor units.
+ *
+ * **`remainingMinor` is read, never recomputed** — D7. It is
+ * `GENERATED ALWAYS AS (amount_due_minor - amount_paid_minor) STORED`, and a service that performs
+ * the same subtraction is precisely the drift D7 exists to prevent: it would agree with the column
+ * on every test and diverge in production the first time a payment row is adjusted by anything that
+ * is not this code path. The column is the answer; this only sums it.
+ *
+ * `outstandingMinor` is `0` for a patient with nothing owed **and** for a patient with no payment
+ * rows at all — those are genuinely the same answer to "what is owed". `paymentCount` is returned
+ * beside it so a screen can tell "nothing owed" from "nothing recorded yet", which is a different
+ * question and the one Phase 4 will care about.
+ */
+export interface OutstandingBalance {
+  outstandingMinor: number;
+  /** How many payment rows exist at all. Zero means nothing has ever been billed. */
+  paymentCount: number;
+}
+
+/** One row of the appointment history — scheduling facts, never clinical ones. */
+export interface AppointmentHistoryEntry {
+  id: string;
+  scheduledStart: Date;
+  status: string;
+  source: string;
+  doctorId: string;
+  doctorName: string | null;
+  serviceName: string | null;
+}
+
 /** Visit metadata only. Deliberately no clinical fields — see the note on this module. */
 export interface VisitHistoryEntry {
   id: string;
@@ -444,4 +475,69 @@ export async function listVisitHistory(ctx: CallerContext, patientId: string): P
        ORDER BY v.created_at DESC
     `,
   );
+}
+
+/**
+ * Every appointment this patient has had or has coming, newest first.
+ *
+ * **Scheduling facts only, and it must never grow clinical ones.** `complaint_summary` and
+ * `booking_notes` are deliberately absent even though they sit on `appointments`: a complaint is
+ * something the patient said about their body, and this endpoint is `patients.write` — reachable by
+ * reception. `clinical-leak-guard.integration.spec.ts` sweeps it for exactly that reason.
+ *
+ * Distinct from `listVisitHistory()`, which is the *visits* a doctor recorded. An appointment that
+ * was cancelled or no-showed has no visit and would vanish from that list, while being precisely
+ * what reception needs to see when a patient says "but I came last Tuesday".
+ */
+export async function listAppointmentHistory(
+  ctx: CallerContext,
+  patientId: string,
+): Promise<AppointmentHistoryEntry[]> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) =>
+    tx.$queryRaw<AppointmentHistoryEntry[]>`
+      SELECT a.id,
+             a.scheduled_start AS "scheduledStart",
+             a.status::text    AS status,
+             a.source::text    AS source,
+             a.doctor_id       AS "doctorId",
+             u.full_name       AS "doctorName",
+             s.name_ar         AS "serviceName"
+        FROM appointments a
+        LEFT JOIN doctors d     ON d.id = a.doctor_id
+        LEFT JOIN memberships m ON m.id = d.membership_id
+        LEFT JOIN users u       ON u.id = m.user_id
+        LEFT JOIN services s    ON s.id = a.service_id
+       WHERE a.tenant_id = ${ctx.tenantId}::uuid
+         AND a.patient_id = ${patientId}::uuid
+       ORDER BY a.scheduled_start DESC
+    `,
+  );
+}
+
+/**
+ * What the patient still owes.
+ *
+ * The sum is done by Postgres over the generated column. Nothing here subtracts anything — see the
+ * note on `OutstandingBalance` and D7.
+ */
+export async function getOutstandingBalance(
+  ctx: CallerContext,
+  patientId: string,
+): Promise<OutstandingBalance> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    const rows = await tx.$queryRaw<{ outstandingMinor: bigint | null; paymentCount: bigint }[]>`
+      SELECT coalesce(sum(remaining_minor), 0) AS "outstandingMinor",
+             count(*)                          AS "paymentCount"
+        FROM payments
+       WHERE tenant_id = ${ctx.tenantId}::uuid
+         AND patient_id = ${patientId}::uuid
+    `;
+    const row = rows[0];
+    // `sum()` and `count()` come back as bigint; Number is safe here because minor units of an
+    // Egyptian clinic's unpaid balance cannot approach 2^53.
+    return {
+      outstandingMinor: Number(row?.outstandingMinor ?? 0),
+      paymentCount: Number(row?.paymentCount ?? 0),
+    };
+  });
 }

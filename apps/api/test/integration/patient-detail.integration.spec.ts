@@ -479,4 +479,127 @@ describe("patient detail — Q18", () => {
       }
     });
   });
+
+  /**
+   * Q18: **outstanding balance is read from `remaining_minor`, never recomputed.**
+   *
+   * `PHASE-3.md` asks for this to be proven the way this project proves guards: change
+   * `amount_paid_minor` directly and confirm the figure moves with the generated column. A service
+   * doing its own `due - paid` would pass every ordinary test and drift the first time a payment is
+   * adjusted by anything that is not that code path, which is the whole of D7.
+   */
+  describe("outstanding balance", () => {
+    const payFor = async (appointmentId: string, due: number, paid: number): Promise<string> => {
+      const id = randomUUID();
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.payment.create({
+          data: injected({
+            id,
+            patientId,
+            appointmentId,
+            servicePriceMinor: due,
+            amountDueMinor: due,
+            amountPaidMinor: paid,
+            method: "CASH",
+            status: paid >= due ? "PAID" : "PARTIAL",
+          }),
+        }),
+      );
+      return id;
+    };
+
+    const balance = async (): Promise<Record<string, unknown>> =>
+      (await api("GET", `/patients/${patientId}/balance`, receptionToken)).json;
+
+    test("no payment rows reads as nothing owed, and says so is distinguishable", async () => {
+      const before = await balance();
+      // Zero owed and zero recorded are the same answer to "what is owed" and different answers to
+      // "has anything been billed" -- hence paymentCount beside it.
+      expect(before).toEqual({ outstandingMinor: 0, paymentCount: 0 });
+    });
+
+    test("it sums remaining_minor, and moves when amount_paid_minor is changed underneath it", async () => {
+      const paymentId = await payFor(appointmentId, 30000, 10000);
+
+      // 30000 due, 10000 paid -> the generated column is 20000.
+      expect(await balance()).toEqual({ outstandingMinor: 20000, paymentCount: 1 });
+
+      // The proof. Nothing in the API is told about this; the column recomputes itself.
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.payment.update({ where: { id: paymentId }, data: { amountPaidMinor: 25000 } }),
+      );
+
+      expect(await balance()).toEqual({ outstandingMinor: 5000, paymentCount: 1 });
+
+      // And to zero, so a fully-paid patient is not left showing a stale figure.
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.payment.update({ where: { id: paymentId }, data: { amountPaidMinor: 30000 } }),
+      );
+      expect(await balance()).toEqual({ outstandingMinor: 0, paymentCount: 1 });
+    });
+
+    test("another tenant's patient is 404, not a confident zero", async () => {
+      // "This patient owes nothing" is a statement about a patient the caller may not be entitled
+      // to know exists.
+      const other = await seedClinic();
+      try {
+        const reply = await api("GET", `/patients/${other.patientId}/balance`, receptionToken);
+        expect(reply.status).toBe(404);
+      } finally {
+        await teardownClinic(other);
+      }
+    });
+  });
+
+  /** Q18: appointment history — scheduling facts, and deliberately not the visits list. */
+  describe("appointment history", () => {
+    test("it lists the patient's appointments, so the leak sweep over it is not vacuous", async () => {
+      const reply = await api("GET", `/patients/${patientId}/appointments`, receptionToken);
+      expect(reply.status).toBe(200);
+      const rows = reply.json as unknown as { id: string; status: string }[];
+      expect(Array.isArray(rows) ? rows.length : 0).toBeGreaterThan(0);
+      expect(rows.some((row) => row.id === appointmentId)).toBe(true);
+    });
+
+    test("it carries no clinical content, including the complaint the patient gave", async () => {
+      // complaint_summary sits on `appointments` and is reachable by reception at this route, so
+      // its absence is a choice this test holds in place rather than an accident of the schema.
+      const reply = await api("GET", `/patients/${patientId}/appointments`, receptionToken);
+      for (const secret of [DIAGNOSIS, DOCTOR_NOTES, EXAMINATION, "صداع"]) {
+        expect(reply.text).not.toContain(secret);
+      }
+    });
+
+    test("it shows a cancelled appointment, which the visits list cannot", async () => {
+      // The reason this is not just /visits: a cancelled appointment produces no visit and would
+      // vanish there, while being exactly what reception needs when a patient says "but I came".
+      const cancelledId = randomUUID();
+      const start = new Date("2026-07-14T09:00:00Z");
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.appointment.create({
+          data: injected({
+            id: cancelledId,
+            patientId,
+            doctorId: clinic.doctorId,
+            serviceId: clinic.serviceId,
+            scheduledStart: start,
+            scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+            status: "CANCELLED",
+            source: "RECEPTION",
+            cancellationReason: "المريض اعتذر",
+            createdBy: clinic.userId,
+            updatedBy: clinic.userId,
+          }),
+        }),
+      );
+
+      const appointments = (await api("GET", `/patients/${patientId}/appointments`, receptionToken))
+        .json as unknown as { id: string }[];
+      expect(appointments.some((row) => row.id === cancelledId)).toBe(true);
+
+      const visits = (await api("GET", `/patients/${patientId}/visits`, receptionToken))
+        .json as unknown as { id: string }[];
+      expect(visits.some((row) => row.id === cancelledId)).toBe(false);
+    });
+  });
 });
