@@ -114,25 +114,34 @@ export function BookAppointmentDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <TextInput
-              label={t("booking.patient")}
-              hint={t("booking.patient.hint")}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void search();
-                }
-              }}
-            />
+        {/*
+          Hidden once a patient is chosen. The selected-patient card below already carries a
+          "change" action; showing both at once made the dialog read as though nothing had been
+          selected, because the search box is the loudest thing on the screen and kept its meaning
+          after it had stopped being true. "change" restores this, with the previous query and
+          results intact, so a mis-click costs one tap rather than retyping a name.
+        */}
+        {patient === null && (
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <TextInput
+                label={t("booking.patient")}
+                hint={t("booking.patient.hint")}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void search();
+                  }
+                }}
+              />
+            </div>
+            <Button size="sm" onClick={() => void search()}>
+              {t("booking.search")}
+            </Button>
           </div>
-          <Button size="sm" onClick={() => void search()}>
-            {t("booking.search")}
-          </Button>
-        </div>
+        )}
 
         {patient === null ? (
           <ul className="flex flex-col gap-1">
