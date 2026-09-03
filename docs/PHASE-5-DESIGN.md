@@ -559,6 +559,32 @@ Recorded in `docs/PHASE-4.md` Q20 so that Phase 6 builds a per-type policy rathe
 the distinction after building one global one.
 ---
 
+## 7b. Carried into Phase 5 by ruling, and not part of this design
+
+**A week or month calendar for reception — added 2026-09-03**, after the founder reversed his own
+same-day deferral of it. His reason is the requirement: *"a patient calls asking 'when is my
+appointment next week' and the day view makes that a hunt."*
+
+It is recorded here rather than designed here, because nothing about it has been designed. What is
+settled is only that it is Phase 5 scope and that the question it must answer is a **range** query —
+"this patient's appointments over the next fortnight" — which is precisely what a day view cannot
+answer at a cost the person on the telephone will wait for.
+
+Two notes for whoever scopes it, both facts rather than opinions:
+
+- **`ARCHITECTURE.md` §18 cut it, and that row is now struck** with the reversal recorded beside it.
+  Its original reason — *"reception works one day at a time"* — is the belief that was overturned.
+- **The slot engine is untouched by it.** `modules/appointments/domain/` already computes a day at a
+  time from pure inputs, and a week view is a different arrangement of the same reads, not a new
+  engine. Anything that pushes I/O into that directory to serve a calendar is the wrong design, per
+  the purity rule in `CLAUDE.md`.
+
+This does **not** reopen ruling 1's phasing. Phase 5 was already the largest phase in the project —
+section 6.3 — and this makes it larger, which is an argument for scoping it honestly rather than an
+argument against the ruling.
+
+---
+
 ## 8. Where the rest of this lives
 
 - **`docs/PHASE-4.md` Q19** — payments can be recorded against an appointment at any time, and

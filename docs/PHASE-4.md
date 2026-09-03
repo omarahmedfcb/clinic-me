@@ -1000,21 +1000,34 @@ write paths, because that is what it exists to make self-proving.
 
 ### Deferred by ruling, not by omission
 
-**A week or month calendar — deferred indefinitely, 2026-09-03.** The founder's words: *"not now.
-Reception works one day at a time, and a week view is a convenience rather than a gap. Revisit if a
-pilot clinic asks for it."*
+**A week or month calendar — scoped into Phase 5, 2026-09-03.** The founder ruled it out that
+morning and reversed himself the same day, about his own decision rather than anyone else's:
 
-This is recorded because the deferral was previously invisible in the wrong direction. It was never
-in any phase document; `ARCHITECTURE.md` §18 cuts it by name — *"Week/month calendar | Reception
-works one day at a time. Day view plus a date picker is enough."* — but the sidebar carried a
-**المواعيد** item badged "قريبًا", which is a promise nobody made and which reception would keep
-clicking. The nav item is removed rather than left as a badge; the deferral lives here, where it
-cannot be mistaken for something scheduled.
+> *"Removing المواعيد from the sidebar was my call and it was wrong. A week or month calendar is a
+> real gap for reception, not a convenience — a patient calls asking 'when is my appointment next
+> week' and the day view makes that a hunt. Put it back as 'قريبًا' and scope it into Phase 5. It's
+> deferred, not cancelled, and the badge was honest."*
 
-The same ruling removed **التقارير**. `ARCHITECTURE.md` §18 cuts the reports screen — *"Three
-dashboard numbers answer 90% of what a small clinic asks. Reports are a month-four feature."* — and
-`PHASE-3.md` records that `reports.financial` is a capability no route, service or DTO reads.
-Nothing scheduled it in any phase.
+Both halves of that are recorded because the second is the one that generalises. **The test for a
+"قريبًا" badge is not whether the screen exists; it is whether the work is deferred or cancelled.**
+A badge on deferred work tells a user the gap is known, and removing it hides a commitment rather
+than an empty promise. A badge on cancelled work promises something nobody plans to build. The first
+statement of the rule — *"a permanent 'coming soon' that nothing is scheduled to deliver is a promise
+nobody made"* — is true only of the second case.
+
+The concrete requirement, so Phase 5's scope does not have to re-derive it: **reception must be able
+to answer "when is my appointment next week" without hunting day by day.** That is a question about a
+range, and the day view cannot answer it at any cost the person on the phone will wait for.
+
+**`ARCHITECTURE.md` §18 now argues the wrong way and is annotated in place** rather than edited
+silently — it cuts the week/month calendar with the reason *"reception works one day at a time"*,
+which is the belief this ruling overturned. Left unqualified, it is exactly the sentence that would
+re-cut the feature in six weeks.
+
+**التقارير stays out, and the distinction is the point.** `ARCHITECTURE.md` §18 cuts the reports
+screen — *"Three dashboard numbers answer 90% of what a small clinic asks. Reports are a month-four
+feature."* — and `PHASE-3.md` records that `reports.financial` is a capability no route, service or
+DTO reads. That is a rejected *need*, not a deferred build, so its badge was the dishonest kind.
 
 **المدفوعات stays**, because payments genuinely are Phase 5 by ruling 1 of `PHASE-5-DESIGN.md` §7,
 and **الزيارات stays**, because the visit detail screen is this phase.
