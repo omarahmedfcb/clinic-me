@@ -121,9 +121,13 @@ export async function seedClinical(
           cancellationReason: appointment.cancellationReason,
           createdBy: receptionUserId,
           updatedBy: receptionUserId,
-          arrivedAt: appointment.status === "COMPLETED" ? appointment.scheduledStart : null,
-          consultationStartedAt: appointment.status === "COMPLETED" ? appointment.scheduledStart : null,
-          consultationEndedAt: appointment.status === "COMPLETED" ? appointment.scheduledEnd : null,
+          // Taken from the generator, not re-derived from the status here. Deriving them in this
+          // file is what confined the queue timestamps to COMPLETED: a status this writer had no
+          // rule for got three nulls, and `waitedMs` on the board is computed from `arrivedAt`.
+          arrivedAt: appointment.arrivedAt,
+          waitingStartedAt: appointment.waitingStartedAt,
+          consultationStartedAt: appointment.consultationStartedAt,
+          consultationEndedAt: appointment.consultationEndedAt,
         }),
       ),
     });
