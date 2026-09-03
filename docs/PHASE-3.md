@@ -986,12 +986,30 @@ moved (Q2). Every endpoint returns **404, not 403**, for a cross-tenant id.
       editor, the queue screen has no doctor picker to hide (Q11 groups all doctors on purpose for
       reception), so there is no UI half to this: the whole fix is server-side, and the pattern to
       copy is `resolveWritableDoctor()` in `schedules.service.ts:99`
-- [ ] Seed produces a reviewable queue for both tenants, **with different counts per tenant**,
-      including a walk-in and a past-grace no-show candidate — **checked and actively false as of
-      2026-08-31.** `prisma/seed/generate.ts` emits only `CONFIRMED`, `COMPLETED`, `CANCELLED` and
-      `NO_SHOW`; no `ARRIVED`, `WAITING` or `IN_CONSULTATION` is ever written, so a freshly seeded
-      queue screen is empty. Left unticked and stated, because this is the box a visual review of
-      the queue depends on
+- [x] Seed produces a reviewable queue for both tenants, **with different counts per tenant**,
+      including a walk-in and a past-grace no-show candidate.
+
+      ~~Checked and actively false as of 2026-08-31.~~ **Fixed 2026-09-03.** The cause was one line
+      — `const isPast = scheduledEnd < referenceDate`: binary, past or future, with nothing
+      representing the reference *moment*. So `ARRIVED`, `WAITING` and `IN_CONSULTATION` were never
+      written by any seed, in any tenant, ever.
+
+      A second cause was assumed and checked before being acted on: that the window would not cover
+      today. It does — appointments span 2026-06-01 to 2026-09-13, and today already had seven rows,
+      all `BOOKED`/`CONFIRMED` because today sits on the future side of a 25 August reference.
+      Moving the window would have left the board just as dead.
+
+      Three bands now, on the reference day only; other days keep the original two-band behaviour,
+      since a live queue last Tuesday would be nonsense. The past-grace no-show candidate is
+      **guaranteed rather than rolled for** — one doctor works mornings, so a 14% weight lands on
+      zero often enough that the list would be reviewable on some seeds and empty on others, and a
+      fixture that is *usually* present is worse than one that never is.
+
+      Verified against a real database rather than in unit tests alone: `clinic_os_review` re-seeded
+      with today as the reference, and `GET /queue/today` returns 11 entries — `WAITING 2,
+      IN_CONSULTATION 1, ARRIVED 2, CONFIRMED 4, BOOKED 2` — with 5 rows carrying a real waited
+      time, 1 overdue no-show candidate, 5 walk-ins, and different counts per tenant. Determinism
+      preserved: `seed-queue-states.spec.ts` asserts the same reference yields the same statuses
 - [x] Arabic and English complete — enforced by the completeness test. `web-locale.spec.ts:214`
       "English is complete, because the toggle is reachable from every screen"; green in the
       541-test unit run of 1 September 2026
@@ -1075,8 +1093,6 @@ what he wants to see when transfers land, and both are written as the harder hal
 - [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
       ruling, not a first cut. **Unticked deliberately: the screen does not exist yet**, so there is
       nothing to have got right or wrong
-- [ ] **No editing, no clinical content, no attachments on the screen** — the tight scope is the
-      ruling, not a first cut
 - [x] **A rejected transfer notifies reception explicitly** — founder, 2026-09-01: *"a rejection
       that silently reverts is how a patient gets forgotten in a waiting room."* `LAPSED` — the
       appointment ended while the request was still open — notifies on the same path, for the same
