@@ -1106,6 +1106,62 @@ changes — unlike `name_search_ar`, which Postgres recomputes because it is `GE
 through `withTenant()` per tenant rather than connecting as the migration superuser, and leaves an
 audit row per changed patient attributed to the system actor.
 
+#### The two GIN trigram indexes are not used by the search query — measured 2026-09-03
+
+`prisma/sql/10-patient-bilingual-names.sql` creates `patients_name_search_ar_trgm_idx` and
+`patients_name_search_latin_trgm_idx`, both `USING gin (… gin_trgm_ops)`. **Neither can be used by
+`searchPatients()` as written, so "we have a trigram index" must not be read as a performance
+guarantee.**
+
+Two independent causes, each proven with `EXPLAIN` under `enable_seqscan = off` — which prices a
+sequential scan at ten billion, so a planner that *could* use the index would:
+
+| Query form | Plan |
+|---|---|
+| `word_similarity(q, coalesce(col,'')) >= 0.3` — what the code does | **Seq Scan**, even at cost 1e10 |
+| `q <% col` — the operator form | **Bitmap Index Scan** on the trigram index |
+| `q <% coalesce(col,'')` — operator, but column wrapped | **Seq Scan** |
+
+**The operator is what determines whether the index is used**, and wrapping the column in
+`coalesce()` defeats it independently. A function call is opaque to the index; only `%` (similarity)
+and `<%` (word_similarity) have GIN trigram operator classes. Anyone adding a similarity query later
+needs both facts, which is why they are recorded here rather than left in a commit message.
+
+**No measured cost today** — 200 seeded patients, where the planner would choose a sequential scan
+regardless — so this is a latent cost, not a bug to rush. But note the trap in the obvious fix:
+**`<%` takes its threshold from `pg_trgm.word_similarity_threshold`, a session GUC defaulting to
+0.6, not from a literal in the query.** Moving to the operator therefore moves the threshold into
+session state, which on a pooled connection is the same class of hazard as `app.current_tenant_id`:
+it would have to be set transaction-locally by `withTenant()`, and a connection that missed it would
+silently search at 0.6 instead of D19's 0.3 — a stricter match, failing closed into exactly the
+missed-patient duplicate this decision exists to prevent. That is a schema-level change and deserves
+its own numbered ruling rather than a quiet refactor.
+
+#### The 0.7 relative floor was tuned on 200 synthetic names — re-measure on real data
+
+`RELATIVE_FLOOR = 0.7` in `patients.service.ts` suppresses any match scoring below 70% of the best
+match for that query. It exists because `احمد` returned five محمد patients and no أحمد
+(`word_similarity(احمد, محمد) = 0.400`, above the 0.3 threshold), and the value was chosen against a
+measured separation: true matches at **1.000**, false ones at **0.400–0.600** in the Arabic branch
+and **0.333** in the Latin one, with no overlap in either.
+
+**That measurement was taken against `clinic_os_review`: 200 generated patients drawn from a fixed
+list of Egyptian names.** It is not real clinic data, and the gap it relies on may be narrower in
+practice — a real register carries misspellings, inconsistent transliterations, compound names and
+near-duplicate rows that a generator does not produce, any of which could put a *genuine* match
+below 70% of another genuine match.
+
+**Re-measure against the pilot clinic's real patients before the register passes a few thousand
+rows, and record the numbers here.** Written down because a threshold tuned on synthetic data is a
+number nobody revisits unless a document tells them to — and the failure mode is silent, since a
+suppressed true match looks exactly like a patient who was never registered, which is the thing this
+decision records as creating duplicates.
+
+What to measure, so the re-run is comparable: for a sample of real first names, the score
+distribution of true matches against false ones **in both branches**, and whether any true match
+falls below `0.7 × best`. If the distributions overlap, the answer is not a different floor — it is
+that raw trigram similarity is the wrong tool for short names, and that needs its own ruling.
+
 ---
 
 ## D20 — Interface language and document language are different settings
