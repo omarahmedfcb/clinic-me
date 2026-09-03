@@ -31,6 +31,12 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.today", path: "/day" },
+  // A week or month calendar. Badged "قريبًا" and deliberately kept: the founder removed this on
+  // 2026-09-03 and reversed himself the same day — "a week or month calendar is a real gap for
+  // reception, not a convenience. A patient calls asking 'when is my appointment next week' and the
+  // day view makes that a hunt. It's deferred, not cancelled, and the badge was honest." Scoped
+  // into Phase 5. The badge stays for deferred work; it comes off only for cancelled work.
+  { key: "shell.nav.appointments", capability: "appointments.write" },
   { key: "shell.nav.queue", capability: "appointments.queueActions", path: "/queue" },
   { key: "shell.nav.patients", capability: "patients.browse", path: "/patients" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).

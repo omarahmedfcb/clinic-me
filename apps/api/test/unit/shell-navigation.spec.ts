@@ -75,14 +75,19 @@ describe("sidebar sections follow the permission matrix", () => {
 
   test("no section is a permanent coming-soon: every item either has a path or is genuinely next", () => {
     // The founder's rule, 2026-09-03: "a permanent 'coming soon' that nothing is scheduled to
-    // deliver is a promise nobody made -- and reception will keep clicking it." The two items cut
-    // from the pilot in ARCHITECTURE.md §18 -- the week/month calendar and the reports screen --
-    // were removed from the sidebar rather than left as badges. This pins that, so a later change
-    // cannot quietly reintroduce a section with nothing behind it.
+    // deliver is a promise nobody made -- and reception will keep clicking it." He reversed half of
+    // it the same day, and the reversal is the more useful form of the rule: the badge is honest
+    // for work that is **deferred** and dishonest only for work that is **cancelled**.
+    //
+    // So the reports screen stays out -- ARCHITECTURE.md §18 rejected the need -- while the
+    // appointments calendar came back, because the need is real and is now Phase 5. Every entry
+    // below carries which of the two it is; an item with neither a path nor a reason is the thing
+    // this test exists to catch.
     const unbuilt = NAV_ITEMS.filter((item) => item.path === undefined).map((item) => item.key);
     expect(unbuilt).toEqual([
-      "shell.nav.visits", // Phase 4, the visit detail screen
-      "shell.nav.payments", // Phase 5, with charges and settlement
+      "shell.nav.appointments", // deferred: week/month calendar, scoped into Phase 5
+      "shell.nav.visits", // deferred: Phase 4, the visit detail screen
+      "shell.nav.payments", // deferred: Phase 5, with charges and settlement
       "shell.nav.users", // cut from the pilot; awaiting the founder's word
       "shell.nav.settings", // cut from the pilot; awaiting the founder's word
     ]);
