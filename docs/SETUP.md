@@ -93,7 +93,7 @@ Read by the API, the Prisma CLI, and the test suite. Copy from its own example:
 cp apps/api/.env.example apps/api/.env
 ```
 
-Then fill in all five variables. **`<secret 1>` must be byte-identical to `POSTGRES_PASSWORD` in the root `.env`**, and `<secret 2>` must be the same in both places it appears:
+Then fill in all six variables. **`<secret 1>` must be byte-identical to `POSTGRES_PASSWORD` in the root `.env`**, and `<secret 2>` must be the same in both places it appears:
 
 ```ini
 DATABASE_URL="postgresql://clinic_os:<secret 1>@localhost:5432/clinic_os_dev?schema=public"
@@ -102,7 +102,21 @@ TEST_DATABASE_URL="postgresql://clinic_os:<secret 1>@localhost:5432/clinic_os_te
 TEST_APP_DATABASE_URL="postgresql://clinic_os_app:<secret 2>@localhost:5432/clinic_os_test?schema=public"
 JWT_SECRET="<the 48-byte secret>"
 SLOT_TOKEN_SECRET="<a second 48-byte secret>"
+ATTACHMENTS_STORAGE_ROOT="<an absolute path outside this repository>"
 ```
+
+`ATTACHMENTS_STORAGE_ROOT` is not a secret, and it is the one variable here that is a **path rather
+than a credential**. It has no default on purpose (`PHASE-4.md` Q11): the API refuses to start
+without it, because every plausible default fails silently — `./uploads` ends up committed by a
+later `git add -A`, and a temp directory is emptied on reboot, taking patient scans with it. On
+Windows use a full path such as `C:/clinic-os-attachments`; on macOS or Linux, `~/clinic-os-attachments`
+expanded to its absolute form. **A relative path is refused at startup**, because it would resolve
+against whatever directory the process happened to start in. The directory is created for you if it
+does not exist; what cannot be created for you is a *sensible location*, which is why you choose it.
+
+Keep it outside the repository. That is not tidiness: `apps/web` is served as static files in a
+real deployment, and a storage root inside a served directory would put doctor-only patient scans
+behind a plain URL, defeating the gate the API puts in front of them.
 
 Leave `SHADOW_DATABASE_URL` commented out. You only need it if the migration role lacks `CREATEDB`, which is not the case here.
 
@@ -115,6 +129,8 @@ Which secret goes where:
 | **3** | root `.env` as `REDIS_PASSWORD` | Redis. Nothing in Phase 1 reads it yet |
 | **4** | `apps/api/.env` as `JWT_SECRET` | Access-token signing |
 | **5** | `apps/api/.env` as `SLOT_TOKEN_SECRET` | Signing appointment slot tokens. Minimum 32 characters; the API refuses to mint or verify one without it |
+
+(`ATTACHMENTS_STORAGE_ROOT` is deliberately absent from that table — it is a location, not a secret, and nothing is weakened by sharing its value.)
 
 Secret 1 and secret 2 must be **different from each other** — that separation is the entire point of the two roles (`CLAUDE.md`: the app connects as `clinic_os_app`, never as the `DATABASE_URL` superuser, because a superuser bypasses every RLS policy).
 
