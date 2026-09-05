@@ -216,7 +216,7 @@ Phase 1 is complete when **all** of these are true. Not most.
 - [x] `npm test` passes with zero skipped tests — **228 unit + 113 integration, 0 skipped.** The auth, permissions and audit specs the earlier note said did not exist now do. Both suites also pass with `.env` stripped (`npm run test:no-dotenv`, `npm run test:integration:no-dotenv`), which is what proves they do not depend on a file CI does not have.
 - [x] CI green on `develop` — workflow written (`.github/workflows/ci.yml`) and running on GitHub Actions against the real repo. **The earlier claim here that the pipeline had been "verified locally (env-vars-only, no `.env`, matching CI exactly)" was not accurate and has been removed.** That local verification still had `apps/api/.env` loaded via `dotenv/config` in `test/integration/setup-env.ts`, so it could not have caught a variable the workflow fails to set — and it didn't: the first three Actions runs failed on exactly that class of gap (an incomplete lockfile, then a missing `JWT_SECRET`). The claim is now a command rather than an assertion: `npm run test:integration:no-dotenv` (`apps/api/scripts/run-without-dotenv.mjs`) strips every `.env`-declared variable from the environment, blocks `dotenv` from loading the file at all, and puts back only the variables `ci.yml` provides. It reproduced the `JWT_SECRET` failure locally, identically to CI. Run it before pushing a change that touches environment handling.
   **Closed 2026-08-27.** CI has been green on every merge to `develop`, and since 2026-08-25 it runs on *every* branch push, not only `develop` — the earlier trigger could only report after the shared branch already carried a change, which is a report rather than a gate. It now also runs `npm run seed` against a real migrated database as its last step, after a migration broke the seed and nothing noticed for a day.
-- [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names — 45 of them (22.5%) also carrying an English name, the rest NULL, which is the ratio a real Egyptian clinic has — 1,224 appointments over three months of history plus two upcoming weeks, 730 visits and 730 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
+- [x] Seed produces 2 tenants with realistic Arabic data — `npm run seed` (`apps/api/prisma/seed/`). Two clinics, 7 staff across OWNER/ADMIN/DOCTOR/RECEPTIONIST, 200 patients with Egyptian Arabic names — 45 of them (22.5%) also carrying an English name, the rest NULL, which is the ratio a real Egyptian clinic has — 1,234 appointments over three months of history plus two upcoming weeks, 736 visits and 736 payments. Every tenant-scoped row is written through `withTenant()` as the seeded system actor — there is no seed-only bypass, and none was needed. Re-runnable (it detects existing clinics and stops). One doctor holds memberships in both clinics, which is what the tenant-switcher item below needs.
 
   **On the counts, and on "deterministic".** This line read 731 visits and payments until 2026-08-25.
   A first correction that day changed it to 720 and explained it as a figure that had drifted at some
@@ -240,6 +240,14 @@ Phase 1 is complete when **all** of these are true. Not most.
   working as intended, not a regression: any change to what is generated, or to the order it is
   generated in, moves these numbers. **Re-measure them in the same commit rather than carrying the
   previous figure forward** — carrying it forward is how this line came to claim 731 for months.
+
+  It happened again on 2026-09-03, and the rule above is what made it cheap. Adding a seeded
+  `CONSULTATION` service — one line in the blueprint, to close the gap where a live enum value had
+  no rows exercising it — changed the modulus of the per-appointment service draw, and with it the
+  durations that decide where a doctor's shift runs out. Appointments moved **1,224 → 1,234**,
+  visits and payments **730 → 736**, `audit_logs` **5,469 → 5,527**. No appointment logic changed.
+  Re-measured against two independently seeded throwaway databases whose content digests were
+  identical, so the new numbers are deterministic in the same way the old ones were.
 
   Determinism means the *shape* of the world — how many appointments, on which days, in which state,
   for which patient and doctor — not byte-identical databases. Row ids are UUIDv7 (D6), which encodes

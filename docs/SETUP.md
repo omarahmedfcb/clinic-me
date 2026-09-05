@@ -283,7 +283,7 @@ Two things it deliberately gives you:
 - **Two clinics, not one.** Cross-tenant isolation is the rule the system is built on, and with a single clinic a broken tenant filter looks identical to a working one — every query returns the right rows because there are no wrong rows. The second clinic is what you try to reach and must not.
 - **One doctor in both.** دينا كريم القاضي (`+201001234567`) holds a membership in each clinic, which is the account the tenant switcher needs.
 
-The data is deterministic: the same seed produces the same 1,224 appointments on every machine and on every day, so "the appointment on the 14th looks wrong" is a reproducible sentence. That holds because the seeded world is built around a *pinned* instant, `SEED_REFERENCE_DATE` in `apps/api/prisma/seed/blueprint.ts`, not around the current time — until 2026-08-25 it was built around `new Date()`, and two runs on different days quietly produced different data despite the fixed PRNG seed.
+The data is deterministic: the same seed produces the same 1,234 appointments on every machine and on every day, so "the appointment on the 14th looks wrong" is a reproducible sentence. That holds because the seeded world is built around a *pinned* instant, `SEED_REFERENCE_DATE` in `apps/api/prisma/seed/blueprint.ts`, not around the current time — until 2026-08-25 it was built around `new Date()`, and two runs on different days quietly produced different data despite the fixed PRNG seed.
 
 Ids are the exception and are not reproducible: they are UUIDv7, which encodes a timestamp, so they differ every run by design. Two seeded databases are equivalent, not byte-identical.
 

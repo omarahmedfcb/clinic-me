@@ -208,6 +208,13 @@ const NILE_FAMILY: ClinicBlueprint = {
   ],
   services: [
     { nameAr: "كشف جديد", nameEn: "New consultation", type: "NEW", durationMinutes: 30, priceMinor: 30000 },
+    // `CONSULTATION` had no seeded service until 2026-09-03, which made a live enum value look dead
+    // — invisible while services arrived from the seed, and a support question the moment an admin
+    // picks from the type dropdown and finds an option nothing in the system exercises. The
+    // founder's ruling was that this is a seed gap rather than a schema one, so the value stays and
+    // the fixture grows. The Arabic name is his own from 2026-08-27, when he specified the four
+    // values: NEW كشف, CONSULTATION استشارة, FOLLOW_UP إعادة كشف, PROCEDURE إجراء آخر.
+    { nameAr: "استشارة", nameEn: "Consultation", type: "CONSULTATION", durationMinutes: 20, priceMinor: 20000 },
     { nameAr: "إعادة كشف", nameEn: "Follow-up", type: "FOLLOW_UP", durationMinutes: 20, priceMinor: 15000 },
     { nameAr: "متابعة ضغط وسكر", nameEn: "Chronic care follow-up", type: "FOLLOW_UP", durationMinutes: 20, priceMinor: 18000 },
     { nameAr: "تطعيم", nameEn: "Vaccination", type: "PROCEDURE", durationMinutes: 15, priceMinor: 12000 },

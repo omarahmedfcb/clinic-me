@@ -354,4 +354,44 @@ describe("SQL guarantees", () => {
       expect(updated.remainingMinor).toBe(0);
     });
   });
+
+  /**
+   * `services.dto.ts` claimed its bounds mirrored database CHECKs. Read against `pg_constraint` on
+   * 2026-09-03, only `buffer_minutes` had one — `duration_minutes` and `price_minor` had none, so
+   * for two of three fields a DTO was the only thing refusing a bad value while a comment said the
+   * database was.
+   *
+   * These tests write past the DTO deliberately, because that is the whole point: the seed, direct
+   * SQL and any future bulk import never see it.
+   */
+  describe("services value constraints", () => {
+    test("rejects a negative price, which no screen would ever show as wrong", async () => {
+      await expect(
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+          tx.service.update({ where: { id: fixture.serviceId }, data: { priceMinor: -1 } }),
+        ),
+      ).rejects.toThrow(/services_price_minor_non_negative/);
+    });
+
+    test("rejects a zero-length and an absurdly long duration", async () => {
+      for (const durationMinutes of [0, 481]) {
+        await expect(
+          withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+            tx.service.update({ where: { id: fixture.serviceId }, data: { durationMinutes } }),
+          ),
+        ).rejects.toThrow(/services_duration_minutes_sane/);
+      }
+    });
+
+    test("still accepts the values the DTO allows, so the constraint is a backstop and not a second opinion", async () => {
+      const updated = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.service.update({
+          where: { id: fixture.serviceId },
+          data: { priceMinor: 0, durationMinutes: 480 },
+        }),
+      );
+      expect(updated.priceMinor).toBe(0);
+      expect(updated.durationMinutes).toBe(480);
+    });
+  });
 });
