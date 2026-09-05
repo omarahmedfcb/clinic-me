@@ -4,6 +4,7 @@ import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
 import { AuthModule } from "./modules/auth/auth.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
 import { AppointmentsModule } from "./modules/appointments/appointments.module.ts";
+import { AttachmentsModule } from "./modules/attachments/attachments.module.ts";
 import { DoctorsModule } from "./modules/doctors/doctors.module.ts";
 import { NotificationsModule } from "./modules/notifications/notifications.module.ts";
 import { SchedulesModule } from "./modules/schedules/schedules.module.ts";
@@ -38,6 +39,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     TransfersModule,
     InsuranceModule,
     ClinicalModule,
+    AttachmentsModule,
     NotificationsModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
