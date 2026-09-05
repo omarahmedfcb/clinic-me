@@ -6,6 +6,7 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
+import { SupportLink } from "./SupportLink.tsx";
 import { QueuePage } from "../queue/QueuePage.tsx";
 import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
 import { PatientsPage } from "../patients/PatientsPage.tsx";
@@ -174,6 +175,8 @@ export function AppShell() {
 
             {/* Only for roles that can see a booking -- the same capability the API guards on. */}
             {me.permissions["appointments.write"] !== "none" && <NotificationBell />}
+
+            <SupportLink />
 
             <LanguageToggle inline />
 
