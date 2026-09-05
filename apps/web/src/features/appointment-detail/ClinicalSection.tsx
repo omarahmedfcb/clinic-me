@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { VisitDetailView } from "../visits/VisitDetailView.tsx";
 import { loadHistory, type ClinicalHistory, type ClinicalSummary } from "./detail-api.ts";
 
 /**
@@ -24,6 +25,18 @@ import { loadHistory, type ClinicalHistory, type ClinicalSummary } from "./detai
  * Each line carries the prescription it came from and its date, because it was read out of a
  * prescription rather than entered by anyone. Presenting it as an entered fact is exactly what
  * makes a stale list dangerous.
+ *
+ * ## History opens — Q18, and the defect that started it
+ *
+ * Both lists here name a visit, and until `GET /visits/:id` existed neither could be opened: the
+ * recent-visit dates and the five history blocks were bare text, so a doctor could see that a visit
+ * happened and read one line of it and do nothing else. **History that cannot be opened is a list
+ * of dates.** Every entry is now a button, and opening one replaces this section with the full
+ * record rather than pushing a second overlay on top of the drawer.
+ *
+ * The `.slice(0, 5)` cap stays. It was a symptom of the same problem rather than the problem — five
+ * summaries is a reasonable amount to scan when each of them opens; it was only unreasonable when
+ * they were all a doctor could ever see.
  */
 export function ClinicalSection({
   appointmentId,
@@ -36,6 +49,8 @@ export function ClinicalSection({
   const { authFetch } = useSession();
   const [history, setHistory] = useState<ClinicalHistory | null>(null);
   const [blocked, setBlocked] = useState<"NOT_PRESENT" | null>(null);
+  /** Which visit is open, if any. Null is this section's own list. */
+  const [openVisitId, setOpenVisitId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +69,17 @@ export function ClinicalSection({
       cancelled = true;
     };
   }, [appointmentId, authFetch]);
+
+  // A visit is open: this section becomes that visit. Rendering it here rather than as a nested
+  // dialog keeps one overlay on screen -- the drawer -- which is the difference between "go back"
+  // meaning one thing and meaning two.
+  if (openVisitId !== null) {
+    return (
+      <div className="border-t border-border pt-4">
+        <VisitDetailView visitId={openVisitId} onBack={() => setOpenVisitId(null)} />
+      </div>
+    );
+  }
 
   const age =
     summary.dateOfBirth === null
@@ -148,8 +174,14 @@ export function ClinicalSection({
         ) : (
           <ul className="mt-1 flex flex-col gap-1 text-sm text-ink">
             {summary.recentVisits.map((visit) => (
-              <li key={visit.id} className="numeric">
-                {new Date(visit.at).toLocaleDateString()}
+              <li key={visit.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpenVisitId(visit.id)}
+                  className="numeric rounded text-start underline decoration-dotted underline-offset-4 hover:text-primary"
+                >
+                  {new Date(visit.at).toLocaleDateString()}
+                </button>
               </li>
             ))}
           </ul>
@@ -165,9 +197,22 @@ export function ClinicalSection({
               <p className="text-sm text-ink-subtle">{t("detail.visits.none")}</p>
             ) : (
               history.visits.slice(0, 5).map((visit) => (
-                <article key={visit.id} className="rounded border border-border p-2 text-sm">
-                  <div className="numeric text-xs text-ink-subtle">
-                    {new Date(visit.completedAt ?? visit.createdAt).toLocaleDateString()}
+                // A button, not an article with a click handler: the whole block is the target, and
+                // it has to be reachable by keyboard and announced as actionable. `text-start` is
+                // required -- a button centres its content by default, which reads as broken in a
+                // right-to-left column of clinical text.
+                <button
+                  key={visit.id}
+                  type="button"
+                  onClick={() => setOpenVisitId(visit.id)}
+                  aria-label={`${t("visit.open")} — ${new Date(visit.completedAt ?? visit.createdAt).toLocaleDateString()}`}
+                  className="w-full rounded border border-border p-2 text-start text-sm transition-colors hover:border-border-strong hover:bg-surface-sunken"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="numeric text-xs text-ink-subtle">
+                      {new Date(visit.completedAt ?? visit.createdAt).toLocaleDateString()}
+                    </span>
+                    <span className="text-xs text-primary">{t("visit.open")}</span>
                   </div>
                   {visit.diagnosis !== null && (
                     <p className="text-ink">
@@ -176,7 +221,7 @@ export function ClinicalSection({
                     </p>
                   )}
                   {visit.complaint !== null && <p className="text-ink-muted">{visit.complaint}</p>}
-                </article>
+                </button>
               ))
             )}
           </div>
