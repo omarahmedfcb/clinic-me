@@ -357,6 +357,46 @@ in the frontend is a second copy of the §8 matrix that drifts the first time th
 **Proven by breaking it:** restoring `appointments.completeVisit` to FULL for everyone turns the new
 test red with `Expected: 403, Received: 200`. Restored, 16/16.
 
+#### The finding underneath it: the queue's actions were computed from status alone
+
+Worth separating from the ruling, because it is a different kind of defect and the more transferable
+one.
+
+`nextMove()` was `status → action` — a pure function of the row's state, **with no role or
+capability input of any kind**, since the day the queue screen was built. Every action was offered
+to every role. The API refused correctly throughout, so nothing leaked and no patient record moved
+that should not have; but the screen was offering actions it had no basis to offer.
+
+**A correction to the first framing of this, made rather than transcribed.** It is tempting to say
+the UI had no permission awareness at all. It is not true, and writing it down would send the next
+reader to add checks that already exist. Checked on 2026-09-03, the frontend consults
+`me.permissions` in four places: the sidebar (`navigation.ts`, filtered by capability per item), the
+notification bell (`AppShell.tsx`, gated on `appointments.write`), the schedule editor's clinic-wide
+controls (`SchedulesPage.tsx`, `doctorSchedules.manage === "full"`), and the exception list, whose
+own comment explains that this is a display decision and the server enforces. Permission awareness
+existed at the **navigation** layer and was absent at the **action** layer.
+
+**And the reason it went unnoticed for the whole of Phase 3 is the part worth keeping.** Until this
+ruling, *every queue action was `FULL` for all four human roles*. A capability input would have been
+dead code — there was no role for which the answer differed. So the missing dimension was not an
+oversight that happened to survive review; it was **invisible, because nothing could distinguish a
+function that consults permissions from one that does not when every caller holds every
+permission.**
+
+That is the same shape as two other findings in this project, and naming the family is the point:
+
+- Q25 — `appointments.write` being `FULL` for everyone is what hid the day-view scoping hole. The
+  matrix said there was nothing to enforce, so nothing enforced it.
+- D7's Definition-of-Done line — a behavioural test cannot distinguish reading `remaining_minor`
+  from recomputing it, because a `STORED` generated column can never disagree with its own
+  expression.
+
+**Uniformity conceals a missing distinction.** Wherever every input currently produces the same
+answer, code that ignores the input is indistinguishable from code that honours it — and it becomes
+wrong silently, on the day the answers start to differ, which is exactly the day someone changes a
+matrix. The defence is not more vigilance: it is to notice when a rule is uniform and treat that
+uniformity as unproven rather than as evidence.
+
 ### Q14. Does the nightly job need BullMQ? — **RULED: deferred with reason, not skipped**
 
 **Ruled by the founder, 2026-08-29.** Because Q8 makes the job *propose* rather than act, it is a
