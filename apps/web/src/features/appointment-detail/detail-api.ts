@@ -62,7 +62,8 @@ export interface ClinicalSummary {
     completedSessions: number;
     startedAt: string;
   }[];
-  recentVisits: { id: string; doctorId: string; at: string }[];
+  /** `appointmentId` is what addresses the visit route, which is appointment-scoped. */
+  recentVisits: { id: string; appointmentId: string; doctorId: string; at: string }[];
   mayReadFullHistory: boolean;
   appointmentStatus: AppointmentStatus;
 }
@@ -70,6 +71,8 @@ export interface ClinicalSummary {
 export interface ClinicalHistory {
   visits: {
     id: string;
+    /** The address of the route that opens this visit in full. */
+    appointmentId: string;
     doctorId: string;
     completedAt: string | null;
     createdAt: string;

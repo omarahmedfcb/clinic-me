@@ -4,7 +4,13 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
-import { downloadAttachment, loadVisit, type VisitAttachment, type VisitDetail } from "./visit-api.ts";
+import {
+  downloadAttachment,
+  loadVisit,
+  type VisitAttachment,
+  type VisitDetail,
+  type VisitRevision,
+} from "./visit-api.ts";
 
 /**
  * One past visit, opened from the history list — `PHASE-4.md` Q18.
@@ -15,10 +21,11 @@ import { downloadAttachment, loadVisit, type VisitAttachment, type VisitDetail }
  *
  * ## Why a refusal is rendered rather than thrown
  *
- * A doctor clicking a colleague's visit gets 403, and that is the rule working. Showing a broken
- * screen would report a correct refusal as a fault, and the doctor would go looking for the fault.
- * So `NOT_PERMITTED` renders as a sentence explaining whose record it is — the same treatment
- * `detail.history.locked` already gives the presence rule.
+ * A doctor whose patient has moved on gets 409, and that is the rule working — **including for a
+ * visit they wrote themselves**, since authorship alone does not keep a record open. Showing a
+ * broken screen would report a correct refusal as a fault and send the doctor looking for one. So
+ * it renders as a sentence, the same treatment `detail.history.locked` already gives the presence
+ * rule on the history list.
  *
  * ## Empty sections say they are empty
  *
@@ -27,13 +34,19 @@ import { downloadAttachment, loadVisit, type VisitAttachment, type VisitDetail }
  * explicit "nothing was recorded here" reads as what it is. That distinction is the same one
  * `ClinicalSection` makes for allergies, and it matters more the older the record gets.
  */
-export function VisitDetailView({ visitId, onBack }: { visitId: string; onBack: () => void }) {
+export function VisitDetailView({
+  appointmentId,
+  onBack,
+}: {
+  appointmentId: string;
+  onBack: () => void;
+}) {
   const { t } = useLocale();
   const { authFetch } = useSession();
   const { push } = useToast();
 
   const [visit, setVisit] = useState<VisitDetail | null>(null);
-  const [failure, setFailure] = useState<"NOT_PERMITTED" | "NOT_FOUND" | "ERROR" | null>(null);
+  const [failure, setFailure] = useState<"NOT_PRESENT" | "NOT_FOUND" | "ERROR" | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -42,7 +55,7 @@ export function VisitDetailView({ visitId, onBack }: { visitId: string; onBack: 
     setVisit(null);
     setFailure(null);
     void (async () => {
-      const result = await loadVisit(authFetch, visitId);
+      const result = await loadVisit(authFetch, appointmentId);
       if (cancelled) return;
       if (result.ok) setVisit(result.visit);
       else setFailure(result.reason);
@@ -51,7 +64,7 @@ export function VisitDetailView({ visitId, onBack }: { visitId: string; onBack: 
     return () => {
       cancelled = true;
     };
-  }, [visitId, authFetch]);
+  }, [appointmentId, authFetch]);
 
   const onDownload = async (attachment: VisitAttachment): Promise<void> => {
     const result = await downloadAttachment(authFetch, attachment.id, attachment.fileName);
@@ -64,11 +77,6 @@ export function VisitDetailView({ visitId, onBack }: { visitId: string; onBack: 
         <Button size="sm" variant="secondary" onClick={onBack}>
           {t("visit.back")}
         </Button>
-        {visit !== null && (
-          <span className="text-xs text-ink-subtle">
-            {visit.authoredByCaller ? t("visit.mine") : t("visit.byColleague")}
-          </span>
-        )}
       </div>
 
       {loading ? (
@@ -78,7 +86,7 @@ export function VisitDetailView({ visitId, onBack }: { visitId: string; onBack: 
         </div>
       ) : failure !== null ? (
         <p className="text-sm text-ink-muted">
-          {failure === "NOT_PERMITTED"
+          {failure === "NOT_PRESENT"
             ? t("visit.notPermitted")
             : failure === "NOT_FOUND"
               ? t("visit.notFound")
@@ -109,6 +117,7 @@ export function VisitDetailView({ visitId, onBack }: { visitId: string; onBack: 
             </div>
           )}
 
+          <Revisions revisions={visit.revisions} />
           <Attachments attachments={visit.attachments} onDownload={onDownload} />
         </>
       ) : null}
@@ -142,6 +151,40 @@ function Field({
         // collapsing them turns a structured examination into a paragraph.
         <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{value}</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Corrections made to this visit after it was finished — Q2, ruled 2026-09-05.
+ *
+ * *"A doctor reading a past visit needs to know whether the diagnosis was corrected afterwards and
+ * why — that's clinical context, not an audit curiosity."*
+ *
+ * **Rendered only when there is something to render.** Nothing writes `visit_revisions` until the
+ * amendment flow exists, so this is empty for every visit today — and an always-present heading
+ * reading "no corrections" would assert that the record was checked and found unamended, which is
+ * a stronger claim than "this feature is not built yet".
+ */
+function Revisions({ revisions }: { revisions: VisitRevision[] }) {
+  const { t } = useLocale();
+  if (revisions.length === 0) return null;
+
+  return (
+    <div className="border-t border-border pt-3">
+      <h5 className="text-xs font-semibold text-ink-muted">{t("visit.revisions")}</h5>
+      <ul className="mt-2 flex flex-col gap-2">
+        {revisions.map((revision) => (
+          <li key={revision.id} className="rounded border border-border p-2 text-sm">
+            <div className="numeric text-xs text-ink-subtle">
+              {new Date(revision.createdAt).toLocaleDateString()}
+            </div>
+            {/* The reason is required by the schema, so it is always present and always the most
+                useful line: it says why the record changed, which the diff alone does not. */}
+            <p className="text-ink">{revision.reason}</p>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

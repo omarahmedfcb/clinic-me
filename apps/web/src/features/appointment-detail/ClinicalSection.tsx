@@ -49,8 +49,11 @@ export function ClinicalSection({
   const { authFetch } = useSession();
   const [history, setHistory] = useState<ClinicalHistory | null>(null);
   const [blocked, setBlocked] = useState<"NOT_PRESENT" | null>(null);
-  /** Which visit is open, if any. Null is this section's own list. */
-  const [openVisitId, setOpenVisitId] = useState<string | null>(null);
+  /**
+   * Which visit is open, held as its **appointment** id — the visit read is appointment-scoped
+   * (Q18 as revised), so that is the address, and a visit id would not open anything.
+   */
+  const [openAppointmentId, setOpenAppointmentId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,10 +76,13 @@ export function ClinicalSection({
   // A visit is open: this section becomes that visit. Rendering it here rather than as a nested
   // dialog keeps one overlay on screen -- the drawer -- which is the difference between "go back"
   // meaning one thing and meaning two.
-  if (openVisitId !== null) {
+  if (openAppointmentId !== null) {
     return (
       <div className="border-t border-border pt-4">
-        <VisitDetailView visitId={openVisitId} onBack={() => setOpenVisitId(null)} />
+        <VisitDetailView
+          appointmentId={openAppointmentId}
+          onBack={() => setOpenAppointmentId(null)}
+        />
       </div>
     );
   }
@@ -177,7 +183,7 @@ export function ClinicalSection({
               <li key={visit.id}>
                 <button
                   type="button"
-                  onClick={() => setOpenVisitId(visit.id)}
+                  onClick={() => setOpenAppointmentId(visit.appointmentId)}
                   className="numeric rounded text-start underline decoration-dotted underline-offset-4 hover:text-primary"
                 >
                   {new Date(visit.at).toLocaleDateString()}
@@ -204,7 +210,7 @@ export function ClinicalSection({
                 <button
                   key={visit.id}
                   type="button"
-                  onClick={() => setOpenVisitId(visit.id)}
+                  onClick={() => setOpenAppointmentId(visit.appointmentId)}
                   aria-label={`${t("visit.open")} — ${new Date(visit.completedAt ?? visit.createdAt).toLocaleDateString()}`}
                   className="w-full rounded border border-border p-2 text-start text-sm transition-colors hover:border-border-strong hover:bg-surface-sunken"
                 >

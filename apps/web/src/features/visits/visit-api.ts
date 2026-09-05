@@ -1,7 +1,12 @@
 /**
- * `GET /visits/:id` and the gated attachment download — `PHASE-4.md` Q18, Q11.
+ * `GET /appointments/:id/visit` and the gated attachment download — `PHASE-4.md` Q18 (revised
+ * 2026-09-05), Q11.
  *
- * Mirrors `apps/api/src/modules/visits/`, per the module convention in `CLAUDE.md`.
+ * **Appointment-scoped, not visit-scoped.** A `GET /visits/:id` version existed and was reversed:
+ * every clinical read in this project resolves ownership through the appointment, and a second
+ * ownership path is a check that has to stay in step with its sibling. The consequence for this
+ * file is that opening a past visit needs its *appointment* id — which is why `ClinicalHistory` and
+ * `ClinicalSummary` now carry one per entry.
  */
 
 export interface VisitAttachment {
@@ -13,6 +18,15 @@ export interface VisitAttachment {
   description: string | null;
   createdAt: string;
   archivedAt: string | null;
+}
+
+export interface VisitRevision {
+  id: string;
+  changedFields: unknown;
+  previousValues: unknown;
+  actorUserId: string;
+  reason: string;
+  createdAt: string;
 }
 
 export interface VisitDetail {
@@ -32,8 +46,14 @@ export interface VisitDetail {
   followUpDate: string | null;
   followUpIntervalDays: number | null;
   attachments: VisitAttachment[];
-  /** Display only. The server already decided; this just lets the screen say whose record it is. */
-  authoredByCaller: boolean;
+  /**
+   * Amendments to this visit, newest first.
+   *
+   * Empty until the amendment flow exists — nothing writes `visit_revisions` yet. The screen shows
+   * the section only when there is something in it, because "no corrections" and "corrections are
+   * not built" are different statements and an empty heading would assert the first.
+   */
+  revisions: VisitRevision[];
 }
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -48,14 +68,16 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
  */
 export async function loadVisit(
   authFetch: AuthFetch,
-  id: string,
+  appointmentId: string,
 ): Promise<
   | { ok: true; visit: VisitDetail }
-  | { ok: false; reason: "NOT_PERMITTED" | "NOT_FOUND" | "ERROR" }
+  | { ok: false; reason: "NOT_PRESENT" | "NOT_FOUND" | "ERROR" }
 > {
-  const response = await authFetch(`/api/visits/${id}`);
+  const response = await authFetch(`/api/appointments/${appointmentId}/visit`);
   if (response.ok) return { ok: true, visit: (await response.json()) as VisitDetail };
-  if (response.status === 403) return { ok: false, reason: "NOT_PERMITTED" };
+  // 409, matching `loadHistory`: the record opens while the patient is in this doctor's care. It is
+  // information, not a failure, and the screen says so rather than showing an error.
+  if (response.status === 409) return { ok: false, reason: "NOT_PRESENT" };
   if (response.status === 404) return { ok: false, reason: "NOT_FOUND" };
   return { ok: false, reason: "ERROR" };
 }
