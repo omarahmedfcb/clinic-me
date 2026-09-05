@@ -16,7 +16,7 @@ import { checkIn } from "../../src/modules/queue/queue.service.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 /**
  * The two levels of clinical access — `PHASE-4.md`.
@@ -220,6 +220,76 @@ describe("clinical access", () => {
       } finally {
         await teardownClinic(other);
       }
+    });
+
+    /**
+     * **This `describe` was called "cross-tenant and audit" and contained no audit test.**
+     *
+     * `clinical.access.ts` calls `recordSensitiveRead` "the first real emitter of
+     * `AuditAction.READ_SENSITIVE`", and `SCHEMA-DECISIONS.md` D24 rests on it: every cross-doctor
+     * read is supposed to leave a row. Nothing asserted that a row was ever written, and the
+     * guarantee was not held — the write was refused by RLS and the endpoint returned 500.
+     *
+     * So this is the audit half the name promised, written against the ordinary case: one doctor
+     * opening the panel for a colleague's patient.
+     */
+    it("a doctor reading a colleague's patient gets a summary, and it is recorded", async () => {
+      const appointmentId = await book();
+
+      const colleagueUserId = await createTestUser();
+      let colleagueMembershipId = "";
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+        colleagueMembershipId = randomUUID();
+        await tx.membership.create({
+          data: injected({
+            id: colleagueMembershipId,
+            userId: colleagueUserId,
+            role: "DOCTOR",
+            status: "ACTIVE",
+          }),
+        });
+        await tx.doctor.create({
+          data: injected({
+            id: randomUUID(),
+            membershipId: colleagueMembershipId,
+            specialty: "General",
+            licenseNumber: `LIC-${colleagueMembershipId.replace(/-/g, "").slice(0, 8)}`,
+            title: "Dr.",
+          }),
+        });
+      });
+      const colleagueToken = await issueAccessToken({
+        sub: colleagueUserId,
+        membershipId: colleagueMembershipId,
+        tenantId: clinic.tenantId,
+        role: "DOCTOR",
+      });
+
+      const before = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.auditLog.count({ where: { action: "READ_SENSITIVE", entityId: clinic.patientId } }),
+      );
+
+      const response = await get(`/appointments/${appointmentId}/clinical-summary`, colleagueToken);
+      expect(response.status).toBe(200);
+
+      const after = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.auditLog.count({ where: { action: "READ_SENSITIVE", entityId: clinic.patientId } }),
+      );
+      // A summary that was served is a summary that was recorded, or D24's guarantee is a comment.
+      expect(after).toBe(before + 1);
+
+      const row = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.auditLog.findFirst({
+          where: { action: "READ_SENSITIVE", entityId: clinic.patientId },
+          orderBy: { createdAt: "desc" },
+          select: { tenantId: true, actorUserId: true, newState: true },
+        }),
+      );
+      // The tenant must be stamped. A NULL here is a row no tenant session can ever read back,
+      // which is the same as not having written it.
+      expect(row?.tenantId).toBe(clinic.tenantId);
+      expect(row?.actorUserId).toBe(colleagueUserId);
+      expect(row?.newState).toMatchObject({ level: "SUMMARY" });
     });
   });
 });

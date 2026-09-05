@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Module, ValidationPipe } from "@nestjs/common";
@@ -6,6 +9,10 @@ import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
+import { AttachmentsController } from "../../src/modules/attachments/attachments.controller.ts";
+import { AttachmentsSummaryController } from "../../src/modules/attachments/attachments-summary.controller.ts";
+import { LocalFilesystemStorageProvider } from "../../src/modules/attachments/storage/local-filesystem.provider.ts";
+import { STORAGE_PROVIDER } from "../../src/modules/attachments/storage/storage-provider.ts";
 import { ClinicalController } from "../../src/modules/clinical/clinical.controller.ts";
 import { InsuranceController } from "../../src/modules/insurance/insurance.controller.ts";
 import { NotificationsController } from "../../src/modules/notifications/notifications.controller.ts";
@@ -40,6 +47,8 @@ import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixtur
  */
 @Module({
   controllers: [
+    AttachmentsController,
+    AttachmentsSummaryController,
     QueueController,
     PatientsController,
     InsuranceController,
@@ -47,7 +56,15 @@ import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixtur
     TransfersController,
     NotificationsController,
   ],
-  providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },
+    // The doctor's attachment list is needed only to prove the filename sentinel is reachable at
+    // all. No bytes are read, so the root is a scratch directory that stays empty.
+    {
+      provide: STORAGE_PROVIDER,
+      useFactory: () => new LocalFilesystemStorageProvider(mkdtempSync(join(tmpdir(), "leak-guard-"))),
+    },
+  ],
 })
 class LeakGuardTestModule {}
 
@@ -58,6 +75,20 @@ const SENTINELS = {
   treatmentPlan: "SENTINEL-TREATMENTPLAN-amoxicillin-course",
   doctorNotes: "SENTINEL-DOCTORNOTES-discussed-prognosis",
   medicalHistory: "SENTINEL-MEDICALHISTORY-asthma-since-childhood",
+  /**
+   * **An attachment filename, added 2026-09-05, because the sweep could not see this class of
+   * leak.**
+   *
+   * The reception-facing attachment summary joined the list above and the sweep still passed with
+   * `fileName` deliberately selected into reception's payload — every sentinel was a `visits`
+   * column, so nothing in the fixture could appear in an attachment response no matter how badly it
+   * leaked. The endpoint was swept and the sweep was blind to it.
+   *
+   * A filename is clinical content in the same way a diagnosis is: `أشعة_الركبة_اليمنى.pdf` names
+   * the condition. So it gets a sentinel, and re-running the deliberate leak now turns this file
+   * red as well as the attachment spec.
+   */
+  attachmentFileName: "SENTINEL-ATTACHMENT-right-knee-mri.pdf",
 };
 
 describe("no reception-facing endpoint returns clinical content", () => {
@@ -111,6 +142,24 @@ describe("no reception-facing endpoint returns clinical content", () => {
           consultationStartedAt: start,
           createdBy: clinic.userId,
           updatedBy: clinic.userId,
+        }),
+      });
+
+      // An attachment carrying a sentinel filename. Written directly rather than uploaded, because
+      // the sweep reads metadata and needs no bytes -- and a fixture that needed a storage provider
+      // would couple this file to the upload path it is not testing.
+      await tx.attachment.create({
+        data: injected({
+          id: randomUUID(),
+          patientId,
+          visitId: null,
+          uploadedByUserId: clinic.userId,
+          fileName: SENTINELS.attachmentFileName,
+          storageKey: `${clinic.tenantId}/${patientId}/${randomUUID()}.pdf`,
+          mimeType: "application/pdf",
+          sizeBytes: 2048,
+          category: "IMAGING",
+          description: null,
         }),
       });
 
@@ -171,12 +220,27 @@ describe("no reception-facing endpoint returns clinical content", () => {
     await prisma.$disconnect();
   });
 
-  test("the content exists and a doctor reaches it — without this the whole file proves nothing", async () => {
+  /**
+   * Without these two the whole file proves nothing: a sweep that finds no sentinel because no
+   * sentinel exists anywhere is a green run that checked nothing.
+   *
+   * Two assertions rather than one, because the sentinels now live in two tables and reach a doctor
+   * by two different routes. Asserting them all against `clinical-history` was what failed when the
+   * attachment sentinel was added — correctly, because a filename does not appear there.
+   */
+  test("the visit content exists and a doctor reaches it", async () => {
     const history = await get(`/appointments/${appointmentId}/clinical-history`, doctorToken);
     expect(history.status).toBe(200);
-    for (const sentinel of Object.values(SENTINELS)) {
+    for (const [field, sentinel] of Object.entries(SENTINELS)) {
+      if (field === "attachmentFileName") continue;
       expect(history.text).toContain(sentinel);
     }
+  });
+
+  test("the attachment filename exists and a doctor reaches it", async () => {
+    const list = await get(`/patients/${patientId}/attachments`, doctorToken);
+    expect(list.status).toBe(200);
+    expect(list.text).toContain(SENTINELS.attachmentFileName);
   });
 
   describe("the sweep", () => {
@@ -199,6 +263,10 @@ describe("no reception-facing endpoint returns clinical content", () => {
       { name: "the transfer list", path: `/transfers?openOnly=false` },
       { name: "the notification list", path: `/notifications` },
       { name: "the notification count", path: `/notifications/count` },
+      // Reception-facing since 2026-09-05: which documents exist, never what they contain. The
+      // filename is the field this sweep is guarding against here -- it is the one attachment
+      // column that describes contents rather than existence.
+      { name: "the attachment summary", path: `/patients/${patientId}/attachment-summary` },
     ];
 
     /**

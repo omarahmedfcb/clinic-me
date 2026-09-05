@@ -9,6 +9,7 @@ import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
 import { AttachmentsController } from "../../src/modules/attachments/attachments.controller.ts";
+import { AttachmentsSummaryController } from "../../src/modules/attachments/attachments-summary.controller.ts";
 import { LocalFilesystemStorageProvider } from "../../src/modules/attachments/storage/local-filesystem.provider.ts";
 import { STORAGE_PROVIDER } from "../../src/modules/attachments/storage/storage-provider.ts";
 import { MAX_ATTACHMENT_BYTES } from "../../src/modules/attachments/storage/storage.config.ts";
@@ -40,7 +41,7 @@ import {
 let storageRoot = "";
 
 @Module({
-  controllers: [AttachmentsController],
+  controllers: [AttachmentsController, AttachmentsSummaryController],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },
     {
@@ -365,8 +366,116 @@ describe("attachments", () => {
       expect(result.body.reason).toBe("EMPTY_FILE");
     });
 
-    /** DoD: *"Over 10 MB is refused server-side, not only in the browser."* */
-    test("over 10 MB is refused", async () => {
+    describe("the name and the media type must agree with the bytes", () => {
+      test("a PDF named .jpg is refused, though both formats are accepted", async () => {
+        const result = await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "x-ray.jpg",
+          declaredType: "image/jpeg",
+        });
+
+        expect(result.status).toBe(415);
+        expect(result.body.reason).toBe("TYPE_MISMATCH");
+        // The message has to say what disagreed, or the doctor cannot act on it.
+        expect(result.body.message).toContain(".jpg");
+        expect(result.body.message).toContain("application/pdf");
+      });
+
+      test("a PNG named .pdf is refused", async () => {
+        const result = await upload(doctorToken, {
+          bytes: PNG_BYTES,
+          fileName: "result.pdf",
+          declaredType: "application/pdf",
+        });
+        expect(result.status).toBe(415);
+        expect(result.body.reason).toBe("TYPE_MISMATCH");
+      });
+
+      test("a contradicting media type is caught even when the name is silent", async () => {
+        const result = await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "scan",
+          declaredType: "image/png",
+        });
+        expect(result.status).toBe(415);
+        expect(result.body.reason).toBe("TYPE_MISMATCH");
+      });
+
+      test("octet-stream is not a contradiction — the browser simply did not know", async () => {
+        // The case that would break a large share of real uploads if this were treated as a claim.
+        const result = await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "referral.pdf",
+          declaredType: "application/octet-stream",
+        });
+        expect(result.status).toBe(201);
+      });
+
+      test(".jpeg and .jpg are the same claim", async () => {
+        const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+        const result = await upload(doctorToken, {
+          bytes: jpeg,
+          fileName: "photo.jpeg",
+          declaredType: "image/jpg",
+        });
+        expect(result.status).toBe(201);
+        expect(result.body.mimeType).toBe("image/jpeg");
+      });
+
+      test("nothing is stored when the claims disagree", async () => {
+        const before = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+          tx.attachment.count({ where: { patientId: clinic.patientId } }),
+        );
+        await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "mismatch.gif",
+          declaredType: "image/gif",
+        });
+        const after = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+          tx.attachment.count({ where: { patientId: clinic.patientId } }),
+        );
+        expect(after).toBe(before);
+      });
+    });
+
+    /**
+     * DoD: *"Over 10 MB is refused server-side, not only in the browser."*
+     *
+     * Both sides of the boundary, because "over 10 MB is refused" says nothing about where the
+     * boundary actually sits — an off-by-one here would refuse a legitimate 10 MB scan, or admit an
+     * 11 MB one, and either would pass a test that only pushed something enormous.
+     */
+    test("exactly at the limit is accepted", async () => {
+      const exact = Buffer.concat([PDF_BYTES, Buffer.alloc(MAX_ATTACHMENT_BYTES - PDF_BYTES.byteLength)]);
+      expect(exact.byteLength).toBe(MAX_ATTACHMENT_BYTES);
+
+      const result = await upload(doctorToken, {
+        bytes: exact,
+        fileName: "exactly-ten-megabytes.pdf",
+        declaredType: "application/pdf",
+      });
+
+      expect(result.status).toBe(201);
+      expect(result.body.sizeBytes).toBe(MAX_ATTACHMENT_BYTES);
+    });
+
+    test("one byte over the limit is refused", async () => {
+      const over = Buffer.concat([
+        PDF_BYTES,
+        Buffer.alloc(MAX_ATTACHMENT_BYTES - PDF_BYTES.byteLength + 1),
+      ]);
+      expect(over.byteLength).toBe(MAX_ATTACHMENT_BYTES + 1);
+
+      const result = await upload(doctorToken, {
+        bytes: over,
+        fileName: "one-byte-too-far.pdf",
+        declaredType: "application/pdf",
+      });
+
+      expect(result.status).toBe(413);
+    });
+
+    test("comfortably over the limit is refused, and nothing is stored", async () => {
       const oversized = Buffer.concat([PDF_BYTES, Buffer.alloc(MAX_ATTACHMENT_BYTES)]);
       expect(oversized.byteLength).toBeGreaterThan(MAX_ATTACHMENT_BYTES);
 
@@ -377,6 +486,10 @@ describe("attachments", () => {
       });
 
       expect(result.status).toBe(413);
+      const stored = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+        tx.attachment.count({ where: { fileName: "huge.pdf" } }),
+      );
+      expect(stored).toBe(0);
     });
 
     test("a field the DTO does not declare is a 400, not a silently dropped value", async () => {
@@ -702,6 +815,123 @@ describe("attachments", () => {
     test("a patient that does not exist is 404", async () => {
       const response = await get(`/patients/${randomUUID()}/attachments`, doctorToken);
       expect(response.status).toBe(404);
+    });
+  });
+
+  /**
+   * Reception sees **which** documents exist, never what they contain — ruled 2026-09-05.
+   *
+   * The operational need is "the X-ray is already on file, don't ask him to bring it again". The
+   * boundary is the filename: `أشعة_الركبة_اليمنى.pdf` names the condition, and that is §8's line.
+   */
+  describe("the reception-facing summary", () => {
+    test("reception gets counts, categories, sizes and dates", async () => {
+      const response = await get(`/patients/${clinic.patientId}/attachment-summary`, receptionToken);
+      expect(response.status).toBe(200);
+
+      const summary = (await response.json()) as {
+        total: number;
+        items: { category: string; sizeBytes: number; createdAt: string }[];
+      };
+
+      expect(summary.total).toBeGreaterThan(0);
+      expect(summary.items).toHaveLength(summary.total);
+      for (const item of summary.items) {
+        expect(typeof item.category).toBe("string");
+        expect(typeof item.sizeBytes).toBe("number");
+        expect(typeof item.createdAt).toBe("string");
+      }
+    });
+
+    /** The assertion the whole endpoint exists to satisfy. */
+    test("the payload contains no filename — checked as raw text, against real uploaded names", async () => {
+      const text = await (
+        await get(`/patients/${clinic.patientId}/attachment-summary`, receptionToken)
+      ).text();
+
+      // Every filename this suite has uploaded against this patient. A nested object would pass a
+      // key check and fail this one, which is the failure being guarded against.
+      for (const fileName of [
+        "نتيجة التحليل.pdf",
+        "scan.png",
+        "تقرير.pdf",
+        "private.pdf",
+        "mistake.png",
+        "twice.png",
+        "referral.pdf",
+        "photo.jpeg",
+        "exactly-ten-megabytes.pdf",
+      ]) {
+        expect(text).not.toContain(fileName);
+      }
+      // And nothing that could become a handle or a hint.
+      expect(text).not.toContain("storageKey");
+      expect(text).not.toContain("fileName");
+      expect(text).not.toContain("mimeType");
+      expect(text).not.toContain("description");
+      expect(text).not.toContain("uploadedByUserId");
+    });
+
+    test("there is no id, so reception is handed nothing to try against the content route", async () => {
+      const summary = (await (
+        await get(`/patients/${clinic.patientId}/attachment-summary`, receptionToken)
+      ).json()) as { items: Record<string, unknown>[] };
+
+      for (const item of summary.items) {
+        expect(Object.keys(item).sort()).toEqual(["category", "createdAt", "sizeBytes"]);
+      }
+    });
+
+    test("archived attachments are not counted — the question is 'must he bring it again'", async () => {
+      const before = (await (
+        await get(`/patients/${clinic.patientId}/attachment-summary`, receptionToken)
+      ).json()) as { total: number };
+
+      const created = await upload(doctorToken, {
+        bytes: PDF_BYTES,
+        fileName: "to-be-archived.pdf",
+        declaredType: "application/pdf",
+      });
+      expect(created.status).toBe(201);
+
+      const afterUpload = (await (
+        await get(`/patients/${clinic.patientId}/attachment-summary`, receptionToken)
+      ).json()) as { total: number };
+      expect(afterUpload.total).toBe(before.total + 1);
+
+      await fetch(`${baseUrl}/attachments/${created.body.id}/archive`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${doctorToken}` },
+      });
+
+      const afterArchive = (await (
+        await get(`/patients/${clinic.patientId}/attachment-summary`, receptionToken)
+      ).json()) as { total: number };
+      // Back to where it was: an archived document is not on file for reception's purposes, while
+      // the doctor's own list still shows it, marked.
+      expect(afterArchive.total).toBe(before.total);
+    });
+
+    test("a doctor may read it too — visits.readIndex is FULL for both", async () => {
+      expect(
+        (await get(`/patients/${clinic.patientId}/attachment-summary`, doctorToken)).status,
+      ).toBe(200);
+    });
+
+    test("another tenant's patient is 404, not an empty summary", async () => {
+      // An empty summary would be a different wrong answer: it asserts something about a patient
+      // the caller cannot see.
+      const response = await get(
+        `/patients/${clinic.patientId}/attachment-summary`,
+        otherTenantDoctorToken,
+      );
+      expect(response.status).toBe(404);
+    });
+
+    test("a patient that does not exist is 404", async () => {
+      expect(
+        (await get(`/patients/${randomUUID()}/attachment-summary`, receptionToken)).status,
+      ).toBe(404);
     });
   });
 });

@@ -1,5 +1,5 @@
 import type { AppointmentStatus } from "../../generated/prisma/client.ts";
-import { injected } from "../../prisma/injected.ts";
+import { injectedIdOnly } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
@@ -54,6 +54,33 @@ export interface AccessContext {
   mayReadFullHistory: boolean;
   /** Which of the two doors opened Level 2. Recorded in the audit row, not used for control flow. */
   fullHistoryVia: "PRESENT" | "TRANSFER_GRANT" | null;
+}
+
+/**
+ * Is this patient in front of this doctor **right now**?
+ *
+ * Asked patient-first rather than appointment-first, and that distinction is the whole of it.
+ * `resolveAccess` below answers presence from *the appointment being viewed*, which is correct
+ * there because that appointment is the thing the caller is looking at. Anywhere the caller is
+ * looking at something else — a past visit, a file attached between visits — the same phrasing
+ * silently asks the wrong question: it reads the status of a record from last month instead of
+ * asking whether this doctor has the patient with them today.
+ *
+ * That mistake was made and caught by a test on 2026-09-05, in the first draft of
+ * `visits.service.ts`, where a colleague with the patient genuinely in their room was refused
+ * because the *visit's* month-old appointment was `COMPLETED`. Extracted here so there is one
+ * definition of presence rather than one per caller.
+ */
+export async function isPresentWithDoctor(
+  tx: TransactionClient,
+  patientId: string,
+  doctorId: string,
+): Promise<boolean> {
+  const present = await tx.appointment.findFirst({
+    where: { patientId, doctorId, status: { in: [...PRESENT] } },
+    select: { id: true },
+  });
+  return present !== null;
 }
 
 /** The doctor row for a user in this tenant, or null if they are not a doctor here. */
@@ -141,9 +168,28 @@ export async function recordSensitiveRead(
   level: "SUMMARY" | "FULL_HISTORY",
 ): Promise<void> {
   await tx.auditLog.create({
-    data: injected({
-      // No tenantId: the tenant-scoping extension injects it from the bound context, and supplying
-      // it here would be a caller asserting its own tenant — which the extension refuses.
+    // `injectedIdOnly`, and `tenantId` supplied explicitly. Both halves matter, and the previous
+    // version of this call had neither.
+    //
+    // `AuditLog` is registered `"nullable"` in `prisma/tenant-scoped-models.ts`, because a row must
+    // be able to outlive its tenant via ON DELETE SET NULL. For those models the extension injects
+    // `id` and **nothing else** — `injected.ts` says so in as many words. So the comment that used
+    // to sit here ("the extension injects it from the bound context") was describing the behaviour
+    // of a *scoped* model, and this is not one.
+    //
+    // The consequence was not a subtle one. `tenant_id` was never written, `audit_logs` has RLS
+    // with `WITH CHECK (tenant_id = <bound tenant>)`, and NULL never equals anything — so every
+    // call to this function was refused by Postgres with 42501 and surfaced as a 500. The endpoint
+    // that carries it, `GET /appointments/:id/clinical-summary`, is the ordinary case of a doctor
+    // opening a colleague's patient, and `SCHEMA-DECISIONS.md` D24 rests on the row this writes.
+    //
+    // Nothing caught it because nothing asserted the row: the spec section was called "cross-tenant
+    // and audit" and tested only the cross-tenant half. It is asserted now.
+    data: injectedIdOnly({
+      // The bound tenant, which is the same value RLS is about to check the row against. This is
+      // not a caller asserting its own tenant -- `withTenant` bound it from the validated JWT, and
+      // a mismatch would be refused by the very policy this satisfies.
+      tenantId: caller.tenantId,
       actorUserId: caller.actor.userId,
       actorRole,
       action: "READ_SENSITIVE",

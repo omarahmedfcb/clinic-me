@@ -3,8 +3,9 @@ import type { AttachmentCategory } from "../../generated/prisma/enums.ts";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
-import { doctorIdForUser, PRESENT_STATUSES } from "../clinical/clinical.access.ts";
+import { doctorIdForUser, isPresentWithDoctor } from "../clinical/clinical.access.ts";
 import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
+import { declaredTypeConflict } from "./domain/declared-type.ts";
 import { sniff } from "./domain/sniff.ts";
 import { storageKeyFor } from "./domain/storage-key.ts";
 import { MAX_ATTACHMENT_BYTES } from "./storage/storage.config.ts";
@@ -60,6 +61,7 @@ export type AttachmentRefusalReason =
   | "TOO_LARGE"
   | "UNSUPPORTED_TYPE"
   | "HEIC_NOT_CONVERTED"
+  | "TYPE_MISMATCH"
   | "EMPTY_FILE"
   | "NOT_A_DOCTOR"
   | "NOT_PERMITTED"
@@ -143,11 +145,7 @@ async function hasCareRelationship(
   doctorId: string,
   now: Date,
 ): Promise<boolean> {
-  const present = await tx.appointment.findFirst({
-    where: { patientId, doctorId, status: { in: [...PRESENT_STATUSES] } },
-    select: { id: true },
-  });
-  if (present !== null) return true;
+  if (await isPresentWithDoctor(tx, patientId, doctorId)) return true;
 
   const authored = await tx.visit.findFirst({
     where: { patientId, doctorId },
@@ -174,6 +172,9 @@ export async function uploadAttachment(
     patientId: string;
     visitId: string | null;
     fileName: string;
+    /** What the caller's browser said it was. Never decides admission -- only checked for a
+     *  contradiction against the sniffed truth (`domain/declared-type.ts`). */
+    declaredMimeType: string;
     category: AttachmentCategory;
     description: string | null;
     bytes: Buffer;
@@ -212,6 +213,23 @@ export async function uploadAttachment(
           detail: "Only images (PNG, JPEG, WebP, GIF) and PDFs may be attached.",
         };
     }
+  }
+
+  // Admission is already settled -- `sniff` decided and nothing below can change that. This asks a
+  // different question: do the caller's own two claims agree with the answer? A file that says
+  // `.jpg` in its name and holds a PDF is not a format problem, it is a disagreement, and a
+  // disagreement is worth refusing even when both formats are individually welcome.
+  const conflict = declaredTypeConflict(sniffed.mimeType, input.fileName, input.declaredMimeType);
+  if (conflict !== null) {
+    return {
+      ok: false,
+      reason: "TYPE_MISMATCH",
+      detail:
+        `This file is named or sent as ${conflict.claimed}, but its contents are ` +
+        `${conflict.actual}. Both are accepted formats — the problem is that they disagree, so ` +
+        "the file may not be what it is thought to be. Rename it to match its contents, or check " +
+        "it is the file you meant to attach.",
+    };
   }
 
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
@@ -472,5 +490,99 @@ export async function archiveAttachment(
     });
 
     return { ok: true as const, value: archived };
+  });
+}
+
+/**
+ * The attachments filed against one visit, newest first, **including archived ones**.
+ *
+ * Takes a transaction rather than a caller: it is called from inside `visits.service.ts`, which has
+ * already established that this doctor may read this visit. Passing `tx` rather than opening a
+ * second transaction is what keeps the visit and its attachments a single consistent read — and it
+ * means the access decision is made once, by the caller, instead of twice by two rules that could
+ * disagree.
+ *
+ * **It performs no access check of its own, and that is why it takes `tx`.** A function that
+ * queried on its own would be one an unguarded caller could reach.
+ */
+export async function attachmentsForVisit(
+  tx: TransactionClient,
+  visitId: string,
+): Promise<AttachmentView[]> {
+  return tx.attachment.findMany({
+    where: { visitId },
+    select: VIEW_COLUMNS,
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/**
+ * What **reception** may know about a patient's attachments — ruled by the founder 2026-09-05.
+ *
+ * His words: *"reception can see WHICH attachments exist. Not what they contain."* The operational
+ * need is real and specific — *"the X-ray is already on file, don't ask him to bring it again"* —
+ * and it is the same class of fact as a visit date or an appointment status, which reception
+ * already sees.
+ *
+ * ## The line, and why `fileName` is on the wrong side of it
+ *
+ * Category, size and upload date describe the *existence* of a document. A filename describes its
+ * *contents*: `أشعة_الركبة_اليمنى.pdf` — "right knee x-ray" — discloses the condition to anyone who
+ * reads the list, which is the §8 boundary exactly. So the ruling is category, size, upload date
+ * and count; **no filename, no preview, no content URL.**
+ *
+ * **There is no `id` either, and that is deliberate rather than an oversight.** An id is a handle,
+ * and a handle invites a caller to try `GET /attachments/:id/content` with it. That route is
+ * doctor-only at the guard and would refuse — but the safest version of a reception-facing list is
+ * one that hands out nothing to try. Reception needs to know a knee x-ray exists, not which row it
+ * is.
+ *
+ * ## A separate function, a separate DTO, a separate controller
+ *
+ * `CLAUDE.md` requires the clinical boundary to be enforced "by separate endpoints and separate
+ * DTOs — never by filtering fields out of one response". `AttachmentView` is not narrowed here and
+ * must never be: this returns its own type, built from its own `select`, so a field added to the
+ * doctor's view cannot arrive in reception's by inheritance.
+ *
+ * **Archived rows are excluded**, which is a judgement about the question being asked rather than
+ * about the data. Reception is asking "is this on file, or must the patient bring it again" — and
+ * an archived attachment is one a doctor set aside. Counting it would answer "yes" to a question
+ * whose true answer is "no". The doctor's own list still shows archived rows, marked; nothing is
+ * hidden from the person who can act on it.
+ */
+export interface ReceptionAttachmentItem {
+  category: AttachmentCategory;
+  sizeBytes: number;
+  createdAt: Date;
+}
+
+export interface ReceptionAttachmentSummary {
+  /** Live attachments only — archived rows are not counted. See the note above. */
+  total: number;
+  /** Newest first. No identity, no filename, no type beyond the category. */
+  items: ReceptionAttachmentItem[];
+}
+
+export async function summariseAttachmentsForReception(
+  caller: AttachmentCaller,
+  patientId: string,
+): Promise<AttachmentResult<ReceptionAttachmentSummary>> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    // The patient is resolved first so an unknown or other-tenant id is a 404 rather than an empty
+    // summary. An empty summary is a different wrong answer: it says "this patient has nothing on
+    // file", which is a statement about a patient the caller cannot see.
+    const patient = await tx.patient.findFirst({ where: { id: patientId }, select: { id: true } });
+    if (patient === null) {
+      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such patient." };
+    }
+
+    const items = await tx.attachment.findMany({
+      where: { patientId, archivedAt: null },
+      // The whole of what reception receives, listed explicitly. Not `AttachmentView` minus fields.
+      select: { category: true, sizeBytes: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return { ok: true as const, value: { total: items.length, items } };
   });
 }
