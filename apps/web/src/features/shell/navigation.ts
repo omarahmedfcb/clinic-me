@@ -44,6 +44,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.payments", capability: "payments.record" },
   { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules" },
   { key: "shell.nav.services", capability: "services.manage", path: "/services" },
+  // `users.manage` rather than `appointments.write`: the list is readable by anyone who can book,
+  // but the only action on the screen is deactivation, and that is what the capability has to
+  // match. A link that opens a screen whose every control is refused is worse than no link.
+  { key: "shell.nav.doctors", capability: "users.manage", path: "/doctors" },
   { key: "shell.nav.users", capability: "users.manage" },
   { key: "shell.nav.settings", capability: "clinicSettings.manage" },
 ];

@@ -10,6 +10,7 @@ import { QueuePage } from "../queue/QueuePage.tsx";
 import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
 import { PatientsPage } from "../patients/PatientsPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
+import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
 import { ServicesPage } from "../services/ServicesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
@@ -197,6 +198,8 @@ export function AppShell() {
             <SchedulesPage />
           ) : path === "/services" ? (
             <ServicesPage />
+          ) : path === "/doctors" ? (
+            <DoctorsPage />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
           ) : patientId !== null ? (
