@@ -1,5 +1,6 @@
+import { LIVE_STATUSES } from "../appointments/domain/transition.ts";
 import { injected } from "../../prisma/injected.ts";
-import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
+import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 
 /**
  * Doctors — the clinic's own roster, not global identity.
@@ -26,6 +27,17 @@ export interface DoctorSummary {
   specialty: string;
   licenseNumber: string;
   isActive: boolean;
+  /**
+   * Appointments still to happen that are booked with this doctor — the number the deactivate
+   * warning shows. Zero is a real answer and not a missing one.
+   *
+   * Mirrors `services.futureAppointmentCount` deliberately. Deactivating a doctor is the more
+   * consequential of the two: a service nobody can book still gets performed, but a doctor removed
+   * from the board has appointments that somebody has to move. A deactivate button beside a sibling
+   * screen that warns, on a screen that does not, is the "check in one place and not its sibling"
+   * shape this project keeps finding.
+   */
+  futureAppointmentCount: number;
 }
 
 export interface CreateDoctorInput {
@@ -62,7 +74,7 @@ interface DoctorRow {
   membership: { user: { fullName: string } };
 }
 
-const toSummary = (row: DoctorRow): DoctorSummary => ({
+const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummary => ({
   id: row.id,
   membershipId: row.membershipId,
   fullName: row.membership.user.fullName,
@@ -70,23 +82,61 @@ const toSummary = (row: DoctorRow): DoctorSummary => ({
   specialty: row.specialty,
   licenseNumber: row.licenseNumber,
   isActive: row.isActive,
+  futureAppointmentCount,
 });
 
-/** Inactive doctors are included: a management screen has to be able to reactivate one. */
-export async function listDoctors(caller: CallerContext): Promise<DoctorSummary[]> {
+/**
+ * Inactive doctors are included: a management screen has to be able to reactivate one.
+ *
+ * `now` is a parameter and is never read from the clock in here — "future appointments" is a claim
+ * about an instant, and CLAUDE.md requires the reference point to be explicit so the boundary can
+ * be tested without waiting for it. Same signature as `listServices` for the same reason.
+ */
+export async function listDoctors(caller: CallerContext, now: Date): Promise<DoctorSummary[]> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const rows = await tx.doctor.findMany({ include: WITH_NAME, orderBy: { createdAt: "asc" } });
-    return rows.map(toSummary);
+    const counts = await countFutureAppointments(tx, now);
+    return rows.map((row) => toSummary(row, counts.get(row.id) ?? 0));
   });
+}
+
+/**
+ * One `groupBy` for the whole list rather than a count per row, which would be N+1 queries to
+ * render a screen that holds a handful of doctors.
+ *
+ * `LIVE_STATUSES` comes from the appointment state machine rather than being spelled out here: a
+ * cancelled appointment is not an upcoming visit, and counting it would make the warning ask an
+ * admin to hesitate over something that is not going to happen.
+ */
+async function countFutureAppointments(
+  tx: TransactionClient,
+  now: Date,
+  doctorId?: string,
+): Promise<Map<string, number>> {
+  const grouped = await tx.appointment.groupBy({
+    by: ["doctorId"],
+    where: {
+      scheduledStart: { gt: now },
+      // Spread into a mutable array: Prisma's generated `in` will not take a readonly one, and
+      // LIVE_STATUSES is readonly precisely so no caller can edit the state machine's answer.
+      status: { in: [...LIVE_STATUSES] },
+      ...(doctorId === undefined ? {} : { doctorId }),
+    },
+    _count: { _all: true },
+  });
+  return new Map(grouped.map((row) => [row.doctorId, row._count._all]));
 }
 
 export async function getDoctor(
   caller: CallerContext,
   doctorId: string,
+  now: Date,
 ): Promise<DoctorSummary | null> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const row = await tx.doctor.findFirst({ where: { id: doctorId }, include: WITH_NAME });
-    return row === null ? null : toSummary(row);
+    if (row === null) return null;
+    const counts = await countFutureAppointments(tx, now, doctorId);
+    return toSummary(row, counts.get(row.id) ?? 0);
   });
 }
 
@@ -135,7 +185,9 @@ export async function createDoctor(
     if (withName === null) {
       throw new Error("Doctor vanished between insert and read inside one transaction.");
     }
-    return { ok: true as const, doctor: toSummary(withName) };
+    // A doctor created a moment ago has no appointments, so 0 here is a fact rather than an
+    // unqueried default -- nothing can reference the row until it exists.
+    return { ok: true as const, doctor: toSummary(withName, 0) };
   });
 }
 
@@ -151,6 +203,7 @@ export async function updateDoctor(
   caller: CallerContext,
   doctorId: string,
   input: UpdateDoctorInput,
+  now: Date,
 ): Promise<DoctorSummary | null> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const existing = await tx.doctor.findFirst({ where: { id: doctorId } });
@@ -161,6 +214,9 @@ export async function updateDoctor(
       data: input,
       include: WITH_NAME,
     });
-    return toSummary(updated);
+    // Counted after the write, so the screen that just deactivated a doctor is told how many
+    // appointments are still standing rather than how many there were a moment ago.
+    const counts = await countFutureAppointments(tx, now, doctorId);
+    return toSummary(updated, counts.get(updated.id) ?? 0);
   });
 }

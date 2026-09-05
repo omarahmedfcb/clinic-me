@@ -39,6 +39,7 @@ export const CAPABILITIES = [
   "doctorSchedules.manage",
   "services.manage",
   "patients.write",
+  "patients.browse",
   "patients.merge",
   "appointments.write",
   "appointments.overrideSlotConflict",
@@ -70,6 +71,17 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "doctorSchedules.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "services.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "patients.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  // Browsing the whole patient book, rather than searching for one by name (`patients.write`).
+  //
+  // DOCTOR is NONE by the founder's ruling of 2026-09-03: "doctors reach patients through their own
+  // queue and history". Worth being exact about what that does and does not achieve, because it
+  // reads like a security boundary and is not one: `patients.write` is FULL for DOCTOR and already
+  // grants search and read of any patient in the clinic, which Q23 ruled correct — a patient
+  // belongs to the clinic, not to a doctor. What is protected from doctors is clinical *content*,
+  // on separate endpoints under `visits.readContent`. So this level is a product decision about
+  // whose screen the book belongs on, and it must not be mistaken later for the thing that keeps a
+  // doctor away from another doctor's patients.
+  "patients.browse": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "patients.merge": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "appointments.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "appointments.overrideSlotConflict": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },

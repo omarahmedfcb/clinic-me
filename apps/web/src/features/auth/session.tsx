@@ -42,6 +42,8 @@ export interface CurrentUser {
   user: { id: string; fullName: string; phoneE164: string; email: string | null; locale: string | null };
   membershipId: string;
   tenantId: string;
+  /** ISO 4217 code from `tenants.currency`. Never assume EGP — `formatMinor` takes it as input. */
+  currency: string;
   role: string;
   memberships: Membership[];
   /** DISPLAY HINT ONLY (see permissions.ts). Hides controls; authorises nothing. */

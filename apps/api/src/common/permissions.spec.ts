@@ -15,6 +15,7 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "doctorSchedules.manage": ["full", "full", "own", "none"],
   "services.manage": ["full", "full", "none", "none"],
   "patients.write": ["full", "full", "full", "full"],
+  "patients.browse": ["full", "full", "none", "full"],
   "patients.merge": ["full", "full", "none", "none"],
   "appointments.write": ["full", "full", "full", "full"],
   "appointments.overrideSlotConflict": ["full", "full", "own", "none"],
@@ -39,8 +40,14 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
     ROLES.map((role, i) => [capability as Capability, role, levelsByRole[i]] as const),
   );
 
-  test("covers exactly the 20 capabilities x 4 roles = 80 cells", () => {
-    expect(cases).toHaveLength(84);
+  // One number, not two. This read "covers exactly the 20 capabilities x 4 roles = 80 cells" while
+  // asserting 84: the count was updated when a capability was added and the sentence was not, so
+  // the name described a shape the test had stopped checking. The count stays a literal rather than
+  // being derived from CAPABILITIES, because EXPECTED is deliberately an independent transcription
+  // of §8 -- deriving it from the code under test is exactly the independence this file trades
+  // convenience for. TypeScript already refuses an EXPECTED that is missing a capability.
+  test("covers every capability x role cell", () => {
+    expect(cases).toHaveLength(88);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

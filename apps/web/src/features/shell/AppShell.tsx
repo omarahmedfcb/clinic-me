@@ -7,7 +7,11 @@ import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
 import { QueuePage } from "../queue/QueuePage.tsx";
+import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
+import { PatientsPage } from "../patients/PatientsPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
+import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
+import { ServicesPage } from "../services/ServicesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
 
@@ -60,6 +64,18 @@ export function AppShell() {
   const { t } = useLocale();
   const [path, navigate] = useCurrentPath();
   const { me, logout, switchTenant } = useSession();
+
+  /**
+   * The first route with a parameter, which is what the note above anticipated: *"when a second and
+   * third screen land and this starts wanting nested routes or params, that is the moment to weigh
+   * `react-router`, and it is a dependency decision to bring to the founder rather than take here."*
+   *
+   * One parameter, matched with one expression, is not yet that moment — adding a routing library
+   * for a single `/patients/:id` would be a dependency taken to avoid four lines. It is raised for
+   * the founder rather than settled here, and the second parameterised route is when it should be
+   * asked again rather than absorbed again.
+   */
+  const patientId = /^\/patients\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
 
@@ -180,6 +196,14 @@ export function AppShell() {
             <QueuePage />
           ) : path === "/schedules" ? (
             <SchedulesPage />
+          ) : path === "/services" ? (
+            <ServicesPage />
+          ) : path === "/doctors" ? (
+            <DoctorsPage />
+          ) : path === "/patients" ? (
+            <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
+          ) : patientId !== null ? (
+            <PatientDetailPage patientId={patientId} onBack={() => navigate("/patients")} />
           ) : (
             <div className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8 text-center">
               <h1 className="text-lg font-semibold">{t("shell.placeholder.title")}</h1>

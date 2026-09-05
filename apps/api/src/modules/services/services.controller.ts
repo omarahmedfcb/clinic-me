@@ -19,13 +19,13 @@ export class ServicesController {
   @Get()
   @RequirePermission("appointments.write")
   async list(@Req() request: AuthenticatedRequest) {
-    return listServices(this.caller(request));
+    return listServices(this.caller(request), new Date());
   }
 
   @Get(":id")
   @RequirePermission("appointments.write")
   async get(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
-    const service = await getService(this.caller(request), id);
+    const service = await getService(this.caller(request), id, new Date());
     if (service === null) throw new NotFoundException("No such service.");
     return service;
   }
@@ -43,7 +43,7 @@ export class ServicesController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateServiceDto,
   ) {
-    const service = await updateService(this.caller(request), id, body);
+    const service = await updateService(this.caller(request), id, body, new Date());
     if (service === null) throw new NotFoundException("No such service.");
     return service;
   }

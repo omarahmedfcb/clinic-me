@@ -36,6 +36,26 @@ export class SearchPatientsDto {
   limit?: number;
 }
 
+/**
+ * Paging for the patient book. Both fields optional, so `GET /patients/recent` with no query string
+ * is the first page — the screen's own first request should not need to know the defaults.
+ */
+export class ListPatientsDto {
+  /** Capped at the same 50 as search: one request cannot ask for the whole table. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
 export class CreatePatientDto {
   @IsString()
   @MinLength(1)

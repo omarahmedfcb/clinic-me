@@ -1,0 +1,235 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "../../design-system/Button.tsx";
+import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
+import { ConfirmDialog } from "../../design-system/overlays.tsx";
+import { Spinner } from "../../design-system/Spinner.tsx";
+import { useLocale } from "../../i18n/locale-context.tsx";
+import { useSession } from "../auth/session.tsx";
+import { loadDoctors, setDoctorActive, type Doctor } from "./doctors-api.ts";
+
+/**
+ * The clinic's doctors — list and deactivate. Ruled 2026-09-05.
+ *
+ * The founder's reason for building it now: *"Doctors are the thing the whole scheduling engine is
+ * keyed on, and an admin screen that manages services but silently excludes doctors is a gap
+ * someone will hit on day one of a pilot."*
+ *
+ * ## Create is deliberately absent, and this is the gap written down
+ *
+ * `POST /doctors` takes a `membershipId`, and **no endpoint in the API lists memberships or
+ * users** — every `@Get` route in the product was checked before this screen was written. A create
+ * form could therefore only offer a field for a raw UUID, which is a control that looks finished
+ * and cannot be used without opening a database.
+ *
+ * Doing it properly needs a memberships-list endpoint under `users.manage`. That is new API surface
+ * on an auth capability and appears in no phase document, so it was put to the founder rather than
+ * assumed, and he ruled: ship list and deactivate, defer create. Until then a doctor is created the
+ * way one always has been — by the operator, against the database.
+ *
+ * **`shell.nav.users` is still badged "coming soon" for the same reason**, and the two are the same
+ * gap seen from different sides.
+ *
+ * ## Deactivate, never delete
+ *
+ * A doctor row is referenced by appointments, visits and prescriptions. `ON DELETE RESTRICT` would
+ * refuse a delete, and CLAUDE.md forbids hard-deleting medical records regardless. `isActive: false`
+ * takes the doctor out of the slot engine's inputs and leaves every historical record pointing at a
+ * row that still exists.
+ *
+ * ## The warning is a warning, not a gate
+ *
+ * The same ruling services follow, and it matters more here. A deactivated service that still has
+ * bookings gets performed anyway; a deactivated **doctor** has appointments that somebody now has
+ * to move. So the dialog says how many are still standing and proceeds — refusing would make the
+ * system disagree with the building, and the workaround for a refusal is worse than the refusal.
+ *
+ * ## No schedules on this screen
+ *
+ * Ruled explicitly: schedules already have their own editor at `/schedules`, and a second place to
+ * edit them would be a second source of truth for the thing the slot engine reads.
+ */
+export function DoctorsPage() {
+  const { t } = useLocale();
+  const { me, authFetch } = useSession();
+
+  const [doctors, setDoctors] = useState<Doctor[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [toggling, setToggling] = useState<Doctor | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  /**
+   * Whether to render the deactivate control at all.
+   *
+   * The list is readable under `appointments.write` — reception picks a doctor when booking — but
+   * the only *action* here needs `users.manage`. The sidebar already hides the link for anyone
+   * without it, and a link is not a route: typing `/doctors` reaches this screen as a doctor, and
+   * without this check they would see buttons that answer 403.
+   *
+   * **This hides a control; it authorises nothing.** `permissions.ts` says so at length and
+   * `session.tsx` repeats it on the field itself. The server refuses the PATCH regardless, which is
+   * asserted against a real reception token in `doctors-management.integration.spec.ts` — this is
+   * about not offering an action that will fail.
+   */
+  const canManage = me.permissions["users.manage"] !== "none";
+
+  const refresh = useCallback(async (): Promise<void> => {
+    setFailed(false);
+    try {
+      setDoctors(await loadDoctors(authFetch));
+    } catch {
+      setFailed(true);
+    }
+  }, [authFetch]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  async function toggleActive(doctor: Doctor): Promise<void> {
+    setActionError(null);
+    const result = await setDoctorActive(authFetch, doctor.id, !doctor.isActive);
+    if (result.ok) {
+      await refresh();
+      return;
+    }
+    // Surfaced rather than swallowed into the generic load-failure state: the API names what it
+    // refused, and that message is the useful half.
+    setActionError(result.message);
+  }
+
+  const columns = useMemo<Column<Doctor>[]>(
+    () => [
+      {
+        key: "name",
+        header: t("doctors.column.name"),
+        render: (row) => (
+          <div className="flex flex-col">
+            <span className="font-medium">
+              {row.title} {row.fullName}
+            </span>
+            <span className="text-xs text-ink-muted">{row.specialty}</span>
+          </div>
+        ),
+      },
+      {
+        key: "license",
+        header: t("doctors.column.license"),
+        // `numeric` so a licence number renders left-to-right inside a right-to-left table, the
+        // same treatment phone numbers and amounts get.
+        render: (row) => <span className="numeric">{row.licenseNumber}</span>,
+      },
+      {
+        key: "status",
+        header: t("doctors.column.status"),
+        render: (row) => (
+          <div className="flex flex-col gap-0.5">
+            <span
+              className={
+                row.isActive
+                  ? "inline-flex w-fit rounded-full bg-success-soft px-2 py-0.5 text-xs text-success"
+                  : "inline-flex w-fit rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted"
+              }
+            >
+              {row.isActive ? t("doctors.active") : t("doctors.inactive")}
+            </span>
+            {row.futureAppointmentCount > 0 && (
+              <span className="numeric text-xs text-ink-muted">
+                {t("doctors.upcoming").replace("{count}", String(row.futureAppointmentCount))}
+              </span>
+            )}
+          </div>
+        ),
+      },
+      ...(canManage
+        ? [
+            {
+              key: "actions",
+              header: t("doctors.column.actions"),
+              align: "end" as const,
+              render: (row: Doctor) => (
+                <div className="flex justify-end gap-2">
+                  <Button variant="secondary" onClick={() => setToggling(row)}>
+                    {row.isActive ? t("doctors.deactivate") : t("doctors.activate")}
+                  </Button>
+                </div>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [t, canManage],
+  );
+
+  if (failed) {
+    return (
+      <EmptyState
+        title={t("doctors.loadFailed")}
+        message=""
+        action={<Button onClick={() => void refresh()}>{t("doctors.retry")}</Button>}
+      />
+    );
+  }
+
+  if (doctors === null) return <Spinner />;
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <Card title={t("doctors.title")} subtitle={t("doctors.subtitle")} padded={false}>
+        {actionError !== null && (
+          <p role="alert" className="mx-4 mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+            {actionError}
+          </p>
+        )}
+        <DataTable
+          columns={columns}
+          rows={doctors}
+          rowKey={(row) => row.id}
+          caption={t("doctors.title")}
+          empty={<EmptyState title={t("doctors.empty.title")} message={t("doctors.empty.message")} />}
+        />
+        {/*
+          Said on the screen rather than only in a comment. An admin looking for "add doctor" and
+          not finding it will otherwise assume the screen is broken, and the honest answer is that
+          the button is not built yet and why.
+        */}
+        {canManage && (
+          <p className="border-t border-border px-4 py-3 text-xs text-ink-subtle">
+            {t("doctors.createDeferred")}
+          </p>
+        )}
+      </Card>
+
+      <ConfirmDialog
+        open={toggling !== null}
+        onOpenChange={(open) => {
+          if (!open) setToggling(null);
+        }}
+        title={
+          toggling?.isActive === false ? t("doctors.reactivate.title") : t("doctors.deactivate.title")
+        }
+        message={
+          toggling === null
+            ? ""
+            : !toggling.isActive
+              ? t("doctors.reactivate.message")
+              : toggling.futureAppointmentCount === 0
+                ? t("doctors.deactivate.none")
+                : t("doctors.deactivate.inUse").replace(
+                    "{count}",
+                    String(toggling.futureAppointmentCount),
+                  )
+        }
+        confirmLabel={
+          toggling?.isActive === false
+            ? t("doctors.reactivate.confirm")
+            : t("doctors.deactivate.confirm")
+        }
+        cancelLabel={t("doctors.cancel")}
+        tone={toggling?.isActive === false ? "primary" : "danger"}
+        onConfirm={() => {
+          if (toggling !== null) void toggleActive(toggling);
+        }}
+      />
+    </div>
+  );
+}
