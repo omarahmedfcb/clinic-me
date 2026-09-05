@@ -3,8 +3,10 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { SearchField } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
+import { ageInYears } from "../../domain/age.ts";
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import {
   loadPatientPage,
@@ -93,6 +95,50 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
         key: "phone",
         header: t("patients.column.phone"),
         render: (row) => <span className="numeric">{row.phoneE164}</span>,
+      },
+      {
+        key: "age",
+        header: t("patients.column.age"),
+        align: "end",
+        render: (row) => {
+          const age = ageInYears(row.dateOfBirth, new Date());
+          // Never a blank and never a zero — the founder's ruling. A blank reads as a rendering
+          // fault and a zero reads as a newborn; both are worse than saying it was not recorded.
+          return age === null ? (
+            <span className="text-xs text-ink-subtle">{t("patients.ageUnknown")}</span>
+          ) : (
+            <span className="numeric">{age}</span>
+          );
+        },
+      },
+      {
+        key: "insurance",
+        header: t("patients.column.insurance"),
+        render: (row) => {
+          const insurance = "insurance" in row ? row.insurance : undefined;
+          // Three states again, and for the same reason as `lastSeen` above: undefined is "this row
+          // came from search, which does not carry the field", null is "no policy recorded", and a
+          // value is a policy whose standing still has to be shown — a lapsed insurer name printed
+          // plainly would read as cover the patient does not have.
+          if (insurance === undefined) return <span className="text-ink-subtle">—</span>;
+          if (insurance === null) {
+            return <span className="text-xs text-ink-subtle">{t("patients.insurance.none")}</span>;
+          }
+          const tone =
+            insurance.standing === "ACTIVE"
+              ? "bg-success-soft text-success"
+              : insurance.standing === "FUTURE"
+                ? "bg-info-soft text-info"
+                : "bg-surface-sunken text-ink-muted";
+          return (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm">{insurance.insurerName}</span>
+              <span className={`inline-flex w-fit rounded-full px-2 py-0.5 text-xs ${tone}`}>
+                {t(`patients.insurance.${insurance.standing}` as TranslationKey)}
+              </span>
+            </div>
+          );
+        },
       },
       {
         key: "lastSeen",

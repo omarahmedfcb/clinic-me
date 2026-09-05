@@ -2,6 +2,12 @@ import { uuidv7 } from "uuidv7";
 import type { PatientRelationship, PatientStatus } from "../../generated/prisma/client.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
+import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
+import {
+  standingOf,
+  type CalendarDay,
+  type PolicyStanding,
+} from "../insurance/domain/policy-window.ts";
 import { latinSearchKey } from "./domain/transliterate.ts";
 
 /**
@@ -549,6 +555,18 @@ export interface PatientPage {
   total: number;
 }
 
+/**
+ * The insurer on a patient's row in the book, and whether that cover is live today.
+ *
+ * `null` on `RecentPatient.insurance` means **no policy is recorded**, which is a different fact
+ * from a policy that has lapsed — reception asking "is this one covered" needs to tell those apart,
+ * and an absent field cannot.
+ */
+export interface PatientInsuranceBadge {
+  insurerName: string;
+  standing: PolicyStanding;
+}
+
 export interface RecentPatient extends PatientSearchResult {
   /**
    * When this patient was last actually seen — the start of their most recent `COMPLETED`
@@ -559,6 +577,16 @@ export interface RecentPatient extends PatientSearchResult {
    * the future at the top of a list whose whole purpose is "who was here recently".
    */
   lastSeenAt: Date | null;
+  /**
+   * The most relevant policy for this patient, or `null` when none is recorded.
+   *
+   * "Most relevant" is the one in force today when there is one, and otherwise the one that ended
+   * most recently — because the desk question is "covered?" and, failing that, "were they, and how
+   * recently". A patient may legitimately hold two policies at once (a government scheme alongside
+   * an employer's, which the schema permits), and this field deliberately does **not** pick a
+   * winner for billing: it is a badge on a list. The detail screen shows all of them.
+   */
+  insurance: PatientInsuranceBadge | null;
 }
 
 
@@ -580,12 +608,22 @@ export async function listRecentPatients(
   ctx: CallerContext,
   limit: number = DEFAULT_LIMIT,
   offset: number = 0,
+  /**
+   * The instant "covered today" is judged against.
+   *
+   * Passed in rather than read here, for the rule CLAUDE.md states: a policy's standing is a claim
+   * about a day, and a boundary that reads its own clock cannot be tested at the boundary. The
+   * clinic's timezone is read from the tenant row below, exactly as `getPatientCoverage` does —
+   * it matters as much as the instant, because a policy expiring on the 30th is still in force in
+   * Cairo for two hours after UTC has rolled over.
+   */
+  now: Date = new Date(),
 ): Promise<PatientPage> {
   return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
     // Ties are broken by created_at and then id, so paging through the book cannot repeat or skip
     // a row: without a total order, two patients sharing a last-seen instant may come back in
     // either order on either page.
-    const patients = await tx.$queryRaw<RecentPatient[]>`
+    const patients = await tx.$queryRaw<RecentPatientRow[]>`
       SELECT p.id,
              p.full_name_ar  AS "fullNameAr",
              p.full_name_en  AS "fullNameEn",
@@ -595,7 +633,30 @@ export async function listRecentPatients(
              (SELECT max(a.scheduled_start)
                 FROM appointments a
                WHERE a.patient_id = p.id
-                 AND a.status = 'COMPLETED') AS "lastSeenAt"
+                 AND a.status = 'COMPLETED') AS "lastSeenAt",
+             -- The policy to badge this row with. Ordered so an in-force policy wins, and failing
+             -- that the one that ended most recently. Sorting valid_to IS NULL first is deliberate:
+             -- an open-ended policy has no end date and is the strongest claim to being current,
+             -- not the weakest. Standing itself is decided in the domain below, never here --
+             -- comparing dates in SQL would be a second implementation of standingOf().
+             (SELECT ins.insurer_name
+                FROM patient_insurance pi
+                JOIN insurance_policies ins ON ins.id = pi.policy_id
+               WHERE pi.patient_id = p.id
+               ORDER BY (ins.valid_to IS NULL) DESC, ins.valid_to DESC NULLS FIRST, ins.valid_from DESC
+               LIMIT 1) AS "insurerName",
+             (SELECT ins.valid_from
+                FROM patient_insurance pi
+                JOIN insurance_policies ins ON ins.id = pi.policy_id
+               WHERE pi.patient_id = p.id
+               ORDER BY (ins.valid_to IS NULL) DESC, ins.valid_to DESC NULLS FIRST, ins.valid_from DESC
+               LIMIT 1) AS "insuranceValidFrom",
+             (SELECT ins.valid_to
+                FROM patient_insurance pi
+                JOIN insurance_policies ins ON ins.id = pi.policy_id
+               WHERE pi.patient_id = p.id
+               ORDER BY (ins.valid_to IS NULL) DESC, ins.valid_to DESC NULLS FIRST, ins.valid_from DESC
+               LIMIT 1) AS "insuranceValidTo"
         FROM patients p
        WHERE p.tenant_id = ${ctx.tenantId}::uuid
        ORDER BY "lastSeenAt" DESC NULLS LAST, p.created_at DESC, p.id DESC
@@ -606,6 +667,42 @@ export async function listRecentPatients(
       SELECT count(*) AS total FROM patients WHERE tenant_id = ${ctx.tenantId}::uuid
     `;
 
-    return { patients, total: Number(totals[0]?.total ?? 0) };
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { timezone: true },
+    });
+    const today = calendarDayIn(now, tenant.timezone);
+
+    return {
+      patients: patients.map(({ insurerName, insuranceValidFrom, insuranceValidTo, ...row }) => ({
+        ...row,
+        insurance:
+          insurerName === null || insuranceValidFrom === null
+            ? null
+            : {
+                insurerName,
+                standing: standingOf(
+                  {
+                    validFrom: asDay(insuranceValidFrom),
+                    validTo: insuranceValidTo === null ? null : asDay(insuranceValidTo),
+                  },
+                  today,
+                ),
+              },
+      })),
+      total: Number(totals[0]?.total ?? 0),
+    };
   });
+}
+
+/** The raw shape the query returns, before the badge is assembled from its three flat columns. */
+interface RecentPatientRow extends Omit<RecentPatient, "insurance"> {
+  insurerName: string | null;
+  insuranceValidFrom: Date | null;
+  insuranceValidTo: Date | null;
+}
+
+/** `DATE` columns arrive as `Date` at UTC midnight; the calendar day is the whole of their content. */
+function asDay(value: Date): CalendarDay {
+  return value.toISOString().slice(0, 10);
 }

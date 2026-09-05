@@ -2,17 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
+import { ageInYears } from "../../domain/age.ts";
 import { formatMinor, intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import {
   loadAppointmentHistory,
+  loadInsurance,
   loadBalance,
   loadPatient,
   loadVisitHistory,
   type AppointmentHistoryEntry,
   type OutstandingBalance,
   type PatientProfile,
+  type Coverage,
+  type PatientCoverage,
   type VisitHistoryEntry,
 } from "./patients-api.ts";
 
@@ -47,6 +51,8 @@ interface DetailData {
   balance: OutstandingBalance;
   appointments: AppointmentHistoryEntry[];
   visits: VisitHistoryEntry[];
+  /** `null` when the caller lacks `patients.write` — the block is omitted, not an error. */
+  insurance: PatientCoverage | null;
 }
 
 export function PatientDetailPage({ patientId, onBack }: { patientId: string; onBack: () => void }) {
@@ -59,13 +65,14 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
   const load = useCallback(async (): Promise<void> => {
     setFailed(false);
     try {
-      const [patient, balance, appointments, visits] = await Promise.all([
+      const [patient, balance, appointments, visits, insurance] = await Promise.all([
         loadPatient(authFetch, patientId),
         loadBalance(authFetch, patientId),
         loadAppointmentHistory(authFetch, patientId),
         loadVisitHistory(authFetch, patientId),
+        loadInsurance(authFetch, patientId),
       ]);
-      setData({ patient, balance, appointments, visits });
+      setData({ patient, balance, appointments, visits, insurance });
     } catch {
       setFailed(true);
     }
@@ -129,7 +136,7 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
 
   if (data === null) return <Spinner />;
 
-  const { patient, balance, appointments, visits } = data;
+  const { patient, balance, appointments, visits, insurance } = data;
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
@@ -148,18 +155,57 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
           {patient.secondaryPhone !== null && (
             <Row label={t("patients.detail.phone2")} value={patient.secondaryPhone} numeric />
           )}
-          {patient.dateOfBirth !== null && (
-            <Row
-              label={t("patients.detail.dateOfBirth")}
-              value={dateFormat.format(new Date(patient.dateOfBirth))}
-              numeric
-            />
-          )}
+          {/*
+            Both rows render unconditionally. The date of birth used to be hidden when absent, which
+            is the failure the founder named: a missing row reads as a rendering fault rather than
+            as "nobody recorded it", and the reader cannot tell which. Never a blank, never a zero.
+          */}
+          <Row
+            label={t("patients.detail.dateOfBirth")}
+            value={
+              patient.dateOfBirth === null
+                ? t("patients.ageUnknown")
+                : dateFormat.format(new Date(patient.dateOfBirth))
+            }
+            numeric={patient.dateOfBirth !== null}
+          />
+          <Row
+            label={t("patients.detail.age")}
+            value={(() => {
+              const age = ageInYears(patient.dateOfBirth, new Date());
+              return age === null ? t("patients.ageUnknown") : String(age);
+            })()}
+            numeric={ageInYears(patient.dateOfBirth, new Date()) !== null}
+          />
           {patient.gender !== null && <Row label={t("patients.detail.gender")} value={patient.gender} />}
           {patient.address !== null && <Row label={t("patients.detail.address")} value={patient.address} />}
           <Row label={t("patients.detail.status")} value={patient.status} />
         </dl>
       </Card>
+
+      {/*
+        Insurance. The endpoint has existed since Phase 3 Q18 and nothing called it until now.
+
+        **Lapsed cover is shown, not hidden.** A patient whose cover ended last month is a
+        conversation reception has to have, and a screen saying only "no active policy" invites the
+        reader to assume there never was one. Future cover is shown for the mirror reason: it is not
+        a reason to refuse someone today, and it explains why they think they are covered.
+      */}
+      {insurance !== null && (
+        <Card title={t("patients.detail.insurance")}>
+          {insurance.active.length === 0 &&
+          insurance.lapsed.length === 0 &&
+          insurance.future.length === 0 ? (
+            <p className="text-sm text-ink-subtle">{t("patients.insurance.none")}</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <CoverageGroup label={t("patients.insurance.ACTIVE")} rows={insurance.active} tone="success" />
+              <CoverageGroup label={t("patients.insurance.FUTURE")} rows={insurance.future} tone="info" />
+              <CoverageGroup label={t("patients.insurance.LAPSED")} rows={insurance.lapsed} tone="muted" />
+            </div>
+          )}
+        </Card>
+      )}
 
       <Card title={t("patients.detail.balance")}>
         {/*
@@ -204,6 +250,52 @@ function Row({ label, value, numeric = false }: { label: string; value: string; 
     <div className="flex flex-col">
       <dt className="text-xs text-ink-muted">{label}</dt>
       <dd className={numeric ? "numeric text-sm" : "text-sm"}>{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * One standing's worth of policies, or nothing at all when there are none.
+ *
+ * Renders no heading for an empty group rather than an empty section: "no lapsed cover" is not a
+ * fact worth a line of a screen, whereas "no cover at all" is — and that one is said once, above.
+ */
+function CoverageGroup({
+  label,
+  rows,
+  tone,
+}: {
+  label: string;
+  rows: Coverage[];
+  tone: "success" | "info" | "muted";
+}) {
+  const { t } = useLocale();
+  if (rows.length === 0) return null;
+
+  const badge =
+    tone === "success"
+      ? "bg-success-soft text-success"
+      : tone === "info"
+        ? "bg-info-soft text-info"
+        : "bg-surface-sunken text-ink-muted";
+
+  return (
+    <div>
+      <span className={`inline-flex w-fit rounded-full px-2 py-0.5 text-xs ${badge}`}>{label}</span>
+      <ul className="mt-2 flex flex-col gap-2">
+        {rows.map((row) => (
+          <li key={row.coverageId} className="rounded border border-border p-2 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="font-medium">{row.insurerName}</span>
+              {/* `numeric` so a policy number reads left-to-right inside Arabic text. */}
+              <span className="numeric text-xs text-ink-muted">{row.policyNumber}</span>
+            </div>
+            <div className="numeric text-xs text-ink-subtle">
+              {row.validFrom} — {row.validTo ?? t("patients.insurance.openEnded")}
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

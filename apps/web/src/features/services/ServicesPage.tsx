@@ -4,7 +4,7 @@ import { Card, DataTable, EmptyState, type Column } from "../../design-system/di
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { ConfirmDialog, Modal } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { formatMinor } from "../../i18n/format.ts";
+import { formatMinor, majorToMinor, minorToMajorInput } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
@@ -36,13 +36,19 @@ import {
  * the dialog says how many and proceeds. Refusing would make the system disagree with the building,
  * and the workaround for a refusal is renaming the service to "DO NOT USE", which is worse.
  *
- * ## Price is entered in minor units, and that is a deliberate placeholder
+ * ## Price is entered and read in major units — fixed 2026-09-05
  *
- * The field takes 30000 for 300. That is honest rather than good, and it is flagged as the one part
- * of this screen that should not survive first contact with a real admin: a major-unit field with a
- * currency-aware step is the right control, and it needs the founder's eye on the rounding rules
- * before it is built. The list *renders* through `formatMinor(price, me.currency)`, so what an
- * admin reads back is always correct even while what they type is raw.
+ * The field used to take **30000 for 300**, with a hint saying so. That was flagged in this comment
+ * as a placeholder that should not survive first contact with a real admin, and it did not: the
+ * founder's ruling is *"the admin types 300 and sees 300"*.
+ *
+ * **Storage is unchanged and must stay unchanged.** `price_minor` is integer minor units, because
+ * money is never a float (CLAUDE.md, D7). The conversion happens at this boundary only, through
+ * `majorToMinor` and `minorToMajorInput`, which read the exponent from the currency rather than
+ * assuming 100 — the same rule `formatMinor` follows, kept in one place so the two cannot drift.
+ *
+ * The `draft` still carries `priceMinor`, so what is sent to the API is exactly what it always was.
+ * Only the text in the box changed.
  */
 
 interface Draft extends ServiceInput {
@@ -68,6 +74,8 @@ export function ServicesPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [toggling, setToggling] = useState<Service | null>(null);
+  /** What the admin has typed in the price box, in major units. See the note at the field. */
+  const [priceText, setPriceText] = useState("");
 
   const refresh = useCallback(async (): Promise<void> => {
     setFailed(false);
@@ -181,7 +189,7 @@ export function ServicesPage() {
         align: "end",
         render: (row) => (
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => { setSaveError(null); setDraft({ ...row }); }}>
+            <Button variant="secondary" onClick={() => { setSaveError(null); setDraft({ ...row }); setPriceText(minorToMajorInput(row.priceMinor, me.currency)); }}>
               {t("services.edit")}
             </Button>
             <Button variant="secondary" onClick={() => setToggling(row)}>
@@ -212,7 +220,7 @@ export function ServicesPage() {
         title={t("services.title")}
         subtitle={t("services.subtitle")}
         actions={
-          <Button onClick={() => { setSaveError(null); setDraft({ ...EMPTY_DRAFT }); }}>
+          <Button onClick={() => { setSaveError(null); setDraft({ ...EMPTY_DRAFT }); setPriceText(""); }}>
             {t("services.add")}
           </Button>
         }
@@ -285,14 +293,26 @@ export function ServicesPage() {
               value={String(draft.bufferMinutes)}
               onChange={(event) => setDraft({ ...draft, bufferMinutes: Number(event.target.value) || 0 })}
             />
+            {/*
+              `priceText` rather than deriving the box's value from `draft.priceMinor` on every
+              keystroke. Round-tripping through the conversion mid-typing rewrites what the admin is
+              in the middle of entering -- a lone "3" becomes "3", then typing "." gives "3" again
+              because the trailing dot is trimmed, and the field fights the person using it. The
+              text is what they typed; `draft.priceMinor` is what will be sent.
+            */}
             <TextInput
               label={t("services.field.price")}
-              hint={t("services.field.priceHint")}
+              hint={t("services.field.priceHint").replace("{currency}", me.currency)}
               numeric
               required
-              inputMode="numeric"
-              value={String(draft.priceMinor)}
-              onChange={(event) => setDraft({ ...draft, priceMinor: Number(event.target.value) || 0 })}
+              inputMode="decimal"
+              value={priceText}
+              onChange={(event) => {
+                const text = event.target.value;
+                setPriceText(text);
+                const minor = majorToMinor(text, me.currency);
+                setDraft({ ...draft, priceMinor: minor ?? 0 });
+              }}
             />
           </div>
         )}

@@ -4,6 +4,7 @@ import { StatusBadge } from "../../design-system/display.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
+import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { canCancel, canReschedule } from "../../domain/appointment-status.ts";
@@ -37,8 +38,8 @@ interface Props {
 }
 
 export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Props) {
-  const { t } = useLocale();
-  const { authFetch } = useSession();
+  const { t, locale } = useLocale();
+  const { me, authFetch } = useSession();
   const { push } = useToast();
 
   const [detail, setDetail] = useState<AppointmentDetail | null>(null);
@@ -118,7 +119,17 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
     }
   }
 
-  const money = (minor: number): string => (minor / 100).toFixed(2);
+  /**
+   * **Was `(minor / 100).toFixed(2)`, with no currency at all** — found by the money sweep of
+   * 2026-09-05 rather than reported, because nothing about it looks wrong on an Egyptian screen.
+   *
+   * Two faults in one line. It hardcoded the exponent, which is the mistake `formatMinor` exists to
+   * prevent: KWD, BHD and JOD have three decimal places and JPY has none, so this rendered a
+   * Kuwaiti amount ten times too large. And it emitted a bare number, so a receptionist reading
+   * "300.00" had nothing telling them which currency — on the one screen where the number is what a
+   * patient is about to be asked to pay.
+   */
+  const money = (minor: number): string => formatMinor(minor, me.currency, locale);
 
   return (
     <Drawer
