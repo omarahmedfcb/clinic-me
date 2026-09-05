@@ -708,17 +708,19 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
 
 **Attachments**
 
-- [ ] Content is fetched **through the API** under `visits.readContent`, never a public or
+- [x] Content is fetched **through the API** under `visits.readContent`, never a public or
       pre-signed URL. Proven by attempting the storage URL directly and being refused (Q11)
-- [ ] A reception token cannot fetch attachment content
-- [ ] Type is decided by **sniffing content**, not the declared MIME type — proven with an
+- [x] A reception token cannot fetch attachment content
+- [x] Type is decided by **sniffing content**, not the declared MIME type — proven with an
       executable renamed `.pdf` (Q10)
-- [ ] Over 10 MB is refused server-side, not only in the browser
-- [ ] Downloads carry `Content-Disposition: attachment` (Q10)
-- [ ] Archiving sets `archived_at`; no row and no stored object is destroyed
-- [ ] Camera upload works on a real iPhone (Q12)
+- [x] Over 10 MB is refused server-side, not only in the browser
+- [x] Downloads carry `Content-Disposition: attachment` (Q10)
+- [x] Archiving sets `archived_at`; no row and no stored object is destroyed
+- [ ] Camera upload works on a real iPhone (Q12) — needs the device and the upload screen, which is checkpoint 8
 - [ ] `docs/SETUP.md` and `docs/DEPLOY.md` updated for the new service and variable, and SETUP.md
-      re-run far enough to prove the new step
+      re-run far enough to prove the new step — **both documents are updated; the box stays open
+      because the re-run has not happened.** A setup document is only load-bearing on a machine that
+      has never seen the project, and this one was edited on a machine that has
 
 **WebKit** — see §8. Not a Phase 4 deliverable by default.
 

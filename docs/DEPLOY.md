@@ -159,9 +159,29 @@ password corrupts the URL and produces a failure that looks like a database prob
 | `APP_DATABASE_URL` | `postgresql://clinic_os_app:<secret 2>@postgres:5432/clinic_os?schema=public` |
 | `JWT_SECRET` | secret 3 |
 | `SLOT_TOKEN_SECRET` | secret 4 — a distinct value, minimum 32 characters |
+| `ATTACHMENTS_STORAGE_ROOT` | an absolute path **inside the API container**, e.g. `/var/lib/clinic-os/attachments`, backed by a named volume or bind mount. Not a secret. The API refuses to start without it |
 | `SITE_ADDRESS` | the public hostname, e.g. `staging.example.com` |
 
 Note the host is `postgres`, not `localhost` — these are container-to-container connections.
+
+**`ATTACHMENTS_STORAGE_ROOT` needs a volume, and Caddy must not be able to see it.** It is a path
+inside the API container, so without a volume it lives in the container's writable layer and every
+patient scan is destroyed by the next `docker compose up -d` — silently, because the database rows
+survive and only the files go. Mount it:
+
+```yaml
+services:
+  api:
+    volumes:
+      - attachments:/var/lib/clinic-os/attachments
+volumes:
+  attachments:
+```
+
+And keep it out of anything Caddy serves. `PHASE-4.md` Q11 requires attachments to be fetched
+through the API under `visits.readContent`; a storage root inside the static site root would put
+doctor-only patient scans behind a plain URL, which is the one failure this design exists to
+prevent. The API never emits such a URL — but a web server does not need one to serve a file.
 
 Secrets 1 and 2 must be **different from each other**. That separation is the entire point of the
 two roles: the app connects as `clinic_os_app`, never as the `DATABASE_URL` superuser.
@@ -275,6 +295,48 @@ echo "$STAMP ok ($SIZE bytes)"
 
 **Copy it off the host.** Whatever object storage the provider offers, with a lifecycle rule
 matching the retention above. A backup that never leaves the machine it protects is a snapshot.
+
+### The gap this script has, stated rather than left to be discovered
+
+**`pg_dump` does not cover attachments.** Since `PHASE-4.md` Q11 the system holds state outside
+Postgres: the files under `ATTACHMENTS_STORAGE_ROOT`. A restore from the script above brings back
+every `attachments` row and **not one of the files they point at** — and it does so without
+erroring, because nothing in a database restore looks at a filesystem. The result is a record that
+says a scan exists and a download that fails, for every attachment, discovered one at a time by
+whoever needed one.
+
+The §7 restore drill would not catch it either: it counts rows, and the rows are all there.
+
+So a backup is not complete until it covers both, and the drill is not honest until it opens a
+restored attachment. Concretely, alongside the dump:
+
+```bash
+# In the same script, after the pg_dump block. ROOT is the host side of the volume mounted at
+# ATTACHMENTS_STORAGE_ROOT -- `docker volume inspect` gives it, or use the bind-mount path.
+ROOT=/var/lib/docker/volumes/clinic-os_attachments/_data
+tar -czf "$DEST/clinic-os-attachments-$STAMP.tar.gz" -C "$ROOT" .
+
+# The same "refuse to keep a file that is not a backup" check. An empty archive is ~45 bytes.
+ASIZE=$(stat -c %s "$DEST/clinic-os-attachments-$STAMP.tar.gz")
+[ "$ASIZE" -gt 1000 ] || { echo "Attachment archive is only $ASIZE bytes" >&2; exit 1; }
+
+find "$DEST" -name 'clinic-os-attachments-*.tar.gz' -mtime +7 -delete
+```
+
+**Ordering matters and is not free.** The dump and the tar are taken at different instants, so an
+attachment uploaded in the window between them lands in exactly one of the two. Which one depends
+on the order:
+
+- **Database first, files second** (what the script above does): the upload misses the dump but is
+  caught by the tar, so the restore has **a file with no row** — an orphan nobody references, and
+  nothing in the product ever looks for it.
+- **Files first, database second**: the upload is caught by the dump but misses the tar, so the
+  restore has **a row with no file** — an attachment the screen offers and the download cannot
+  serve.
+
+Both are inconsistent; only one is visible to a doctor. That is a deliberate choice of which
+inconsistency to accept, not an accident of script order, and it should not be reordered for
+tidiness.
 
 ### How a restore is tested
 

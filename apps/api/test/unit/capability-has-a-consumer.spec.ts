@@ -87,12 +87,33 @@ describe("every capability has a consumer, or an admission that it has none", ()
     }
   });
 
-  test("the clinical write capabilities are still unbuilt, and say what check they will need", () => {
-    // Named individually because these two are the reason this file exists. If either gains a
-    // route, the test above turns red and this comment is what the author should read.
-    for (const capability of ["visits.write", "prescriptions.write"]) {
-      expect(consumed.has(capability)).toBe(false);
-      expect(NO_CONSUMER[capability]).toContain("404");
-    }
+  test("prescriptions.write is still unbuilt, and says what check it will need", () => {
+    // Named individually because it is the reason this file exists. If it gains a route, the test
+    // above turns red and this comment is what the author should read.
+    expect(consumed.has("prescriptions.write")).toBe(false);
+    expect(NO_CONSUMER["prescriptions.write"]).toContain("hasCareRelationship");
+  });
+
+  /**
+   * `visits.write` used to sit alongside it, and this is what happened when the guard fired.
+   *
+   * The attachments upload route consumed the capability on 2026-09-05 and this file went red. The
+   * first draft of that route checked the caller was a doctor and the patient existed, and nothing
+   * else — so any doctor in the clinic could have filed a document onto any patient's record. The
+   * registry entry is what made that visible; the check written in response is asserted here so the
+   * capability cannot quietly go back to being unenforced.
+   */
+  test("visits.write is consumed, and its ownership check exists", () => {
+    expect(consumed.has("visits.write")).toBe(true);
+    expect(NO_CONSUMER["visits.write"]).toBeUndefined();
+
+    const service = readFileSync(
+      path.join(API_ROOT, "src", "modules", "attachments", "attachments.service.ts"),
+      "utf8",
+    );
+    // Not a spelling check: every route consuming visits.write must run the relationship check, and
+    // the upload path is the one that would be silently unscoped without it.
+    expect(service).toContain("hasCareRelationship");
+    expect(service.match(/await hasCareRelationship\(/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
   });
 });

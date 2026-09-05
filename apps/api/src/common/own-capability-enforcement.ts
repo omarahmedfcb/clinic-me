@@ -55,6 +55,19 @@ export type OwnEnforcement =
  * reachable before building the wall, and a guard on an endpoint that does not exist cannot be
  * proven by breaking it — it would be the exact error that ruling names. What is written instead is
  * this entry, which fails the suite the moment the endpoint appears without one.
+ *
+ * ## It worked, on 2026-09-05 — `visits.write` is no longer here
+ *
+ * The attachments upload route consumed `visits.write` and this registry turned the suite red, with
+ * exactly the scenario above still unhandled: the first draft checked that the caller was a doctor
+ * and that the patient existed, and nothing else, so **any doctor in the clinic could file a
+ * document onto any patient's record**. The check now lives in
+ * `modules/attachments/attachments.service.ts` as `hasCareRelationship`, and
+ * `test/integration/attachments.integration.spec.ts` proves the refusal against a doctor with no
+ * relationship to the patient.
+ *
+ * Recorded because the mechanism is the point: nobody was looking for that hole, and nobody had to
+ * be. `prescriptions.write` is still below, and will do the same thing to whoever writes its route.
  */
 export const NO_CONSUMER: Record<string, string> = {
   "reports.financial":
@@ -64,15 +77,12 @@ export const NO_CONSUMER: Record<string, string> = {
   "appointments.overrideSlotConflict":
     "No override path exists. DOCTOR holds `own` here precisely so a doctor cannot force a booking " +
     "into a colleague's diary; narrow the caller before it ships.",
-  "visits.write":
-    "No visit-write endpoint. **This is the one to be careful with.** DOCTOR: FULL means the guard " +
-    "will admit any doctor; the check that a doctor may only author a visit on their OWN " +
-    "appointment must be written at the point the clinical record attaches to a patient -- one " +
-    "check, at the appointment, covering visit and prescription alike -- and proven by a test that " +
-    "a doctor creating a visit on a colleague's appointment gets 404.",
   "prescriptions.write":
-    "No prescription-write endpoint. Same check and the same 404 as visits.write: a prescription " +
-    "hangs off a visit, so the ownership question is answered once, at the appointment.",
+    "No prescription-write endpoint. A prescription hangs off a visit, so the ownership question is " +
+    "answered once, where the clinical record attaches to a patient. `visits.write` has now been " +
+    "through exactly this and the answer is in modules/attachments/attachments.service.ts " +
+    "(hasCareRelationship) -- reuse that rule rather than inventing a second one, and prove the " +
+    "refusal with a doctor who has no relationship to the patient.",
   "patients.merge":
     "No merge endpoint -- ARCHITECTURE.md §18 makes merging a manual DB task for the pilot.",
   "auditLog.read":
