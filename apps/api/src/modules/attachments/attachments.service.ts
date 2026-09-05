@@ -3,8 +3,9 @@ import type { AttachmentCategory } from "../../generated/prisma/enums.ts";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
-import { doctorIdForUser, PRESENT_STATUSES } from "../clinical/clinical.access.ts";
+import { doctorIdForUser, isPresentWithDoctor } from "../clinical/clinical.access.ts";
 import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
+import { declaredTypeConflict } from "./domain/declared-type.ts";
 import { sniff } from "./domain/sniff.ts";
 import { storageKeyFor } from "./domain/storage-key.ts";
 import { MAX_ATTACHMENT_BYTES } from "./storage/storage.config.ts";
@@ -60,6 +61,7 @@ export type AttachmentRefusalReason =
   | "TOO_LARGE"
   | "UNSUPPORTED_TYPE"
   | "HEIC_NOT_CONVERTED"
+  | "TYPE_MISMATCH"
   | "EMPTY_FILE"
   | "NOT_A_DOCTOR"
   | "NOT_PERMITTED"
@@ -143,11 +145,7 @@ async function hasCareRelationship(
   doctorId: string,
   now: Date,
 ): Promise<boolean> {
-  const present = await tx.appointment.findFirst({
-    where: { patientId, doctorId, status: { in: [...PRESENT_STATUSES] } },
-    select: { id: true },
-  });
-  if (present !== null) return true;
+  if (await isPresentWithDoctor(tx, patientId, doctorId)) return true;
 
   const authored = await tx.visit.findFirst({
     where: { patientId, doctorId },
@@ -174,6 +172,9 @@ export async function uploadAttachment(
     patientId: string;
     visitId: string | null;
     fileName: string;
+    /** What the caller's browser said it was. Never decides admission -- only checked for a
+     *  contradiction against the sniffed truth (`domain/declared-type.ts`). */
+    declaredMimeType: string;
     category: AttachmentCategory;
     description: string | null;
     bytes: Buffer;
@@ -212,6 +213,23 @@ export async function uploadAttachment(
           detail: "Only images (PNG, JPEG, WebP, GIF) and PDFs may be attached.",
         };
     }
+  }
+
+  // Admission is already settled -- `sniff` decided and nothing below can change that. This asks a
+  // different question: do the caller's own two claims agree with the answer? A file that says
+  // `.jpg` in its name and holds a PDF is not a format problem, it is a disagreement, and a
+  // disagreement is worth refusing even when both formats are individually welcome.
+  const conflict = declaredTypeConflict(sniffed.mimeType, input.fileName, input.declaredMimeType);
+  if (conflict !== null) {
+    return {
+      ok: false,
+      reason: "TYPE_MISMATCH",
+      detail:
+        `This file is named or sent as ${conflict.claimed}, but its contents are ` +
+        `${conflict.actual}. Both are accepted formats — the problem is that they disagree, so ` +
+        "the file may not be what it is thought to be. Rename it to match its contents, or check " +
+        "it is the file you meant to attach.",
+    };
   }
 
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
@@ -472,5 +490,28 @@ export async function archiveAttachment(
     });
 
     return { ok: true as const, value: archived };
+  });
+}
+
+/**
+ * The attachments filed against one visit, newest first, **including archived ones**.
+ *
+ * Takes a transaction rather than a caller: it is called from inside `visits.service.ts`, which has
+ * already established that this doctor may read this visit. Passing `tx` rather than opening a
+ * second transaction is what keeps the visit and its attachments a single consistent read — and it
+ * means the access decision is made once, by the caller, instead of twice by two rules that could
+ * disagree.
+ *
+ * **It performs no access check of its own, and that is why it takes `tx`.** A function that
+ * queried on its own would be one an unguarded caller could reach.
+ */
+export async function attachmentsForVisit(
+  tx: TransactionClient,
+  visitId: string,
+): Promise<AttachmentView[]> {
+  return tx.attachment.findMany({
+    where: { visitId },
+    select: VIEW_COLUMNS,
+    orderBy: { createdAt: "desc" },
   });
 }

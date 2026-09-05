@@ -365,8 +365,116 @@ describe("attachments", () => {
       expect(result.body.reason).toBe("EMPTY_FILE");
     });
 
-    /** DoD: *"Over 10 MB is refused server-side, not only in the browser."* */
-    test("over 10 MB is refused", async () => {
+    describe("the name and the media type must agree with the bytes", () => {
+      test("a PDF named .jpg is refused, though both formats are accepted", async () => {
+        const result = await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "x-ray.jpg",
+          declaredType: "image/jpeg",
+        });
+
+        expect(result.status).toBe(415);
+        expect(result.body.reason).toBe("TYPE_MISMATCH");
+        // The message has to say what disagreed, or the doctor cannot act on it.
+        expect(result.body.message).toContain(".jpg");
+        expect(result.body.message).toContain("application/pdf");
+      });
+
+      test("a PNG named .pdf is refused", async () => {
+        const result = await upload(doctorToken, {
+          bytes: PNG_BYTES,
+          fileName: "result.pdf",
+          declaredType: "application/pdf",
+        });
+        expect(result.status).toBe(415);
+        expect(result.body.reason).toBe("TYPE_MISMATCH");
+      });
+
+      test("a contradicting media type is caught even when the name is silent", async () => {
+        const result = await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "scan",
+          declaredType: "image/png",
+        });
+        expect(result.status).toBe(415);
+        expect(result.body.reason).toBe("TYPE_MISMATCH");
+      });
+
+      test("octet-stream is not a contradiction — the browser simply did not know", async () => {
+        // The case that would break a large share of real uploads if this were treated as a claim.
+        const result = await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "referral.pdf",
+          declaredType: "application/octet-stream",
+        });
+        expect(result.status).toBe(201);
+      });
+
+      test(".jpeg and .jpg are the same claim", async () => {
+        const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+        const result = await upload(doctorToken, {
+          bytes: jpeg,
+          fileName: "photo.jpeg",
+          declaredType: "image/jpg",
+        });
+        expect(result.status).toBe(201);
+        expect(result.body.mimeType).toBe("image/jpeg");
+      });
+
+      test("nothing is stored when the claims disagree", async () => {
+        const before = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+          tx.attachment.count({ where: { patientId: clinic.patientId } }),
+        );
+        await upload(doctorToken, {
+          bytes: PDF_BYTES,
+          fileName: "mismatch.gif",
+          declaredType: "image/gif",
+        });
+        const after = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+          tx.attachment.count({ where: { patientId: clinic.patientId } }),
+        );
+        expect(after).toBe(before);
+      });
+    });
+
+    /**
+     * DoD: *"Over 10 MB is refused server-side, not only in the browser."*
+     *
+     * Both sides of the boundary, because "over 10 MB is refused" says nothing about where the
+     * boundary actually sits — an off-by-one here would refuse a legitimate 10 MB scan, or admit an
+     * 11 MB one, and either would pass a test that only pushed something enormous.
+     */
+    test("exactly at the limit is accepted", async () => {
+      const exact = Buffer.concat([PDF_BYTES, Buffer.alloc(MAX_ATTACHMENT_BYTES - PDF_BYTES.byteLength)]);
+      expect(exact.byteLength).toBe(MAX_ATTACHMENT_BYTES);
+
+      const result = await upload(doctorToken, {
+        bytes: exact,
+        fileName: "exactly-ten-megabytes.pdf",
+        declaredType: "application/pdf",
+      });
+
+      expect(result.status).toBe(201);
+      expect(result.body.sizeBytes).toBe(MAX_ATTACHMENT_BYTES);
+    });
+
+    test("one byte over the limit is refused", async () => {
+      const over = Buffer.concat([
+        PDF_BYTES,
+        Buffer.alloc(MAX_ATTACHMENT_BYTES - PDF_BYTES.byteLength + 1),
+      ]);
+      expect(over.byteLength).toBe(MAX_ATTACHMENT_BYTES + 1);
+
+      const result = await upload(doctorToken, {
+        bytes: over,
+        fileName: "one-byte-too-far.pdf",
+        declaredType: "application/pdf",
+      });
+
+      expect(result.status).toBe(413);
+    });
+
+    test("comfortably over the limit is refused, and nothing is stored", async () => {
       const oversized = Buffer.concat([PDF_BYTES, Buffer.alloc(MAX_ATTACHMENT_BYTES)]);
       expect(oversized.byteLength).toBeGreaterThan(MAX_ATTACHMENT_BYTES);
 
@@ -377,6 +485,10 @@ describe("attachments", () => {
       });
 
       expect(result.status).toBe(413);
+      const stored = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+        tx.attachment.count({ where: { fileName: "huge.pdf" } }),
+      );
+      expect(stored).toBe(0);
     });
 
     test("a field the DTO does not declare is a 400, not a silently dropped value", async () => {
