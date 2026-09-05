@@ -114,9 +114,36 @@ export function DoctorsPage() {
       {
         key: "license",
         header: t("doctors.column.license"),
-        // `numeric` so a licence number renders left-to-right inside a right-to-left table, the
-        // same treatment phone numbers and amounts get.
-        render: (row) => <span className="numeric">{row.licenseNumber}</span>,
+        render: (row) => (
+          <div className="flex flex-col">
+            {/* `numeric` so a licence number renders left-to-right inside a right-to-left table,
+                the same treatment phone numbers and amounts get. */}
+            <span className="numeric">{row.licenseNumber}</span>
+            {/*
+              Expiry is shown as a plain date and nothing more. Deriving "expired" or "expiring
+              soon" here would be a claim about an instant computed in a render — and the rule this
+              project follows is to derive that against a passed-in date, in one place, where it can
+              be tested. Nothing acts on the date yet; showing it is the whole of this change.
+            */}
+            {row.licenseExpiry !== null && (
+              <span className="numeric text-xs text-ink-subtle">
+                {t("doctors.licenseExpiry")} {row.licenseExpiry}
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "room",
+        header: t("doctors.column.room"),
+        // Not `numeric`: rooms are called "2أ" and "الأشعة", and forcing left-to-right would break
+        // the Arabic ones.
+        render: (row) =>
+          row.roomNumber === null ? (
+            <span className="text-xs text-ink-subtle">—</span>
+          ) : (
+            <span>{row.roomNumber}</span>
+          ),
       },
       {
         key: "status",
