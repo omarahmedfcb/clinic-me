@@ -30,9 +30,21 @@ export interface PatientSummary {
   status: PatientStatus;
 }
 
+export type PolicyStanding = "ACTIVE" | "LAPSED" | "FUTURE";
+
+export interface PatientInsuranceBadge {
+  insurerName: string;
+  standing: PolicyStanding;
+}
+
 export interface RecentPatient extends PatientSummary {
   /** Start of the most recent COMPLETED appointment. `null` means never seen, not "unknown". */
   lastSeenAt: string | null;
+  /**
+   * `null` means **no policy is recorded** — which is not the same as one that has lapsed, and the
+   * list has to show those differently or reception cannot act on either.
+   */
+  insurance: PatientInsuranceBadge | null;
 }
 
 export interface PatientPage {
@@ -107,3 +119,46 @@ export const loadAppointmentHistory = (
 
 export const loadVisitHistory = (authFetch: AuthFetch, id: string): Promise<VisitHistoryEntry[]> =>
   json(authFetch, `/api/patients/${id}/visits`);
+
+/**
+ * A patient's insurance, partitioned by standing — `GET /patients/:id/insurance`.
+ *
+ * The endpoint has existed since Phase 3 Q18 and no screen called it; the detail page loaded four
+ * things and this was not one of them. Added 2026-09-05 by ruling.
+ *
+ * `active` is a **list**, not a single policy: a patient may genuinely hold a government scheme and
+ * an employer's at once, which the schema permits deliberately. The screen shows what it finds and
+ * does not pick a winner — picking one would be this system deciding which insurer to bill.
+ */
+export interface Coverage {
+  coverageId: string;
+  policyId: string;
+  insurerName: string;
+  policyNumber: string;
+  policyholderName: string;
+  relationshipToPolicyholder: string;
+  validFrom: string;
+  validTo: string | null;
+  standing: PolicyStanding;
+}
+
+export interface PatientCoverage {
+  /** The day the question was asked, on the clinic's calendar. Echoed so the screen can say "as of". */
+  asOf: string;
+  active: Coverage[];
+  lapsed: Coverage[];
+  future: Coverage[];
+}
+
+export async function loadInsurance(
+  authFetch: AuthFetch,
+  patientId: string,
+): Promise<PatientCoverage | null> {
+  const response = await authFetch(`/api/patients/${patientId}/insurance`);
+  // 403 is the expected answer for a role without `patients.write`, not an error worth surfacing:
+  // the block simply does not render. Treating it as a failure would blank the whole page for a
+  // caller who is entitled to everything else on it.
+  if (response.status === 403) return null;
+  if (!response.ok) throw new Error(`GET insurance -> ${response.status}`);
+  return (await response.json()) as PatientCoverage;
+}

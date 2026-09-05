@@ -139,7 +139,12 @@ describe("the patient book", () => {
   });
 
   interface Page {
-    patients: { id: string; fullNameAr: string; lastSeenAt: string | null }[];
+    patients: {
+      id: string;
+      fullNameAr: string;
+      lastSeenAt: string | null;
+      insurance: { insurerName: string; standing: string } | null;
+    }[];
     total: number;
   }
 
@@ -151,6 +156,112 @@ describe("the patient book", () => {
     expect(response.status).toBe(200);
     return (await response.json()) as Page;
   };
+
+  /**
+   * The insurance badge — ruled 2026-09-05, so reception can answer "is this one covered" from the
+   * book without opening the patient.
+   *
+   * The standing is computed by the same `standingOf` the detail screen uses, against the clinic's
+   * calendar day. What is tested here is the three states reaching the row correctly, and the
+   * ordering rule that picks *which* policy gets badged when a patient holds more than one — a
+   * patient may legitimately hold a government scheme and an employer's at once.
+   */
+  describe("the insurance badge", () => {
+    const insured = { id: randomUUID(), name: "مريض مؤمَّن" };
+    const lapsed = { id: randomUUID(), name: "مريض انتهى تأمينه" };
+    const future = { id: randomUUID(), name: "مريض يبدأ لاحقًا" };
+    const twoPolicies = { id: randomUUID(), name: "مريض بوثيقتين" };
+
+    const givePolicy = async (
+      patientId: string,
+      insurerName: string,
+      validFrom: string,
+      validTo: string | null,
+    ): Promise<void> => {
+      await withTenant(clinicA.tenantId, actorFor(clinicA.userId), async (tx) => {
+        // `insurance_policies.contact_id` references `contacts`, not `patients` -- a policy belongs
+        // to the person who holds it, who may cover a household. The fixture patients carry no
+        // contact, so one is made here rather than passing a patient id that happens to be a UUID.
+        const contactId = randomUUID();
+        await tx.contact.create({
+          data: injected({
+            id: contactId,
+            phoneE164: `+2015${contactId.replace(/-/g, "").slice(0, 7)}`,
+            whatsappOptIn: false,
+          }),
+        });
+        const policyId = randomUUID();
+        await tx.insurancePolicy.create({
+          data: injected({
+            id: policyId,
+            contactId,
+            insurerName,
+            policyNumber: `POL-${insurerName}`,
+            policyholderName: "حامل الوثيقة",
+            validFrom: new Date(validFrom),
+            validTo: validTo === null ? null : new Date(validTo),
+          }),
+        });
+        await tx.patientInsurance.create({
+          data: injected({
+            id: randomUUID(),
+            patientId,
+            policyId,
+            relationshipToPolicyholder: "SELF",
+          }),
+        });
+      });
+    };
+
+    const badgeFor = async (id: string): Promise<{ insurerName: string; standing: string } | null> => {
+      const body = await page("?limit=50");
+      const row = body.patients.find((p) => p.id === id);
+      expect(row).toBeDefined();
+      return row?.insurance ?? null;
+    };
+
+    beforeAll(async () => {
+      for (const p of [insured, lapsed, future, twoPolicies]) await addPatient(clinicA, p.id, p.name);
+      await givePolicy(insured.id, "المصرية للتأمين", "2020-01-01", null);
+      await givePolicy(lapsed.id, "مصر للتأمين", "2019-01-01", "2020-01-01");
+      await givePolicy(future.id, "تأمين المستقبل", "2099-01-01", "2100-01-01");
+      // Two policies, one dead and one open-ended. The live one must win the badge.
+      await givePolicy(twoPolicies.id, "وثيقة قديمة", "2018-01-01", "2019-01-01");
+      await givePolicy(twoPolicies.id, "وثيقة سارية", "2021-01-01", null);
+    });
+
+    it("badges an in-force policy as ACTIVE, with the insurer", async () => {
+      expect(await badgeFor(insured.id)).toEqual({
+        insurerName: "المصرية للتأمين",
+        standing: "ACTIVE",
+      });
+    });
+
+    it("badges an ended policy as LAPSED rather than hiding it", async () => {
+      // Shown, not hidden: a patient whose cover ended is a conversation reception has to have, and
+      // "no active policy" invites the reader to assume there never was one.
+      expect(await badgeFor(lapsed.id)).toEqual({ insurerName: "مصر للتأمين", standing: "LAPSED" });
+    });
+
+    it("badges a policy that has not started as FUTURE", async () => {
+      expect(await badgeFor(future.id)).toEqual({
+        insurerName: "تأمين المستقبل",
+        standing: "FUTURE",
+      });
+    });
+
+    it("picks the live policy when a patient holds two", async () => {
+      expect(await badgeFor(twoPolicies.id)).toEqual({
+        insurerName: "وثيقة سارية",
+        standing: "ACTIVE",
+      });
+    });
+
+    it("is null — not an empty object — when no policy is recorded", async () => {
+      // The distinction the screen depends on: no policy and a lapsed policy are different answers.
+      expect(await badgeFor(neverSeen.id)).toBeNull();
+    });
+  });
 
   describe("whose screen it is", () => {
     it("is open to reception, admin and owner", async () => {
