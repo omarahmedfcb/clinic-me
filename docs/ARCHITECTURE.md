@@ -734,7 +734,7 @@ The cut is not arbitrary. Every removed item fails one of two tests: *does a cli
 | Cut | Why it is safe to cut |
 |---|---|
 | Reports screen | Three dashboard numbers answer 90% of what a small clinic asks. Reports are a month-four feature. |
-| Week/month calendar | Reception works one day at a time. Day view plus a date picker is enough. |
+| ~~Week/month calendar~~ **— reversed 2026-09-03, now Phase 5** | ~~Reception works one day at a time. Day view plus a date picker is enough.~~ **This reason was overturned by the founder on the day it was acted on: *"a real gap for reception, not a convenience — a patient calls asking «when is my appointment next week» and the day view makes that a hunt."* Struck rather than deleted, because an unqualified cut is what would re-cut the feature later. See `PHASE-4.md`.** |
 | SSE realtime | 15-second polling is indistinguishable at clinic scale and costs a fraction of the effort. |
 | Patient merge UI | Detection prevents the damage. Merging three duplicates by hand is faster than building the screen. |
 | Users & permissions screen | Pilot clinics have 2–5 users. Seed them. |
