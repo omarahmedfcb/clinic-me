@@ -515,3 +515,74 @@ export async function attachmentsForVisit(
     orderBy: { createdAt: "desc" },
   });
 }
+
+/**
+ * What **reception** may know about a patient's attachments — ruled by the founder 2026-09-05.
+ *
+ * His words: *"reception can see WHICH attachments exist. Not what they contain."* The operational
+ * need is real and specific — *"the X-ray is already on file, don't ask him to bring it again"* —
+ * and it is the same class of fact as a visit date or an appointment status, which reception
+ * already sees.
+ *
+ * ## The line, and why `fileName` is on the wrong side of it
+ *
+ * Category, size and upload date describe the *existence* of a document. A filename describes its
+ * *contents*: `أشعة_الركبة_اليمنى.pdf` — "right knee x-ray" — discloses the condition to anyone who
+ * reads the list, which is the §8 boundary exactly. So the ruling is category, size, upload date
+ * and count; **no filename, no preview, no content URL.**
+ *
+ * **There is no `id` either, and that is deliberate rather than an oversight.** An id is a handle,
+ * and a handle invites a caller to try `GET /attachments/:id/content` with it. That route is
+ * doctor-only at the guard and would refuse — but the safest version of a reception-facing list is
+ * one that hands out nothing to try. Reception needs to know a knee x-ray exists, not which row it
+ * is.
+ *
+ * ## A separate function, a separate DTO, a separate controller
+ *
+ * `CLAUDE.md` requires the clinical boundary to be enforced "by separate endpoints and separate
+ * DTOs — never by filtering fields out of one response". `AttachmentView` is not narrowed here and
+ * must never be: this returns its own type, built from its own `select`, so a field added to the
+ * doctor's view cannot arrive in reception's by inheritance.
+ *
+ * **Archived rows are excluded**, which is a judgement about the question being asked rather than
+ * about the data. Reception is asking "is this on file, or must the patient bring it again" — and
+ * an archived attachment is one a doctor set aside. Counting it would answer "yes" to a question
+ * whose true answer is "no". The doctor's own list still shows archived rows, marked; nothing is
+ * hidden from the person who can act on it.
+ */
+export interface ReceptionAttachmentItem {
+  category: AttachmentCategory;
+  sizeBytes: number;
+  createdAt: Date;
+}
+
+export interface ReceptionAttachmentSummary {
+  /** Live attachments only — archived rows are not counted. See the note above. */
+  total: number;
+  /** Newest first. No identity, no filename, no type beyond the category. */
+  items: ReceptionAttachmentItem[];
+}
+
+export async function summariseAttachmentsForReception(
+  caller: AttachmentCaller,
+  patientId: string,
+): Promise<AttachmentResult<ReceptionAttachmentSummary>> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    // The patient is resolved first so an unknown or other-tenant id is a 404 rather than an empty
+    // summary. An empty summary is a different wrong answer: it says "this patient has nothing on
+    // file", which is a statement about a patient the caller cannot see.
+    const patient = await tx.patient.findFirst({ where: { id: patientId }, select: { id: true } });
+    if (patient === null) {
+      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such patient." };
+    }
+
+    const items = await tx.attachment.findMany({
+      where: { patientId, archivedAt: null },
+      // The whole of what reception receives, listed explicitly. Not `AttachmentView` minus fields.
+      select: { category: true, sizeBytes: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return { ok: true as const, value: { total: items.length, items } };
+  });
+}

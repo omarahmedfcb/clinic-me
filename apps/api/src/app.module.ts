@@ -14,7 +14,6 @@ import { ClinicalModule } from "./modules/clinical/clinical.module.ts";
 import { QueueModule } from "./modules/queue/queue.module.ts";
 import { TransfersModule } from "./modules/transfers/transfers.module.ts";
 import { InsuranceModule } from "./modules/insurance/insurance.module.ts";
-import { VisitsModule } from "./modules/visits/visits.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
 
 /**
@@ -41,7 +40,6 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     InsuranceModule,
     ClinicalModule,
     AttachmentsModule,
-    VisitsModule,
     NotificationsModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],

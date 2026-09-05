@@ -83,7 +83,7 @@ export async function getClinicalSummary(
       // Dates and doctor only. The content of a visit is Level 2.
       tx.visit.findMany({
         where: { patientId: access.patientId },
-        select: { id: true, doctorId: true, completedAt: true, createdAt: true },
+        select: { id: true, appointmentId: true, doctorId: true, completedAt: true, createdAt: true },
         orderBy: { createdAt: "desc" },
         take: 10,
       }),
@@ -120,6 +120,7 @@ export async function getClinicalSummary(
         activeTreatmentPlans: plans,
         recentVisits: visits.map((v) => ({
           id: v.id,
+          appointmentId: v.appointmentId,
           doctorId: v.doctorId,
           at: v.completedAt ?? v.createdAt,
         })),
@@ -170,6 +171,7 @@ export async function getClinicalHistory(
         where: { patientId: access.patientId },
         select: {
           id: true,
+          appointmentId: true,
           doctorId: true,
           completedAt: true,
           createdAt: true,

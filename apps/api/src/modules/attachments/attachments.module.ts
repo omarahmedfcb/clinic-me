@@ -1,6 +1,7 @@
 import { Module, type OnApplicationBootstrap } from "@nestjs/common";
 import { Inject } from "@nestjs/common";
 import { AttachmentsController } from "./attachments.controller.ts";
+import { AttachmentsSummaryController } from "./attachments-summary.controller.ts";
 import { LocalFilesystemStorageProvider } from "./storage/local-filesystem.provider.ts";
 import { STORAGE_PROVIDER, type StorageProvider } from "./storage/storage-provider.ts";
 import { storageRootFromEnv } from "./storage/storage.config.ts";
@@ -18,7 +19,7 @@ import { storageRootFromEnv } from "./storage/storage.config.ts";
  * spec can import it without needing an environment (CLAUDE.md).
  */
 @Module({
-  controllers: [AttachmentsController],
+  controllers: [AttachmentsController, AttachmentsSummaryController],
   providers: [
     {
       provide: STORAGE_PROVIDER,
