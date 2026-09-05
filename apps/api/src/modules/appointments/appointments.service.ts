@@ -83,7 +83,12 @@ export type BookingResult =
   | { ok: true; appointmentId: string; start: Date; end: Date }
   | {
       ok: false;
-      reason: "INVALID_TOKEN" | "EXPIRED_TOKEN" | "SLOT_TAKEN" | "UNKNOWN_PATIENT";
+      reason:
+        | "INVALID_TOKEN"
+        | "EXPIRED_TOKEN"
+        | "SLOT_TAKEN"
+        | "UNKNOWN_PATIENT"
+        | "UNKNOWN_SERVICE";
       detail: string;
     };
 
@@ -341,11 +346,32 @@ export async function bookAppointment(
         };
       }
 
+      // The quoted price is snapshotted here and never joined for afterwards (PHASE-4.md §5).
+      // `services.price_minor` is a mutable row: read it later and every past appointment silently
+      // reprices itself the first time an admin edits the catalogue.
+      //
+      // The read is scoped by the tenant extension, so a service belonging to another clinic
+      // resolves to null. That cannot be reached with a valid token -- the token is HMAC-signed
+      // and carries the tenant -- but the foreign key would not catch it if it ever were, because
+      // a foreign key does not respect row-level security. Refusing here costs one query.
+      const quotedService = await tx.service.findFirst({
+        where: { id: claims.serviceId },
+        select: { priceMinor: true },
+      });
+      if (quotedService === null) {
+        return {
+          ok: false as const,
+          reason: "UNKNOWN_SERVICE" as const,
+          detail: "No service with that id in this clinic.",
+        };
+      }
+
       const created = await tx.appointment.create({
         data: injected({
           patientId: input.patientId,
           doctorId: claims.doctorId,
           serviceId: claims.serviceId,
+          quotedPriceMinor: quotedService.priceMinor,
           scheduledStart: new Date(claims.startMs),
           scheduledEnd: new Date(claims.endMs),
           status: "BOOKED",
@@ -460,6 +486,26 @@ export async function rescheduleAppointment(
         };
       }
 
+      // Reschedule rewrites `serviceId` from the new token, so it can move an appointment onto a
+      // different service -- and therefore onto a different price. The quote has to be re-taken
+      // with it: a quote left pointing at the service it was not taken from is worse than no quote,
+      // because it reads as a recorded fact and is a stale one.
+      //
+      // This does mean a reschedule re-quotes at today's price even when the service is unchanged.
+      // That is the intended reading rather than a side effect: a reschedule is a conversation at
+      // the desk, and what the patient is told during it is the current price.
+      const quotedService = await tx.service.findFirst({
+        where: { id: claims.serviceId },
+        select: { priceMinor: true },
+      });
+      if (quotedService === null) {
+        return {
+          ok: false as const,
+          reason: "UNKNOWN_SERVICE" as const,
+          detail: "No service with that id in this clinic.",
+        };
+      }
+
       const updated = await tx.appointment.update({
         where: { id: appointmentId },
         data: {
@@ -467,6 +513,7 @@ export async function rescheduleAppointment(
           scheduledEnd: new Date(claims.endMs),
           doctorId: claims.doctorId,
           serviceId: claims.serviceId,
+          quotedPriceMinor: quotedService.priceMinor,
           rescheduleCount: { increment: 1 },
           updatedBy: caller.actor.userId,
         },

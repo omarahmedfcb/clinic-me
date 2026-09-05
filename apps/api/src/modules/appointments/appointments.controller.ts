@@ -148,6 +148,8 @@ export class AppointmentsController {
       case "SLOT_TAKEN":
         throw new ConflictException(result.detail);
       case "UNKNOWN_PATIENT":
+      case "UNKNOWN_SERVICE":
+        // 404, never 403: a cross-tenant id must not be confirmed to exist (CLAUDE.md).
         throw new NotFoundException(result.detail);
       default:
         // INVALID_TOKEN and EXPIRED_TOKEN. Both are 400: the request is not something this server
@@ -170,6 +172,7 @@ export class AppointmentsController {
       case "SLOT_TAKEN":
         throw new ConflictException(result.detail);
       case "NOT_FOUND":
+      case "UNKNOWN_SERVICE":
         throw new NotFoundException(result.detail);
       default:
         throw new BadRequestException(result.detail);

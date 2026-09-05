@@ -743,6 +743,12 @@ model Appointment {
   scheduledEnd              DateTime          @map("scheduled_end") @db.Timestamptz(6)
   status                    AppointmentStatus
   source                    AppointmentSource
+  // What reception told the patient at booking, snapshotted from `services.price_minor` so that
+  // editing a service price cannot rewrite history (PHASE-5-DESIGN.md §2.2). Nullable because the
+  // only value available to backfill older rows is today's price, which would assert a quote
+  // nobody gave; NULL means "not recorded" and must never render as zero. This is not the amount
+  // charged -- that is the Phase 5 charge lines, and the two are allowed to differ.
+  quotedPriceMinor          Int?              @map("quoted_price_minor")
   complaintSummary          String?           @map("complaint_summary")
   bookingNotes              String?           @map("booking_notes")
   cancellationReason        String?           @map("cancellation_reason")
