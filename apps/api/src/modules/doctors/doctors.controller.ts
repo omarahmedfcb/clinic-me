@@ -22,13 +22,13 @@ export class DoctorsController {
   @Get()
   @RequirePermission("appointments.write")
   async list(@Req() request: AuthenticatedRequest) {
-    return listDoctors(this.caller(request));
+    return listDoctors(this.caller(request), new Date());
   }
 
   @Get(":id")
   @RequirePermission("appointments.write")
   async get(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
-    const doctor = await getDoctor(this.caller(request), id);
+    const doctor = await getDoctor(this.caller(request), id, new Date());
     if (doctor === null) throw new NotFoundException("No such doctor.");
     return doctor;
   }
@@ -51,7 +51,7 @@ export class DoctorsController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateDoctorDto,
   ) {
-    const doctor = await updateDoctor(this.caller(request), id, body);
+    const doctor = await updateDoctor(this.caller(request), id, body, new Date());
     if (doctor === null) throw new NotFoundException("No such doctor.");
     return doctor;
   }
