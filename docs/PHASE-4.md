@@ -339,6 +339,36 @@ What is done instead, and it is cheap:
 
 **Recorded as an open gap**, in the founder's own framing, for a later ruling.
 
+#### Amended 2026-09-05: what **reception** may see
+
+Q10 settled what may be attached and Q11 settled where it lives, but neither said what reception is
+told about a patient's documents. Ruled: **reception can see which attachments exist, not what they
+contain.**
+
+His words: *"They need the count and the category to do their job — 'the X-ray is already on file,
+don't ask him to bring it again'. That's operational metadata, the same class as visit dates and
+appointment status. But filename is content. A file called `أشعة_الركبة_اليمنى.pdf` discloses the
+condition, and that's the §8 line."*
+
+| | |
+|---|---|
+| Route | `GET /patients/:id/attachment-summary` — its own controller, so `AttachmentsController`'s "every route here is doctor-only" stays literally true |
+| Capability | `visits.readIndex` — already `FULL` for `RECEPTIONIST`, and already serves the visit *index*. No permission-matrix change |
+| Returns | `total`, and per item: `category`, `sizeBytes`, `createdAt` |
+| Never returns | `fileName`, `mimeType`, `description`, `storageKey`, a preview, a content URL — **or an id**, because an id is a handle and the safest reception-facing list hands out nothing to try |
+| Archived rows | Excluded. Reception is asking "must the patient bring it again", and an archived document is not on file for that purpose. The doctor's list still shows them, marked |
+
+**This was a widening, not a narrowing.** Reception previously saw *nothing*: every attachment route
+was `visits.write` or `visits.readContent`, both `RECEPTIONIST: NONE`, so reception was refused at
+the guard. No filename was ever exposed to them. The ruling adds a reception-facing surface that did
+not exist rather than trimming one that did.
+
+**It joins the leak sweep, and doing so exposed a hole in the sweep itself.** Registering the
+endpoint was not enough: every sentinel in `clinical-leak-guard.integration.spec.ts` was a `visits`
+column, so the sweep passed with `fileName` deliberately selected into reception's payload. The
+guard covered the route and was blind to the only thing that route could leak. There is now an
+attachment-filename sentinel, and the deliberate leak turns the sweep red.
+
 ### Q11. Where do the files actually live? — **RULED by the founder 2026-09-03: the local filesystem, behind a `StorageProvider` interface. No S3, no bucket, no cloud account.**
 
 His words: *"It's a dev and pilot deployment on one machine; the interface is what makes moving
@@ -508,7 +538,11 @@ long is the abandonment window? A day is aggressive for a doctor who resumes aft
 week means the "unfinished visits" list is stale for a week. I would start at **48 hours** and make
 it a parameter rather than a literal, so it is one config change and not a code change.
 
-### Q18. Can a doctor open a past visit on its own? — **RULED by the founder 2026-09-03: yes. `GET /visits/:id`, doctor-only, full clinical content.**
+### Q18. Can a doctor open a past visit on its own? — **RULED by the founder 2026-09-03, and revised by him on 2026-09-05 after it was built.**
+
+**The current ruling: `GET /appointments/:id/visit`, doctor-only, full clinical content including
+revision history, and no authorship exception.** The 2026-09-03 text is kept below because the
+reasoning it contains is still what motivates the feature; the two things that changed are marked.
 
 His words: *"Clinical content reachable only through an appointment was a reasonable default when
 nothing needed otherwise; a doctor opening a past visit needs otherwise."*
@@ -529,9 +563,9 @@ to look backwards rather than at the patient in front of them.
 
 | | |
 |---|---|
-| Route | `GET /visits/:id` |
+| Route | ~~`GET /visits/:id`~~ → **`GET /appointments/:id/visit`** (revised 2026-09-05) |
 | Capability | `visits.readContent` — `DOCTOR` only, unchanged. The same gate the appointment-keyed routes already use |
-| Returns | One visit's full clinical content: complaint, medical history, examination, diagnosis, treatment plan, notes, follow-up — plus its attachments (Q10/Q11) |
+| Returns | One visit's full clinical content: complaint, medical history, examination, diagnosis, treatment plan, notes, follow-up — plus its attachments (Q10/Q11) **and its `visit_revisions`** (revised 2026-09-05) |
 | Not found | 404 for another tenant's visit, indistinguishable from one that never existed |
 
 **The access question this reopens, and it is the real work.** `clinical.access.ts` currently gates
@@ -541,9 +575,39 @@ the rule for this route, or it refuses exactly the case it was built for.
 
 The honest reading is that presence was always a proxy for *"this patient is your business right
 now"*, and for a past visit the better question is **"was this your visit"**. So the rule to build:
-a doctor may open a visit they authored, unconditionally; a colleague's visit follows the existing
-level-2 rule and its transfer grant. That keeps the cross-doctor boundary exactly where D24 put it
-while removing a presence check that would make the feature useless.
+~~a doctor may open a visit they authored, unconditionally; a colleague's visit follows the existing
+level-2 rule and its transfer grant.~~
+
+**Revised 2026-09-05, and the revision is a reversal.** The authorship exception was built and the
+founder rejected it:
+
+> *"Adding an authored-by-me exception would let a doctor keep access to a patient they no longer
+> treat, forever, on the strength of having once written a note. That's exactly the permanent-access
+> accumulation I rejected when we designed episode-scoped grants. The rule stays: current ownership
+> or an active grant. If a doctor needs to see something they wrote for a patient who has moved on,
+> that's a request through the clinic, and it should leave a record."*
+
+**The rule is therefore the unchanged Level 2 rule, with nothing added: own the appointment and have
+the patient present, or hold an accepted, unexpired transfer grant.** Authorship grants nothing,
+because it is a fact about the past that never expires.
+
+**And the route is appointment-scoped, for the same family of reason:**
+
+> *"Every clinical read in this project resolves ownership through the appointment, and a
+> visit-scoped route means a second ownership path that has to stay in step with the first. We've
+> already found this exact shape five times — a check that exists in one place and not in its
+> sibling. One path, one rule. If a doctor has a transfer grant on the appointment, they see the
+> visit; that composes for free."*
+
+The visit-scoped version proved his point rather than refuting it: it carried its own presence
+logic, and that logic was wrong on the first attempt — it asked whether the *visit's own*
+appointment was present, which is a month-old `COMPLETED` row, so a colleague with the patient in
+front of them was refused. A test caught it; nothing structural would have. The route now calls
+`resolveAccess` and there is no second path to keep in step.
+
+**A consequence worth stating, because it changed two other payloads:** an appointment-scoped route
+needs an appointment id to address, and neither `clinical-summary`'s `recentVisits` nor
+`clinical-history`'s `visits` carried one. Both now do.
 
 **It must join the leak sweep.** A route returning full clinical content is precisely what
 `clinical-leak-guard.integration.spec.ts` exists to police, and Q13's classification guard means it
@@ -711,6 +775,10 @@ Ticked against evidence, never recollection. An unticked box costs nothing.
 - [x] Content is fetched **through the API** under `visits.readContent`, never a public or
       pre-signed URL. Proven by attempting the storage URL directly and being refused (Q11)
 - [x] A reception token cannot fetch attachment content
+- [x] **Reception sees which attachments exist and never what they contain** — no filename, no
+      preview, no content URL, no id. Proven as raw response text against real uploaded filenames,
+      and by the leak sweep, which was given an attachment sentinel because it could not previously
+      see this class of leak (Q10 as amended 2026-09-05)
 - [x] Type is decided by **sniffing content**, not the declared MIME type — proven with an
       executable renamed `.pdf` (Q10)
 - [x] Over 10 MB is refused server-side, not only in the browser
