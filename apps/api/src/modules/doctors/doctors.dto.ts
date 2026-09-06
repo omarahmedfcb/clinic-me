@@ -1,4 +1,12 @@
-import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength, MinLength } from "class-validator";
+import {
+  IsBoolean,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
 export class CreateDoctorDto {
   @IsUUID()
@@ -27,4 +35,21 @@ export class UpdateDoctorDto {
 
   @IsOptional() @IsBoolean()
   isActive?: boolean;
+
+  /**
+   * `YYYY-MM-DD`, or `null` to clear it.
+   *
+   * `null` is meaningful and deliberately distinct from omitting the field: omitting leaves the
+   * stored value alone, `null` says it was recorded in error. A PATCH that can only ever set is one
+   * an admin cannot use to undo a typo.
+   *
+   * There is no upper or lower bound. A licence that expired last year must be recordable —
+   * refusing past dates would make the one case worth surfacing the one case that cannot be stored.
+   */
+  @IsOptional() @IsISO8601()
+  licenseExpiry?: string | null;
+
+  /** Free text: rooms are called "2", "2أ" and "الأشعة". `null` clears it. */
+  @IsOptional() @IsString() @MaxLength(40)
+  roomNumber?: string | null;
 }

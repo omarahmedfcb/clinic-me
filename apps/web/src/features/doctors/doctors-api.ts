@@ -32,6 +32,9 @@ export interface Doctor {
   title: string;
   specialty: string;
   licenseNumber: string;
+  /** `YYYY-MM-DD`, or null when nobody has recorded it. A calendar day, never an instant. */
+  licenseExpiry: string | null;
+  roomNumber: string | null;
   isActive: boolean;
   futureAppointmentCount: number;
 }

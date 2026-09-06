@@ -583,6 +583,64 @@ This does **not** reopen ruling 1's phasing. Phase 5 was already the largest pha
 section 6.3 — and this makes it larger, which is an argument for scoping it honestly rather than an
 argument against the ruling.
 
+### 7b.i Scoped into Phase 5 on 2026-09-05, with costings
+
+Five items, each costed before being placed. **Nothing here is designed** — the sizes are the
+estimate the ruling was made on, and they are recorded so the next scoping session starts from a
+number rather than a guess.
+
+| Item | Size | What makes it that size |
+|---|---|---|
+| **Staff list and staff management** | **1–2 weeks** | Not the listing. `GET /memberships` shipped on 2026-09-05 and took half a day. The cost is **creating a user**, and the decisive fact is that *nothing in this API creates one* — `auth.controller.ts` has login, refresh, logout, switch-tenant and me, and every user in the product exists because the seed wrote it. Creation needs password-setting or invitations, mail delivery (which does not exist), token expiry, a first-login flow, and a ruling on whether staff self-serve |
+| **Audit log viewer** | **~3 days** | The data is complete and unread: 5,543 rows, 15 entity types, 3 actions in the review database, and `auditLog.read` has been OWNER/ADMIN in the matrix since Phase 1 with no consumer. The work is making a JSON `previous_state`/`new_state` diff legible, not fetching it. The founder's reason for wanting it: *"the clinic owner has a right to see who changed what"* |
+| **Clinic settings: licence expiry** | part of ~3–4 days | New. `tenants` has no column; there is a `settings` JSON that `ARCHITECTURE.md` §18 already treats as operator-edited |
+| **Clinic settings: taxes** | part of the same | New, and needs a ruling of its own before it is built — a tax rate that reaches an invoice line is a money rule, not a preference |
+| **Clinic settings: available specialties** | part of the same | `doctors.specialty` is free text today. A clinic-level list would constrain it, which is a schema question as much as a screen |
+
+**Working hours are deliberately absent from that table.** Proposed and rejected on 2026-09-05, in
+the founder's words: *"a clinic-level default that sits beside `schedule_templates` is a second
+source of truth for the thing that decides bookings, and we've spent two weeks eliminating exactly
+that shape."* `schedule_templates` is per-doctor, carries validity windows and breaks, and is what
+the slot engine reads. If a clinic-level default is ever wanted it must **generate** doctor
+templates rather than sit beside them.
+
+### 7b.ii Deferred past Phase 5 on 2026-09-05
+
+- **The clinic-facing renewal view** — "renew my subscription". Ruled **Phase 6, after billing is
+  decided**, and explicitly *not* the super-admin console: that console serves us, this serves the
+  clinic, and conflating them was the confusion the ruling resolved. ~3–4 days once there is an
+  answer to who takes payment and how.
+- **Data export** — "what do I take if I leave". Ruled **Phase 6**, ~1 week. See the open question
+  below, which must be answered before it is scoped.
+
+**"Where is my data" needs no build at all.** `docs/DEPLOY.md` already documents the nightly
+`pg_dump` and the attachments tar, including the ordering rule between them. That half of the
+question is a sales answer, not a feature.
+
+### 7b.iii OPEN QUESTION — does an export include clinical content?
+
+Raised and left open by the founder on 2026-09-05: *"yes it needs a ruling on clinical content.
+Note it as an open question rather than assuming."*
+
+The question is not whether the clinic owns the data — they do. It is that **an export is the one
+operation that hands `visits.readContent` material to somebody who does not hold that capability**,
+because the person who clicks it is an owner or an admin, and both are `NONE` for it by ruling. An
+export containing diagnoses would route around the §8 boundary through a file, and the boundary
+would still look intact in every endpoint.
+
+Three shapes, none chosen:
+
+1. **Administrative only** — patients, appointments, payments, visit *metadata*. Consistent with §8
+   with no new rule, and arguably not what a departing clinic means by "my data".
+2. **Everything, doctor-triggered** — the export requires `visits.readContent`, so a doctor runs it.
+   Keeps the boundary, and makes the owner ask a doctor for their own clinic's records.
+3. **Everything, owner-triggered, audited** — the boundary is relaxed deliberately for this one
+   operation, with a `READ_SENSITIVE`-style row per export. Honest about what is happening, and it
+   is a new hole that has to be watched rather than one the type system closes.
+
+Whoever scopes this should also decide whether attachment **files** are in scope, which changes it
+from a database query into a packaging job.
+
 ---
 
 ## 8. Where the rest of this lives

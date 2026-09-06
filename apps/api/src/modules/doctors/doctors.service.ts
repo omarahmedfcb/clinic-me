@@ -26,6 +26,14 @@ export interface DoctorSummary {
   title: string;
   specialty: string;
   licenseNumber: string;
+  /**
+   * `YYYY-MM-DD`, or null when nobody has recorded it. Derived state -- "expired", "expiring soon"
+   * -- is deliberately **not** computed here: it is a claim about an instant, and the rule this
+   * project follows is to derive it at read time against a passed-in date rather than store or
+   * precompute a flag. Nothing acts on it yet; the screen shows the date.
+   */
+  licenseExpiry: string | null;
+  roomNumber: string | null;
   isActive: boolean;
   /**
    * Appointments still to happen that are booked with this doctor — the number the deactivate
@@ -52,6 +60,13 @@ export interface UpdateDoctorInput {
   licenseNumber?: string;
   title?: string;
   isActive?: boolean;
+  /**
+   * `YYYY-MM-DD`, or `null` to clear it. `null` is meaningful and is not the same as omitting the
+   * field: omitting leaves the stored value alone, and `null` says "this was recorded and should
+   * not have been". A PATCH that could only ever set is one an admin cannot use to fix a mistake.
+   */
+  licenseExpiry?: string | null;
+  roomNumber?: string | null;
 }
 
 export type CreateDoctorResult =
@@ -70,6 +85,8 @@ interface DoctorRow {
   title: string;
   specialty: string;
   licenseNumber: string;
+  licenseExpiry: Date | null;
+  roomNumber: string | null;
   isActive: boolean;
   membership: { user: { fullName: string } };
 }
@@ -81,6 +98,10 @@ const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummar
   title: row.title,
   specialty: row.specialty,
   licenseNumber: row.licenseNumber,
+  // `DATE` arrives as a Date at UTC midnight; the calendar day is the whole of its content, and
+  // sending an instant would invite a client to render it in its own timezone and shift it a day.
+  licenseExpiry: row.licenseExpiry === null ? null : row.licenseExpiry.toISOString().slice(0, 10),
+  roomNumber: row.roomNumber,
   isActive: row.isActive,
   futureAppointmentCount,
 });
@@ -209,9 +230,19 @@ export async function updateDoctor(
     const existing = await tx.doctor.findFirst({ where: { id: doctorId } });
     if (existing === null) return null;
 
+    // Spread field by field rather than handing `input` to Prisma whole. `licenseExpiry` arrives as
+    // `YYYY-MM-DD` and the column is `@db.Date`, so it needs converting -- and `undefined` (leave
+    // alone) has to stay distinct from `null` (clear it), which a blanket spread would preserve but
+    // a naive `?? null` would destroy.
+    const { licenseExpiry, ...rest } = input;
     const updated = await tx.doctor.update({
       where: { id: doctorId },
-      data: input,
+      data: {
+        ...rest,
+        ...(licenseExpiry === undefined
+          ? {}
+          : { licenseExpiry: licenseExpiry === null ? null : new Date(licenseExpiry) }),
+      },
       include: WITH_NAME,
     });
     // Counted after the write, so the screen that just deactivated a doctor is told how many

@@ -452,7 +452,12 @@ model Doctor {
   membershipId  String   @unique @map("membership_id") @db.Uuid
   specialty     String
   licenseNumber String   @map("license_number")
+  /// When the practising licence lapses. Nullable and unconstrained -- an expired licence must be
+  /// recordable, or the one case worth surfacing is the one that cannot be stored.
+  licenseExpiry DateTime? @map("license_expiry") @db.Date
   title         String
+  /// Free text: rooms are called "2", "2أ" and "الأشعة". A numeric column would refuse most of them.
+  roomNumber    String?  @map("room_number")
   signatureUrl  String?  @map("signature_url")
   isActive      Boolean  @default(true) @map("is_active")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

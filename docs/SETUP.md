@@ -477,6 +477,23 @@ founder's call.
 `npm run dev` (port 5173) is the hot-reloading server and is the right tool while writing code —
 but see the loose end in `docs/PHASE-2.md` about `@vitejs/plugin-react` peers before relying on it.
 
+### `VITE_SUPPORT_WHATSAPP` — optional, and the support link hides without it
+
+The only other variable `apps/web` reads. It holds the platform team's WhatsApp number, in any
+shape — `+20 100 123 4567` and `201001234567` both work, since non-digits are stripped before the
+`wa.me` link is built.
+
+```bash
+VITE_SUPPORT_WHATSAPP="+201001234567" npm run preview:fresh
+```
+
+**Leaving it unset is a supported state**, not a broken one: the link does not render at all rather
+than rendering a dead `wa.me/undefined` that fails only when somebody in trouble clicks it. So a
+local review needs it only if the support link is what is being reviewed.
+
+Vite inlines it at build time, which means **changing it requires a rebuild**, not a restart — the
+same property as any `VITE_` variable, and worth knowing before concluding the link is broken.
+
 ---
 
 ## 12. Things this document deliberately does not tell you to do

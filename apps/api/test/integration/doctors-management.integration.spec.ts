@@ -7,6 +7,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { DoctorsController } from "../../src/modules/doctors/doctors.controller.ts";
+import { MembershipsController } from "../../src/modules/memberships/memberships.controller.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
@@ -26,7 +27,7 @@ import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixtur
  * appointments themselves untouched, because the warning informs and never blocks.
  */
 @Module({
-  controllers: [DoctorsController],
+  controllers: [DoctorsController, MembershipsController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })
 class DoctorsTestModule {}
@@ -36,6 +37,16 @@ interface DoctorRow {
   fullName: string;
   isActive: boolean;
   futureAppointmentCount: number;
+  licenseExpiry: string | null;
+  roomNumber: string | null;
+}
+
+interface MembershipRow {
+  membershipId: string;
+  fullName: string;
+  role: string;
+  status: string;
+  hasDoctorRecord: boolean;
 }
 
 describe("doctors management", () => {
@@ -235,6 +246,113 @@ describe("doctors management", () => {
         (await listAs(adminToken)).find((d) => d.id === clinic.doctorId)?.futureAppointmentCount ?? -1
       );
     }
+  });
+
+  /**
+   * Room number and licence expiry — ruled 2026-09-05, narrowed from "personal and professional
+   * data" to the two fields with an operational consequence.
+   */
+  describe("room number and licence expiry", () => {
+    const patch = (body: unknown) =>
+      request(`/doctors/${clinic.doctorId}`, adminToken, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+
+    const current = async (): Promise<DoctorRow> =>
+      (await listAs(adminToken)).find((d) => d.id === clinic.doctorId) as DoctorRow;
+
+    it("are null on a doctor nobody has filled them in for", async () => {
+      const row = await current();
+      expect(row.licenseExpiry).toBeNull();
+      expect(row.roomNumber).toBeNull();
+    });
+
+    it("round-trip as a calendar day and free text", async () => {
+      const result = await patch({ licenseExpiry: "2027-06-30", roomNumber: "2أ" });
+      expect(result.status).toBe(200);
+
+      const row = await current();
+      // A calendar day, not an instant: sending a timestamp would invite a client to render it in
+      // its own timezone and shift it a day.
+      expect(row.licenseExpiry).toBe("2027-06-30");
+      // Free text, and Arabic: a numeric column would refuse this room.
+      expect(row.roomNumber).toBe("2أ");
+    });
+
+    it("accepts an expiry in the past, which is the case worth surfacing", async () => {
+      // A constraint refusing past dates would make an expired licence the one thing that cannot
+      // be recorded -- and an expired licence is precisely what a clinic needs to know about.
+      expect((await patch({ licenseExpiry: "2020-01-01" })).status).toBe(200);
+      expect((await current()).licenseExpiry).toBe("2020-01-01");
+    });
+
+    it("clears with null, which is not the same as omitting the field", async () => {
+      await patch({ licenseExpiry: "2027-06-30", roomNumber: "3" });
+
+      // Omitting leaves it alone.
+      await patch({ specialty: "General" });
+      expect((await current()).roomNumber).toBe("3");
+
+      // Null clears it, so an admin can undo a typo.
+      expect((await patch({ roomNumber: null })).status).toBe(200);
+      expect((await current()).roomNumber).toBeNull();
+    });
+
+    it("refuses a licence expiry that is not a date", async () => {
+      expect((await patch({ licenseExpiry: "soon" })).status).toBe(400);
+    });
+  });
+
+  /**
+   * `GET /memberships` — the listing half of item 2. It exists so the doctors screen can offer a
+   * picker; it deliberately cannot create anyone, because nothing in this API can.
+   */
+  describe("the memberships listing", () => {
+    const memberships = async (token: string): Promise<MembershipRow[]> =>
+      (await request("/memberships", token)).body as MembershipRow[];
+
+    it("lists this clinic's staff to an admin", async () => {
+      const rows = await memberships(adminToken);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(typeof row.fullName).toBe("string");
+        expect(typeof row.hasDoctorRecord).toBe("boolean");
+      }
+    });
+
+    it("flags the membership that is already a doctor, so a picker need not guess", async () => {
+      const rows = await memberships(adminToken);
+      const doctorMembership = rows.find((r) => r.membershipId === clinic.membershipId);
+      expect(doctorMembership?.hasDoctorRecord).toBe(true);
+
+      // And at least one that is not -- otherwise the flag proves nothing.
+      expect(rows.some((r) => !r.hasDoctorRecord)).toBe(true);
+    });
+
+    it("is refused to reception at the guard", async () => {
+      // A staff directory with emails and phone numbers is not booking information.
+      const response = await request("/memberships", receptionToken);
+      expect(response.status).toBe(403);
+      expect(JSON.stringify(response.body)).not.toContain("@");
+    });
+
+    it("does not leak another tenant's staff", async () => {
+      const mine = await memberships(adminToken);
+      const theirs = await memberships(otherTenantAdminToken);
+      const myIds = new Set(mine.map((r) => r.membershipId));
+      for (const row of theirs) expect(myIds.has(row.membershipId)).toBe(false);
+    });
+
+    it("has no create route — nothing in this API can make a user", async () => {
+      const response = await request("/memberships", adminToken, {
+        method: "POST",
+        body: JSON.stringify({ userId: randomUUID(), role: "RECEPTIONIST" }),
+      });
+      // 404 from the router, not 403 from a guard: the route does not exist, which is the honest
+      // answer while user creation is deferred.
+      expect(response.status).toBe(404);
+    });
   });
 
   describe("who may act", () => {
