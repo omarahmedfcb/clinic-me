@@ -1,7 +1,14 @@
 import { prisma } from "../../src/prisma/client.ts";
 import { systemActor } from "../../src/modules/audit/system-actor.ts";
 import { listActiveMemberships } from "../../src/modules/auth/user-lookup.ts";
-import { CLINICS, resolveReferenceDate, SEED_PASSWORD, SHARED_STAFF_PHONE } from "./blueprint.ts";
+import {
+  CLINICS,
+  DUAL_ROLE_STAFF_PHONE,
+  resolveReferenceDate,
+  SEED_PASSWORD,
+  SHARED_STAFF_PHONE,
+} from "./blueprint.ts";
+
 import { seedClinical } from "./seed-clinical.ts";
 import { seedStaff } from "./seed-staff.ts";
 
@@ -92,7 +99,10 @@ async function main(): Promise<void> {
     const seconds = ((Date.now() - clinicStartedAt) / 1000).toFixed(1);
     console.log(`${clinic.name}  (${clinic.slug})`);
     console.log(summarise("tenant id", staff.tenantId));
-    console.log(summarise("staff accounts", clinic.staff.length));
+    // "memberships", not "accounts": since 2026-09-06 one person can hold two of them in one
+    // clinic, and this clinic seeds exactly that -- the owner is also the receptionist. Counting
+    // five accounts where there are four people is the kind of figure nobody re-measures.
+    console.log(summarise("staff memberships", clinic.staff.length));
     console.log(summarise("doctors", staff.doctorKeys.length));
     console.log(summarise("services", staff.serviceIds.length));
     console.log(summarise("patients", totals.patients));
@@ -103,28 +113,46 @@ async function main(): Promise<void> {
     console.log("");
   }
 
-  const sharedUser = await prisma.user.findUnique({
-    where: { phoneE164: SHARED_STAFF_PHONE },
-    select: { id: true, fullName: true },
-  });
-
   console.log("Sign in with any seeded account:");
   console.log(summarise("password", SEED_PASSWORD));
 
-  if (sharedUser) {
-    // Read through list_active_memberships_for_user(), not a nested `memberships` include.
-    // `memberships` is RLS-protected (D15) and this runs outside any tenant context, so a nested
-    // include would silently return zero rows -- RLS failing closed, exactly as intended. The
-    // SECURITY DEFINER function is the sanctioned way to ask "which tenants does this user belong
-    // to?", a question that by definition precedes knowing the tenant.
-    const memberships = await listActiveMemberships(sharedUser.id);
-    const clinics = memberships.map((membership) => membership.tenantName).join("  +  ");
-    console.log(
-      `\nFor the tenant switcher, ${sharedUser.fullName} (${SHARED_STAFF_PHONE}) holds ` +
-        `${memberships.length} memberships:\n${summarise("", clinics)}`,
-    );
-  }
+  await describeSwitcherAccount(
+    SHARED_STAFF_PHONE,
+    "one person, two clinics -- the switcher moves between tenants",
+  );
+  await describeSwitcherAccount(
+    DUAL_ROLE_STAFF_PHONE,
+    "one person, two roles in ONE clinic -- the switcher moves between memberships",
+  );
   console.log(`\nDone in ${((Date.now() - startedAt) / 1000).toFixed(1)}s.`);
+}
+
+/**
+ * Prints the memberships behind one seeded phone number, with the role on every line.
+ *
+ * The role is not decoration. Two seeded accounts exercise the membership switcher and they
+ * exercise different halves of it: the shared doctor holds one membership in each of two clinics,
+ * while the single-doctor clinic's owner holds two memberships in the *same* clinic. Without the
+ * role printed, the second reads as a duplicated line rather than as the case it exists to prove.
+ *
+ * Read through list_active_memberships_for_user(), not a nested `memberships` include.
+ * `memberships` is RLS-protected (D15) and this runs outside any tenant context, so a nested
+ * include would silently return zero rows -- RLS failing closed, exactly as intended. The
+ * SECURITY DEFINER function is the sanctioned way to ask "which tenants does this user belong
+ * to?", a question that by definition precedes knowing the tenant.
+ */
+async function describeSwitcherAccount(phoneE164: string, why: string): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { phoneE164 },
+    select: { id: true, fullName: true },
+  });
+  if (user === null) return;
+
+  const memberships = await listActiveMemberships(user.id);
+  console.log(`\n${user.fullName} (${phoneE164}) -- ${why}:`);
+  for (const membership of memberships) {
+    console.log(summarise("", `${membership.tenantName}  --  ${membership.role}`));
+  }
 }
 
 main()
