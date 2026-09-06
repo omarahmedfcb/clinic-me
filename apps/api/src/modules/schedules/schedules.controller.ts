@@ -3,6 +3,7 @@ import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { CreateExceptionDto, ReplaceTemplatesDto } from "./schedules.dto.ts";
 import {
@@ -38,7 +39,7 @@ export class SchedulesController {
   @RequirePermission("doctorSchedules.manage")
   async get(@Req() request: AuthenticatedRequest, @Param("doctorId", ParseUUIDPipe) doctorId: string) {
     const schedule = await getDoctorSchedule(this.caller(request), doctorId);
-    if (schedule === null) throw new NotFoundException("No such doctor.");
+    if (schedule === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "doctor" }));
     return schedule;
   }
 
@@ -55,8 +56,18 @@ export class SchedulesController {
       body.templates.map((t) => ({ ...t, validTo: t.validTo ?? null })),
     );
     if (result.ok) return { ok: true };
-    if (result.reason === "NOT_FOUND") throw new NotFoundException(result.detail);
-    throw new BadRequestException(result.detail);
+    const refused = refusal(result.code, result.params);
+    // **SCOPE_TOO_NARROW keeps its 404, and that is deliberate rather than left alone.**
+    //
+    // The code is new and more accurate -- the exception is not missing, the caller's scope is too
+    // narrow to create it -- but the *status* is unchanged. This migration was about what the wire
+    // carries, not about restating which HTTP code each refusal deserves, and 404 -> 403 is a
+    // behavioural change that `schedules-own-scope.integration.spec.ts` asserts. Whether it should
+    // be a 403 is raised in the migration report rather than decided here.
+    if (result.code === "NOT_FOUND" || result.code === "SCOPE_TOO_NARROW") {
+      throw new NotFoundException(refused);
+    }
+    throw new BadRequestException(refused);
   }
 
   @Post("exceptions")
@@ -78,8 +89,12 @@ export class SchedulesController {
       reason: body.reason ?? null,
     });
     if (result.ok) return { ok: true };
-    if (result.reason === "NOT_FOUND") throw new NotFoundException(result.detail);
-    throw new BadRequestException(result.detail);
+    const refused = refusal(result.code, result.params);
+    // SCOPE_TOO_NARROW keeps the 404 it has always returned -- see the note on the other branch.
+    if (result.code === "NOT_FOUND" || result.code === "SCOPE_TOO_NARROW") {
+      throw new NotFoundException(refused);
+    }
+    throw new BadRequestException(refused);
   }
 
   @Delete("exceptions/:exceptionId")
@@ -91,6 +106,6 @@ export class SchedulesController {
   ) {
     const result = await removeException(this.caller(request), exceptionId);
     if (result.ok) return { ok: true };
-    throw new NotFoundException(result.detail);
+    throw new NotFoundException(refusal(result.code, result.params));
   }
 }

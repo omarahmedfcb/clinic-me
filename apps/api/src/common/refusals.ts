@@ -48,6 +48,17 @@ export interface RefusalParams {
   /** A declared MIME type, and what the bytes actually were. */
   claimed?: string;
   detected?: string;
+  /** ISO weekday, for a schedule refusal that names a day. */
+  weekday?: number;
+  /**
+   * Time windows a refusal is about, as `HH:MM-HH:MM`.
+   *
+   * A value, not prose: it is not re-ordered by grammar and the client joins the list with its own
+   * separator. It replaces two sentences that composed the same facts in English -- an admin
+   * editing a week of templates needs to know *which two* clash, and dropping to a bare code would
+   * have lost that.
+   */
+  windows?: string[];
 }
 
 /** The nouns `NOT_FOUND` can be about. The client keeps the Arabic for each. */
