@@ -225,6 +225,26 @@ export function QueuePage() {
   // interval on each tick would make the real period drift with response time.
   const refreshRef = useRef<() => Promise<void>>(async () => {});
 
+  /**
+   * **Whether this screen may ASK for the transfer list — not whether it may show it.**
+   *
+   * Read before `refresh` rather than beside the other capability checks below, because it decides
+   * a fetch rather than a render, and the two fail differently. The others hide a control; a
+   * missing check here took the whole board down.
+   *
+   * What happened: `patients.transfer` left OWNER on 2026-09-06 and `GET /transfers` moved to
+   * `patients.transfer.read`, while this `Promise.all` kept asking for it unconditionally. One 403
+   * rejects the whole `Promise.all`, so an owner opening the queue saw "تعذّر تحميل الطابور" and no
+   * board at all — even though `/queue/today` and `/no-shows/pending` had both answered 200.
+   * Measured in the browser against a throwaway database, not inferred: requests 6 and 7 returned
+   * 200 and request 8, `GET /transfers?openOnly=false`, returned 403.
+   *
+   * A screen must not request what the matrix says the caller cannot read. It is the same rule as
+   * "never offer an action the API will refuse", applied to the read side — and the read side is
+   * the one that fails loudly instead of merely looking wrong.
+   */
+  const canReadTransfers = me.permissions["patients.transfer.read"] !== "none";
+
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const [queue, pending, allTransfers] = await Promise.all([
@@ -232,7 +252,11 @@ export function QueuePage() {
         loadNoShowCandidates(authFetch, date),
         // Not openOnly: a rejection has to be seen, and an "open requests" list is exactly where a
         // rejected one stops appearing.
-        loadTransfers(authFetch, false),
+        //
+        // An empty list for a caller who may not read transfers, rather than a request that 403s.
+        // Everything downstream of it is already gated on `canTransfer`, so nothing renders from it
+        // either way — this is about not making the call at all.
+        canReadTransfers ? loadTransfers(authFetch, false) : Promise.resolve<Transfer[]>([]),
       ]);
       setEntries(queue.entries);
       setCandidates(pending);
@@ -253,7 +277,7 @@ export function QueuePage() {
       console.error("[queue-refresh]", err);
       setFailed(true);
     }
-  }, [authFetch, date]);
+  }, [authFetch, date, canReadTransfers]);
 
   refreshRef.current = refresh;
 
