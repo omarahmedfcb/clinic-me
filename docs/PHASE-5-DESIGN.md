@@ -604,6 +604,46 @@ that shape."* `schedule_templates` is per-doctor, carries validity windows and b
 the slot engine reads. If a clinic-level default is ever wanted it must **generate** doctor
 templates rather than sit beside them.
 
+### 7b.iv Step 2 of the permission-gating fix — RULED AND SCHEDULED, 2026-09-06
+
+**Ruled into Phase 5 rather than argued again.** The founder: *"Step 2 — moving the gate from the
+screen to the action — I'm deferring, not rejecting. It's the better fix and I want it, but it's
+cross-cutting machinery landing in the middle of Phase 4, and Phase 5 is already the largest phase
+in the project."* Recorded here with its reasoning intact so that nobody re-derives the argument or
+re-opens the decision; what remains for Phase 5 is scheduling and design, not whether.
+
+**The defect class.** A screen's knowledge of what it may do is written by hand in three places that
+nothing compares: the nav item's capability, the button's `me.permissions[...]` check, and the
+route's `@RequirePermission`. Both directions of disagreement are silent — a wrongly hidden section
+produces no error at all, and a wrongly shown button produces one only when somebody clicks it. Four
+screens had been patched one at a time before the pattern was addressed as a pattern: the transfer
+panel, the complete button, the queue's action buttons, and on 2026-09-06 the owner's queue link
+(hidden by a capability the owner had just lost) together with a queue fetch of a route the owner may
+not read, which took the whole board down.
+
+**Step 1 shipped on 2026-09-06** — `apps/api/scripts/route-capabilities.ts` and
+`test/unit/route-capability-manifest.spec.ts`. It derives a route→capability manifest from the API's
+controllers and asserts the client against it: every `authFetch` call must hit a route that exists,
+every capability string in `apps/web` must be in the matrix, and every nav item must be gated on a
+capability that a route behind that screen actually requires. `npm run routes` prints the table.
+
+**What step 1 deliberately does not catch, and why step 2 exists.** It cannot see a screen
+*fetching* something it may not read — the queue-board bug — because that is a property of a call,
+and the capability is still attached to the screen. Nor can it see an action rendered with no gate
+at all, because there is nothing to compare an absent check against. Both are questions about a
+*call site*, and answering them means the capability has to live on the call:
+
+- every mutating client function is declared as `mutation(capability, fn)`, so a call carries what
+  it needs
+- `<ActionButton action={checkIn}>` renders nothing when the session lacks that capability, so a
+  screen cannot offer an action by forgetting to ask
+- a load path skips the reads the caller may not make, rather than issuing them and handling a 403
+
+**Cost when it lands: 1–2 days**, on top of step 1, and it touches every `*-api.ts` module and every
+screen that renders an action — which is why it is not a Phase 4 change. The manifest from step 1 is
+what makes it mechanical rather than a judgement call per call site: the capability each declaration
+should carry is already computed.
+
 ### 7b.ii Deferred past Phase 5 on 2026-09-05
 
 - **The clinic-facing renewal view** — "renew my subscription". Ruled **Phase 6, after billing is
