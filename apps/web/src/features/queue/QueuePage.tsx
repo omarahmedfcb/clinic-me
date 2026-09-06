@@ -88,14 +88,18 @@ const MOVE_LABEL: Record<QueueMove, TranslationKey> = {
  * Reception keeps check-in, start and no-show, so a row mid-consultation simply offers them nothing
  * — which is honest: the next move genuinely belongs to somebody else.
  */
-function nextMove(status: AppointmentStatus, canComplete: boolean): QueueMove | null {
+function nextMove(
+  status: AppointmentStatus,
+  canComplete: boolean,
+  canQueueActions: boolean,
+): QueueMove | null {
   switch (status) {
     case "BOOKED":
     case "CONFIRMED":
-      return "check-in";
+      return canQueueActions ? "check-in" : null;
     case "ARRIVED":
     case "WAITING":
-      return "start";
+      return canQueueActions ? "start" : null;
     case "IN_CONSULTATION":
       return canComplete ? "complete" : null;
     default:
@@ -266,6 +270,36 @@ export function QueuePage() {
    * A display hint, never the control. The route's `@RequirePermission` is what refuses.
    */
   const canCompleteVisit = me.permissions["appointments.completeVisit"] !== "none";
+
+  /**
+   * **The owner's queue is read-only from 2026-09-06.**
+   *
+   * `appointments.queueActions` became NONE for OWNER by ruling: an owner checking a patient in
+   * under the owner role records "the owner did this", which in a multi-doctor clinic makes
+   * accountability ambiguous. An owner who works the desk is meant to hold a second membership as
+   * RECEPTIONIST and switch to it.
+   *
+   * The board itself stays visible — that is `appointments.write`, which the owner keeps, and
+   * "read-only" is the ruling rather than "hidden". A display hint, never the control: the routes'
+   * `@RequirePermission` is what refuses, and the integration suite asserts the refusal rather than
+   * the absence of a button.
+   */
+  const canQueueActions = me.permissions["appointments.queueActions"] !== "none";
+
+  /**
+   * **Transfers left the owner on 2026-09-06, and this screen had to follow.**
+   *
+   * `patients.transfer` is NONE for OWNER: a transfer is a clinical hand-off between doctors, not a
+   * scheduling act. The owner still reaches this board — the queue is read-only for them rather
+   * than hidden — so without this check they would see a "transfer" button on every row and an
+   * accept/reject list, all of which now answer 403.
+   *
+   * That mismatch was **created by the matrix change and found by looking for it**, not reported: it
+   * is exactly the shape `PHASE-3.md` Q20 warns about, where the screen and the API agree until one
+   * of them moves. A display hint, never the control — the routes refuse regardless, and the
+   * integration suite asserts the refusal rather than the absence of a button.
+   */
+  const canTransfer = me.permissions["patients.transfer"] !== "none";
 
   /** Open requests, keyed by the appointment they hang off, for the badge on that row. */
   const pendingByAppointment = new Map<string, Transfer>();
@@ -509,7 +543,9 @@ export function QueuePage() {
         </div>
       ))}
 
-      {/* Visible to all three: reception sees every open request, each doctor sees their own. */}
+      {/* Reception sees every open request, each doctor sees their own — and an owner sees none,
+          because deciding a hand-off is not theirs since 2026-09-06. */}
+      {canTransfer && (
       <TransferDecisionList
         transfers={pending}
         ownDoctorId={myDoctorId}
@@ -517,6 +553,7 @@ export function QueuePage() {
         busyId={transferBusy}
         onDecide={(transfer, decision, note) => void decide(transfer, decision, note)}
       />
+      )}
 
       {transferFor !== null && (
         <RequestTransferDialog
@@ -540,7 +577,7 @@ export function QueuePage() {
           <Card key={doctorId} title={doctorName(doctorId)}>
             <ul className="flex flex-col">
               {group.map((entry) => {
-                const move = nextMove(entry.status, canCompleteVisit);
+                const move = nextMove(entry.status, canCompleteVisit, canQueueActions);
                 const busy = busyId === entry.appointmentId;
                 return (
                   <li
@@ -611,7 +648,7 @@ export function QueuePage() {
                       {/* Hidden once a request is open: one open request per patient, and the
                           server refuses a second anyway. Offering a button that always fails is
                           worse than not offering it. */}
-                      {!pendingByAppointment.has(entry.appointmentId) && (
+                      {canTransfer && !pendingByAppointment.has(entry.appointmentId) && (
                         <Button
                           size="sm"
                           variant="secondary"

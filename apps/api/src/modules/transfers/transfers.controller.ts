@@ -81,7 +81,7 @@ export class TransfersController {
    * because three would be three chances for the screens to disagree about the same request.
    */
   @Get()
-  @RequirePermission("appointments.write")
+  @RequirePermission("patients.transfer")
   async list(@Req() request: AuthenticatedRequest, @Query() query: ListTransfersQueryDto) {
     // Parsed here, once, because the DTO keeps it a string -- see ListTransfersQueryDto.
     const openOnly = query.openOnly !== "false";
@@ -89,7 +89,7 @@ export class TransfersController {
   }
 
   @Post()
-  @RequirePermission("appointments.write")
+  @RequirePermission("patients.transfer")
   async create(@Req() request: AuthenticatedRequest, @Body() body: CreateTransferDto) {
     return this.unwrap(
       await requestTransfer(this.caller(request), {
@@ -101,7 +101,7 @@ export class TransfersController {
   }
 
   @Patch(":id/accept")
-  @RequirePermission("appointments.write")
+  @RequirePermission("patients.transfer")
   async accept(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
@@ -117,7 +117,7 @@ export class TransfersController {
 
   /** Rejection carries a reason, enforced in the service: reception must know retry or escalate. */
   @Patch(":id/reject")
-  @RequirePermission("appointments.write")
+  @RequirePermission("patients.transfer")
   async reject(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
