@@ -158,6 +158,18 @@ jobs:
       # typecheck with nothing noticing.
       - run: npm run typecheck
 
+      # The component tests — vitest + @testing-library/react in jsdom, added 2026-09-06.
+      #
+      # **This job is why they exist here rather than under apps/api.** The API job runs its own
+      # `npm ci` inside `apps/api`, so `apps/web/node_modules` is not on that runner at all: a spec
+      # there cannot import a `.tsx` file or resolve this app's React, which is how a password-toggle
+      # test came to pass locally and fail on CI. A runner beside the code it tests has the app's own
+      # React, its own JSX pipeline and a DOM.
+      #
+      # Before `build`, deliberately. A failing assertion is a more useful first word than a failing
+      # bundle, and vitest finishes in seconds.
+      - run: npm test
+
       # The build itself. `vite build` does work `tsc` never does — resolving every import, running
       # the Tailwind and React plugins, emitting CSS — so it fails on things a typecheck passes,
       # which is exactly the gap this job exists for.

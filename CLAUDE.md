@@ -178,6 +178,8 @@ an unmerged branch waits, a wrongly merged one is on `develop`.
 
 His ruling: *"merging a PR is the founder's action only, never inferred from intent."*
 
+**In a stacked chain, never delete a branch until the whole stack has landed on `develop`.** Deleting a base branch does not retarget its child to `develop` — GitHub **closes** the child instead, and its own base then points at a branch that no longer exists. That happened on 2026-09-06: `--delete-branch` on #61 closed #62 and left it `CONFLICTING/DIRTY`. Nothing was lost, because the head branches survived, but recovering it took a replacement pull request. Merge the whole stack first, delete the branches afterwards.
+
 So when an instruction names a pull request that is already merged, or names one number and means
 another, report the discrepancy and wait. "You asked me to merge #59; #59 merged at 07:46 and #60 is
 the only one open — do you want #60 merged?" costs one exchange. It is also the same rule the
