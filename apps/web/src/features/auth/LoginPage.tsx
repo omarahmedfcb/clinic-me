@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { TextInput } from "../../design-system/fields.tsx";
+import { PasswordField, TextInput, passwordVisibility } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { notificationSound } from "../notifications/sound.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
@@ -50,6 +50,15 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: Curr
   const { t } = useLocale();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  /**
+   * Whether the password is shown. Held here rather than inside the field so that toggling cannot
+   * remount the input and lose what has been typed, and so the two rendered states can be tested.
+   *
+   * It resets to hidden on every successful sign-in along with the value, for the same reason the
+   * value is cleared: a shared reception machine must not leave the next person looking at a
+   * password in plain text.
+   */
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<TranslationKey | undefined>(undefined);
   const [touched, setTouched] = useState(false);
@@ -100,6 +109,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: Curr
         // Cleared before anything else: leaving a password in a field after a successful sign-in is
         // a shoulder-surfing problem on a shared reception workstation.
         setPassword("");
+        setPasswordVisible(false);
 
         const me = await fetchMe(result.data.accessToken);
         if (me === null) {
@@ -152,12 +162,14 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: Curr
             disabled={submitting}
           />
 
-          <TextInput
+          <PasswordField
             label={t("login.password.label")}
             error={showFieldErrors && errors.password ? t(errors.password) : undefined}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            type="password"
+            visible={passwordVisible}
+            onToggleVisible={() => setPasswordVisible((shown) => !shown)}
+            toggleLabel={t(passwordVisibility(passwordVisible).labelKey)}
             autoComplete="current-password"
             required
             disabled={submitting}
