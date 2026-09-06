@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from "react";
 import { useId } from "react";
 import { cx } from "../lib/cx.ts";
+import { passwordVisibility } from "./visibility.ts";
 
 /**
  * Form fields: label, hint, error, and the control itself.
@@ -75,16 +76,11 @@ export function TextInput({ label, hint, error, numeric = false, required, ...re
 }
 
 /**
- * The visible/hidden pair, as data rather than as two branches at the call site.
- *
- * Exported so the toggle's contract can be asserted without rendering anything: the input type and
- * the label must move together, and the failure that matters is the silent one where the eye icon
- * flips but the field stays `type="password"`.
+ * Re-exported so callers have one import for the field and its state helper. It is *defined* in
+ * `visibility.ts`, which has no React import, so a spec on a runner without `apps/web`'s
+ * dependencies can still execute the half where a real bug would hide.
  */
-export const passwordVisibility = (visible: boolean) =>
-  visible
-    ? { type: "text" as const, labelKey: "login.password.hide" as const }
-    : { type: "password" as const, labelKey: "login.password.show" as const };
+export { passwordVisibility };
 
 type PasswordFieldProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
