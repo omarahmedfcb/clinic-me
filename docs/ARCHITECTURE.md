@@ -374,9 +374,10 @@ Role-based, with a per-membership override for edge cases.
 | Manage services & prices | ✓ | ✓ | — | — |
 | Create/edit patients | ✓ | ✓ | ✓ | ✓ |
 | Merge patient records | ✓ | ✓ | — | — |
+| **Request / accept / reject a patient transfer** | **—** | ✓ | ✓ | ✓ |
 | Create/reschedule appointments | ✓ | ✓ | ✓ | ✓ |
 | Override slot conflict | ✓ | ✓ | own | ✗ (configurable) |
-| Check-in, start consultation, mark no-show | ✓ | ✓ | ✓ | ✓ |
+| Check-in, start consultation, mark no-show | **—** | ✓ | ✓ | ✓ |
 | **Complete a consultation** (`IN_CONSULTATION → COMPLETED`) | — | — | ✓ | — |
 | Read visit **index** (dates, doctor, service, status) | ✓ | ✓ | ✓ | ✓ |
 | Read visit **content** (diagnosis, plan, notes) | — | — | ✓ | — |
@@ -400,9 +401,40 @@ the doctor adding a forgotten sentence must file a `visit_revisions` row with a 
 receptionist tidying the board could do that to a doctor who is mid-sentence.
 
 So `IN_CONSULTATION → COMPLETED` is now `appointments.completeVisit`, `DOCTOR` only — including not
-`OWNER` or `ADMIN`, because the assertion is about who saw the patient. Check-in, start and no-show
-are `appointments.queueActions`, unchanged for all four roles. **This is a revision of Q13, not a
-correction of it**: Q13 anticipated a split for a different reason and said so.
+`OWNER` or `ADMIN`, because the assertion is about who saw the patient. **This is a revision of Q13,
+not a correction of it**: Q13 anticipated a split for a different reason and said so.
+
+**The owner left the queue row on 2026-09-06, and left transfers with it.**
+
+The founder ruled it, reversed himself once, and the reversal is the reasoning worth keeping. His
+first position was to leave the capability and hide the buttons, because in a single-doctor Egyptian
+clinic the owner *is* the doctor and often the desk too — and a rule that makes the product unusable
+for the most common clinic is not a rule either. He then withdrew it:
+
+> *"The audit trail. An owner checking a patient in under the owner role records 'the owner did
+> this' — which in a multi-doctor clinic makes accountability ambiguous. Under a receptionist
+> membership it records what actually happened. And the product serves clinics and medical centres,
+> not just single-doctor practices. A rule that only works because one person wears every hat is not
+> a rule."*
+
+**The owner keeps `appointments.write`.** The queue board stays visible and the sidebar link is
+gated on that rather than on the action capability: *read-only* is the ruling, and hiding the board
+would have been a stricter one nobody made.
+
+**Transfers needed a capability of their own to express this, and that is `PHASE-3.md` Q25 coming
+due.** All four transfer routes were guarded by `appointments.write`, which also guards the queue
+read, the availability and schedule reads, and booking, rescheduling, cancelling and confirming.
+Removing `appointments.write` from OWNER would have taken the queue board with it. Q25 recorded
+`appointments.write` as "one capability doing two jobs" and left the split to the founder; a
+transfer is a clinical hand-off between doctors rather than a scheduling act, and it is now
+`patients.transfer`.
+
+**The intended escape hatch for a working owner does not exist yet, and this row is honest about
+that.** The ruling says such an owner holds a second membership as DOCTOR or RECEPTIONIST and
+switches to it. `memberships` carries `@@unique([userId, tenantId])`, proven against the database on
+2026-09-06 — one user cannot hold two memberships in one clinic, and the tenant switcher switches
+between clinics rather than between roles within one. Until that is resolved, an owner who works the
+desk needs a second login. Flagged, not worked around.
 
 ### Clinical Visibility Split — APPROVED
 

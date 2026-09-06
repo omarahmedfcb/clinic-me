@@ -31,9 +31,10 @@ describe("AI_AGENT holds no capability", () => {
    * nothing" produce the same green run.
    */
   it("is compared against a matrix that is actually populated", () => {
-    // 22 as of 2026-09-03: appointments.completeVisit joined when PHASE-3.md Q13 was revisited,
-    // and patients.browse when the patient list was ruled into Phase 4.
-    expect(CAPABILITIES).toHaveLength(22);
+    // 23 as of 2026-09-06: appointments.completeVisit joined when PHASE-3.md Q13 was revisited,
+    // patients.browse when the patient list was ruled into Phase 4, and patients.transfer when the
+    // owner was separated from desk work and transfers needed a capability of their own.
+    expect(CAPABILITIES).toHaveLength(23);
     expect(permissionLevel("RECEPTIONIST", "appointments.write")).toBe("full");
   });
 

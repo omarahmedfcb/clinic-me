@@ -41,6 +41,7 @@ export const CAPABILITIES = [
   "patients.write",
   "patients.browse",
   "patients.merge",
+  "patients.transfer",
   "appointments.write",
   "appointments.overrideSlotConflict",
   "appointments.queueActions",
@@ -83,11 +84,51 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   // doctor away from another doctor's patients.
   "patients.browse": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "patients.merge": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  /**
+   * Requesting, accepting and rejecting a patient transfer.
+   *
+   * **New on 2026-09-06, and it had to be new.** The founder ruled that an owner loses "the
+   * transfer capabilities" — and there were none. All four transfer routes were guarded by
+   * `appointments.write`, which also guards the queue board read, the availability and schedule
+   * reads, and booking, rescheduling, cancelling and confirming. Taking `appointments.write` from
+   * OWNER to satisfy the ruling would have removed the owner's ability to *see* the queue, which
+   * the same ruling requires them to keep.
+   *
+   * So this is `PHASE-3.md` Q25 coming due: that question recorded `appointments.write` as "one
+   * capability doing two jobs" and left splitting it to the founder. A transfer is a clinical
+   * hand-off between doctors, not a scheduling act, and it is now guarded as one.
+   *
+   * DOCTOR holds it because a transfer is initiated and accepted by doctors. RECEPTIONIST holds it
+   * because reception raises them at the desk on a doctor's instruction, which is how PHASE-3's
+   * transfer design already worked.
+   */
+  "patients.transfer": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "appointments.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "appointments.overrideSlotConflict": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
-  // Check-in, start and no-show. Wired to the queue's three reception moves on 2026-09-03; until
-  // then this row existed and no route read it, which reads as a live rule and is not one (Q24).
-  "appointments.queueActions": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /**
+   * Check-in, start and no-show. Wired to the queue's three reception moves on 2026-09-03; until
+   * then this row existed and no route read it, which reads as a live rule and is not one (Q24).
+   *
+   * **OWNER became NONE on 2026-09-06, and the founder overruled himself to get there.** His first
+   * position was to leave the capability and hide the buttons, on the grounds that in a
+   * single-doctor Egyptian clinic the owner *is* the doctor and often the desk too. He then
+   * withdrew it:
+   *
+   * > *"The audit trail. An owner checking a patient in under the owner role records 'the owner did
+   * > this' — which in a multi-doctor clinic makes accountability ambiguous. Under a receptionist
+   * > membership it records what actually happened. And the product serves clinics and medical
+   * > centres, not just single-doctor practices. A rule that only works because one person wears
+   * > every hat is not a rule."*
+   *
+   * The single-doctor case is not lost, it is modelled properly: that owner holds a **second
+   * membership** as DOCTOR or RECEPTIONIST and switches to it, which `memberships` already supports
+   * and the tenant switcher already does. The seed gives Nile Family's owner exactly that, so the
+   * case stays testable rather than becoming a story nobody exercises.
+   *
+   * **The owner keeps `appointments.write`,** so the queue board stays readable. "Read-only for an
+   * owner" is the ruling, and removing the read would have been a different and stricter one.
+   */
+  "appointments.queueActions": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   /**
    * `IN_CONSULTATION -> COMPLETED`, and nothing else. **`PHASE-3.md` Q13, revisited 2026-09-03.**
    *

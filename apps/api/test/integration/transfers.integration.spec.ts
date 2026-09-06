@@ -253,6 +253,45 @@ describe("patient transfers over HTTP", () => {
     });
   });
 
+  /**
+   * **The owner holds no transfer capability — ruled 2026-09-06.**
+   *
+   * A transfer is a clinical hand-off between doctors, not a scheduling act. Before this it was
+   * guarded by `appointments.write`, which the owner holds along with reception, booking and the
+   * queue read — so there was no way to express "the owner is not part of this" without splitting
+   * the capability, which is `PHASE-3.md` Q25 coming due.
+   *
+   * Asserted at the guard on all four routes, because the point of the split is that the server
+   * refuses rather than that a screen omits a button.
+   */
+  describe("an owner is not part of a clinical hand-off", () => {
+    test("all four transfer routes refuse an owner token", async () => {
+      const ownerToken = await issueAccessToken({
+        sub: clinic.userId,
+        membershipId: clinic.membershipId,
+        tenantId: clinic.tenantId,
+        role: "OWNER",
+      });
+
+      const calls = [
+        await api("GET", "/transfers", ownerToken),
+        await api("POST", "/transfers", ownerToken, {
+          appointmentId: "00000000-0000-7000-8000-00000000dead",
+          toDoctorId: "00000000-0000-7000-8000-00000000beef",
+          reason: "second opinion",
+        }),
+        await api("PATCH", "/transfers/00000000-0000-7000-8000-00000000dead/accept", ownerToken, {}),
+        await api("PATCH", "/transfers/00000000-0000-7000-8000-00000000dead/reject", ownerToken, {
+          decisionNote: "no",
+        }),
+      ];
+
+      // 403 from the guard, before any handler runs -- not 404 from a missing row, which would
+      // pass for the wrong reason and keep passing if the capability came back.
+      for (const call of calls) expect(call.status).toBe(403);
+    });
+  });
+
   /** Proof 3. "A rejection that silently reverts is how a patient gets forgotten in a waiting room." */
   describe("a rejection reaches reception visibly", () => {
     test("rejecting without a reason is refused", async () => {

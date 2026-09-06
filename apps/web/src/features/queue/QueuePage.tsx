@@ -88,14 +88,18 @@ const MOVE_LABEL: Record<QueueMove, TranslationKey> = {
  * Reception keeps check-in, start and no-show, so a row mid-consultation simply offers them nothing
  * — which is honest: the next move genuinely belongs to somebody else.
  */
-function nextMove(status: AppointmentStatus, canComplete: boolean): QueueMove | null {
+function nextMove(
+  status: AppointmentStatus,
+  canComplete: boolean,
+  canQueueActions: boolean,
+): QueueMove | null {
   switch (status) {
     case "BOOKED":
     case "CONFIRMED":
-      return "check-in";
+      return canQueueActions ? "check-in" : null;
     case "ARRIVED":
     case "WAITING":
-      return "start";
+      return canQueueActions ? "start" : null;
     case "IN_CONSULTATION":
       return canComplete ? "complete" : null;
     default:
@@ -266,6 +270,21 @@ export function QueuePage() {
    * A display hint, never the control. The route's `@RequirePermission` is what refuses.
    */
   const canCompleteVisit = me.permissions["appointments.completeVisit"] !== "none";
+
+  /**
+   * **The owner's queue is read-only from 2026-09-06.**
+   *
+   * `appointments.queueActions` became NONE for OWNER by ruling: an owner checking a patient in
+   * under the owner role records "the owner did this", which in a multi-doctor clinic makes
+   * accountability ambiguous. An owner who works the desk is meant to hold a second membership as
+   * RECEPTIONIST and switch to it.
+   *
+   * The board itself stays visible — that is `appointments.write`, which the owner keeps, and
+   * "read-only" is the ruling rather than "hidden". A display hint, never the control: the routes'
+   * `@RequirePermission` is what refuses, and the integration suite asserts the refusal rather than
+   * the absence of a button.
+   */
+  const canQueueActions = me.permissions["appointments.queueActions"] !== "none";
 
   /** Open requests, keyed by the appointment they hang off, for the badge on that row. */
   const pendingByAppointment = new Map<string, Transfer>();
@@ -540,7 +559,7 @@ export function QueuePage() {
           <Card key={doctorId} title={doctorName(doctorId)}>
             <ul className="flex flex-col">
               {group.map((entry) => {
-                const move = nextMove(entry.status, canCompleteVisit);
+                const move = nextMove(entry.status, canCompleteVisit, canQueueActions);
                 const busy = busyId === entry.appointmentId;
                 return (
                   <li

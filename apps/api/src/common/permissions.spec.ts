@@ -17,9 +17,16 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "patients.write": ["full", "full", "full", "full"],
   "patients.browse": ["full", "full", "none", "full"],
   "patients.merge": ["full", "full", "none", "none"],
+  // New 2026-09-06. Transfers were guarded by `appointments.write`, which also guards the queue
+  // read and booking -- so "the owner loses the transfer capabilities" could not be expressed
+  // without splitting it out. PHASE-3.md Q25 coming due.
+  "patients.transfer": ["none", "full", "full", "full"],
   "appointments.write": ["full", "full", "full", "full"],
   "appointments.overrideSlotConflict": ["full", "full", "own", "none"],
-  "appointments.queueActions": ["full", "full", "full", "full"],
+  // OWNER became `none` on 2026-09-06: an owner checking a patient in under the owner role records
+  // "the owner did this", which in a multi-doctor clinic makes accountability ambiguous. An owner
+  // who works the desk holds a second membership and switches to it.
+  "appointments.queueActions": ["none", "full", "full", "full"],
   // Q13 revisited 2026-09-03: completing a visit is a clinical assertion, not a scheduling act.
   "appointments.completeVisit": ["none", "none", "full", "none"],
   "visits.readIndex": ["full", "full", "full", "full"],
@@ -47,7 +54,8 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
   // of §8 -- deriving it from the code under test is exactly the independence this file trades
   // convenience for. TypeScript already refuses an EXPECTED that is missing a capability.
   test("covers every capability x role cell", () => {
-    expect(cases).toHaveLength(88);
+    // 23 capabilities x 4 roles. Was 88 until `patients.transfer` was added on 2026-09-06.
+    expect(cases).toHaveLength(92);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

@@ -45,6 +45,7 @@ describe("the queue over HTTP", () => {
 
   let receptionToken: string;
   let doctorToken: string;
+  let ownerToken: string;
   let agentToken: string;
   let tokenB: string;
 
@@ -152,6 +153,12 @@ describe("the queue over HTTP", () => {
     // only role that could prove PermissionGuard does anything, because all four human roles held
     // `appointments.write` in full (Q13). Since Q13 was revisited that is no longer true:
     // RECEPTIONIST now proves it on the complete route.
+    ownerToken = await issueAccessToken({
+      sub: clinicA.userId,
+      membershipId: clinicA.membershipId,
+      tenantId: clinicA.tenantId,
+      role: "OWNER",
+    });
     agentToken = await issueAccessToken({
       sub: clinicA.userId,
       membershipId: randomUUID(),
@@ -314,6 +321,36 @@ describe("the queue over HTTP", () => {
   });
 
   describe("the permission guard is real", () => {
+    /**
+     * **The owner's queue is read-only — ruled 2026-09-06.**
+     *
+     * Asserted at the guard rather than by the absence of a button, for the reason Q20 records: a
+     * UI-only permission fix removes the symptom that would have prompted the real one.
+     *
+     * The reads are asserted **first and deliberately**. "The owner loses queue actions" is one
+     * ruling and "the owner cannot see the queue" would be a different, stricter one nobody made —
+     * and the way to know which one shipped is to check that the board still answers 200.
+     */
+    it("an owner may read the queue and may not move anyone through it", async () => {
+      const id = await book(callerA, clinicA);
+
+      expect((await get(`/queue/today?date=${DATE}`, ownerToken)).status).toBe(200);
+      expect((await get(`/no-shows/pending?date=${DATE}`, ownerToken)).status).toBe(200);
+
+      for (const move of ["check-in", "start", "no-show"]) {
+        const response = await patch(`/queue/${id}/${move}`, ownerToken, {
+          expectedStatus: "BOOKED",
+        });
+        expect(response.status).toBe(403);
+      }
+
+      // Completing was already the doctor's alone since Q13; asserted here so the two rulings are
+      // visible as one row rather than as separate facts a reader has to assemble.
+      expect(
+        (await patch(`/queue/${id}/complete`, ownerToken, { expectedStatus: "BOOKED" })).status,
+      ).toBe(403);
+    });
+
     it("a role holding nothing is refused on every queue route", async () => {
       const id = await book(callerA, clinicA);
 

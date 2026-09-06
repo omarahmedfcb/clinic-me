@@ -37,7 +37,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // day view makes that a hunt. It's deferred, not cancelled, and the badge was honest." Scoped
   // into Phase 5. The badge stays for deferred work; it comes off only for cancelled work.
   { key: "shell.nav.appointments", capability: "appointments.write" },
-  { key: "shell.nav.queue", capability: "appointments.queueActions", path: "/queue" },
+  // `appointments.write`, not `appointments.queueActions`. The owner lost queue *actions* on
+  // 2026-09-06 but keeps the board: "the queue is read-only for an owner" is the ruling, and
+  // gating the link on the action capability would have hidden the thing they are meant to see.
+  { key: "shell.nav.queue", capability: "appointments.write", path: "/queue" },
   { key: "shell.nav.patients", capability: "patients.browse", path: "/patients" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).
   { key: "shell.nav.visits", capability: "visits.readContent" },
