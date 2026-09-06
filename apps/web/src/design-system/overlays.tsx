@@ -50,13 +50,25 @@ export function Modal({ open, onOpenChange, title, description, children, footer
           // translate. `translate` is a physical transform with no logical equivalent, so the
           // translate approach needs opposite signs in RTL and LTR and is one `dir` change away
           // from sitting off-centre. Auto margins have no direction at all.
+          // `max-h` + a scrolling body, not `h-fit` alone. A modal taller than the viewport used to
+          // overflow it, and because the footer is the last child, **the confirm button went off
+          // the bottom of the screen with no way to reach it** -- found on 2026-09-06 on a 495px
+          // viewport with the add-doctor form, which is the first modal tall enough to hit it. A
+          // laptop with browser chrome and a bookmarks bar is not an unusual viewport, and a
+          // dialog whose only escape is Cancel is a dead end.
+          //
+          // `dvh` rather than `vh`: on mobile Safari `vh` is the *largest* viewport height, so the
+          // URL bar would eat exactly the strip the footer sits in and reproduce the same bug on
+          // the device it is hardest to notice on.
           className={cx(
-            "fixed inset-0 m-auto h-fit w-[min(32rem,calc(100vw-2rem))]",
+            "fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))]",
+            "flex flex-col overflow-hidden",
             "rounded-card bg-surface shadow-xl border border-border",
             "animate-[dialog-in_160ms_ease-out]",
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+          {/* `shrink-0` on the header and footer so the body is the only part that gives. */}
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4">
             <div className="flex flex-col gap-1">
               <Dialog.Title className="text-base font-semibold text-ink">{title}</Dialog.Title>
               {description !== undefined && (
@@ -65,9 +77,11 @@ export function Modal({ open, onOpenChange, title, description, children, footer
             </div>
             <CloseButton />
           </div>
-          <div className="px-5 py-4 text-sm text-ink">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm text-ink">{children}</div>
           {footer !== undefined && (
-            <div className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-4">{footer}</div>
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border px-5 py-4">
+              {footer}
+            </div>
           )}
         </Dialog.Content>
       </Dialog.Portal>
