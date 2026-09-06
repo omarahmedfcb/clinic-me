@@ -16,7 +16,8 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import {
   AvailabilityQueryDto,
@@ -103,8 +104,9 @@ export class AppointmentsController {
     });
 
     if (!result.ok) {
-      if (result.reason === "OUTSIDE_HORIZON") throw new BadRequestException(result.detail);
-      throw new NotFoundException(result.detail);
+      const refused = refusal(result.code, result.params);
+      if (result.code === "OUTSIDE_HORIZON") throw new BadRequestException(refused);
+      throw new NotFoundException(refused);
     }
     return { slots: result.slots };
   }
@@ -113,7 +115,7 @@ export class AppointmentsController {
   @RequirePermission("appointments.read")
   async day(@Req() request: AuthenticatedRequest, @Query() query: DayViewQueryDto) {
     const description = await describeDoctorDay(this.caller(request), query.doctorId, query.date);
-    if (description === null) throw new NotFoundException("No such doctor.");
+    if (description === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "doctor" }));
     return description;
   }
 
@@ -126,8 +128,9 @@ export class AppointmentsController {
   async range(@Req() request: AuthenticatedRequest, @Query() query: WeekViewQueryDto) {
     const result = await describeDoctorWeek(this.caller(request), query.doctorId, query.from, query.to);
     if (result.ok) return { days: result.days };
-    if (result.reason === "RANGE_TOO_LONG") throw new BadRequestException(result.detail);
-    throw new NotFoundException(result.detail);
+    const refused = refusal(result.code, result.params);
+    if (result.code === "RANGE_TOO_LONG") throw new BadRequestException(refused);
+    throw new NotFoundException(refused);
   }
 
   @Post("appointments")
@@ -144,7 +147,8 @@ export class AppointmentsController {
 
     if (result.ok) return result;
 
-    switch (result.reason) {
+    const refused = refusal(result.code, result.params);
+    switch (result.code) {
       case "SLOT_TAKEN":
       // 409 for both, and the same 409 on purpose. The two refusals differ in what they claim, not
       // in what the caller should do: SLOT_TAKEN says the world moved on, CONTENDED says we could
@@ -152,15 +156,15 @@ export class AppointmentsController {
       // CONTENDED would say the server is broken -- which is precisely the false sentence this
       // whole change removes.
       case "CONTENDED":
-        throw new ConflictException(result.detail);
-      case "UNKNOWN_PATIENT":
-      case "UNKNOWN_SERVICE":
-        // 404, never 403: a cross-tenant id must not be confirmed to exist (CLAUDE.md).
-        throw new NotFoundException(result.detail);
+        throw new ConflictException(refused);
+      case "NOT_FOUND":
+        // 404, never 403: a cross-tenant id must not be confirmed to exist (CLAUDE.md). The
+        // resource -- patient or service -- is in `params` rather than in two codes.
+        throw new NotFoundException(refused);
       default:
         // INVALID_TOKEN and EXPIRED_TOKEN. Both are 400: the request is not something this server
         // ever offered, and repeating it unchanged will not help.
-        throw new BadRequestException(result.detail);
+        throw new BadRequestException(refused);
     }
   }
 
@@ -174,20 +178,19 @@ export class AppointmentsController {
     const result = await rescheduleAppointment(this.caller(request), id, body.slotToken, new Date());
     if (result.ok) return result;
 
-    switch (result.reason) {
+    const refused = refusal(result.code, result.params);
+    switch (result.code) {
       case "SLOT_TAKEN":
-      // 409 for both, and the same 409 on purpose. The two refusals differ in what they claim, not
-      // in what the caller should do: SLOT_TAKEN says the world moved on, CONTENDED says we could
-      // not get a turn, and either way the next step is to ask for availability again. A 5xx for
-      // CONTENDED would say the server is broken -- which is precisely the false sentence this
-      // whole change removes.
+      // The same 409 for both, for the reason given on `create`.
       case "CONTENDED":
-        throw new ConflictException(result.detail);
+        throw new ConflictException(refused);
       case "NOT_FOUND":
-      case "UNKNOWN_SERVICE":
-        throw new NotFoundException(result.detail);
+        throw new NotFoundException(refused);
+      case "ILLEGAL_TRANSITION":
+        // A conflict with the record's current state, not a malformed request.
+        throw new ConflictException(refused);
       default:
-        throw new BadRequestException(result.detail);
+        throw new BadRequestException(refused);
     }
   }
 
@@ -204,10 +207,11 @@ export class AppointmentsController {
     });
 
     if (result.ok) return result;
-    if (result.reason === "NOT_FOUND") throw new NotFoundException(result.detail);
+    const refused = refusal(result.code, result.params);
+    if (result.code === "NOT_FOUND") throw new NotFoundException(refused);
     // An illegal transition is a conflict with the record's current state, not a malformed
     // request: cancelling an already-completed appointment is a well-formed thing to ask.
-    throw new ConflictException(result.detail);
+    throw new ConflictException(refused);
   }
 
   @Patch("appointments/:id/confirm")
@@ -218,7 +222,8 @@ export class AppointmentsController {
     });
 
     if (result.ok) return result;
-    if (result.reason === "NOT_FOUND") throw new NotFoundException(result.detail);
-    throw new ConflictException(result.detail);
+    const refused = refusal(result.code, result.params);
+    if (result.code === "NOT_FOUND") throw new NotFoundException(refused);
+    throw new ConflictException(refused);
   }
 }

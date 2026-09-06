@@ -139,14 +139,14 @@ describe("schedule range", () => {
         .slice(0, 10);
       expect(await describeDoctorWeek(caller, fixture.doctorId, FROM, past)).toMatchObject({
         ok: false,
-        reason: "RANGE_TOO_LONG",
+        code: "RANGE_TOO_LONG",
       });
     });
 
     test("refuses a backwards range", async () => {
       expect(await describeDoctorWeek(caller, fixture.doctorId, TO, FROM)).toMatchObject({
         ok: false,
-        reason: "RANGE_TOO_LONG",
+        code: "RANGE_TOO_LONG",
       });
     });
   });
@@ -154,6 +154,6 @@ describe("schedule range", () => {
   test("an unknown doctor is not found, not an empty week", async () => {
     expect(
       await describeDoctorWeek(caller, "00000000-0000-7000-8000-00000000dead", FROM, TO),
-    ).toMatchObject({ ok: false, reason: "UNKNOWN_DOCTOR" });
+    ).toMatchObject({ ok: false, code: "NOT_FOUND", params: { resource: "doctor" } });
   });
 });

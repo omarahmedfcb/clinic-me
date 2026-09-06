@@ -170,10 +170,18 @@ describe("transition() honours the readiness reference (Q9)", () => {
       now: at("2026-09-01T09:31:00Z"),
     });
 
-    expect(result).toMatchObject({ ok: false, reason: "GRACE_PERIOD_NOT_ELAPSED" });
-    // And it says which rule refused it, because "not yet" is useless without "until when".
-    expect((result as { detail: string }).detail).toContain("the doctor becoming free");
-    expect((result as { detail: string }).detail).toContain("11:00:00");
+    // "Not yet" is useless without "until when", so the instant is still asserted -- as a param
+    // rather than as a substring of a sentence, since the wire stopped carrying one on 2026-09-06.
+    //
+    // What is NOT asserted any more is which reference the grace ran from ("the doctor becoming
+    // free"). That phrase was dropped deliberately: it has no consequence for the reader, who gets
+    // the same answer either way, and it was the only part of the old sentence that named an
+    // internal rule rather than a fact.
+    expect(result).toMatchObject({
+      ok: false,
+      code: "GRACE_PERIOD_NOT_ELAPSED",
+      params: { at: "2026-09-01T11:00:00.000Z" },
+    });
   });
 
   test("and allowed once the readiness grace has elapsed", () => {

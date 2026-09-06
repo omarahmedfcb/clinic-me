@@ -68,7 +68,7 @@ describe("booking under concurrency", () => {
       channel: "STAFF",
       now: NOW,
     });
-    if (!result.ok) throw new Error(`availability failed: ${result.reason}`);
+    if (!result.ok) throw new Error(`availability failed: ${result.code}`);
     expect(result.slots.length).toBeGreaterThan(0);
     // The SAME slot, offered many times over — which is exactly what happens when several people
     // load the day view at once. Every one of these tokens is individually valid.
@@ -165,7 +165,7 @@ describe("booking under concurrency", () => {
     // Every loser must lose for the RIGHT reason. Without this the test would pass if all seven
     // failed because the token was malformed, or the patient was missing.
     for (const loser of losers) {
-      expect(loser).toMatchObject({ ok: false, reason: "SLOT_TAKEN" });
+      expect(loser).toMatchObject({ ok: false, code: "SLOT_TAKEN" });
     }
 
     // And the database agrees: one row, not eight, and not zero.
@@ -250,6 +250,6 @@ describe("booking under concurrency", () => {
       source: "RECEPTION",
       now: NOW,
     });
-    expect(again).toMatchObject({ ok: false, reason: "SLOT_TAKEN" });
+    expect(again).toMatchObject({ ok: false, code: "SLOT_TAKEN" });
   });
 });

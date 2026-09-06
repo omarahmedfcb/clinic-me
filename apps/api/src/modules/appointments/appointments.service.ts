@@ -1,11 +1,18 @@
 import type { AppointmentSource, AppointmentStatus, MembershipRole } from "../../generated/prisma/client.ts";
 import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
-import { injected } from "../../prisma/injected.ts";
+import { injected } from "../../prisma/injected.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { DeadlockExhaustedError, retryOnDeadlock } from "../../prisma/deadlock-retry.ts";
 import { describeDay, type DayDescription } from "./domain/describe-day.ts";
 import { generateSlots } from "./domain/generate-slots.ts";
-import { canReschedule, legalSourcesFor, transition, type AppointmentEvent } from "./domain/transition.ts";
+import {
+  canReschedule,
+  legalSourcesFor,
+  transition,
+  type AppointmentEvent,
+  type TransitionRefusalReason,
+} from "./domain/transition.ts";
 import type { DayPlanInput, Slot } from "./domain/types.ts";
 import { addDays, loadContext, loadDayInput, loadWeekInput } from "./appointments.fetch.ts";
 import { recordNotification } from "../notifications/notifications.service.ts";
@@ -79,27 +86,31 @@ export interface OfferedSlot {
 
 export type AvailabilityResult =
   | { ok: true; slots: OfferedSlot[] }
-  | { ok: false; reason: "UNKNOWN_DOCTOR" | "UNKNOWN_SERVICE" | "OUTSIDE_HORIZON"; detail: string };
+  | { ok: false; code: "NOT_FOUND" | "OUTSIDE_HORIZON"; params: RefusalParams };
 
 export type BookingResult =
   | { ok: true; appointmentId: string; start: Date; end: Date }
   | {
       ok: false;
-      reason:
+      code:
         | "INVALID_TOKEN"
         | "EXPIRED_TOKEN"
         | "SLOT_TAKEN"
         // Every attempt was killed to break a deadlock. Deliberately NOT folded into SLOT_TAKEN:
         // the loser of a deadlock lost a coin toss, not a slot. See `prisma/deadlock-retry.ts`.
         | "CONTENDED"
-        | "UNKNOWN_PATIENT"
-        | "UNKNOWN_SERVICE";
-      detail: string;
+        | "NOT_FOUND";
+      params: RefusalParams;
     };
 
 export type StatusChangeResult =
   | { ok: true; status: AppointmentStatus }
-  | { ok: false; reason: "NOT_FOUND" | "ILLEGAL" ; detail: string };
+  /**
+   * `ILLEGAL` is gone. It flattened every state-machine refusal into one code and threw the
+   * specifics away; now that `transition()` returns a code of its own, the refusal is forwarded
+   * whole — which is what `queue.moves.ts` already did with the same decision object.
+   */
+  | { ok: false; code: "NOT_FOUND" | TransitionRefusalReason; params: RefusalParams };
 
 /** Postgres exclusion-constraint violation. The whole point of the design, not a failure. */
 const EXCLUSION_VIOLATION = "23P01";
@@ -156,11 +167,10 @@ export async function findAvailableSlots(
     if (!context.ok) {
       return {
         ok: false as const,
-        reason: context.reason,
-        detail:
-          context.reason === "UNKNOWN_DOCTOR"
-            ? "No active doctor with that id in this clinic."
-            : "No active service with that id in this clinic.",
+        code: "NOT_FOUND" as const,
+        params: {
+          resource: context.reason === "UNKNOWN_DOCTOR" ? ("doctor" as const) : ("service" as const),
+        },
       };
     }
 
@@ -168,8 +178,8 @@ export async function findAvailableSlots(
     if (query.date > horizonEnd) {
       return {
         ok: false as const,
-        reason: "OUTSIDE_HORIZON" as const,
-        detail: `This clinic books up to ${context.tenant.bookingHorizonDays} days ahead (to ${horizonEnd}).`,
+        code: "OUTSIDE_HORIZON" as const,
+        params: { limit: context.tenant.bookingHorizonDays, until: horizonEnd },
       };
     }
 
@@ -239,7 +249,7 @@ export const MAX_RANGE_DAYS = 31;
 
 export type WeekResult =
   | { ok: true; days: (DayDescription & { date: string })[] }
-  | { ok: false; reason: "UNKNOWN_DOCTOR" | "RANGE_TOO_LONG"; detail: string };
+  | { ok: false; code: "NOT_FOUND" | "RANGE_TOO_LONG"; params: RefusalParams };
 
 /**
  * The weekly grid: `describeDay()` for each date in a range, over **one** fetch.
@@ -270,8 +280,8 @@ export async function describeDoctorWeek(
   if (!Number.isFinite(span) || span < 1 || span > MAX_RANGE_DAYS) {
     return {
       ok: false,
-      reason: "RANGE_TOO_LONG",
-      detail: `Ask for between 1 and ${MAX_RANGE_DAYS} days.`,
+      code: "RANGE_TOO_LONG",
+      params: { limit: MAX_RANGE_DAYS },
     };
   }
 
@@ -280,12 +290,20 @@ export async function describeDoctorWeek(
     // the obvious way back in.
     const scopedId = await resolveReadableDoctorId(tx, caller, doctorId);
     if (scopedId === null) {
-      return { ok: false as const, reason: "UNKNOWN_DOCTOR" as const, detail: "No such doctor." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "doctor" } as const,
+      };
     }
 
     const doctor = await tx.doctor.findFirst({ where: { id: scopedId, isActive: true } });
     if (doctor === null) {
-      return { ok: false as const, reason: "UNKNOWN_DOCTOR" as const, detail: "No such doctor." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "doctor" } as const,
+      };
     }
 
     const tenant = await tx.tenant.findUnique({
@@ -293,7 +311,11 @@ export async function describeDoctorWeek(
       select: { timezone: true },
     });
     if (tenant === null) {
-      return { ok: false as const, reason: "UNKNOWN_DOCTOR" as const, detail: "No such doctor." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "doctor" } as const,
+      };
     }
 
     const inputFor = await loadWeekInput(tx, scopedId, from, to, tenant.timezone);
@@ -332,10 +354,8 @@ export async function bookAppointment(
     const expired = verified.failure === "EXPIRED";
     return {
       ok: false,
-      reason: expired ? "EXPIRED_TOKEN" : "INVALID_TOKEN",
-      detail: expired
-        ? "That slot list has expired. Ask for availability again."
-        : "That slot was not offered by this clinic.",
+      code: expired ? "EXPIRED_TOKEN" : "INVALID_TOKEN",
+      params: {},
     };
   }
   const { claims } = verified;
@@ -350,8 +370,8 @@ export async function bookAppointment(
         if (patient === null) {
           return {
             ok: false as const,
-            reason: "UNKNOWN_PATIENT" as const,
-            detail: "No patient with that id in this clinic.",
+            code: "NOT_FOUND" as const,
+            params: { resource: "patient" } as const,
           };
         }
 
@@ -370,8 +390,8 @@ export async function bookAppointment(
         if (quotedService === null) {
           return {
             ok: false as const,
-            reason: "UNKNOWN_SERVICE" as const,
-            detail: "No service with that id in this clinic.",
+            code: "NOT_FOUND" as const,
+            params: { resource: "service" } as const,
           };
         }
 
@@ -447,8 +467,8 @@ export async function bookAppointment(
     if (isDoubleBookingViolation(error)) {
       return {
         ok: false,
-        reason: "SLOT_TAKEN",
-        detail: "That time was taken while you were booking. Ask for availability again.",
+        code: "SLOT_TAKEN",
+        params: {},
       };
     }
     // Every attempt was killed to break a deadlock. Truthful rather than convenient: nothing here
@@ -458,8 +478,8 @@ export async function bookAppointment(
     if (error instanceof DeadlockExhaustedError) {
       return {
         ok: false,
-        reason: "CONTENDED",
-        detail: "Too many people are booking this slot at once. Ask for availability again.",
+        code: "CONTENDED",
+        params: {},
       };
     }
     throw error;
@@ -481,16 +501,14 @@ export async function rescheduleAppointment(
   appointmentId: string,
   slotToken: string,
   now: Date,
-): Promise<BookingResult | { ok: false; reason: "NOT_FOUND" | "ILLEGAL"; detail: string }> {
+): Promise<BookingResult | { ok: false; code: "NOT_FOUND" | "ILLEGAL_TRANSITION"; params: RefusalParams }> {
   const verified = verifySlotToken(slotToken, caller.tenantId, now);
   if (!verified.ok) {
     const expired = verified.failure === "EXPIRED";
     return {
       ok: false,
-      reason: expired ? "EXPIRED_TOKEN" : "INVALID_TOKEN",
-      detail: expired
-        ? "That slot list has expired. Ask for availability again."
-        : "That slot was not offered by this clinic.",
+      code: expired ? "EXPIRED_TOKEN" : "INVALID_TOKEN",
+      params: {},
     };
   }
   const { claims } = verified;
@@ -502,7 +520,11 @@ export async function rescheduleAppointment(
       withTenant(caller.tenantId, caller.actor, async (tx) => {
         const existing = await tx.appointment.findFirst({ where: { id: appointmentId } });
         if (existing === null) {
-          return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
+          return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "appointment" } as const,
+      };
         }
 
         // Reschedule is not an event, so `transition()` never saw it and this check did not exist:
@@ -513,10 +535,13 @@ export async function rescheduleAppointment(
         if (!canReschedule(existing.status)) {
           return {
             ok: false as const,
-            reason: "ILLEGAL" as const,
-            detail:
-              `An appointment that is ${existing.status} cannot be moved. Legal from: ` +
-              `${legalSourcesFor("CANCEL").join(", ")}.`,
+            // ILLEGAL_TRANSITION rather than the old ILLEGAL, so a reschedule refused on status
+            // reads the same as every other state-machine refusal, with the same params.
+            code: "ILLEGAL_TRANSITION" as const,
+            params: {
+              status: existing.status,
+              legalFrom: [...legalSourcesFor("CANCEL")],
+            },
           };
         }
 
@@ -535,8 +560,8 @@ export async function rescheduleAppointment(
         if (quotedService === null) {
           return {
             ok: false as const,
-            reason: "UNKNOWN_SERVICE" as const,
-            detail: "No service with that id in this clinic.",
+            code: "NOT_FOUND" as const,
+            params: { resource: "service" } as const,
           };
         }
 
@@ -601,8 +626,10 @@ export async function rescheduleAppointment(
     if (isDoubleBookingViolation(error)) {
       return {
         ok: false,
-        reason: "SLOT_TAKEN",
-        detail: "That time was taken while you were rescheduling. Ask for availability again.",
+        // The same code as booking's. The two sentences differed only in which verb the caller
+        // was in the middle of, which the screen already knows.
+        code: "SLOT_TAKEN",
+        params: {},
       };
     }
     // Every attempt was killed to break a deadlock. Truthful rather than convenient: nothing here
@@ -612,8 +639,8 @@ export async function rescheduleAppointment(
     if (error instanceof DeadlockExhaustedError) {
       return {
         ok: false,
-        reason: "CONTENDED",
-        detail: "Too many people are booking this slot at once. Ask for availability again.",
+        code: "CONTENDED",
+        params: {},
       };
     }
     throw error;
@@ -638,7 +665,11 @@ export async function changeAppointmentStatus(
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const appointment = await tx.appointment.findFirst({ where: { id: appointmentId } });
     if (appointment === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "appointment" } as const,
+      };
     }
 
     const tenant = await tx.tenant.findUnique({
@@ -653,7 +684,7 @@ export async function changeAppointmentStatus(
     });
 
     if (!decision.ok) {
-      return { ok: false as const, reason: "ILLEGAL" as const, detail: decision.detail };
+      return { ok: false as const, code: decision.code, params: decision.params };
     }
 
     await tx.appointment.update({

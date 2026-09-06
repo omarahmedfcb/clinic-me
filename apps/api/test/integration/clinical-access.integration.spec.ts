@@ -67,7 +67,7 @@ describe("clinical access", () => {
       bookingNotes: null,
       now: NOW,
     });
-    if (!result.ok) throw new Error(`booking failed: ${result.reason}`);
+    if (!result.ok) throw new Error(`booking failed: ${result.code}`);
     return result.appointmentId;
   }
 

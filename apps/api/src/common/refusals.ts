@@ -109,6 +109,9 @@ export const REFUSAL_CODES = [
   "NOT_PRESENT",
   "SCOPE_TOO_NARROW",
   // ---- attachments -----------------------------------------------------------------------
+  // No file part at all, as opposed to EMPTY_FILE which is a file of zero bytes. Different
+  // action: attach one.
+  "NO_FILE_UPLOADED",
   "EMPTY_FILE",
   "TOO_LARGE",
   "UNSUPPORTED_TYPE",

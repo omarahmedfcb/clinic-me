@@ -15,7 +15,8 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { PendingNoShowsQueryDto, QueueMoveDto, QueueTodayQueryDto } from "./queue.dto.ts";
@@ -70,15 +71,17 @@ export class QueueController {
    * refusal means — and so adding a reason to `QueueRefusalReason` surfaces here as a decision.
    */
   private refuse(result: Extract<QueueMoveResult, { ok: false }>): never {
-    switch (result.reason) {
+    const body = refusal(result.code, result.params);
+    switch (result.code) {
       case "NOT_FOUND":
-        throw new NotFoundException(result.detail);
+        throw new NotFoundException(body);
 
       case "QUEUE_MOVED_ON":
+        // `currentStatus` and `movedBy` ride alongside the refusal body rather than inside
+        // `params`: they are what the screen acts on -- refresh to this status, name this person --
+        // not values the Arabic substitutes.
         throw new ConflictException({
-          statusCode: 409,
-          reason: result.reason,
-          message: result.detail,
+          ...body,
           currentStatus: result.currentStatus,
           movedBy: result.movedBy,
         });
@@ -86,18 +89,14 @@ export class QueueController {
       case "REASON_REQUIRED":
         // The request is malformed rather than out of date: it is missing something the caller
         // can supply and retry with.
-        throw new BadRequestException(result.detail);
+        throw new BadRequestException(body);
 
       default:
         // ILLEGAL_TRANSITION, TERMINAL_STATUS, GRACE_PERIOD_NOT_ELAPSED, MISSING_CONTEXT.
         // All conflicts with the record's current state, not malformed requests: completing an
         // already-completed patient is a well-formed thing to ask, and the answer is "no, because
         // of how this row stands right now".
-        throw new ConflictException({
-          statusCode: 409,
-          reason: result.reason,
-          message: result.detail,
-        });
+        throw new ConflictException(body);
     }
   }
 

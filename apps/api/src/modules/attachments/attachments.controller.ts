@@ -196,7 +196,7 @@ export class AttachmentsController {
     @UploadedFile() file: UploadedMultipartFile | undefined,
   ) {
     if (file === undefined) {
-      throw new BadRequestException("No file was uploaded. Send it as the multipart field `file`.");
+      throw new BadRequestException(refusal("NO_FILE_UPLOADED"));
     }
 
     return this.unwrap(

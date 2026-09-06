@@ -66,7 +66,7 @@ describe("the quoted price is snapshotted at booking, not joined afterwards", ()
       channel: "STAFF",
       now: NOW,
     });
-    if (!result.ok) throw new Error(`availability failed: ${result.reason}`);
+    if (!result.ok) throw new Error(`availability failed: ${result.code}`);
     return result.slots.map((slot) => slot.token);
   }
 
@@ -91,7 +91,7 @@ describe("the quoted price is snapshotted at booking, not joined afterwards", ()
       source: "RECEPTION",
       now: NOW,
     });
-    if (!booked.ok) throw new Error(`booking failed: ${booked.reason}`);
+    if (!booked.ok) throw new Error(`booking failed: ${booked.code}`);
 
     // Read the row, not the return value: the point is what reached the database.
     await expect(quotedPriceOf(booked.appointmentId)).resolves.toBe(SEEDED_PRICE);
@@ -105,7 +105,7 @@ describe("the quoted price is snapshotted at booking, not joined afterwards", ()
       source: "RECEPTION",
       now: NOW,
     });
-    if (!booked.ok) throw new Error(`booking failed: ${booked.reason}`);
+    if (!booked.ok) throw new Error(`booking failed: ${booked.code}`);
 
     await setServicePrice(45_000);
     try {
@@ -120,7 +120,7 @@ describe("the quoted price is snapshotted at booking, not joined afterwards", ()
         source: "RECEPTION",
         now: NOW,
       });
-      if (!afterChange.ok) throw new Error(`booking failed: ${afterChange.reason}`);
+      if (!afterChange.ok) throw new Error(`booking failed: ${afterChange.code}`);
 
       // And the new booking is quoted the new price, or the snapshot would just be a stale cache.
       await expect(quotedPriceOf(afterChange.appointmentId)).resolves.toBe(45_000);
@@ -137,12 +137,12 @@ describe("the quoted price is snapshotted at booking, not joined afterwards", ()
       source: "RECEPTION",
       now: NOW,
     });
-    if (!booked.ok) throw new Error(`booking failed: ${booked.reason}`);
+    if (!booked.ok) throw new Error(`booking failed: ${booked.code}`);
 
     await setServicePrice(33_000);
     try {
       const moved = await rescheduleAppointment(caller, booked.appointmentId, available[1]!, NOW);
-      if (!moved.ok) throw new Error(`reschedule failed: ${moved.reason}`);
+      if (!moved.ok) throw new Error(`reschedule failed: ${moved.code}`);
 
       // `rescheduleAppointment` writes `serviceId` from the new token, so a quote left behind would
       // be a recorded fact about a service the appointment is no longer for.
@@ -160,7 +160,7 @@ describe("the quoted price is snapshotted at booking, not joined afterwards", ()
       source: "RECEPTION",
       now: NOW,
     });
-    if (!booked.ok) throw new Error(`booking failed: ${booked.reason}`);
+    if (!booked.ok) throw new Error(`booking failed: ${booked.code}`);
 
     // Deliberately breaking what the CHECK guards, rather than trusting that adding it worked.
     // A DTO bound would not survive this write; the constraint has to.

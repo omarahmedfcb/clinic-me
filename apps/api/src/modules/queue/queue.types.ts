@@ -1,4 +1,5 @@
 import type { AppointmentStatus } from "../../generated/prisma/client.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import type { QueueOrdering } from "./domain/ordering.ts";
 
 /**
@@ -31,9 +32,14 @@ export type QueueMoveResult =
   | { ok: true; appointmentId: string; status: AppointmentStatus }
   | {
       ok: false;
-      reason: QueueRefusalReason;
-      detail: string;
-      /** Present on QUEUE_MOVED_ON, so the caller can say what actually happened. */
+      code: QueueRefusalReason;
+      params: RefusalParams;
+      /**
+       * Present on QUEUE_MOVED_ON. **Kept beside `params` rather than folded into it**: `movedBy`
+       * is a user id, which is data for the caller to resolve into a name and never a value the
+       * client substitutes into a sentence. `params` is what the Arabic renders from; these two are
+       * what the screen acts on.
+       */
       currentStatus?: AppointmentStatus;
       movedBy?: string | null;
     };

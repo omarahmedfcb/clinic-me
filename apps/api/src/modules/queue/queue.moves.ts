@@ -66,7 +66,7 @@ async function claimRow(
   if (row === null) {
     return {
       ok: false,
-      refusal: { ok: false, reason: "NOT_FOUND", detail: "No such appointment." },
+      refusal: { ok: false, code: "NOT_FOUND", params: { resource: "appointment" } },
     };
   }
 
@@ -82,10 +82,8 @@ async function claimRow(
       ok: false,
       refusal: {
         ok: false,
-        reason: "QUEUE_MOVED_ON",
-        detail:
-          `This appointment is ${row.status}, not ${input.expectedStatus}. Someone else moved it ` +
-          `while your screen was showing the older state.`,
+        code: "QUEUE_MOVED_ON",
+        params: { status: row.status, expected: input.expectedStatus },
         currentStatus: row.status,
         movedBy: last?.actorUserId ?? null,
       },
@@ -122,7 +120,7 @@ async function applyEvent(
   if (!decision.ok) {
     return {
       ok: false,
-      refusal: { ok: false, reason: decision.reason, detail: decision.detail },
+      refusal: { ok: false, code: decision.code, params: decision.params },
     };
   }
 

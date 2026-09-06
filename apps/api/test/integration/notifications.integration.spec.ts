@@ -100,7 +100,7 @@ describe("notifications", () => {
       channel: "STAFF",
       now: NOW,
     });
-    if (!availability.ok) throw new Error(`availability: ${availability.reason}`);
+    if (!availability.ok) throw new Error(`availability: ${availability.code}`);
 
     const result = await bookAppointment(caller, {
       slotToken: availability.slots[0]!.token,
@@ -108,7 +108,7 @@ describe("notifications", () => {
       source: "RECEPTION",
       now: NOW,
     });
-    if (!result.ok) throw new Error(`booking: ${result.reason}`);
+    if (!result.ok) throw new Error(`booking: ${result.code}`);
     return result.appointmentId;
   }
 

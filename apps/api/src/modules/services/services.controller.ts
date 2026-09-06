@@ -2,7 +2,8 @@ import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, 
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { CreateServiceDto, UpdateServiceDto } from "./services.dto.ts";
 import { createService, getService, listServices, updateService, type CallerContext } from "./services.service.ts";
@@ -26,7 +27,7 @@ export class ServicesController {
   @RequirePermission("appointments.read")
   async get(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const service = await getService(this.caller(request), id, new Date());
-    if (service === null) throw new NotFoundException("No such service.");
+    if (service === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "service" }));
     return service;
   }
 
@@ -44,7 +45,7 @@ export class ServicesController {
     @Body() body: UpdateServiceDto,
   ) {
     const service = await updateService(this.caller(request), id, body, new Date());
-    if (service === null) throw new NotFoundException("No such service.");
+    if (service === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "service" }));
     return service;
   }
 }

@@ -104,16 +104,36 @@ than leaving a hole in the sentence.
 
 ---
 
-## Migration status, 2026-09-06
+## Migration status — complete, 2026-09-06
 
-**The contract, the renderer and both catalogues have landed. The 46 controller call sites have
-not.** They still throw `new …Exception(result.detail)` and put an English sentence on the wire.
+**Every controller returns `{ code, params }`.** The register that tracked nine controllers and 46
+unmigrated sites is gone from `refusal-codes-conformance.spec.ts`, replaced by the assertion it was
+counting down to: no controller sends an English sentence, and none throws a bare string either --
+which Nest would turn into one.
 
-`refusal-codes-conformance.spec.ts` carries the exact register — nine controllers, 46 sites — in the
-shape `own-capability-enforcement.ts` uses for `NO_CONSUMER`. Migrating a controller fails the test
-until its entry is removed, and **adding a new English refusal anywhere fails it immediately**,
-which is the half that matters: a register must not become somewhere the problem grows quietly.
+The migration found more than the register counted. It scanned for `new …Exception(result.detail)`,
+so it missed 16 bare-string literals in five controllers, two of which (`patients`, `services`) were
+not in the register at all.
 
-What each site needs is the same two things: `refusal(result.code, result.params)` in the controller,
-and the service supplying `params` — a `resource` for every `NOT_FOUND`, and the values that the
-nine interpolating messages substitute.
+**One documented exception: `auth.controller.ts`.** Its five refusals -- *"Not authenticated."*,
+*"Session is no longer valid. Please log in again."*, *"That workspace is not available for this
+account."* -- are the only English left on the wire. They are listed in the spec as awaiting a
+ruling rather than migrated: the 2026-09-06 ruling was about the refusal codes the *services*
+return, auth has no service-layer refusal type at all, and the login screen already renders its own
+Arabic for 401 and 429 rather than the server's words. Inventing three codes for it would be
+guessing at a surface nobody ruled on.
+
+### Codes added during the migration
+
+| Code | Why it was not in the first list |
+|---|---|
+| `NO_LONGER_OPEN` | Emitted by the transfer state machine; the inventory missed it |
+| `NO_FILE_UPLOADED` | A multipart request with no file part, as opposed to `EMPTY_FILE`'s zero bytes |
+
+### Codes removed
+
+| Code | Why |
+|---|---|
+| `ILLEGAL` | Flattened every state-machine refusal into one. The machine's own code is forwarded now |
+| `UNKNOWN_DOCTOR`, `UNKNOWN_SERVICE`, `UNKNOWN_PATIENT`, `UNKNOWN_MEMBERSHIP` | All `NOT_FOUND` with a `resource` |
+| `NOT_THE_RECEIVING_DOCTOR` | Declared in a union and never emitted. A caller who is not the receiving doctor gets `NOT_FOUND`, deliberately |

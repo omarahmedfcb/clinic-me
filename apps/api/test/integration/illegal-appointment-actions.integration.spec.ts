@@ -83,7 +83,7 @@ describe("illegal cancel and reschedule are refused by the service", () => {
       source: "RECEPTION",
       now: NOW,
     });
-    if (!booked.ok) throw new Error(`fixture booking failed: ${booked.reason}`);
+    if (!booked.ok) throw new Error(`fixture booking failed: ${booked.code}`);
 
     // Set directly rather than walking the machine: the machine is what is under test, and
     // driving it here would make the fixture depend on the thing the assertion is about.
@@ -104,7 +104,13 @@ describe("illegal cancel and reschedule are refused by the service", () => {
         now: NOW,
       });
       expect(result.ok).toBe(false);
-      expect(result.ok === false && result.reason).toBe("ILLEGAL");
+      // **`ILLEGAL` is gone, and this is where the gain shows.** The service used to flatten every
+      // state-machine refusal into one code; it now forwards the machine's own, so the two statuses
+      // are told apart: COMPLETED is terminal, while IN_CONSULTATION simply has no CANCEL edge.
+      // The old assertion could not have distinguished them, and neither could a screen.
+      expect(result.ok === false && result.code).toBe(
+        status === "COMPLETED" ? "TERMINAL_STATUS" : "ILLEGAL_TRANSITION",
+      );
     },
   );
 
@@ -127,7 +133,10 @@ describe("illegal cancel and reschedule are refused by the service", () => {
 
       const result = await rescheduleAppointment(caller, id, offered.slots[0]!.token, NOW);
       expect(result.ok).toBe(false);
-      expect(result.ok === false && result.reason).toBe("ILLEGAL");
+      // ILLEGAL_TRANSITION for both here, and that is correct rather than a missed distinction:
+      // reschedule asks `canReschedule` directly instead of running an event through the machine,
+      // so there is no terminal-versus-no-edge difference for it to report.
+      expect(result.ok === false && result.code).toBe("ILLEGAL_TRANSITION");
 
       // The refusal has to mean nothing was written. A check that returns ILLEGAL after the
       // update would look identical at the call site and would still have moved a finished visit.

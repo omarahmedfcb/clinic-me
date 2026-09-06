@@ -78,7 +78,7 @@ describe("appointment state machine", () => {
     (terminal: AppointmentStatus) => {
       for (const event of ALL_EVENTS) {
         const result = transition(terminal, event, fullContext);
-        expect(result).toMatchObject({ ok: false, reason: "TERMINAL_STATUS" });
+        expect(result).toMatchObject({ ok: false, code: "TERMINAL_STATUS", params: { status: terminal } });
       }
     },
   );
@@ -87,7 +87,7 @@ describe("appointment state machine", () => {
     it.each([undefined, null, "", "   "])("refuses reason=%p", (reason) => {
       expect(transition("BOOKED", "CANCEL", { ...fullContext, reason })).toMatchObject({
         ok: false,
-        reason: "REASON_REQUIRED",
+        code: "REASON_REQUIRED",
       });
     });
 
@@ -109,7 +109,7 @@ describe("appointment state machine", () => {
     it("refuses before the grace period has elapsed", () => {
       expect(
         transition("BOOKED", "MARK_NO_SHOW", { ...fullContext, now: BEFORE_GRACE }),
-      ).toMatchObject({ ok: false, reason: "GRACE_PERIOD_NOT_ELAPSED" });
+      ).toMatchObject({ ok: false, code: "GRACE_PERIOD_NOT_ELAPSED" });
     });
 
     it("allows once it has", () => {
@@ -131,7 +131,9 @@ describe("appointment state machine", () => {
       const context = { ...fullContext, noShowGraceMinutes: 90, now: AFTER_GRACE };
       expect(transition("BOOKED", "MARK_NO_SHOW", context)).toMatchObject({
         ok: false,
-        reason: "GRACE_PERIOD_NOT_ELAPSED",
+        code: "GRACE_PERIOD_NOT_ELAPSED",
+        // The tenant's own grace, echoed back: the value that decided the refusal.
+        params: { limit: 90 },
       });
     });
 
@@ -143,7 +145,7 @@ describe("appointment state machine", () => {
     it("refuses rather than guessing when context is absent", () => {
       expect(transition("BOOKED", "MARK_NO_SHOW", { reason: "x" })).toMatchObject({
         ok: false,
-        reason: "MISSING_CONTEXT",
+        code: "MISSING_CONTEXT",
       });
     });
 
