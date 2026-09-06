@@ -84,6 +84,26 @@ export function AppShell() {
   const current = me.memberships.find((m) => m.membershipId === me.membershipId);
   const others = me.memberships.filter((m) => m.membershipId !== me.membershipId);
 
+  /**
+   * **A membership switcher, not a tenant switcher — 2026-09-06.**
+   *
+   * A person may now hold two memberships in one clinic: the ruling that took desk and clinical
+   * work away from OWNER gives a working owner a second RECEPTIONIST membership to switch into.
+   * Labelling a button with `tenantName` alone would then render **the same clinic name twice**,
+   * with no way to tell which one you were about to become.
+   *
+   * So the label carries the role whenever it has to. It carries it only when it has to: a person
+   * with one membership per clinic — which is everyone else — keeps the plain clinic name, because
+   * "عيادة النيل — مالك" on a button for the only membership you hold in that clinic is noise
+   * dressed as precision.
+   */
+  const labelFor = (membership: { membershipId: string; tenantId: string; tenantName: string; role: string }): string => {
+    const sameClinic = me.memberships.filter((m) => m.tenantId === membership.tenantId);
+    return sameClinic.length > 1
+      ? `${membership.tenantName} — ${roleLabel(membership.role, t)}`
+      : membership.tenantName;
+  };
+
   async function onSwitch(membershipId: string): Promise<void> {
     if (switching) return;
     setSwitching(true);
@@ -148,7 +168,9 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
           <div className="min-w-0">
-            {/* The clinic name is the thing that must visibly change when the tenant switches. */}
+            {/* The clinic name is the thing that must visibly change when the membership switches
+                — and when two memberships share a clinic, the name alone stops being the thing
+                that changed, so the role beneath it is doing that work. */}
             <p className="truncate text-sm font-semibold">{current?.tenantName ?? "—"}</p>
             <p className="truncate text-xs text-ink-muted">
               {me.user.fullName} · {roleLabel(me.role, t)}
@@ -167,7 +189,7 @@ export function AppShell() {
                     loading={switching}
                     onClick={() => void onSwitch(membership.membershipId)}
                   >
-                    {membership.tenantName}
+                    {labelFor(membership)}
                   </Button>
                 ))}
               </div>
