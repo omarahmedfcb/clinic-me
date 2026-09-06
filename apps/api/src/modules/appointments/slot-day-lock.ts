@@ -47,9 +47,14 @@ import type { TransactionClient } from "../../prisma/with-tenant.ts";
  * Both callers satisfy it today: a booking locks the day it is booking into, and a reschedule locks
  * the day it is moving *to*. A reschedule does not need the day it is moving *from*: removing the
  * old index entry conflicts with nothing, since an exclusion constraint only checks the value being
- * written. If a future operation ever needs two days at once — a bulk move, a doctor's day being
- * shifted wholesale — it must take them in a deterministic order (sorted by the key), and that is
- * the moment to come back to this note rather than to discover it from a red suite.
+ * written.
+ *
+ * **If a transaction ever needs more than one doctor-day lock, acquire them in sorted key order.**
+ * Not "in a sensible order", not "in the order the request lists them" — sorted, on the same key
+ * the lock is derived from, every time. A consistent global ordering is what makes a cycle
+ * impossible, and any two transactions disagreeing about the order is enough to bring one back.
+ * Two callers each picking their own reasonable order is the failure mode, and neither of them
+ * looks wrong in review. (SCHEMA-DECISIONS.md D25.)
  *
  * ## `hashtextextended`, and the one thing it costs
  *

@@ -657,6 +657,35 @@ should carry is already computed.
 `pg_dump` and the attachments tar, including the ordering rule between them. That half of the
 question is a sales answer, not a feature.
 
+### 7b.v OPEN ITEM — automated backups with a tested restore, before invoicing data reaches a clinic
+
+Added 2026-09-06 by the founder, as a **prerequisite** rather than a task in the list above:
+automated Postgres backups with a *tested restore* must be in place before invoicing data goes to a
+real clinic.
+
+**Why it attaches to this phase specifically.** Phase 5 is where money enters the database.
+Appointments and even clinical notes can, at a push, be reconstructed from a paper day-book and a
+doctor's memory; a ledger of what a patient was charged, what they paid, and what a clinic owes an
+insurer cannot. It is also the data a clinic is legally obliged to keep and the data an owner will
+ask about first. Losing a week of it is not a degraded service, it is a business that cannot invoice.
+
+**"Tested restore" is the load-bearing half of the sentence**, and this project has already met the
+failure: `docs/DEPLOY.md` records a restore drill that returned **zero patients while reporting
+mostly-success**. A backup nobody has restored is a belief, not a backup — the same shape as a seed
+command that reported success and seeded nothing, and a `--dry-run` that passed on exactly the
+lockfile CI then rejected.
+
+**What exists today, so the gap is precise rather than alarming.** `docs/DEPLOY.md` documents the
+nightly `pg_dump`, the attachments tar, and the ordering rule between them, and a restore drill has
+been run by hand at least once. What does not exist: anything that runs it on a schedule without a
+person, anything that verifies the dump is loadable rather than merely present, and any alert when a
+night is missed. Silence is what a broken backup sounds like.
+
+**Not scoped or costed here.** It is recorded as the prerequisite it is, so that the first invoicing
+milestone cannot quietly pass it. Scoping it needs a ruling on retention, on where the copies live —
+a second machine is not a backup if it is the same machine — and on whether attachments and database
+must be restorable to the same instant.
+
 ### 7b.iii OPEN QUESTION — does an export include clinical content?
 
 Raised and left open by the founder on 2026-09-05: *"yes it needs a ruling on clinical content.

@@ -1748,9 +1748,16 @@ The four places it could be set, in increasing blast radius:
 | Cluster, at start | `command: ["postgres", "-c", "deadlock_timeout=…"]` on the `postgres` service | Every database in the cluster, `clinic_os_test` included |
 | Cluster, by file | mount a `postgresql.conf` into the container | The same, with more to keep in step |
 
-Lowering it makes Postgres check for cycles more often, which costs CPU on **every** lock
-acquisition rather than only on contended ones — which is why the default is a full second and why
-D25 removes the collision instead.
+**Corrected 2026-09-06.** The first version of this paragraph said lowering it "costs CPU on every
+lock acquisition rather than only on contended ones". That is wrong, and the founder caught it.
+Postgres does not run the deadlock detector on acquisition at all: a lock request that is granted
+immediately costs nothing extra, and the check runs **only when a wait has already exceeded
+`deadlock_timeout`**. Lowering the setting therefore makes the check run sooner and more often
+*among waits that are already blocked* — the cost falls on contention, not on ordinary traffic.
+
+That makes lowering it cheaper than the original sentence implied, and the decision is still the
+founder's. D25 removes the collision rather than tuning the detector because a lock that is never
+contended costs nothing at all, which is a smaller number than any timeout.
 
 ### The invariant this rests on
 
@@ -1761,6 +1768,14 @@ down and *harder* to diagnose, because a lock wait carries no constraint name to
 
 Both callers satisfy it: a booking locks the day it books into, a reschedule locks the day it moves
 *to*. The day it moves *from* needs no lock, because removing an old index entry conflicts with
-nothing — an exclusion constraint only checks the value being written. A future operation needing
-two days at once (a bulk move, a doctor's day shifted wholesale) must take them in a deterministic
-order, sorted by key.
+nothing — an exclusion constraint only checks the value being written.
+
+**The rule, stated so it survives the first operation that needs two: if a transaction ever needs
+more than one doctor-day lock, it acquires them in sorted key order.** Not "in a sensible order",
+and not "in the order the days appear in the request" — sorted, on the same key the lock is derived
+from, every time. A bulk move or a doctor's day shifted wholesale is where this arrives.
+
+The reason it has to be written as a rule rather than left to whoever meets it: a consistent global
+ordering is what makes a cycle impossible, and *any* two transactions disagreeing about the order is
+enough to reintroduce one. Two callers each choosing their own reasonable order is the failure, and
+neither of them looks wrong in review.
