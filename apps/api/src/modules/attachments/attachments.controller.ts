@@ -23,7 +23,8 @@ import type { Response } from "express";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { UploadAttachmentDto } from "./attachments.dto.ts";
 import {
@@ -86,31 +87,32 @@ export class AttachmentsController {
   private unwrap<T>(result: AttachmentResult<T>): T {
     if (result.ok) return result.value;
 
-    const reason: AttachmentRefusalReason = result.reason;
-    switch (reason) {
+    const code: AttachmentRefusalReason = result.code;
+    const body = refusal(code, result.params);
+    switch (code) {
       case "NOT_FOUND":
-        throw new NotFoundException(result.detail);
+        throw new NotFoundException(body);
       case "TOO_LARGE":
-        throw new PayloadTooLargeException({ statusCode: 413, reason, message: result.detail });
+        throw new PayloadTooLargeException(body);
       case "UNSUPPORTED_TYPE":
       case "HEIC_NOT_CONVERTED":
       case "TYPE_MISMATCH":
         // 415: the request was well-formed and the *media* is what we will not take.
-        throw new UnsupportedMediaTypeException({ statusCode: 415, reason, message: result.detail });
+        throw new UnsupportedMediaTypeException(body);
       case "EMPTY_FILE":
       case "VISIT_MISMATCH":
         // Well-formed and refusable on content: 422, not 400, which is reserved for a shape the
         // server never offered.
-        throw new UnprocessableEntityException({ statusCode: 422, reason, message: result.detail });
+        throw new UnprocessableEntityException(body);
       case "NOT_A_DOCTOR":
       case "NOT_PERMITTED":
         // 403, not 404: the caller is a doctor in this tenant, so the row's existence is not a
         // secret from them. The tenant boundary is the one that returns 404, and the tenant-scoped
         // query in the service has already made a cross-tenant id indistinguishable from a
         // non-existent one before this branch can be reached.
-        throw new ForbiddenException({ statusCode: 403, reason, message: result.detail });
+        throw new ForbiddenException(body);
       default:
-        throw new BadRequestException(result.detail);
+        throw new BadRequestException(body);
     }
   }
 

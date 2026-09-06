@@ -11,7 +11,8 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import {
   summariseAttachmentsForReception,
@@ -70,7 +71,8 @@ export class AttachmentsSummaryController {
   async summary(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const result = await summariseAttachmentsForReception(this.caller(request), id);
     if (result.ok) return result.value;
-    if (result.reason === "NOT_FOUND") throw new NotFoundException(result.detail);
-    throw new BadRequestException(result.detail);
+    const body = refusal(result.code, result.params);
+    if (result.code === "NOT_FOUND") throw new NotFoundException(body);
+    throw new BadRequestException(body);
   }
 }
