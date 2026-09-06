@@ -1,0 +1,149 @@
+/**
+ * Refusal codes — the contract between the API and whatever renders for a human.
+ *
+ * Ruled 2026-09-06, on `docs/REFUSAL-MESSAGES-PROPOSAL.md`. Three parts:
+ *
+ * 1. **The API returns `{ code, params }` and no human sentence.** Not a message, not a `detail`,
+ *    not an English fallback. The interface is Arabic and right-to-left; a server that ships the
+ *    words has already decided the language, and it decided wrong for every screen this clinic
+ *    uses.
+ * 2. **Codes are split by what the user should DO next, not by the noun that was missing.**
+ *    `NOT_FOUND` stays one code carrying a `resource` param, because "no such appointment" and "no
+ *    such doctor" ask for the same next action — check what you clicked. A sentence earns its own
+ *    code only when it asks for something different: `NO_VISIT_YET` means wait, `NO_CONTACT_RECORD`
+ *    means go and add contact details, `SCOPE_TOO_NARROW` means ask an admin.
+ * 3. **The client owns rendering**, from `apps/web/src/i18n/refusals.ts`. Arabic now, other locales
+ *    later, with no server change.
+ *
+ * `docs/REFUSAL-CODES.md` is the human-readable source of truth and is generated from this file's
+ * `REFUSAL_CODES`; `refusal-codes-conformance.spec.ts` fails when a code here has no Arabic entry
+ * there, which is the guard that stops a refusal shipping untranslated.
+ */
+
+/**
+ * Everything a refusal may carry, as values and never as prose.
+ *
+ * A phrase cannot be re-ordered for another language's grammar and Arabic re-orders a great deal,
+ * so nothing here is a sentence fragment. Numbers, dates, ids and enum members only.
+ */
+export interface RefusalParams {
+  /** Which kind of thing was missing. Rendered from the client's own noun table. */
+  resource?: ResourceName;
+  /** An appointment or transfer status, rendered from the client's existing status labels. */
+  status?: string;
+  /** The status the caller believed it had, for a lost race. */
+  expected?: string;
+  /** A state-machine event name. */
+  event?: string;
+  /** Statuses an event is legal from. */
+  legalFrom?: string[];
+  /** A count or a limit — days, bytes, appointments. */
+  limit?: number;
+  /** The actual value that exceeded a limit. */
+  actual?: number;
+  /** An ISO date or instant the message needs. */
+  at?: string;
+  /** A second date, where a message names a range. */
+  until?: string;
+  /** A declared MIME type, and what the bytes actually were. */
+  claimed?: string;
+  detected?: string;
+}
+
+/** The nouns `NOT_FOUND` can be about. The client keeps the Arabic for each. */
+export const RESOURCE_NAMES = [
+  "appointment",
+  "attachment",
+  "coverage",
+  "doctor",
+  "exception",
+  "membership",
+  "patient",
+  "policy",
+  "service",
+  "transfer",
+  "visit",
+] as const;
+
+export type ResourceName = (typeof RESOURCE_NAMES)[number];
+
+/**
+ * Every refusal code the API can return.
+ *
+ * Adding one is not a breaking change; renaming one is, because the client switches on it. The
+ * conformance spec fails the build when a code added here has no Arabic entry on the client.
+ */
+export const REFUSAL_CODES = [
+  // ---- booking and the slot engine -------------------------------------------------------
+  "SLOT_TAKEN",
+  "CONTENDED",
+  "INVALID_TOKEN",
+  "EXPIRED_TOKEN",
+  "OUTSIDE_HORIZON",
+  "RANGE_TOO_LONG",
+  // ---- the appointment state machine -----------------------------------------------------
+  "ILLEGAL_TRANSITION",
+  "TERMINAL_STATUS",
+  "GRACE_PERIOD_NOT_ELAPSED",
+  "REASON_REQUIRED",
+  "QUEUE_MOVED_ON",
+  "MISSING_CONTEXT",
+  // ---- things that were not there --------------------------------------------------------
+  "NOT_FOUND",
+  "NO_VISIT_YET",
+  "NO_CONTACT_RECORD",
+  // ---- permission and care relationship --------------------------------------------------
+  "NOT_A_DOCTOR",
+  "NOT_PERMITTED",
+  "NOT_PRESENT",
+  "SCOPE_TOO_NARROW",
+  // ---- attachments -----------------------------------------------------------------------
+  "EMPTY_FILE",
+  "TOO_LARGE",
+  "UNSUPPORTED_TYPE",
+  "HEIC_NOT_CONVERTED",
+  "TYPE_MISMATCH",
+  "VISIT_MISMATCH",
+  // ---- transfers -------------------------------------------------------------------------
+  "ALREADY_OPEN",
+  "ALREADY_DECIDED",
+  "SAME_DOCTOR",
+  // ---- clinic management -----------------------------------------------------------------
+  "ALREADY_A_DOCTOR",
+  "OVERLAPPING_TEMPLATE",
+  "INVALID_WINDOW",
+  "DUPLICATE_POLICY",
+] as const;
+
+export type RefusalCode = (typeof REFUSAL_CODES)[number];
+
+/**
+ * The body every refused request returns. **No `message` field, deliberately.**
+ *
+ * Nest's exception filter would add one from the status text if the body were a bare string, which
+ * is why every controller passes this object: an English sentence appearing on the wire is the
+ * thing the ruling removes, and the easiest way for one to come back is a shortcut here.
+ */
+export interface RefusalBody {
+  code: RefusalCode;
+  params: RefusalParams;
+}
+
+export const refusal = (code: RefusalCode, params: RefusalParams = {}): RefusalBody => ({
+  code,
+  params,
+});
+
+/**
+ * Codes that describe a programming error rather than something a user did.
+ *
+ * Ruled: these never get a specific sentence. The client renders one generic apology for all of
+ * them and logs the code, because "MARK_NO_SHOW needs now, scheduledStart and noShowGraceMinutes"
+ * is a message for whoever wrote the caller, and translating it into Arabic would dress a bug up as
+ * a decision the user could act on.
+ */
+export const DEVELOPER_FACING: readonly RefusalCode[] = [
+  "MISSING_CONTEXT",
+  "ILLEGAL_TRANSITION",
+  "TERMINAL_STATUS",
+];
