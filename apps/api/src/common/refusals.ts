@@ -48,6 +48,17 @@ export interface RefusalParams {
   /** A declared MIME type, and what the bytes actually were. */
   claimed?: string;
   detected?: string;
+  /** ISO weekday, for a schedule refusal that names a day. */
+  weekday?: number;
+  /**
+   * Time windows a refusal is about, as `HH:MM-HH:MM`.
+   *
+   * A value, not prose: it is not re-ordered by grammar and the client joins the list with its own
+   * separator. It replaces two sentences that composed the same facts in English -- an admin
+   * editing a week of templates needs to know *which two* clash, and dropping to a bare code would
+   * have lost that.
+   */
+  windows?: string[];
 }
 
 /** The nouns `NOT_FOUND` can be about. The client keeps the Arabic for each. */
@@ -98,6 +109,9 @@ export const REFUSAL_CODES = [
   "NOT_PRESENT",
   "SCOPE_TOO_NARROW",
   // ---- attachments -----------------------------------------------------------------------
+  // No file part at all, as opposed to EMPTY_FILE which is a file of zero bytes. Different
+  // action: attach one.
+  "NO_FILE_UPLOADED",
   "EMPTY_FILE",
   "TOO_LARGE",
   "UNSUPPORTED_TYPE",
@@ -107,6 +121,11 @@ export const REFUSAL_CODES = [
   // ---- transfers -------------------------------------------------------------------------
   "ALREADY_OPEN",
   "ALREADY_DECIDED",
+  // The request closed itself when the appointment ended, rather than being answered by a person.
+  // Kept distinct from ALREADY_DECIDED rather than folded into it with a `status` param: the two
+  // carry different facts about why nothing can be done, and both were already asserted by name.
+  // Flagged for a ruling -- see the migration report.
+  "NO_LONGER_OPEN",
   "SAME_DOCTOR",
   // ---- clinic management -----------------------------------------------------------------
   "ALREADY_A_DOCTOR",

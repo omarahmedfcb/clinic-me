@@ -128,7 +128,7 @@ describe("the queue", () => {
         now: NOW,
       });
 
-      expect(stale).toMatchObject({ ok: false, reason: "QUEUE_MOVED_ON", currentStatus: "WAITING" });
+      expect(stale).toMatchObject({ ok: false, code: "QUEUE_MOVED_ON", currentStatus: "WAITING" });
       // And it can say who, so the message is "Dr X already moved this" rather than a status code.
       expect((stale as { movedBy?: string | null }).movedBy).toBe(fixture.userId);
     });
@@ -160,7 +160,7 @@ describe("the queue", () => {
       // The second client, still showing ARRIVED, an hour later.
       const second = await startWaiting(id, new Date("2026-08-25T08:00:00Z"));
 
-      expect(second).toMatchObject({ ok: false, reason: "QUEUE_MOVED_ON" });
+      expect(second).toMatchObject({ ok: false, code: "QUEUE_MOVED_ON" });
       const afterSecond = await read(id);
       expect(afterSecond?.waitingStartedAt).toEqual(afterFirst?.waitingStartedAt);
     });
@@ -193,7 +193,7 @@ describe("the queue", () => {
 
       expect(results.filter((r) => r.ok)).toHaveLength(1);
       for (const loser of results.filter((r) => !r.ok)) {
-        expect(loser).toMatchObject({ ok: false, reason: "QUEUE_MOVED_ON" });
+        expect(loser).toMatchObject({ ok: false, code: "QUEUE_MOVED_ON" });
       }
 
       // Exactly two history rows: the winner's ARRIVE and MARK_WAITING, and nothing from the five
@@ -285,7 +285,7 @@ describe("the queue", () => {
         now: new Date(row!.scheduledStart.getTime() + 60_000),
       });
 
-      expect(tooEarly).toMatchObject({ ok: false, reason: "GRACE_PERIOD_NOT_ELAPSED" });
+      expect(tooEarly).toMatchObject({ ok: false, code: "GRACE_PERIOD_NOT_ELAPSED" });
     });
 
     test("a marked no-show releases its slot, which is immediately bookable again", async () => {
@@ -347,7 +347,7 @@ describe("the queue", () => {
             expectedStatus: "BOOKED",
             now: NOW,
           });
-          expect(result).toMatchObject({ ok: false, reason: "NOT_FOUND" });
+          expect(result).toMatchObject({ ok: false, code: "NOT_FOUND" });
         }
       } finally {
         await teardownClinic(other);

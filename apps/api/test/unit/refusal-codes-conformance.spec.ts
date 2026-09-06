@@ -76,35 +76,17 @@ describe("every refusal code has Arabic on the client", () => {
   });
 });
 
-/**
- * Which controllers still put an English sentence on the wire.
- *
- * **A migration register, in the shape `own-capability-enforcement.ts` already uses for
- * `NO_CONSUMER`.** The contract, the client renderer and both catalogues landed on 2026-09-06; the
- * 46 call sites that still throw `new …Exception(result.detail)` did not, and are the remaining
- * work. Every count here is a promise to be paid, not a permission to add another.
- *
- * The number is exact on purpose. Migrating a controller fails this test until its entry is
- * removed, and **adding a new English refusal anywhere fails it immediately** — which is the half
- * that matters, because the register would otherwise be a place for the problem to grow quietly.
- */
-const NOT_YET_MIGRATED: Readonly<Record<string, number>> = {
-  "apps/api/src/modules/appointments/appointments.controller.ts": 14,
-  "apps/api/src/modules/attachments/attachments-summary.controller.ts": 2,
-  "apps/api/src/modules/attachments/attachments.controller.ts": 6,
-  "apps/api/src/modules/clinical/clinical.controller.ts": 5,
-  "apps/api/src/modules/doctors/doctors.controller.ts": 2,
-  "apps/api/src/modules/insurance/insurance.controller.ts": 4,
-  "apps/api/src/modules/queue/queue.controller.ts": 4,
-  "apps/api/src/modules/schedules/schedules.controller.ts": 5,
-  "apps/api/src/modules/transfers/transfers.controller.ts": 4,
-};
-
 describe("the wire carries codes, not sentences", () => {
   /**
-   * The rule: a controller refuses with `refusal(code, params)` and never with a string. Nest turns
-   * a bare string into `{ message: "..." }`, which is the English sentence the ruling removes — and
-   * it is one word away at every one of these sites.
+   * **The migration is complete, and this is what keeps it complete.**
+   *
+   * For a few hours on 2026-09-06 this held a register of nine controllers and 46 unmigrated sites,
+   * in the shape `own-capability-enforcement.ts` uses for `NO_CONSUMER`. The register is gone
+   * because the debt is paid; the assertion it guarded is now simply zero.
+   *
+   * The rule: a controller refuses with `refusal(code, params)` and never with a string or a
+   * service's English text. Nest turns a bare string into `{ message: "..." }`, which is exactly
+   * the sentence the ruling removed — and it is one word away at every one of these sites.
    */
   const englishSentencesPerController = (): Record<string, number> => {
     const counts: Record<string, number> = {};
@@ -118,17 +100,40 @@ describe("the wire carries codes, not sentences", () => {
     return counts;
   };
 
-  test("no controller sends English except the ones the register admits, at the counts it admits", () => {
-    // Asserted as whole objects so both directions fail loudly: a controller that grows a new
-    // English refusal, and one that was migrated without its entry being removed.
-    expect(englishSentencesPerController()).toEqual(NOT_YET_MIGRATED);
+  test("no controller sends an English sentence on the wire", () => {
+    expect(englishSentencesPerController()).toEqual({});
   });
 
-  test("the register is a debt and is expected to reach zero", () => {
-    // Stated as a test so the intent survives the next reader. 46 sites across 9 controllers, plus
-    // the service-layer `params` each one needs, is the remaining half of the 2026-09-06 ruling.
-    const total = Object.values(NOT_YET_MIGRATED).reduce((sum, n) => sum + n, 0);
-    expect(total).toBe(46);
+  /**
+   * `auth.controller.ts` is the one exception, and it is an open question rather than an oversight.
+   *
+   * Its five refusals -- "Not authenticated.", "Session is no longer valid. Please log in again.",
+   * "That workspace is not available for this account." -- are the only English sentences left on
+   * the wire. They were not in the migration register, because the register counted
+   * `result.detail` and these are bare strings; and they are not obviously in scope, because the
+   * 2026-09-06 ruling was about the 34 refusal codes the *services* return, and auth has no
+   * service-layer refusal type at all.
+   *
+   * Inventing three codes for them would be guessing at a surface nobody ruled on, and the login
+   * screen renders its own Arabic for 401 and 429 today rather than the server's words. Listed here
+   * so the exception is visible and can only shrink.
+   */
+  const AWAITING_A_RULING = ["apps/api/src/modules/auth/auth.controller.ts"];
+
+  test("and none throws a bare string either, which Nest would turn into one", () => {
+    // The other way an English sentence gets onto the wire, and the easier one to write by
+    // accident: `throw new NotFoundException("No such doctor.")` reads perfectly and undoes the
+    // whole contract for that route. A quoted first argument is always wrong now.
+    const offenders: string[] = [];
+    for (const file of sourceFiles(path.join(API_ROOT, "src"), [".controller.ts"])) {
+      const text = stripComments(readFileSync(file, "utf8"));
+      const where = path.relative(REPO_ROOT, file).split(path.sep).join("/");
+      if (AWAITING_A_RULING.includes(where)) continue;
+      for (const match of text.matchAll(/new \w*Exception\(\s*(["`])/g)) {
+        offenders.push(`${where}: new …Exception(${match[1] ?? ""}…`);
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });
 

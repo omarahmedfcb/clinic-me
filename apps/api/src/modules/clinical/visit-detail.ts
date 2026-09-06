@@ -144,9 +144,10 @@ export async function getAppointmentVisit(
       return {
         ok: false as const,
         refusal: {
-          reason: "NOT_PRESENT" as const,
-          detail:
-            "The full visit opens while the patient is in your care, or under an accepted transfer.",
+          // The same code as the clinical summary's. The two sentences said the same thing about
+          // the same rule in different words; one Arabic sentence covers both.
+          code: "NOT_PRESENT" as const,
+          params: {},
         },
       };
     }
@@ -169,7 +170,10 @@ export async function getAppointmentVisit(
     if (visit === null) {
       return {
         ok: false as const,
-        refusal: { reason: "NOT_FOUND" as const, detail: "No visit has been recorded yet." },
+        // NO_VISIT_YET, not NOT_FOUND: the appointment exists and nothing is missing that the
+        // caller could go and look for. It asks for a different action -- wait until the doctor
+        // records one -- so by the ruling it earns its own code.
+        refusal: { code: "NO_VISIT_YET" as const, params: {} },
       };
     }
 

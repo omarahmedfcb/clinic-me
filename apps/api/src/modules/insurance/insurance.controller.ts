@@ -18,6 +18,7 @@ import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { RecordCoverageDto, UpdatePolicyDto } from "./insurance.dto.ts";
 import {
@@ -55,20 +56,25 @@ export class InsuranceController {
   private unwrap<T>(result: InsuranceResult<T>): T {
     if (result.ok) return result.value;
 
-    const reason: InsuranceRefusalReason = result.reason;
-    switch (reason) {
+    const code: InsuranceRefusalReason = result.code;
+    const body = refusal(code, result.params);
+    switch (code) {
       case "NOT_FOUND":
-        throw new NotFoundException(result.detail);
+        throw new NotFoundException(body);
+      case "NO_CONTACT_RECORD":
+        // The patient exists and the request is well formed; what is missing is a prerequisite the
+        // caller can go and create. 422, alongside INVALID_WINDOW, rather than 404.
+        throw new UnprocessableEntityException(body);
       case "DUPLICATE_POLICY":
         // A conflict with the world's current state, not a malformed request: the screen that sent
         // this was out of date.
-        throw new ConflictException({ statusCode: 409, reason, message: result.detail });
+        throw new ConflictException(body);
       case "INVALID_WINDOW":
         // Well-formed and refusable on content: 422, not 400, which is reserved for a shape the
         // server never offered.
-        throw new UnprocessableEntityException({ statusCode: 422, reason, message: result.detail });
+        throw new UnprocessableEntityException(body);
       default:
-        throw new BadRequestException(result.detail);
+        throw new BadRequestException(body);
     }
   }
 
@@ -85,7 +91,7 @@ export class InsuranceController {
   async coverage(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const coverage = await getPatientCoverage(this.caller(request), id, new Date());
     // Null means "not visible to you", which covers both "no such patient" and "another tenant's".
-    if (coverage === null) throw new NotFoundException("Patient not found.");
+    if (coverage === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
     return coverage;
   }
 

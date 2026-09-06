@@ -3,6 +3,7 @@ import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { CreateDoctorDto, UpdateDoctorDto } from "./doctors.dto.ts";
 import { createDoctor, getDoctor, listDoctors, updateDoctor, type CallerContext } from "./doctors.service.ts";
@@ -29,7 +30,7 @@ export class DoctorsController {
   @RequirePermission("appointments.read")
   async get(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const doctor = await getDoctor(this.caller(request), id, new Date());
-    if (doctor === null) throw new NotFoundException("No such doctor.");
+    if (doctor === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "doctor" }));
     return doctor;
   }
 
@@ -38,10 +39,10 @@ export class DoctorsController {
   async create(@Req() request: AuthenticatedRequest, @Body() body: CreateDoctorDto) {
     const result = await createDoctor(this.caller(request), body);
     if (result.ok) return result.doctor;
-    if (result.reason === "UNKNOWN_MEMBERSHIP") throw new NotFoundException(result.detail);
+    if (result.code === "NOT_FOUND") throw new NotFoundException(refusal(result.code, result.params));
     // The membership exists and already has a doctor record: a well-formed request that conflicts
     // with the world's current state rather than a malformed one.
-    throw new UnprocessableEntityException(result.detail);
+    throw new UnprocessableEntityException(refusal(result.code, result.params));
   }
 
   @Patch(":id")
@@ -52,7 +53,7 @@ export class DoctorsController {
     @Body() body: UpdateDoctorDto,
   ) {
     const doctor = await updateDoctor(this.caller(request), id, body, new Date());
-    if (doctor === null) throw new NotFoundException("No such doctor.");
+    if (doctor === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "doctor" }));
     return doctor;
   }
 }

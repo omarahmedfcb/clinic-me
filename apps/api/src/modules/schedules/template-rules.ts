@@ -43,7 +43,10 @@ function validityOverlaps(a: TemplateWindow, b: TemplateWindow): boolean {
 }
 
 /** A human-readable description of the first overlap found, or `null` if the set is clean. */
-export function findOverlap(templates: readonly TemplateWindow[]): string | null {
+/** The two clashing windows and the day they clash on, or null. Facts, not a sentence. */
+export function findOverlap(
+  templates: readonly TemplateWindow[],
+): { weekday: number; windows: string[] } | null {
   for (let i = 0; i < templates.length; i += 1) {
     for (let j = i + 1; j < templates.length; j += 1) {
       const a = templates[i]!;
@@ -55,10 +58,10 @@ export function findOverlap(templates: readonly TemplateWindow[]): string | null
       const spanB = span(b);
       // Half-open: a template ending exactly when another starts is adjacent, not overlapping.
       if (spanA.start < spanB.end && spanB.start < spanA.end) {
-        return (
-          `Two templates for weekday ${a.weekday} overlap: ` +
-          `${a.startTime}-${a.endTime} and ${b.startTime}-${b.endTime}.`
-        );
+        return {
+          weekday: a.weekday,
+          windows: [`${a.startTime}-${a.endTime}`, `${b.startTime}-${b.endTime}`],
+        };
       }
     }
   }
@@ -66,13 +69,13 @@ export function findOverlap(templates: readonly TemplateWindow[]): string | null
 }
 
 /** A template covering no time at all. Mirrors `schedule_templates_window_not_empty`. */
-export function findEmptyWindow(templates: readonly TemplateWindow[]): string | null {
+/** The zero-length window, or null. A window whose end precedes its start crosses midnight and is valid. */
+export function findEmptyWindow(
+  templates: readonly TemplateWindow[],
+): { windows: string[] } | null {
   for (const template of templates) {
     if (template.startTime === template.endTime) {
-      return (
-        `A template starting and ending at ${template.startTime} covers no time. ` +
-        "A window whose end is before its start is valid and means a session crossing midnight."
-      );
+      return { windows: [`${template.startTime}-${template.endTime}`] };
     }
   }
   return null;

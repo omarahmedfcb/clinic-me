@@ -92,7 +92,7 @@ describe("the queue over HTTP", () => {
       bookingNotes: null,
       now: NOW,
     });
-    if (!result.ok) throw new Error(`booking failed: ${result.reason}`);
+    if (!result.ok) throw new Error(`booking failed: ${result.code}`);
     return result.appointmentId;
   }
 
@@ -219,7 +219,7 @@ describe("the queue over HTTP", () => {
         expectedStatus: "COMPLETED",
       });
       expect(again.status).toBe(409);
-      expect(again.body["reason"]).not.toBe("QUEUE_MOVED_ON");
+      expect(again.body["code"]).not.toBe("QUEUE_MOVED_ON");
     });
 
     it("the queue lists a checked-in patient, and drops them once completed", async () => {
@@ -261,7 +261,7 @@ describe("the queue over HTTP", () => {
       });
 
       expect(stale.status).toBe(409);
-      expect(stale.body["reason"]).toBe("QUEUE_MOVED_ON");
+      expect(stale.body["code"]).toBe("QUEUE_MOVED_ON");
       // The two facts reception needs to be told "someone already moved this patient".
       expect(stale.body["currentStatus"]).toBe("WAITING");
       expect(stale.body["movedBy"]).toBe(clinicA.userId);
@@ -502,7 +502,7 @@ describe("the queue over HTTP", () => {
       expect(losers).toHaveLength(5);
 
       for (const loser of losers) {
-        expect(loser.body["reason"]).toBe("QUEUE_MOVED_ON");
+        expect(loser.body["code"]).toBe("QUEUE_MOVED_ON");
         // Told what happened, not that they broke a rule.
         expect(loser.body["currentStatus"]).toBe("WAITING");
       }
@@ -549,8 +549,8 @@ describe("the queue over HTTP", () => {
       expect(illegal.status).toBe(409);
 
       // Same status code, different answers — and only the stale one can name who moved it.
-      expect(stale.body["reason"]).toBe("QUEUE_MOVED_ON");
-      expect(illegal.body["reason"]).not.toBe("QUEUE_MOVED_ON");
+      expect(stale.body["code"]).toBe("QUEUE_MOVED_ON");
+      expect(illegal.body["code"]).not.toBe("QUEUE_MOVED_ON");
       expect(stale.body["movedBy"]).toBe(clinicA.userId);
       expect(illegal.body["movedBy"]).toBeUndefined();
     });

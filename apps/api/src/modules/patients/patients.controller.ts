@@ -13,7 +13,8 @@ import {
 } from "@nestjs/common";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import {
@@ -102,7 +103,7 @@ export class PatientsController {
     const patient = await getPatient(this.caller(request), id);
     // The one line this convention is about. Null means "not visible to you", which covers both
     // "does not exist" and "belongs to another tenant" -- and they are the same answer on purpose.
-    if (patient === null) throw new NotFoundException("Patient not found.");
+    if (patient === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
     return patient;
   }
 
@@ -138,7 +139,7 @@ export class PatientsController {
         ? {}
         : { dateOfBirth: dateOfBirth === null ? null : new Date(dateOfBirth) }),
     });
-    if (patient === null) throw new NotFoundException("Patient not found.");
+    if (patient === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
     return patient;
   }
 
@@ -156,7 +157,7 @@ export class PatientsController {
   async visits(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const caller = this.caller(request);
     const patient = await getPatient(caller, id);
-    if (patient === null) throw new NotFoundException("Patient not found.");
+    if (patient === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
     return listVisitHistory(caller, id);
   }
 
@@ -173,7 +174,7 @@ export class PatientsController {
   async appointments(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const caller = this.caller(request);
     const patient = await getPatient(caller, id);
-    if (patient === null) throw new NotFoundException("Patient not found.");
+    if (patient === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
     return listAppointmentHistory(caller, id);
   }
 
@@ -189,7 +190,7 @@ export class PatientsController {
   async balance(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const caller = this.caller(request);
     const patient = await getPatient(caller, id);
-    if (patient === null) throw new NotFoundException("Patient not found.");
+    if (patient === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
     return getOutstandingBalance(caller, id);
   }
 }

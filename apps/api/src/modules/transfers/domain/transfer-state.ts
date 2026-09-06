@@ -1,4 +1,5 @@
 import type { AppointmentStatus, TransferStatus } from "../../../generated/prisma/enums.ts";
+import type { RefusalParams } from "../../../common/refusals.ts";
 
 /**
  * The patient-transfer request state machine, and the access window it produces.
@@ -25,7 +26,7 @@ export type TransferRefusal =
 
 export type TransferTransition =
   | { ok: true; next: TransferStatus }
-  | { ok: false; reason: TransferRefusal; detail: string };
+  | { ok: false; code: TransferRefusal; params: RefusalParams };
 
 /**
  * The appointment statuses that close an open request.
@@ -58,11 +59,10 @@ export function transition(current: TransferStatus, event: TransferEvent): Trans
   if (current !== "PENDING") {
     return {
       ok: false,
-      reason: current === "LAPSED" ? "NO_LONGER_OPEN" : "ALREADY_DECIDED",
-      detail:
-        current === "LAPSED"
-          ? "This request closed when the appointment ended."
-          : `This request was already ${current.toLowerCase()}.`,
+      code: current === "LAPSED" ? "NO_LONGER_OPEN" : "ALREADY_DECIDED",
+      // `status` carries which answer it already had, which is the half of the old sentence a
+      // person actually needs: accepted or rejected, not merely "already decided".
+      params: { status: current },
     };
   }
 

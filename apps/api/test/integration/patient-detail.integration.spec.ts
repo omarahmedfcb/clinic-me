@@ -420,7 +420,7 @@ describe("patient detail — Q18", () => {
       expect(lapsed.every((row) => row["standing"] === "LAPSED")).toBe(true);
     });
 
-    test("an end date before the start date is refused with a sentence, not a constraint error", async () => {
+    test("an end date before the start date is refused with a code, not a constraint error", async () => {
       const bad = await api("POST", `/patients/${patientId}/insurance`, receptionToken, {
         insurerName: "Backwards Ltd",
         policyNumber: "BW-1",
@@ -430,7 +430,13 @@ describe("patient detail — Q18", () => {
         relationshipToPolicyholder: "SELF",
       });
       expect(bad.status).toBe(422);
-      expect(bad.json["reason"]).toBe("INVALID_WINDOW");
+      // `code` and `params`, not a sentence -- the 2026-09-06 ruling. The client renders the
+      // Arabic; asserting the English here would have pinned this test to wording that is no
+      // longer on the wire at all.
+      expect({ code: bad.json["code"], params: bad.json["params"] }).toEqual({
+        code: "INVALID_WINDOW",
+        params: {},
+      });
     });
 
     test("a second patient on the same card reuses one policy row", async () => {

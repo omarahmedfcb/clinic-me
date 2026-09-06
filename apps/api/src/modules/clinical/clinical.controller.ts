@@ -11,7 +11,8 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { getAppointmentDetail } from "../appointments/appointment-detail.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
@@ -53,7 +54,7 @@ export class ClinicalController {
   @RequirePermission("appointments.read")
   async detail(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const detail = await getAppointmentDetail(this.caller(request), id);
-    if (detail === null) throw new NotFoundException("No such appointment.");
+    if (detail === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "appointment" }));
     return detail;
   }
 
@@ -72,7 +73,7 @@ export class ClinicalController {
       id,
     );
     if (result.ok) return result.value;
-    throw new NotFoundException(result.refusal.detail);
+    throw new NotFoundException(refusal(result.refusal.code, result.refusal.params));
   }
 
   /**
@@ -92,14 +93,9 @@ export class ClinicalController {
       id,
     );
     if (result.ok) return result.value;
-    if (result.refusal.reason === "NOT_PRESENT") {
-      throw new ConflictException({
-        statusCode: 409,
-        reason: "NOT_PRESENT",
-        message: result.refusal.detail,
-      });
-    }
-    throw new NotFoundException(result.refusal.detail);
+    const body = refusal(result.refusal.code, result.refusal.params);
+    if (result.refusal.code === "NOT_PRESENT") throw new ConflictException(body);
+    throw new NotFoundException(body);
   }
 
   /**
@@ -126,13 +122,8 @@ export class ClinicalController {
       new Date(),
     );
     if (result.ok) return result.value;
-    if (result.refusal.reason === "NOT_PRESENT") {
-      throw new ConflictException({
-        statusCode: 409,
-        reason: "NOT_PRESENT",
-        message: result.refusal.detail,
-      });
-    }
-    throw new NotFoundException(result.refusal.detail);
+    const body = refusal(result.refusal.code, result.refusal.params);
+    if (result.refusal.code === "NOT_PRESENT") throw new ConflictException(body);
+    throw new NotFoundException(body);
   }
 }

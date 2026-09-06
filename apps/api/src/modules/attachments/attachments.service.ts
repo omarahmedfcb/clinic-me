@@ -1,5 +1,6 @@
 import { uuidv7 } from "uuidv7";
 import type { AttachmentCategory } from "../../generated/prisma/enums.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
@@ -69,7 +70,7 @@ export type AttachmentRefusalReason =
 
 export type AttachmentResult<T> =
   | { ok: true; value: T }
-  | { ok: false; reason: AttachmentRefusalReason; detail: string };
+  | { ok: false; code: AttachmentRefusalReason; params: RefusalParams };
 
 export interface AttachmentCaller {
   tenantId: string;
@@ -194,8 +195,8 @@ export async function uploadAttachment(
   if (input.bytes.byteLength > MAX_ATTACHMENT_BYTES) {
     return {
       ok: false,
-      reason: "TOO_LARGE",
-      detail: `Attachments are limited to ${MAX_ATTACHMENT_BYTES} bytes; this one is ${input.bytes.byteLength}.`,
+      code: "TOO_LARGE",
+      params: { limit: MAX_ATTACHMENT_BYTES, actual: input.bytes.byteLength },
     };
   }
 
@@ -203,20 +204,18 @@ export async function uploadAttachment(
   if (!sniffed.ok) {
     switch (sniffed.reason) {
       case "EMPTY":
-        return { ok: false, reason: "EMPTY_FILE", detail: "The uploaded file is empty." };
+        return { ok: false, code: "EMPTY_FILE", params: {} };
       case "HEIC":
         return {
           ok: false,
-          reason: "HEIC_NOT_CONVERTED",
-          detail:
-            "This is a HEIC/HEIF image. The upload screen converts photographs before sending, so " +
-            "reaching the server in this format means that conversion did not run.",
+          code: "HEIC_NOT_CONVERTED",
+          params: {},
         };
       default:
         return {
           ok: false,
-          reason: "UNSUPPORTED_TYPE",
-          detail: "Only images (PNG, JPEG, WebP, GIF) and PDFs may be attached.",
+          code: "UNSUPPORTED_TYPE",
+          params: {},
         };
     }
   }
@@ -229,12 +228,8 @@ export async function uploadAttachment(
   if (conflict !== null) {
     return {
       ok: false,
-      reason: "TYPE_MISMATCH",
-      detail:
-        `This file is named or sent as ${conflict.claimed}, but its contents are ` +
-        `${conflict.actual}. Both are accepted formats — the problem is that they disagree, so ` +
-        "the file may not be what it is thought to be. Rename it to match its contents, or check " +
-        "it is the file you meant to attach.",
+      code: "TYPE_MISMATCH",
+      params: { claimed: conflict.claimed, detected: conflict.actual },
     };
   }
 
@@ -243,8 +238,8 @@ export async function uploadAttachment(
     if (doctorId === null) {
       return {
         ok: false as const,
-        reason: "NOT_A_DOCTOR" as const,
-        detail: "Only a doctor may attach a file to a patient's record.",
+        code: "NOT_A_DOCTOR" as const,
+        params: {},
       };
     }
 
@@ -255,7 +250,11 @@ export async function uploadAttachment(
       select: { id: true },
     });
     if (patient === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such patient." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "patient" } as const,
+      };
     }
 
     // **The check `own-capability-enforcement.ts` demanded of anything consuming `visits.write`.**
@@ -268,8 +267,8 @@ export async function uploadAttachment(
     if (!(await hasCareRelationship(tx, input.patientId, doctorId, now))) {
       return {
         ok: false as const,
-        reason: "NOT_PERMITTED" as const,
-        detail: "This patient is not in your care.",
+        code: "NOT_PERMITTED" as const,
+        params: {},
       };
     }
 
@@ -279,7 +278,11 @@ export async function uploadAttachment(
         select: { id: true, patientId: true },
       });
       if (visit === null) {
-        return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such visit." };
+        return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "visit" } as const,
+      };
       }
       // A visit belonging to a different patient is a well-formed request that is wrong about the
       // world, not a malformed one: 422 at the controller, and never silently accepted -- filing a
@@ -287,8 +290,8 @@ export async function uploadAttachment(
       if (visit.patientId !== input.patientId) {
         return {
           ok: false as const,
-          reason: "VISIT_MISMATCH" as const,
-          detail: "That visit belongs to a different patient.",
+          code: "VISIT_MISMATCH" as const,
+          params: {},
         };
       }
     }
@@ -344,8 +347,8 @@ export async function listPatientAttachments(
     if (doctorId === null) {
       return {
         ok: false as const,
-        reason: "NOT_A_DOCTOR" as const,
-        detail: "Only a doctor may read a patient's attachments.",
+        code: "NOT_A_DOCTOR" as const,
+        params: {},
       };
     }
 
@@ -354,7 +357,11 @@ export async function listPatientAttachments(
       select: { id: true },
     });
     if (patient === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such patient." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "patient" } as const,
+      };
     }
 
     const permitted = await hasCareRelationship(tx, patientId, doctorId, now);
@@ -391,8 +398,8 @@ export async function readAttachmentContent(
     if (doctorId === null) {
       return {
         ok: false as const,
-        reason: "NOT_A_DOCTOR" as const,
-        detail: "Only a doctor may read attachment content.",
+        code: "NOT_A_DOCTOR" as const,
+        params: {},
       };
     }
 
@@ -401,7 +408,11 @@ export async function readAttachmentContent(
       select: { fileName: true, mimeType: true, storageKey: true, patientId: true, uploadedByUserId: true },
     });
     if (attachment === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such attachment." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "attachment" } as const,
+      };
     }
 
     const mine = attachment.uploadedByUserId === caller.actor.userId;
@@ -411,8 +422,8 @@ export async function readAttachmentContent(
       // the one that must stay indistinguishable, and the query above already enforced it.
       return {
         ok: false as const,
-        reason: "NOT_PERMITTED" as const,
-        detail: "This patient is not currently in your care.",
+        code: "NOT_PERMITTED" as const,
+        params: {},
       };
     }
 
@@ -459,8 +470,8 @@ export async function archiveAttachment(
     if (doctorId === null) {
       return {
         ok: false as const,
-        reason: "NOT_A_DOCTOR" as const,
-        detail: "Only a doctor may archive an attachment.",
+        code: "NOT_A_DOCTOR" as const,
+        params: {},
       };
     }
 
@@ -469,15 +480,19 @@ export async function archiveAttachment(
       select: { id: true, patientId: true, uploadedByUserId: true, archivedAt: true },
     });
     if (attachment === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such attachment." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "attachment" } as const,
+      };
     }
 
     const mine = attachment.uploadedByUserId === caller.actor.userId;
     if (!mine && !(await hasCareRelationship(tx, attachment.patientId, doctorId, now))) {
       return {
         ok: false as const,
-        reason: "NOT_PERMITTED" as const,
-        detail: "This patient is not currently in your care.",
+        code: "NOT_PERMITTED" as const,
+        params: {},
       };
     }
 
@@ -579,7 +594,11 @@ export async function summariseAttachmentsForReception(
     // file", which is a statement about a patient the caller cannot see.
     const patient = await tx.patient.findFirst({ where: { id: patientId }, select: { id: true } });
     if (patient === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such patient." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "patient" } as const,
+      };
     }
 
     const items = await tx.attachment.findMany({

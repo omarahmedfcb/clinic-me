@@ -353,8 +353,8 @@ describe("GET /appointments/:id/visit", () => {
       const response = await get(`/appointments/${movedOnAppointmentId}/visit`, doctorToken);
 
       expect(response.status).toBe(409);
-      const body = (await response.json()) as { reason: string };
-      expect(body.reason).toBe("NOT_PRESENT");
+      const body = (await response.json()) as { code: string; params: Record<string, unknown> };
+      expect({ code: body.code, params: body.params }).toEqual({ code: "NOT_PRESENT", params: {} });
     });
 
     test("and that refusal leaks nothing", async () => {

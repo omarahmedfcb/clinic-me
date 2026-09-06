@@ -1,5 +1,6 @@
 import type { MembershipRole, ScheduleExceptionType } from "../../generated/prisma/client.ts";
-import { permissionLevel } from "../../common/permissions.ts";
+import { permissionLevel } from "../../common/permissions.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { findEmptyWindow, findOverlap } from "./template-rules.ts";
@@ -77,7 +78,11 @@ export interface DoctorSchedule {
 
 export type ScheduleWriteResult =
   | { ok: true }
-  | { ok: false; reason: "NOT_FOUND" | "OVERLAPPING_TEMPLATE" | "INVALID_WINDOW"; detail: string };
+  | {
+      ok: false;
+      code: "NOT_FOUND" | "SCOPE_TOO_NARROW" | "OVERLAPPING_TEMPLATE" | "INVALID_WINDOW";
+      params: RefusalParams;
+    };
 
 /** Prisma maps `@db.Time` through a Date whose date part is ignored. */
 const time = (wall: string): Date => {
@@ -178,15 +183,19 @@ export async function replaceTemplates(
   templates: TemplateInput[],
 ): Promise<ScheduleWriteResult> {
   const overlap = findOverlap(templates);
-  if (overlap !== null) return { ok: false, reason: "OVERLAPPING_TEMPLATE", detail: overlap };
+  if (overlap !== null) return { ok: false, code: "OVERLAPPING_TEMPLATE", params: overlap };
 
   const empty = findEmptyWindow(templates);
-  if (empty !== null) return { ok: false, reason: "INVALID_WINDOW", detail: empty };
+  if (empty !== null) return { ok: false, code: "INVALID_WINDOW", params: empty };
 
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const doctor = await resolveWritableDoctor(tx, caller, doctorId);
     if (doctor === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such doctor." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "doctor" } as const,
+      };
     }
 
     const existing = await tx.scheduleTemplate.findMany({ where: { doctorId }, select: { id: true } });
@@ -231,15 +240,22 @@ export async function addException(
     if (input.doctorId !== null) {
       const doctor = await resolveWritableDoctor(tx, caller, input.doctorId);
       if (doctor === null) {
-        return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such doctor." };
+        return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "doctor" } as const,
+      };
       }
     } else if (permissionLevel(caller.role, "doctorSchedules.manage") === "own") {
       // A clinic-wide closure is not "own" anything. A doctor may close their own diary; closing
       // the clinic is an admin act.
       return {
+        // SCOPE_TOO_NARROW, not NOT_FOUND: the exception is not missing, the caller's permission
+        // is. It asks for a different action -- have an admin do it -- so by the ruling it earns
+        // its own code, and a permission refusal stops being reported as an absence.
         ok: false as const,
-        reason: "NOT_FOUND" as const,
-        detail: "A clinic-wide exception cannot be created with doctor-scoped permission.",
+        code: "SCOPE_TOO_NARROW" as const,
+        params: {},
       };
     }
 
@@ -265,16 +281,28 @@ export async function removeException(
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const existing = await tx.scheduleException.findFirst({ where: { id: exceptionId } });
     if (existing === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such exception." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "exception" } as const,
+      };
     }
 
     if (existing.doctorId !== null) {
       const doctor = await resolveWritableDoctor(tx, caller, existing.doctorId);
       if (doctor === null) {
-        return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such exception." };
+        return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "exception" } as const,
+      };
       }
     } else if (permissionLevel(caller.role, "doctorSchedules.manage") === "own") {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such exception." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "exception" } as const,
+      };
     }
 
     await tx.scheduleException.delete({ where: { id: exceptionId } });

@@ -67,7 +67,7 @@ describe("clinical access", () => {
       bookingNotes: null,
       now: NOW,
     });
-    if (!result.ok) throw new Error(`booking failed: ${result.reason}`);
+    if (!result.ok) throw new Error(`booking failed: ${result.code}`);
     return result.appointmentId;
   }
 
@@ -166,11 +166,17 @@ describe("clinical access", () => {
       const id = await book();
       const history = await get(`/appointments/${id}/clinical-history`, doctorToken);
 
-      expect(history.status).toBe(409);
-      expect(history.body["reason"]).toBe("NOT_PRESENT");
       // 409 not 404: the doctor can see this appointment on a screen. Withholding the content is
       // honest; pretending the row does not exist would be theatre.
-      expect(String(history.body["message"])).toContain("with you");
+      //
+      // "Says why" is now the CODE saying why. The wire carries `{ code, params }` and no sentence
+      // since 2026-09-06, so the assertion moved from the words to the thing the words came from --
+      // NOT_PRESENT rather than NOT_FOUND is the whole distinction this test exists to hold.
+      expect(history.status).toBe(409);
+      expect({ code: history.body["code"], params: history.body["params"] }).toEqual({
+        code: "NOT_PRESENT",
+        params: {},
+      });
     });
   });
 

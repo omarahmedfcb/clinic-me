@@ -1,5 +1,6 @@
 import { LIVE_STATUSES } from "../appointments/domain/transition.ts";
 import { injected } from "../../prisma/injected.ts";
+import type { RefusalCode, RefusalParams } from "../../common/refusals.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 
 /**
@@ -71,7 +72,7 @@ export interface UpdateDoctorInput {
 
 export type CreateDoctorResult =
   | { ok: true; doctor: DoctorSummary }
-  | { ok: false; reason: "UNKNOWN_MEMBERSHIP" | "ALREADY_A_DOCTOR"; detail: string };
+  | { ok: false; code: RefusalCode; params: RefusalParams };
 
 /**
  * `include` rather than a join on `users` directly: `users` is not tenant-scoped, and reaching it
@@ -171,20 +172,19 @@ export async function createDoctor(
     // lets the controller answer 404 without an ownership check.
     const membership = await tx.membership.findFirst({ where: { id: input.membershipId } });
     if (membership === null) {
+      // NOT_FOUND with a resource, not a code of its own: "no such membership" asks the caller
+      // for the same next action as "no such doctor" -- look again at what you chose.
       return {
         ok: false as const,
-        reason: "UNKNOWN_MEMBERSHIP" as const,
-        detail: "No membership with that id in this clinic.",
+        code: "NOT_FOUND" as const,
+        params: { resource: "membership" } as const,
       };
     }
 
     const existing = await tx.doctor.findFirst({ where: { membershipId: input.membershipId } });
     if (existing !== null) {
-      return {
-        ok: false as const,
-        reason: "ALREADY_A_DOCTOR" as const,
-        detail: "That membership already has a doctor record.",
-      };
+      // Its own code, because it asks for something different: pick somebody else.
+      return { ok: false as const, code: "ALREADY_A_DOCTOR" as const, params: {} };
     }
 
     const created = await tx.doctor.create({

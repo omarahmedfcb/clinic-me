@@ -52,11 +52,21 @@ describe("the transfer request state machine", () => {
       }
     }
 
-    test("a decided request and a lapsed one refuse for different, readable reasons", () => {
+    test("a decided request and a lapsed one refuse with different codes", () => {
       // A person who tries to accept a request that lapsed needs to be told the appointment ended,
-      // not that "someone already answered" -- nobody answered, which is the whole problem.
-      expect(transition("LAPSED", "ACCEPT")).toMatchObject({ reason: "NO_LONGER_OPEN" });
-      expect(transition("REJECTED", "ACCEPT")).toMatchObject({ reason: "ALREADY_DECIDED" });
+      // not that "someone already answered" -- nobody answered, which is the whole problem. The
+      // wire carries a code and params since 2026-09-06, so the distinction is asserted there
+      // rather than in the sentence that used to carry it.
+      expect(transition("LAPSED", "ACCEPT")).toMatchObject({
+        code: "NO_LONGER_OPEN",
+        params: { status: "LAPSED" },
+      });
+      expect(transition("REJECTED", "ACCEPT")).toMatchObject({
+        // `status` is what makes ALREADY_DECIDED say *which* answer it had. Without it the code
+        // means only "somebody got there first", which is the weaker half of the old sentence.
+        code: "ALREADY_DECIDED",
+        params: { status: "REJECTED" },
+      });
     });
   });
 });

@@ -324,7 +324,7 @@ describe("attachments", () => {
       );
 
       expect(result.status).toBe(422);
-      expect(result.body.reason).toBe("VISIT_MISMATCH");
+      expect(result.body.code).toBe("VISIT_MISMATCH");
     });
 
     /** DoD: *"Type is decided by sniffing content, not the declared MIME type."* */
@@ -336,10 +336,10 @@ describe("attachments", () => {
       });
 
       expect(result.status).toBe(415);
-      expect(result.body.reason).toBe("UNSUPPORTED_TYPE");
+      expect(result.body.code).toBe("UNSUPPORTED_TYPE");
     });
 
-    test("a HEIC photograph is refused with a reason that names it", async () => {
+    test("a HEIC photograph is refused with a code that names it", async () => {
       const heic = Buffer.concat([
         Buffer.from([0x00, 0x00, 0x00, 0x18]),
         Buffer.from("ftypheic"),
@@ -352,7 +352,7 @@ describe("attachments", () => {
       });
 
       expect(result.status).toBe(415);
-      expect(result.body.reason).toBe("HEIC_NOT_CONVERTED");
+      expect(result.body.code).toBe("HEIC_NOT_CONVERTED");
     });
 
     test("an empty file is refused", async () => {
@@ -363,7 +363,7 @@ describe("attachments", () => {
       });
 
       expect(result.status).toBe(422);
-      expect(result.body.reason).toBe("EMPTY_FILE");
+      expect(result.body.code).toBe("EMPTY_FILE");
     });
 
     describe("the name and the media type must agree with the bytes", () => {
@@ -375,10 +375,12 @@ describe("attachments", () => {
         });
 
         expect(result.status).toBe(415);
-        expect(result.body.reason).toBe("TYPE_MISMATCH");
-        // The message has to say what disagreed, or the doctor cannot act on it.
-        expect(result.body.message).toContain(".jpg");
-        expect(result.body.message).toContain("application/pdf");
+        expect(result.body.code).toBe("TYPE_MISMATCH");
+        // **What disagreed is still asserted — as params rather than as prose.** The wire stopped
+        // carrying a sentence on 2026-09-06, so the two halves the doctor needs are now named
+        // fields. The client composes the Arabic from them; this checks the facts reached it.
+        expect(result.body.params.claimed).toContain(".jpg");
+        expect(result.body.params.detected).toContain("application/pdf");
       });
 
       test("a PNG named .pdf is refused", async () => {
@@ -388,7 +390,7 @@ describe("attachments", () => {
           declaredType: "application/pdf",
         });
         expect(result.status).toBe(415);
-        expect(result.body.reason).toBe("TYPE_MISMATCH");
+        expect(result.body.code).toBe("TYPE_MISMATCH");
       });
 
       test("a contradicting media type is caught even when the name is silent", async () => {
@@ -398,7 +400,7 @@ describe("attachments", () => {
           declaredType: "image/png",
         });
         expect(result.status).toBe(415);
-        expect(result.body.reason).toBe("TYPE_MISMATCH");
+        expect(result.body.code).toBe("TYPE_MISMATCH");
       });
 
       test("octet-stream is not a contradiction — the browser simply did not know", async () => {
@@ -659,7 +661,7 @@ describe("attachments", () => {
       });
 
       expect(result.status).toBe(403);
-      expect(result.body.reason).toBe("NOT_PERMITTED");
+      expect(result.body.code).toBe("NOT_PERMITTED");
     });
 
     test("a doctor who authored a visit for the patient can still file a late lab result", async () => {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PatientRelationship } from "../../generated/prisma/enums.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
 import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
@@ -18,11 +19,15 @@ import { standingOf, type CalendarDay, type PolicyStanding } from "./domain/poli
  * HTTP errors.
  */
 
-export type InsuranceRefusalReason = "NOT_FOUND" | "INVALID_WINDOW" | "DUPLICATE_POLICY";
+export type InsuranceRefusalReason =
+  | "NOT_FOUND"
+  | "NO_CONTACT_RECORD"
+  | "INVALID_WINDOW"
+  | "DUPLICATE_POLICY";
 
 export type InsuranceResult<T> =
   | { ok: true; value: T }
-  | { ok: false; reason: InsuranceRefusalReason; detail: string };
+  | { ok: false; code: InsuranceRefusalReason; params: RefusalParams };
 
 export interface CoverageView {
   /** The `patient_insurance` row — what you delete to end a patient's link to a policy. */
@@ -190,13 +195,19 @@ export async function recordCoverage(
       select: { id: true, contactId: true },
     });
     if (patient === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such patient." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "patient" } as const,
+      };
     }
     if (patient.contactId === null) {
       return {
         ok: false as const,
-        reason: "NOT_FOUND" as const,
-        detail: "This patient has no contact record, so there is no household to attach a policy to.",
+        // NOT a NOT_FOUND: the patient exists. It asks for a different action -- go and add
+        // contact details -- so by the ruling it earns its own code.
+        code: "NO_CONTACT_RECORD" as const,
+        params: {},
       };
     }
 
@@ -206,8 +217,8 @@ export async function recordCoverage(
     if (input.validTo !== null && input.validTo < input.validFrom) {
       return {
         ok: false as const,
-        reason: "INVALID_WINDOW" as const,
-        detail: "The end date is before the start date.",
+        code: "INVALID_WINDOW" as const,
+        params: {},
       };
     }
 
@@ -241,8 +252,8 @@ export async function recordCoverage(
     if (already !== null) {
       return {
         ok: false as const,
-        reason: "DUPLICATE_POLICY" as const,
-        detail: "This patient is already recorded on that policy.",
+        code: "DUPLICATE_POLICY" as const,
+        params: {},
       };
     }
 
@@ -295,7 +306,11 @@ export async function updatePolicy(
       select: { id: true, validFrom: true, validTo: true },
     });
     if (existing === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such policy." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "policy" } as const,
+      };
     }
 
     // Validated against the *post-update* window, not the incoming patch: moving only `validFrom`
@@ -311,8 +326,10 @@ export async function updatePolicy(
     if (validTo !== null && validTo < validFrom) {
       return {
         ok: false as const,
-        reason: "INVALID_WINDOW" as const,
-        detail: "That would put the end date before the start date.",
+        // The same code as the create path. The two sentences differed only in tense, which is
+        // a distinction the screen already knows and the user does not need spelled out twice.
+        code: "INVALID_WINDOW" as const,
+        params: {},
       };
     }
 
@@ -352,7 +369,11 @@ export async function removeCoverage(
       select: { id: true },
     });
     if (existing === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such coverage record." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "coverage" } as const,
+      };
     }
     await tx.patientInsurance.delete({ where: { id: coverageId } });
     return { ok: true as const, value: { coverageId } };

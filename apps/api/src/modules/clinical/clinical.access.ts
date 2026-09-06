@@ -1,4 +1,5 @@
-import type { AppointmentStatus } from "../../generated/prisma/client.ts";
+import type { AppointmentStatus } from "../../generated/prisma/client.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import { injectedIdOnly } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
@@ -38,8 +39,9 @@ import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
 const PRESENT: readonly AppointmentStatus[] = ["ARRIVED", "WAITING", "IN_CONSULTATION"];
 
 export type ClinicalRefusal =
-  | { reason: "NOT_FOUND"; detail: string }
-  | { reason: "NOT_PRESENT"; detail: string };
+  | { code: "NOT_FOUND"; params: RefusalParams }
+  | { code: "NO_VISIT_YET"; params: RefusalParams }
+  | { code: "NOT_PRESENT"; params: RefusalParams };
 
 export interface AccessContext {
   appointmentId: string;
@@ -136,7 +138,10 @@ export async function resolveAccess(
   });
 
   if (appointment === null) {
-    return { ok: false, refusal: { reason: "NOT_FOUND", detail: "No such appointment." } };
+    return {
+      ok: false,
+      refusal: { code: "NOT_FOUND", params: { resource: "appointment" } },
+    };
   }
 
   const callerDoctorId = await doctorIdForMembership(tx, caller.membershipId);

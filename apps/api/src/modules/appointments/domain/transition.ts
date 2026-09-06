@@ -1,3 +1,5 @@
+import type { RefusalParams } from "../../../common/refusals.ts";
+
 /**
  * The appointment state machine — ARCHITECTURE.md §9, as a pure total function.
  *
@@ -77,7 +79,7 @@ export type TransitionRefusalReason =
 
 export type TransitionResult =
   | { ok: true; next: AppointmentStatus }
-  | { ok: false; reason: TransitionRefusalReason; detail: string };
+  | { ok: false; code: TransitionRefusalReason; params: RefusalParams };
 
 /** §9's terminal states. `COMPLETED` re-opening is an admin action writing a visit revision. */
 const TERMINAL: ReadonlySet<AppointmentStatus> = new Set(["COMPLETED", "CANCELLED", "NO_SHOW"]);
@@ -158,25 +160,24 @@ export function transition(
   if (TERMINAL.has(current)) {
     return {
       ok: false,
-      reason: "TERMINAL_STATUS",
-      detail: `${current} is terminal; no event moves an appointment out of it. Re-opening a ` +
-        `COMPLETED appointment is an admin action that writes a visit_revisions row (§9).`,
+      code: "TERMINAL_STATUS",
+      params: { status: current },
     };
   }
 
   if (!EDGES[event].includes(current)) {
     return {
       ok: false,
-      reason: "ILLEGAL_TRANSITION",
-      detail: `${event} is not legal from ${current}. Legal from: ${EDGES[event].join(", ")}.`,
+      code: "ILLEGAL_TRANSITION",
+      params: { event, status: current, legalFrom: [...EDGES[event]] },
     };
   }
 
   if (event === "CANCEL" && (context.reason ?? "").trim() === "") {
     return {
       ok: false,
-      reason: "REASON_REQUIRED",
-      detail: "§9: cancelling requires a reason. It is written to appointment_events.",
+      code: "REASON_REQUIRED",
+      params: {},
     };
   }
 
@@ -185,26 +186,23 @@ export function transition(
     if (now === undefined || scheduledStart === undefined || noShowGraceMinutes === undefined) {
       return {
         ok: false,
-        reason: "MISSING_CONTEXT",
-        detail:
-          "MARK_NO_SHOW needs now, scheduledStart and noShowGraceMinutes. The grace period is " +
-          "part of whether this transition is legal, so it is decided here rather than by a " +
-          "caller that also has to remember it.",
+        // Developer-facing: a caller reached this without the facts the rule needs. The client
+        // renders one generic apology for these three; the explanation belongs to whoever wrote
+        // the caller, and it stays in this file's comments rather than going on the wire.
+        code: "MISSING_CONTEXT",
+        params: {},
       };
     }
     const reference = context.graceReference ?? scheduledStart;
     const eligibleAt = reference.getTime() + noShowGraceMinutes * 60_000;
     if (now.getTime() < eligibleAt) {
-      const from =
-        context.graceReference === undefined
-          ? "scheduled start"
-          : "the later of scheduled start and the doctor becoming free";
       return {
         ok: false,
-        reason: "GRACE_PERIOD_NOT_ELAPSED",
-        detail:
-          `Not markable as NO_SHOW until ${new Date(eligibleAt).toISOString()} ` +
-          `(${from}, plus ${noShowGraceMinutes} minutes).`,
+        // `at` is the instant, `limit` the grace in minutes. The old sentence also named which
+        // reference the grace ran from -- scheduled start, or the doctor becoming free -- and that
+        // has no consequence for the reader: either way the answer is "not until then".
+        code: "GRACE_PERIOD_NOT_ELAPSED",
+        params: { at: new Date(eligibleAt).toISOString(), limit: noShowGraceMinutes },
       };
     }
   }
