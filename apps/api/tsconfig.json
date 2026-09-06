@@ -17,5 +17,12 @@
     "types": ["node", "jest"]
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "prisma/**/*.ts"],
-  "exclude": ["node_modules", "src/generated"]
+  // web-password-toggle.spec.ts is excluded from tsc, not from jest.
+  //
+  // It imports a .tsx component and react-dom/server, and typechecking those from here would mean
+  // giving this Node service a DOM lib and a second React's types -- both of which would then be
+  // available to the API's own source, which is a worse trade than leaving one spec unchecked.
+  // The component it renders is typechecked by apps/web, and the spec itself is exercised by jest,
+  // whose failure is loud.
+  "exclude": ["node_modules", "src/generated", "test/unit/web-password-toggle.spec.ts"]
 }
