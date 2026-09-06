@@ -11,6 +11,7 @@ import { addDays, loadContext, loadDayInput, loadWeekInput } from "./appointment
 import { recordNotification } from "../notifications/notifications.service.ts";
 import { lapseOpenRequests } from "../transfers/transfers.service.ts";
 import { mintSlotToken, verifySlotToken } from "./slot-token.ts";
+import { lockDoctorDay } from "./slot-day-lock.ts";
 
 /**
  * Appointments: availability, booking, rescheduling, cancellation.
@@ -374,6 +375,16 @@ export async function bookAppointment(
           };
         }
 
+        // Before the insert, never after: taken afterwards the index entry already exists and the
+        // cycle is already possible. Serialises every writer of this doctor-day so the exclusion
+        // constraint is reached one transaction at a time and cannot deadlock. `retryOnDeadlock`
+        // above stays as the safety net for anything this does not cover.
+        await lockDoctorDay(tx, {
+          tenantId: caller.tenantId,
+          doctorId: claims.doctorId,
+          at: new Date(claims.startMs),
+        });
+
         const created = await tx.appointment.create({
           data: injected({
             patientId: input.patientId,
@@ -528,6 +539,16 @@ export async function rescheduleAppointment(
             detail: "No service with that id in this clinic.",
           };
         }
+
+        // A reschedule writes `scheduled_start` and is arbitrated by the same constraint, so it
+        // must take the same lock. A writer that skips it re-opens the cycle for everyone: the
+        // guarantee is "every writer of this doctor-day queues", and it holds only if that is true
+        // of all of them.
+        await lockDoctorDay(tx, {
+          tenantId: caller.tenantId,
+          doctorId: claims.doctorId,
+          at: new Date(claims.startMs),
+        });
 
         const updated = await tx.appointment.update({
           where: { id: appointmentId },

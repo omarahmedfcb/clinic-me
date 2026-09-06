@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeadlock, retryOnDeadlock } from "../../src/prisma/deadlock-retry.ts";
+import { lockDoctorDay } from "../../src/modules/appointments/slot-day-lock.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
@@ -97,6 +98,7 @@ describe("the exclusion constraint can deadlock, and the retry survives it", () 
   const crossedInserts = async (
     wrap: <T>(operation: () => Promise<T>) => Promise<T>,
     rollBackFirstAttempt = false,
+    takeLock = false,
   ): Promise<PromiseSettledResult<string>[]> => {
     let releaseA = (): void => {};
     let releaseB = (): void => {};
@@ -119,11 +121,25 @@ describe("the exclusion constraint can deadlock, and the retry survives it", () 
         attempts[label] = (attempts[label] ?? 0) + 1;
         const isFirstAttempt = attempts[label] === 1;
         return withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+          // Mirrors what `bookAppointment` does: the lock before the write it protects. Both slots
+          // fall on the same UTC day for the same doctor, so this is one lock and the two sessions
+          // queue on it instead of on each other's index entries.
+          if (takeLock) {
+            await lockDoctorDay(tx, {
+              tenantId: clinic.tenantId,
+              doctorId: clinic.doctorId,
+              at: first,
+            });
+          }
           await tx.appointment.create({ data: injected(row(first, label)) });
           signal();
-          // The barrier. Without it one transaction simply finishes first and there is no cycle,
-          // which is why re-running the concurrency suite could never be relied on to make one.
-          await waitFor;
+          // The barrier, with a deadline. Without a barrier one transaction simply finishes first
+          // and there is no cycle, which is why re-running the concurrency suite could never be
+          // relied on to make one. Without the *deadline* the locked variant would hang rather than
+          // pass: the second session is queued on the advisory lock and can never reach its signal,
+          // so the first would wait for a message that is not coming. Racing the signal against a
+          // short timer is what lets one piece of apparatus run both ways.
+          await Promise.race([waitFor, new Promise<void>((resolve) => setTimeout(resolve, 300))]);
           await tx.appointment.create({ data: injected(row(second, label)) });
           if (rollBackFirstAttempt && isFirstAttempt) throw ROLLBACK;
           return label;
@@ -232,5 +248,41 @@ describe("the exclusion constraint can deadlock, and the retry survives it", () 
       rejections[0]?.reason as { meta?: { driverAdapterError?: { cause?: { code?: string } } } }
     ).meta?.driverAdapterError?.cause;
     expect(cause?.code).toBe("23P01");
+  }, 30_000);
+
+  /**
+   * **The prevention, measured against the same apparatus that demonstrates the disease.**
+   *
+   * Ruled on 2026-09-06: *"Prevent the deadlock, don't only survive it."* `retryOnDeadlock` recovers
+   * from a deadlock but cannot stop one, and stopping one is worth roughly a second every time it
+   * happens, because Postgres does not look for a cycle until `deadlock_timeout` has elapsed.
+   *
+   * The only difference between this test and the first one in this file is `takeLock`. Everything
+   * else -- the crossed order, the barrier, the constraint, the transaction helper -- is identical,
+   * which is what makes the comparison worth anything.
+   */
+  test("with the doctor-day lock taken, the crossed inserts cannot deadlock", async () => {
+    await clearSlots();
+    const settled = await crossedInserts((operation) => operation(), false, true);
+
+    const rejections = settled.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+
+    // **No deadlock.** This is the assertion the lock exists for.
+    expect(rejections.filter((rejection) => isDeadlock(rejection.reason))).toEqual([]);
+
+    // One session still loses, and loses for the right reason: it queued, found the slots taken by
+    // the session ahead of it, and got the exclusion constraint's answer rather than a coin toss.
+    // Asserting this too is what stops the lock from passing by serialising everything into
+    // nothing -- a lock that made both sessions fail would satisfy "no deadlock" as well.
+    expect(settled.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(rejections).toHaveLength(1);
+    const cause = (
+      rejections[0]?.reason as { meta?: { driverAdapterError?: { cause?: { code?: string } } } }
+    ).meta?.driverAdapterError?.cause;
+    expect(cause?.code).toBe("23P01");
+
+    expect(await storedSlots()).toHaveLength(2);
   }, 30_000);
 });
