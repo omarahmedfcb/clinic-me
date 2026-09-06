@@ -2,6 +2,7 @@ import type { AppointmentSource, AppointmentStatus, MembershipRole } from "../..
 import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
+import { DeadlockExhaustedError, retryOnDeadlock } from "../../prisma/deadlock-retry.ts";
 import { describeDay, type DayDescription } from "./domain/describe-day.ts";
 import { generateSlots } from "./domain/generate-slots.ts";
 import { canReschedule, legalSourcesFor, transition, type AppointmentEvent } from "./domain/transition.ts";
@@ -87,6 +88,9 @@ export type BookingResult =
         | "INVALID_TOKEN"
         | "EXPIRED_TOKEN"
         | "SLOT_TAKEN"
+        // Every attempt was killed to break a deadlock. Deliberately NOT folded into SLOT_TAKEN:
+        // the loser of a deadlock lost a coin toss, not a slot. See `prisma/deadlock-retry.ts`.
+        | "CONTENDED"
         | "UNKNOWN_PATIENT"
         | "UNKNOWN_SERVICE";
       detail: string;
@@ -336,89 +340,94 @@ export async function bookAppointment(
   const { claims } = verified;
 
   try {
-    return await withTenant(caller.tenantId, caller.actor, async (tx) => {
-      const patient = await tx.patient.findFirst({ where: { id: input.patientId } });
-      if (patient === null) {
-        return {
-          ok: false as const,
-          reason: "UNKNOWN_PATIENT" as const,
-          detail: "No patient with that id in this clinic.",
-        };
-      }
+    // Retried only on `40P01`, and only because a deadlock abort is a guaranteed full rollback --
+    // `prisma/deadlock-retry.ts` carries the argument, including why PHASE-2.md's "do not add a
+    // retry" rule does not reach this error shape. `23P01` is never retried: it is an answer.
+    return await retryOnDeadlock(() =>
+      withTenant(caller.tenantId, caller.actor, async (tx) => {
+        const patient = await tx.patient.findFirst({ where: { id: input.patientId } });
+        if (patient === null) {
+          return {
+            ok: false as const,
+            reason: "UNKNOWN_PATIENT" as const,
+            detail: "No patient with that id in this clinic.",
+          };
+        }
 
-      // The quoted price is snapshotted here and never joined for afterwards (PHASE-4.md §5).
-      // `services.price_minor` is a mutable row: read it later and every past appointment silently
-      // reprices itself the first time an admin edits the catalogue.
-      //
-      // The read is scoped by the tenant extension, so a service belonging to another clinic
-      // resolves to null. That cannot be reached with a valid token -- the token is HMAC-signed
-      // and carries the tenant -- but the foreign key would not catch it if it ever were, because
-      // a foreign key does not respect row-level security. Refusing here costs one query.
-      const quotedService = await tx.service.findFirst({
-        where: { id: claims.serviceId },
-        select: { priceMinor: true },
-      });
-      if (quotedService === null) {
-        return {
-          ok: false as const,
-          reason: "UNKNOWN_SERVICE" as const,
-          detail: "No service with that id in this clinic.",
-        };
-      }
+        // The quoted price is snapshotted here and never joined for afterwards (PHASE-4.md §5).
+        // `services.price_minor` is a mutable row: read it later and every past appointment silently
+        // reprices itself the first time an admin edits the catalogue.
+        //
+        // The read is scoped by the tenant extension, so a service belonging to another clinic
+        // resolves to null. That cannot be reached with a valid token -- the token is HMAC-signed
+        // and carries the tenant -- but the foreign key would not catch it if it ever were, because
+        // a foreign key does not respect row-level security. Refusing here costs one query.
+        const quotedService = await tx.service.findFirst({
+          where: { id: claims.serviceId },
+          select: { priceMinor: true },
+        });
+        if (quotedService === null) {
+          return {
+            ok: false as const,
+            reason: "UNKNOWN_SERVICE" as const,
+            detail: "No service with that id in this clinic.",
+          };
+        }
 
-      const created = await tx.appointment.create({
-        data: injected({
-          patientId: input.patientId,
-          doctorId: claims.doctorId,
-          serviceId: claims.serviceId,
-          quotedPriceMinor: quotedService.priceMinor,
-          scheduledStart: new Date(claims.startMs),
-          scheduledEnd: new Date(claims.endMs),
-          status: "BOOKED",
-          source: input.source,
-          complaintSummary: input.complaintSummary ?? null,
-          bookingNotes: input.bookingNotes ?? null,
-          createdBy: caller.actor.userId,
-          updatedBy: caller.actor.userId,
-        }),
-      });
+        const created = await tx.appointment.create({
+          data: injected({
+            patientId: input.patientId,
+            doctorId: claims.doctorId,
+            serviceId: claims.serviceId,
+            quotedPriceMinor: quotedService.priceMinor,
+            scheduledStart: new Date(claims.startMs),
+            scheduledEnd: new Date(claims.endMs),
+            status: "BOOKED",
+            source: input.source,
+            complaintSummary: input.complaintSummary ?? null,
+            bookingNotes: input.bookingNotes ?? null,
+            createdBy: caller.actor.userId,
+            updatedBy: caller.actor.userId,
+          }),
+        });
 
-      await tx.appointmentEvent.create({
-        data: injected({
+        await tx.appointmentEvent.create({
+          data: injected({
+            appointmentId: created.id,
+            eventType: "CREATED",
+            fromStatus: null,
+            toStatus: "BOOKED",
+            toScheduledStart: created.scheduledStart,
+            actorUserId: caller.actor.userId,
+          }),
+        });
+
+        // In this transaction, not after it: a booking that rolls back must not leave a
+        // notification claiming it happened (PHASE-2.md §16).
+        await recordNotification(tx, caller.actor.userId, {
+          kind: "APPOINTMENT_BOOKED",
           appointmentId: created.id,
-          eventType: "CREATED",
-          fromStatus: null,
-          toStatus: "BOOKED",
-          toScheduledStart: created.scheduledStart,
-          actorUserId: caller.actor.userId,
-        }),
-      });
+          patientId: input.patientId,
+          source: input.source,
+          // `input.now`, not the row's created_at. All three kinds must stamp occurredAt from the
+          // same source or they sort against each other unpredictably -- and CLAUDE.md's rule is
+          // that the instant is a parameter, never read from the clock, precisely so an ordering
+          // like this is reproducible in a test.
+          occurredAt: input.now,
+          payload: {
+            patientName: patient.fullNameAr,
+            start: created.scheduledStart.toISOString(),
+          },
+        });
 
-      // In this transaction, not after it: a booking that rolls back must not leave a
-      // notification claiming it happened (PHASE-2.md §16).
-      await recordNotification(tx, caller.actor.userId, {
-        kind: "APPOINTMENT_BOOKED",
-        appointmentId: created.id,
-        patientId: input.patientId,
-        source: input.source,
-        // `input.now`, not the row's created_at. All three kinds must stamp occurredAt from the
-        // same source or they sort against each other unpredictably -- and CLAUDE.md's rule is
-        // that the instant is a parameter, never read from the clock, precisely so an ordering
-        // like this is reproducible in a test.
-        occurredAt: input.now,
-        payload: {
-          patientName: patient.fullNameAr,
-          start: created.scheduledStart.toISOString(),
-        },
-      });
-
-      return {
-        ok: true as const,
-        appointmentId: created.id,
-        start: created.scheduledStart,
-        end: created.scheduledEnd,
-      };
-    });
+        return {
+          ok: true as const,
+          appointmentId: created.id,
+          start: created.scheduledStart,
+          end: created.scheduledEnd,
+        };
+      }),
+    );
   } catch (error) {
     // Expected, not exceptional. Someone booked this slot between the offer and the insert; the
     // constraint is the arbiter and it said no. There is deliberately no pre-check above — an
@@ -429,6 +438,17 @@ export async function bookAppointment(
         ok: false,
         reason: "SLOT_TAKEN",
         detail: "That time was taken while you were booking. Ask for availability again.",
+      };
+    }
+    // Every attempt was killed to break a deadlock. Truthful rather than convenient: nothing here
+    // establishes that the slot is gone, so it must not say so. The caller's next move is the same
+    // either way -- ask for availability again -- but the sentence a receptionist reads is
+    // different, and at the desk that is the half that matters.
+    if (error instanceof DeadlockExhaustedError) {
+      return {
+        ok: false,
+        reason: "CONTENDED",
+        detail: "Too many people are booking this slot at once. Ask for availability again.",
       };
     }
     throw error;
@@ -465,99 +485,114 @@ export async function rescheduleAppointment(
   const { claims } = verified;
 
   try {
-    return await withTenant(caller.tenantId, caller.actor, async (tx) => {
-      const existing = await tx.appointment.findFirst({ where: { id: appointmentId } });
-      if (existing === null) {
-        return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
-      }
+    // Same constraint, same deadlock, same reasoning as booking: a reschedule writes
+    // `scheduled_start` and is arbitrated by `no_double_booking` exactly as an insert is.
+    return await retryOnDeadlock(() =>
+      withTenant(caller.tenantId, caller.actor, async (tx) => {
+        const existing = await tx.appointment.findFirst({ where: { id: appointmentId } });
+        if (existing === null) {
+          return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
+        }
 
-      // Reschedule is not an event, so `transition()` never saw it and this check did not exist:
-      // a COMPLETED appointment could be moved to a future slot, and COMPLETED still occupies
-      // time, so it would sit there blocking a real booking with no status ever looking wrong.
-      // The rule lives beside the edge table (`canReschedule`), not here, so the screen can ask
-      // the same question this does rather than restating the answer.
-      if (!canReschedule(existing.status)) {
-        return {
-          ok: false as const,
-          reason: "ILLEGAL" as const,
-          detail:
-            `An appointment that is ${existing.status} cannot be moved. Legal from: ` +
-            `${legalSourcesFor("CANCEL").join(", ")}.`,
-        };
-      }
+        // Reschedule is not an event, so `transition()` never saw it and this check did not exist:
+        // a COMPLETED appointment could be moved to a future slot, and COMPLETED still occupies
+        // time, so it would sit there blocking a real booking with no status ever looking wrong.
+        // The rule lives beside the edge table (`canReschedule`), not here, so the screen can ask
+        // the same question this does rather than restating the answer.
+        if (!canReschedule(existing.status)) {
+          return {
+            ok: false as const,
+            reason: "ILLEGAL" as const,
+            detail:
+              `An appointment that is ${existing.status} cannot be moved. Legal from: ` +
+              `${legalSourcesFor("CANCEL").join(", ")}.`,
+          };
+        }
 
-      // Reschedule rewrites `serviceId` from the new token, so it can move an appointment onto a
-      // different service -- and therefore onto a different price. The quote has to be re-taken
-      // with it: a quote left pointing at the service it was not taken from is worse than no quote,
-      // because it reads as a recorded fact and is a stale one.
-      //
-      // This does mean a reschedule re-quotes at today's price even when the service is unchanged.
-      // That is the intended reading rather than a side effect: a reschedule is a conversation at
-      // the desk, and what the patient is told during it is the current price.
-      const quotedService = await tx.service.findFirst({
-        where: { id: claims.serviceId },
-        select: { priceMinor: true },
-      });
-      if (quotedService === null) {
-        return {
-          ok: false as const,
-          reason: "UNKNOWN_SERVICE" as const,
-          detail: "No service with that id in this clinic.",
-        };
-      }
+        // Reschedule rewrites `serviceId` from the new token, so it can move an appointment onto a
+        // different service -- and therefore onto a different price. The quote has to be re-taken
+        // with it: a quote left pointing at the service it was not taken from is worse than no quote,
+        // because it reads as a recorded fact and is a stale one.
+        //
+        // This does mean a reschedule re-quotes at today's price even when the service is unchanged.
+        // That is the intended reading rather than a side effect: a reschedule is a conversation at
+        // the desk, and what the patient is told during it is the current price.
+        const quotedService = await tx.service.findFirst({
+          where: { id: claims.serviceId },
+          select: { priceMinor: true },
+        });
+        if (quotedService === null) {
+          return {
+            ok: false as const,
+            reason: "UNKNOWN_SERVICE" as const,
+            detail: "No service with that id in this clinic.",
+          };
+        }
 
-      const updated = await tx.appointment.update({
-        where: { id: appointmentId },
-        data: {
-          scheduledStart: new Date(claims.startMs),
-          scheduledEnd: new Date(claims.endMs),
-          doctorId: claims.doctorId,
-          serviceId: claims.serviceId,
-          quotedPriceMinor: quotedService.priceMinor,
-          rescheduleCount: { increment: 1 },
-          updatedBy: caller.actor.userId,
-        },
-      });
+        const updated = await tx.appointment.update({
+          where: { id: appointmentId },
+          data: {
+            scheduledStart: new Date(claims.startMs),
+            scheduledEnd: new Date(claims.endMs),
+            doctorId: claims.doctorId,
+            serviceId: claims.serviceId,
+            quotedPriceMinor: quotedService.priceMinor,
+            rescheduleCount: { increment: 1 },
+            updatedBy: caller.actor.userId,
+          },
+        });
 
-      await tx.appointmentEvent.create({
-        data: injected({
+        await tx.appointmentEvent.create({
+          data: injected({
+            appointmentId,
+            eventType: "RESCHEDULED",
+            fromStatus: existing.status,
+            toStatus: existing.status,
+            fromScheduledStart: existing.scheduledStart,
+            toScheduledStart: updated.scheduledStart,
+            actorUserId: caller.actor.userId,
+          }),
+        });
+
+        const patient = await tx.patient.findFirst({ where: { id: existing.patientId } });
+        await recordNotification(tx, caller.actor.userId, {
+          kind: "APPOINTMENT_RESCHEDULED",
           appointmentId,
-          eventType: "RESCHEDULED",
-          fromStatus: existing.status,
-          toStatus: existing.status,
-          fromScheduledStart: existing.scheduledStart,
-          toScheduledStart: updated.scheduledStart,
-          actorUserId: caller.actor.userId,
-        }),
-      });
+          patientId: existing.patientId,
+          source: existing.source,
+          occurredAt: now,
+          payload: {
+            patientName: patient?.fullNameAr ?? null,
+            from: existing.scheduledStart.toISOString(),
+            start: updated.scheduledStart.toISOString(),
+          },
+        });
 
-      const patient = await tx.patient.findFirst({ where: { id: existing.patientId } });
-      await recordNotification(tx, caller.actor.userId, {
-        kind: "APPOINTMENT_RESCHEDULED",
-        appointmentId,
-        patientId: existing.patientId,
-        source: existing.source,
-        occurredAt: now,
-        payload: {
-          patientName: patient?.fullNameAr ?? null,
-          from: existing.scheduledStart.toISOString(),
-          start: updated.scheduledStart.toISOString(),
-        },
-      });
-
-      return {
-        ok: true as const,
-        appointmentId,
-        start: updated.scheduledStart,
-        end: updated.scheduledEnd,
-      };
-    });
+        return {
+          ok: true as const,
+          appointmentId,
+          start: updated.scheduledStart,
+          end: updated.scheduledEnd,
+        };
+      }),
+    );
   } catch (error) {
     if (isDoubleBookingViolation(error)) {
       return {
         ok: false,
         reason: "SLOT_TAKEN",
         detail: "That time was taken while you were rescheduling. Ask for availability again.",
+      };
+    }
+    // Every attempt was killed to break a deadlock. Truthful rather than convenient: nothing here
+    // establishes that the slot is gone, so it must not say so. The caller's next move is the same
+    // either way -- ask for availability again -- but the sentence a receptionist reads is
+    // different, and at the desk that is the half that matters.
+    if (error instanceof DeadlockExhaustedError) {
+      return {
+        ok: false,
+        reason: "CONTENDED",
+        detail: "Too many people are booking this slot at once. Ask for availability again.",
       };
     }
     throw error;

@@ -27,6 +27,14 @@ import path from "node:path";
  * `versionMajorMinor` and nothing else, checked rather than assumed. Reaching for a parser
  * dependency is a decision CLAUDE.md says to bring to the founder, and it is not worth one here.
  *
+ * **So do not "improve" this into an AST version without first checking that a compiler API
+ * exists.** It was considered and rejected, on the founder's instruction to write the reason down:
+ * *"otherwise someone will 'improve' it into an AST version and find the same wall."* The wall is
+ * that `ts.ScriptTarget`, `ts.SyntaxKind` and `ts.createSourceFile` are all `undefined` here. If a
+ * later TypeScript restores them, or a parser dependency is approved, this file is the right thing
+ * to replace — but the three cross-check tests below must survive the replacement, because they are
+ * what makes any extraction trustworthy, AST or not.
+ *
  * That leaves text scanning, which is the technique this project distrusts most, because a pattern
  * that silently stops matching produces exactly the green-suite silence the manifest exists to end.
  * So the parser is written to make under-matching **loud**. `route-capability-manifest.spec.ts`

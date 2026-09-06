@@ -695,9 +695,9 @@ Four rulings: the notifiable set (particularly whether `NO_SHOW` belongs), the a
 
 ---
 
-## 17. OPEN DEFECT — `bookAppointment` sometimes throws instead of returning `SLOT_TAKEN`
+## 17. RESOLVED — `bookAppointment` sometimes threw instead of returning `SLOT_TAKEN`
 
-**Found 2026-08-29. Unresolved. This is not test flakiness and must not be re-run away.**
+**Found 2026-08-29. Diagnosed and fixed 2026-09-06. It was never test flakiness.**
 
 ### Why this one matters more than its failure rate suggests
 
@@ -711,7 +711,7 @@ That is the whole reason `SLOT_TAKEN` exists as a value rather than an exception
 defeats it intermittently. A clinic will meet it on a busy morning, which is precisely when nobody
 can afford to wonder whether the system is down.
 
-### What is known
+### What was known before it was diagnosed
 
 - **It reproduces.** Roughly **one run in ten** locally, and once on CI —
   [run 33256221701](https://github.com/amirra7al-gif/clinic-os/actions/runs/33256221701), on a
@@ -728,9 +728,9 @@ can afford to wonder whether the system is down.
   `meta.driverAdapterError.cause.code = "23P01"` and the constraint name, which
   `isDoubleBookingViolation()` matches correctly. **Whatever fires here is a different error
   shape** — a serialization failure, a deadlock, a pool or connection error under load are the
-  candidates, none of them yet observed.
+  candidates, none of them yet observed. **It was the deadlock**; see below.
 
-### Why it is not diagnosed yet, and what was done about that
+### Why it went undiagnosed for a week, and what was done about that
 
 The original failures carried **no error detail at all**: under `Promise.all`, jest reported only
 the `await` on the line and nothing about what was thrown. Twenty-six further local runs produced
@@ -743,18 +743,89 @@ deliberately forcing the throw path and confirming the assertion prints the full
 the SQLSTATE, then reverting.
 
 **The next red run on this spec is the fix's starting point.** Read its assertion output first; do
-not re-run the suite until it goes green.
+not re-run the suite until it goes green. *That is exactly how it was diagnosed, eight days later.*
 
-### What must not be done
+### Diagnosed and fixed, 2026-09-06
 
-- **Do not add a retry.** Retrying a booking that may already have succeeded is how a patient gets
-  two appointments.
-- **Do not widen `isDoubleBookingViolation()` to catch more error shapes.** It is deliberately
-  narrow — §12/D23 — because reporting an unrelated constraint failure to a patient as "that time
-  was just taken" is a confident lie. Widen it only to a shape that has actually been observed and
-  understood.
-- **Do not mark the test skipped or retried to get CI green.** The signal is the only thing
-  currently pointing at the defect.
+**The cause is `40P01`, deadlock detected**, raised by the `no_double_booking` exclusion constraint.
+The instrumentation above did its job: the next red run named it, on CI run 34020776505, on a branch
+whose diff was scripts, a unit spec, `package.json` and two documentation files.
+
+```
+PrismaClientKnownRequestError P2039
+  meta.driverAdapterError.cause.code = "40P01"   "deadlock detected"
+  detail: "Process 257 waits for ShareLock on transaction 1715; blocked by process 258."
+```
+
+**Why an exclusion constraint can deadlock where a unique index does not.** A unique index gets
+Postgres's speculative-insertion treatment; an exclusion constraint does not. A conflicting inserter
+writes its index entry *first* and only then scans for conflicts, so two transactions can each see
+the other's entry and each wait on the other's transaction id. Postgres detects the cycle and kills
+one, arbitrarily.
+
+**A reproducer was built before the fix**, on the founder's instruction: *"it's the only way to know
+the fix works rather than that the symptom stopped appearing."* Two transactions take two different
+slots in opposite order, with a barrier so both have inserted their first row before either attempts
+its second. Deterministic — 5 for 5 before any fix existed, where the concurrency suite reproduced
+about one run in ten. It lives in `booking-deadlock.integration.spec.ts`.
+
+### The ruling on what to answer, 2026-09-06
+
+**A `409 SLOT_TAKEN` would have been a lie.** A deadlock says nothing about the slot. The abort
+establishes only that the victim's own writes are gone; whether the slot is gone depends on what the
+*other* transaction did, and the error carries nothing about that. The founder's framing: *"the
+loser lost a coin toss, not the slot."* Often true, never established — and D23 forbids exactly that
+kind of confident claim.
+
+**So the answer is a retry, and its purpose is not to make the booking succeed — it is to replace a
+guess with an answer.** The second attempt either books the slot, or meets the committed conflict
+and returns a `SLOT_TAKEN` that has actually been verified.
+
+**Three attempts, jittered 40 ms and 80 ms (±50%), then a distinct refusal.** Each deadlock
+resolution removes exactly one transaction from the cycle and the survivor settles within
+milliseconds, so a retry has to outlast one resolution rather than a queue of them; real contention
+for a single slot is two people, occasionally three, and the suite's eight is a stress figure. The
+jitter is load-bearing: a fixed delay re-synchronises the transactions that just collided and
+marches them into the same collision.
+
+**The backoff is not what the wait costs, and the first draft of this section said otherwise.** It
+claimed a worst case of "roughly 180 ms" by counting only the delays. `deadlock_timeout` is `1s` on
+this cluster — measured, not assumed — and Postgres does not look for a cycle until a transaction
+has been blocked that long, so **each deadlock costs about a second to detect** and three attempts
+is a little over three seconds before a `CONTENDED` refusal. Corrected here rather than quietly
+adjusted: the number is what the trade should be judged on, and a receptionist waiting two seconds
+for a correct answer is better served than one waiting one second to be told the system is broken.
+It is also why the count stays at three — each further attempt is another whole second, spent only
+in the rare case where a retry deadlocks again.
+
+**A consequence worth knowing before it surprises somebody.** The eight-way test in
+`booking-concurrency.integration.spec.ts` now needs an explicit timeout: its assertions are
+unchanged, but with detection costing a second per deadlock, jest's 5-second default is no longer a
+sensible budget for a deliberate stress case. Lowering `deadlock_timeout` on the cluster would cut
+the wait and costs CPU on every lock acquisition; that is a server-configuration decision and has
+not been taken.
+
+After three attempts the answer is **`CONTENDED`**, not `SLOT_TAKEN` — *"too many people are booking
+this slot at once"* — also mapped to 409, because the caller's next move is identical and a 5xx would
+say the server is broken, which is the false sentence this whole change removes.
+
+### What must not be done — amended, not deleted
+
+- **"Do not add a retry" was right for what was known then, and is now scoped rather than
+  reversed.** The rule read: *"Retrying a booking that may already have succeeded is how a patient
+  gets two appointments."* That remains true of a timeout, a dropped connection or a pool error —
+  all of which leave the caller unable to say whether the transaction committed. **`40P01` is
+  different in kind**: Postgres rolls the victim back *completely* before raising it, so there is no
+  "may already have succeeded". `booking-deadlock.integration.spec.ts` asserts that directly — every
+  row the victim wrote is gone, and none of the survivor's are. Retry `40P01`, and nothing else,
+  through `retryOnDeadlock` in `src/prisma/deadlock-retry.ts`.
+- **Do not widen `isDoubleBookingViolation()` to catch more error shapes.** Unchanged. `40P01` got
+  its own narrow classifier rather than being folded into that one, for the reason the rule gives.
+- **Do not apply the retry inside `withTenant`.** A blanket retry would silently re-run every
+  transaction in the API, including ones whose side effects nobody has reasoned about. Whether an
+  operation is safe to repeat is a judgement per operation, so it is applied at `bookAppointment` and
+  `rescheduleAppointment` and nowhere else.
+- **Do not mark the test skipped or retried to get CI green.** Unchanged, and it never was.
 
 ---
 

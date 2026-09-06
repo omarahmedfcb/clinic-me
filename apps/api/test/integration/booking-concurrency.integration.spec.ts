@@ -96,6 +96,19 @@ describe("booking under concurrency", () => {
     });
   }
 
+  /**
+   * **30 seconds, not jest's 5-second default, and this is not a weakened assertion.**
+   *
+   * Every expectation below is unchanged. What changed on 2026-09-06 is the cost of the thing being
+   * measured: the `40P01` deadlock this suite exists to stress is now retried rather than thrown,
+   * and `deadlock_timeout` is `1s` on this cluster -- Postgres does not look for a cycle until a
+   * transaction has been blocked that long. Eight deliberately contending transactions, each able
+   * to meet up to three of those, is not a five-second workload, and it never really was: run 3 of
+   * three consecutive full runs failed here on the timeout, not on an assertion.
+   *
+   * The budget is generous on purpose. A tight one turns a slow machine or a loaded CI runner into
+   * a red suite that says nothing, which is the failure mode this file has already cost a week to.
+   */
   test("N parallel bookings of one slot: exactly one wins, the rest get SLOT_TAKEN", async () => {
     const N = 8;
     const [tokens, patients] = await Promise.all([offeredTokens(N), extraPatients(N)]);
@@ -160,7 +173,7 @@ describe("booking under concurrency", () => {
     );
     expect(stored).toHaveLength(1);
     expect(stored[0]!.id).toBe((winners[0] as { appointmentId: string }).appointmentId);
-  });
+  }, 30_000);
 
   /**
    * A different slot on the same day must still be bookable while the first one is contended.
@@ -187,7 +200,7 @@ describe("booking under concurrency", () => {
       now: NOW,
     });
     expect(result.ok).toBe(true);
-  });
+  }, 30_000);
 
   /**
    * The losers' answer has to be actionable. `SLOT_TAKEN` maps to 409 and its detail tells the
@@ -237,5 +250,5 @@ describe("booking under concurrency", () => {
       now: NOW,
     });
     expect(again).toMatchObject({ ok: false, reason: "SLOT_TAKEN" });
-  });
+  }, 30_000);
 });

@@ -146,6 +146,12 @@ export class AppointmentsController {
 
     switch (result.reason) {
       case "SLOT_TAKEN":
+      // 409 for both, and the same 409 on purpose. The two refusals differ in what they claim, not
+      // in what the caller should do: SLOT_TAKEN says the world moved on, CONTENDED says we could
+      // not get a turn, and either way the next step is to ask for availability again. A 5xx for
+      // CONTENDED would say the server is broken -- which is precisely the false sentence this
+      // whole change removes.
+      case "CONTENDED":
         throw new ConflictException(result.detail);
       case "UNKNOWN_PATIENT":
       case "UNKNOWN_SERVICE":
@@ -170,6 +176,12 @@ export class AppointmentsController {
 
     switch (result.reason) {
       case "SLOT_TAKEN":
+      // 409 for both, and the same 409 on purpose. The two refusals differ in what they claim, not
+      // in what the caller should do: SLOT_TAKEN says the world moved on, CONTENDED says we could
+      // not get a turn, and either way the next step is to ask for availability again. A 5xx for
+      // CONTENDED would say the server is broken -- which is precisely the false sentence this
+      // whole change removes.
+      case "CONTENDED":
         throw new ConflictException(result.detail);
       case "NOT_FOUND":
       case "UNKNOWN_SERVICE":
