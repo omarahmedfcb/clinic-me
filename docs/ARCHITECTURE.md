@@ -376,7 +376,7 @@ Role-based, with a per-membership override for edge cases.
 | Merge patient records | ✓ | ✓ | — | — |
 | **Request / accept / reject a patient transfer** | **—** | ✓ | ✓ | ✓ |
 | Create/reschedule appointments | ✓ | ✓ | ✓ | ✓ |
-| Override slot conflict | ✓ | ✓ | own | ✗ (configurable) |
+| Override slot conflict | **—** | ✓ | own | ✗ (configurable) |
 | Check-in, start consultation, mark no-show | **—** | ✓ | ✓ | ✓ |
 | **Complete a consultation** (`IN_CONSULTATION → COMPLETED`) | — | — | ✓ | — |
 | Read visit **index** (dates, doctor, service, status) | ✓ | ✓ | ✓ | ✓ |
@@ -386,7 +386,7 @@ Role-based, with a per-membership override for edge cases.
 | Read follow-up due date | ✓ | ✓ | ✓ | ✓ |
 | Write clinical records | — | — | ✓ | — |
 | Write prescriptions | — | — | ✓ | — |
-| Record payments | ✓ | ✓ | — | ✓ |
+| Record payments | **—** | ✓ | — | ✓ |
 | Adjust/refund payments | ✓ | ✓ | — | — |
 | Financial reports | ✓ | ✓ | own | — |
 | Audit log | ✓ | ✓ | — | — |
@@ -428,6 +428,31 @@ Removing `appointments.write` from OWNER would have taken the queue board with i
 `appointments.write` as "one capability doing two jobs" and left the split to the founder; a
 transfer is a clinical hand-off between doctors rather than a scheduling act, and it is now
 `patients.transfer`.
+
+**Four more cells moved on 2026-09-06, and two could not.** The founder's rule is *"owner
+administers, does not practise, does not run the desk"*, and the audit-trail argument above applies
+to every operational act, not only to the queue.
+
+- **`appointments.overrideSlotConflict` → OWNER none.** Forcing a booking past a conflict is a desk
+  override. No route reads this capability yet, so it changes nothing today — which is the argument
+  for fixing it now, while it is free.
+- **`payments.record` → OWNER none.** The same argument as the queue, and money is where it matters
+  most: an owner taking cash under the owner role records "the owner took this". **`payments.adjust`
+  deliberately stays.** Approving a refund or a discount *is* administration; standing at the desk
+  taking cash is not. The two rows differ on purpose.
+- **`patients.write` and `appointments.write` could not move, and the reason is structural.** Both
+  bundle reads with writes. `patients.write` guards ten routes of which six are reads — the patient
+  profile, search, appointment history, balance and insurance — so removing it would leave an owner
+  able to list patients through `patients.browse` and unable to open any of them. `appointments.write`
+  guards thirteen of which five are reads, including the queue board this same section just ruled
+  the owner must keep. Splitting read from write is `PHASE-3.md` Q25 again, one size larger, and it
+  is the founder's call rather than something to infer from this ruling.
+
+**The clinical half was never open.** `visits.write`, `prescriptions.write`, `visits.readContent`,
+`prescriptions.readItems` and `appointments.completeVisit` have all been `—` for OWNER since before
+this ruling — the last since Q13 on 2026-09-03, the rest since Phase 1. An owner has never been able
+to author a diagnosis or a prescription through this matrix. `doctors.signature_url` is a column on
+a **doctor record**, which hangs off a membership; an owner without one has no signature to attach.
 
 **The intended escape hatch for a working owner does not exist yet, and this row is honest about
 that.** The ruling says such an owner holds a second membership as DOCTOR or RECEPTIONIST and

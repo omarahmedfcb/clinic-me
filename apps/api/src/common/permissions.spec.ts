@@ -22,7 +22,8 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   // without splitting it out. PHASE-3.md Q25 coming due.
   "patients.transfer": ["none", "full", "full", "full"],
   "appointments.write": ["full", "full", "full", "full"],
-  "appointments.overrideSlotConflict": ["full", "full", "own", "none"],
+  // OWNER -> none 2026-09-06: forcing a booking past a conflict is a desk override.
+  "appointments.overrideSlotConflict": ["none", "full", "own", "none"],
   // OWNER became `none` on 2026-09-06: an owner checking a patient in under the owner role records
   // "the owner did this", which in a multi-doctor clinic makes accountability ambiguous. An owner
   // who works the desk holds a second membership and switches to it.
@@ -36,7 +37,9 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "followup.readDueDate": ["full", "full", "full", "full"],
   "visits.write": ["none", "none", "full", "none"],
   "prescriptions.write": ["none", "none", "full", "none"],
-  "payments.record": ["full", "full", "none", "full"],
+  // OWNER -> none 2026-09-06. `payments.adjust` stays full: approving a refund is
+  // administration, taking cash at the desk is not.
+  "payments.record": ["none", "full", "none", "full"],
   "payments.adjust": ["full", "full", "none", "none"],
   "reports.financial": ["full", "full", "own", "none"],
   "auditLog.read": ["full", "full", "none", "none"],

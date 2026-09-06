@@ -104,7 +104,13 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
    */
   "patients.transfer": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "appointments.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
-  "appointments.overrideSlotConflict": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  /**
+   * OWNER became NONE on 2026-09-06: forcing a booking past a slot conflict is a desk override, and
+   * "the owner administers, does not run the desk" is the ruling. No route reads this capability
+   * yet (`own-capability-enforcement.ts` records it as unconsumed), so nothing changes behaviour
+   * today — which is the argument for doing it now rather than later, while it is free.
+   */
+  "appointments.overrideSlotConflict": { OWNER: NONE, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
   /**
    * Check-in, start and no-show. Wired to the queue's three reception moves on 2026-09-03; until
    * then this row existed and no route read it, which reads as a live rule and is not one (Q24).
@@ -150,7 +156,19 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "followup.readDueDate": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "visits.write": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "prescriptions.write": { OWNER: NONE, ADMIN: NONE, DOCTOR: FULL, RECEPTIONIST: NONE, AI_AGENT: NONE },
-  "payments.record": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /**
+   * OWNER became NONE on 2026-09-06, by the same argument that moved the queue: an owner taking a
+   * payment under the owner role records "the owner took this money", which in a multi-doctor
+   * clinic makes accountability ambiguous — and money is where that matters most.
+   *
+   * `payments.adjust` deliberately stays FULL. Approving a refund or a discount **is**
+   * administration: it is the decision an owner should be making, and it is a different act from
+   * standing at the desk taking cash. The two rows now differ on purpose.
+   *
+   * No route reads this yet — payments are Phase 5 — so this changes nothing today and costs
+   * nothing to get right before the screens exist.
+   */
+  "payments.record": { OWNER: NONE, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "payments.adjust": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "reports.financial": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "auditLog.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
