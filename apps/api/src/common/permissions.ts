@@ -38,10 +38,12 @@ export const CAPABILITIES = [
   "users.manage",
   "doctorSchedules.manage",
   "services.manage",
+  "patients.read",
   "patients.write",
   "patients.browse",
   "patients.merge",
   "patients.transfer",
+  "appointments.read",
   "appointments.write",
   "appointments.overrideSlotConflict",
   "appointments.queueActions",
@@ -71,7 +73,29 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "users.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "doctorSchedules.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "services.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
-  "patients.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /**
+   * Reading **one patient** — the profile, their appointment history, their balance, their
+   * insurance, and search.
+   *
+   * Split out of `patients.write` on 2026-09-06, and the founder's reason is about naming rather
+   * than about the owner: *"`patients.write` guarding six reads means every future permission
+   * decision on those routes is decided by a capability whose name says the opposite of what it
+   * does."* That is how `appointments.write` came to gate `/queue/today`, which is a board.
+   *
+   * **Distinct from `patients.browse`, which is the whole book.** Browse answers "show me the
+   * clinic's patients" and is reception's screen; this answers "show me this patient" and every
+   * staff role needs it — a doctor reaches patients through their own queue and holds no browse.
+   */
+  "patients.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /**
+   * Creating and editing a patient, and recording their insurance. **Desk work**, so OWNER is NONE
+   * from 2026-09-06 under "owner administers, does not run the desk".
+   *
+   * Before the split this also guarded six reads, which is why removing it from OWNER was refused
+   * on 2026-09-06: it would have left an owner able to list patients through `patients.browse` and
+   * unable to open any of them.
+   */
+  "patients.write": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   // Browsing the whole patient book, rather than searching for one by name (`patients.write`).
   //
   // DOCTOR is NONE by the founder's ruling of 2026-09-03: "doctors reach patients through their own
@@ -103,7 +127,33 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
    * transfer design already worked.
    */
   "patients.transfer": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
-  "appointments.write": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /**
+   * Reading the scheduling surface: availability, the day and range schedules, the queue board, the
+   * pending no-show list, the appointment detail panel, the doctor roster used to pick a doctor,
+   * and the notification list.
+   *
+   * Split out of `appointments.write` on 2026-09-06. That capability guarded **eleven reads and
+   * five writes across five modules** — it was the clearest case of the bundling the founder
+   * objected to, and the reason "the queue is read-only for an owner" could not be expressed
+   * without this split.
+   *
+   * **`POST /notifications/read` is deliberately here rather than on the write side.** Marking your
+   * own notification as read is a personal act on your own inbox, not an operation on a patient or
+   * a booking, and an owner who cannot dismiss their own notifications would be a worse answer than
+   * a slightly ill-fitting capability name. Flagged rather than hidden: if notifications ever grow
+   * a capability of their own, that route belongs to it.
+   */
+  "appointments.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /**
+   * Booking, rescheduling, cancelling and confirming. **Desk work**, so OWNER is NONE from
+   * 2026-09-06.
+   *
+   * `PHASE-3.md` Q25 recorded this capability as "one capability doing more than one job" and left
+   * the split to the founder. It took three attempts to come due: Q13 took the queue moves out, the
+   * 2026-09-06 owner ruling took transfers out, and this took the reads out. What remains is one
+   * job.
+   */
+  "appointments.write": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   /**
    * OWNER became NONE on 2026-09-06: forcing a booking past a slot conflict is a desk override, and
    * "the owner administers, does not run the desk" is the ruling. No route reads this capability

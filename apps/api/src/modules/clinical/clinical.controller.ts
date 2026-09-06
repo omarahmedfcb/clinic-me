@@ -50,7 +50,7 @@ export class ClinicalController {
 
   /** The non-clinical panel. Everything reception is entitled to, and nothing more. */
   @Get("detail")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async detail(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const detail = await getAppointmentDetail(this.caller(request), id);
     if (detail === null) throw new NotFoundException("No such appointment.");

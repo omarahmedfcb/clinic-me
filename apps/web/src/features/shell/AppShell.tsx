@@ -174,7 +174,14 @@ export function AppShell() {
             )}
 
             {/* Only for roles that can see a booking -- the same capability the API guards on. */}
-            {me.permissions["appointments.write"] !== "none" && <NotificationBell />}
+            {/*
+              `appointments.read`, not `.write`. The two were split on 2026-09-06 and the
+              notification routes went to the read side deliberately — dismissing your own
+              notification is a personal act, not a desk operation. Gating the bell on the write
+              half would have taken an owner's notifications away as a side effect of a ruling
+              about who books appointments.
+            */}
+            {me.permissions["appointments.read"] !== "none" && <NotificationBell />}
 
             <SupportLink />
 

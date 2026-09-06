@@ -103,7 +103,7 @@ export class QueueController {
 
   /** The whole screen in one request. The day is resolved in the tenant's zone (Q12). */
   @Get("queue/today")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async today(@Req() request: AuthenticatedRequest, @Query() query: QueueTodayQueryDto) {
     return describeQueueForDate(this.caller(request), {
       date: query.date,
@@ -187,7 +187,7 @@ export class QueueController {
    * implementation. There is deliberately no companion endpoint that marks the whole list absent.
    */
   @Get("no-shows/pending")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async pendingNoShows(
     @Req() request: AuthenticatedRequest,
     @Query() query: PendingNoShowsQueryDto,

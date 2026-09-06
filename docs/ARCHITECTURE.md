@@ -372,10 +372,12 @@ Role-based, with a per-membership override for edge cases.
 | Manage users | ✓ | ✓ | — | — |
 | Manage doctor schedules | ✓ | ✓ | own | ✗ (configurable) |
 | Manage services & prices | ✓ | ✓ | — | — |
-| Create/edit patients | ✓ | ✓ | ✓ | ✓ |
+| **Read a patient** (profile, history, balance, insurance) | ✓ | ✓ | ✓ | ✓ |
+| Create/edit patients, record insurance | **—** | ✓ | ✓ | ✓ |
 | Merge patient records | ✓ | ✓ | — | — |
 | **Request / accept / reject a patient transfer** | **—** | ✓ | ✓ | ✓ |
-| Create/reschedule appointments | ✓ | ✓ | ✓ | ✓ |
+| **Read the scheduling surface** (availability, schedules, queue board, no-shows, appointment detail, doctor roster, services, notifications) | ✓ | ✓ | ✓ | ✓ |
+| Create/reschedule/cancel/confirm appointments | **—** | ✓ | ✓ | ✓ |
 | Override slot conflict | **—** | ✓ | own | ✗ (configurable) |
 | Check-in, start consultation, mark no-show | **—** | ✓ | ✓ | ✓ |
 | **Complete a consultation** (`IN_CONSULTATION → COMPLETED`) | — | — | ✓ | — |
@@ -440,13 +442,20 @@ to every operational act, not only to the queue.
   most: an owner taking cash under the owner role records "the owner took this". **`payments.adjust`
   deliberately stays.** Approving a refund or a discount *is* administration; standing at the desk
   taking cash is not. The two rows differ on purpose.
-- **`patients.write` and `appointments.write` could not move, and the reason is structural.** Both
-  bundle reads with writes. `patients.write` guards ten routes of which six are reads — the patient
-  profile, search, appointment history, balance and insurance — so removing it would leave an owner
-  able to list patients through `patients.browse` and unable to open any of them. `appointments.write`
-  guards thirteen of which five are reads, including the queue board this same section just ruled
-  the owner must keep. Splitting read from write is `PHASE-3.md` Q25 again, one size larger, and it
-  is the founder's call rather than something to infer from this ruling.
+- **`patients.write` and `appointments.write` were split the same day, and that is the more
+  important half of this change.** Both bundled reads with writes, and the founder's objection was
+  about naming rather than about the owner: *"`patients.write` guarding six reads means every future
+  permission decision on those routes is decided by a capability whose name says the opposite of
+  what it does. That's how `appointments.write` ended up gating `/queue/today`, which is a board."*
+
+  `patients.read` and `appointments.read` now carry the reads, `FULL` for all four roles. The write
+  halves carry only writes — four routes each — and are `—` for OWNER. Seventeen read routes moved.
+
+  **`POST /notifications/read` sits on the read side deliberately.** Marking your own notification
+  read is a personal act on your own inbox, not an operation on a patient or a booking, and an owner
+  who could not dismiss their own notifications would be a worse answer than an imperfect capability
+  name. Recorded rather than hidden: if notifications ever earn a capability of their own, that
+  route belongs to it.
 
 **The clinical half was never open.** `visits.write`, `prescriptions.write`, `visits.readContent`,
 `prescriptions.readItems` and `appointments.completeVisit` have all been `—` for OWNER since before

@@ -11,6 +11,7 @@ import {
   type CallerContext,
 } from "../../src/modules/appointments/appointments.service.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
+import { AppointmentsController } from "../../src/modules/appointments/appointments.controller.ts";
 import { QueueController } from "../../src/modules/queue/queue.controller.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
@@ -30,7 +31,9 @@ import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixt
  * rather than claimed here.
  */
 @Module({
-  controllers: [QueueController],
+  // AppointmentsController is mounted alongside so the read/write split can be asserted
+  // against one token: the queue reads and the booking writes are the two halves of it.
+  controllers: [QueueController, AppointmentsController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })
 class QueueTestModule {}
@@ -349,6 +352,40 @@ describe("the queue over HTTP", () => {
       expect(
         (await patch(`/queue/${id}/complete`, ownerToken, { expectedStatus: "BOOKED" })).status,
       ).toBe(403);
+    });
+
+    /**
+     * **The read/write split, asserted as one statement rather than two.**
+     *
+     * `patients.write` and `appointments.write` guarded seventeen reads between them until
+     * 2026-09-06. The founder's objection was about naming rather than about the owner: a
+     * capability called "write" deciding reads means every later permission decision on those
+     * routes is made by a name that says the opposite of what it does — which is how
+     * `appointments.write` came to gate `/queue/today`, a board.
+     *
+     * The value of the split is only visible in a test that checks **both halves against the same
+     * token**: an owner who can still see everything and can no longer change anything. Either
+     * assertion alone would pass under a botched split.
+     */
+    it("an owner reads the whole scheduling surface and writes none of it", async () => {
+      const id = await book(callerA, clinicA);
+
+      // Scoped to what this test module mounts. The same split is asserted for the doctors,
+      // notifications, services and patient routes in their own specs -- reaching across modules
+      // here would be testing the test module rather than the matrix.
+      for (const path of [
+        `/queue/today?date=${DATE}`,
+        `/no-shows/pending?date=${DATE}`,
+        `/schedule/day?doctorId=${clinicA.doctorId}&date=${DATE}`,
+      ]) {
+        expect((await get(path, ownerToken)).status).toBe(200);
+      }
+
+      // ...and every write on the same surface is refused at the guard.
+      for (const move of ["cancel", "confirm"]) {
+        const response = await patch(`/appointments/${id}/${move}`, ownerToken, { reason: "no" });
+        expect(response.status).toBe(403);
+      }
     });
 
     it("a role holding nothing is refused on every queue route", async () => {

@@ -81,7 +81,7 @@ export class InsuranceController {
    * about whether someone is covered is disagreeing about whether they are asked to pay.
    */
   @Get("patients/:id/insurance")
-  @RequirePermission("patients.write")
+  @RequirePermission("patients.read")
   async coverage(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const coverage = await getPatientCoverage(this.caller(request), id, new Date());
     // Null means "not visible to you", which covers both "no such patient" and "another tenant's".

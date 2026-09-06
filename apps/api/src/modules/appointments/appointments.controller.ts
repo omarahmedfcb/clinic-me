@@ -92,7 +92,7 @@ export class AppointmentsController {
    * The line drawn: **free/busy is shared, who is in the chair is not.**
    */
   @Get("availability")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async availability(@Req() request: AuthenticatedRequest, @Query() query: AvailabilityQueryDto) {
     const result = await findAvailableSlots(this.caller(request), {
       doctorId: query.doctorId,
@@ -110,7 +110,7 @@ export class AppointmentsController {
   }
 
   @Get("schedule/day")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async day(@Req() request: AuthenticatedRequest, @Query() query: DayViewQueryDto) {
     const description = await describeDoctorDay(this.caller(request), query.doctorId, query.date);
     if (description === null) throw new NotFoundException("No such doctor.");
@@ -122,7 +122,7 @@ export class AppointmentsController {
    * measured cost and, more importantly, for why seven snapshots of one week can disagree.
    */
   @Get("schedule/range")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async range(@Req() request: AuthenticatedRequest, @Query() query: WeekViewQueryDto) {
     const result = await describeDoctorWeek(this.caller(request), query.doctorId, query.from, query.to);
     if (result.ok) return { days: result.days };
