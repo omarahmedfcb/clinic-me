@@ -42,6 +42,7 @@ export const CAPABILITIES = [
   "patients.write",
   "patients.browse",
   "patients.merge",
+  "patients.transfer.read",
   "patients.transfer",
   "appointments.read",
   "appointments.write",
@@ -126,6 +127,17 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
    * because reception raises them at the desk on a doctor's instruction, which is how PHASE-3's
    * transfer design already worked.
    */
+  /**
+   * Reading the transfer list. Split from `patients.transfer` on 2026-09-06, the day after that
+   * capability was created bundling one read with three writes — the same defect that had just
+   * been fixed on `patients.write` and `appointments.write`, reintroduced at smaller scale.
+   *
+   * Kept `NONE` for OWNER rather than opened up. The split is about the capability's *name* meaning
+   * what it does, not about widening access: an owner has no more business reading who is being
+   * handed to whom than deciding it, and nothing asked for that to change.
+   */
+  "patients.transfer.read": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  /** Requesting, accepting and rejecting. Three writes, and now only writes. */
   "patients.transfer": { OWNER: NONE, ADMIN: FULL, DOCTOR: FULL, RECEPTIONIST: FULL, AI_AGENT: NONE },
   /**
    * Reading the scheduling surface: availability, the day and range schedules, the queue board, the

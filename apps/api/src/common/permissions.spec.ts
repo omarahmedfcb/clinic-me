@@ -23,6 +23,9 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   // New 2026-09-06. Transfers were guarded by `appointments.write`, which also guards the queue
   // read and booking -- so "the owner loses the transfer capabilities" could not be expressed
   // without splitting it out. PHASE-3.md Q25 coming due.
+  // Split 2026-09-06, the day after it was created: one read among three writes is the same
+  // naming defect as `patients.write`, at smaller scale. Access unchanged, name corrected.
+  "patients.transfer.read": ["none", "full", "full", "full"],
   "patients.transfer": ["none", "full", "full", "full"],
   // Split 2026-09-06: eleven reads and five writes across five modules under one name.
   "appointments.read": ["full", "full", "full", "full"],
@@ -62,9 +65,9 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
   // of §8 -- deriving it from the code under test is exactly the independence this file trades
   // convenience for. TypeScript already refuses an EXPECTED that is missing a capability.
   test("covers every capability x role cell", () => {
-    // 25 capabilities x 4 roles. 88 -> 92 when `patients.transfer` was added on 2026-09-06,
+    // 26 capabilities x 4 roles. 88 -> 92 when `patients.transfer` was added on 2026-09-06,
     // then -> 100 when patients and appointments were split into read and write the same day.
-    expect(cases).toHaveLength(100);
+    expect(cases).toHaveLength(104);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {
