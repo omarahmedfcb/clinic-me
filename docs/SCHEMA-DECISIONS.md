@@ -1667,3 +1667,100 @@ The founder's wording, and the reason the pending appointment stays with the ori
 Not zero — a patient nobody is expecting is a patient nobody calls. Not two — two queues showing the
 same person is two receptionists each assuming the other has them. A transfer therefore changes who
 is answerable for future care, and changes nothing about a row already on a screen.
+
+---
+
+## D25 — Bookings take an advisory lock per doctor-day, so the exclusion constraint cannot deadlock
+
+Ruled by the founder on 2026-09-06: *"Prevent the deadlock, don't only survive it."*
+
+**Not D24.** D24 is patient transfers. This was asked for as D24 in conversation and is recorded
+here, at the next free number, so that neither decision has to be renumbered and the next reader
+finds each where the numbering says it should be — the same correction D24 itself carries about D22.
+
+### The measurements
+
+Every number below was produced by `booking-deadlock.integration.spec.ts`, whose crossed-insert
+apparatus is identical in both columns except for the lock.
+
+| | Deadlock spec, 10 runs | Concurrency spec, 10 runs | Slowest whole-suite time |
+|---|---|---|---|
+| Without the lock | **0 passed, 10 failed**, every failure a real `40P01` | needed a 30 s budget; 1 of 3 full runs timed out | — |
+| With the lock | **10 passed, 0 failed** | **10 passed** at jest's 5 s default | **3.2 s** for three tests plus fixture setup |
+
+`deadlock_timeout` on this cluster is **`1s`**, read with `show deadlock_timeout`. That is what the
+lock buys back: Postgres does not begin looking for a cycle until a transaction has been blocked
+that long, so each avoided deadlock is about a second that nobody waits.
+
+The eight-way concurrency test has been returned to the default timeout. The 30-second budget it
+briefly carried was compensating for detection time, and there is no detection time left to
+compensate for.
+
+### The decision
+
+`pg_advisory_xact_lock`, keyed on `(tenantId, doctorId, day)` hashed with `hashtextextended`, taken
+inside the booking transaction **before** the write the constraint arbitrates. Both writers take it:
+`bookAppointment` and `rescheduleAppointment`.
+
+- **`tenantId` is part of the key and is not optional.** Advisory locks live in a cluster-wide space
+  that Row-Level Security does not reach — the one place in this API where tenant isolation is not
+  free. Without it, two clinics sharing a doctor id would block each other.
+- **The day, not the slot.** Contention arrives as "this morning with Dr Hisham", and two
+  receptionists on *adjacent* slots deadlock exactly as readily as two on the same one. A
+  slot-keyed lock would have left that case untouched. The cost of the coarser key is that
+  bookings for one doctor on one day serialise, and the work inside the lock is a few millisecond
+  inserts.
+- **`_xact_`**, so commit or rollback releases it. No unlock to forget, no leak on an early return.
+- **A hash has collisions**, so two unrelated doctor-days can occasionally queue behind each other.
+  That is a performance footnote and never a correctness one: the exclusion constraint remains the
+  arbiter of what may be booked, and this only decides who waits.
+
+### `retryOnDeadlock` stays
+
+Ruled explicitly. The lock closes the collision this project has actually observed; it is not a
+proof that no transaction anywhere can ever deadlock with a booking, and the retry costs nothing
+when nothing deadlocks. Belt and braces, where the braces were measured and the belt is cheap.
+
+### Where `deadlock_timeout` could be changed — reported, not changed
+
+Ruled on 2026-09-06: *"Do NOT change deadlock_timeout. Just report."* So this is a record of what
+was measured, and the decision remains open.
+
+**The cluster is self-hosted.** The official `postgres:16` Docker image (running 16.15, Debian
+build), started by `docker compose` from `docker-compose.yml` locally and `docker-compose.server.yml`
+on the server, with a `postgres_data` volume. There is no managed provider anywhere in the stack.
+Neither compose file passes a `command:` or mounts a `postgresql.conf`, so **every setting is the
+image default** — which is why `deadlock_timeout` reads `1s` with `source = default`. Nobody has
+ever set it.
+
+**It cannot be changed from application code**, and this was tested rather than assumed:
+`deadlock_timeout` has `context = superuser`, the application connects as `clinic_os_app`, and
+`SET deadlock_timeout` on that connection fails with `42501 permission denied to set parameter`.
+A `SET LOCAL` inside `withTenant()` is therefore not an option. (`lock_timeout` is different — it is
+`user` context, currently `0`, and the app role *can* set it.)
+
+The four places it could be set, in increasing blast radius:
+
+| Where | How | Reaches |
+|---|---|---|
+| Role | `ALTER ROLE clinic_os_app SET deadlock_timeout = '…'` | The application only, on new connections. Narrowest option that changes anything. |
+| Database | `ALTER DATABASE clinic_os SET deadlock_timeout = '…'` | Everything on that database, including migrations and `psql` sessions |
+| Cluster, at start | `command: ["postgres", "-c", "deadlock_timeout=…"]` on the `postgres` service | Every database in the cluster, `clinic_os_test` included |
+| Cluster, by file | mount a `postgresql.conf` into the container | The same, with more to keep in step |
+
+Lowering it makes Postgres check for cycles more often, which costs CPU on **every** lock
+acquisition rather than only on contended ones — which is why the default is a full second and why
+D25 removes the collision instead.
+
+### The invariant this rests on
+
+**One transaction takes at most one doctor-day lock.** A lock queue cannot form a cycle while that
+holds, and that is the whole reason this works. Two transactions each taking two of these locks in
+opposite orders would deadlock on the locks themselves — the same shape as before, moved one level
+down and *harder* to diagnose, because a lock wait carries no constraint name to recognise it by.
+
+Both callers satisfy it: a booking locks the day it books into, a reschedule locks the day it moves
+*to*. The day it moves *from* needs no lock, because removing an old index entry conflicts with
+nothing — an exclusion constraint only checks the value being written. A future operation needing
+two days at once (a bulk move, a doctor's day shifted wholesale) must take them in a deterministic
+order, sorted by key.

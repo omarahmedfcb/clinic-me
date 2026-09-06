@@ -165,6 +165,24 @@ Backend correctness is proven by tests, not by the founder's eyes. Frontend corr
 
 **Changes reach `develop` through a pull request whose CI has already passed — never a local merge.** Work on a `feature/*` or `fix/*` branch, push it, let CI run on the branch, then open the PR. The point is the order: the check has to be able to say no while saying no is still cheap. CI used to trigger only on pushes to `develop`, which meant its first word on any change arrived after `develop` was already carrying it — a report, not a gate. `.github/workflows/ci.yml` now runs on `feature/**` and `fix/**` too, and can be started by hand with `workflow_dispatch`.
 
+**Merging a pull request is the founder's action, and is never inferred from intent.** Open it, say
+it is ready, and stop. `gh pr merge` is not a step in any workflow here — not when CI is green, not
+when the branch is trivial, not when the next piece of work depends on it, and not when a message
+looks like it must have meant that.
+
+Added 2026-09-06, after exactly that inference. The founder wrote *"Merge #59"* when #59 had already
+been merged an hour earlier and #60 was the only pull request open; #60 was merged on the reasoning
+that it was plainly what he meant. It probably was. That is not the point: **the reasoning that gets
+one merge right is the same reasoning that gets the next one wrong**, and the cost is asymmetric —
+an unmerged branch waits, a wrongly merged one is on `develop`.
+
+His ruling: *"merging a PR is the founder's action only, never inferred from intent."*
+
+So when an instruction names a pull request that is already merged, or names one number and means
+another, report the discrepancy and wait. "You asked me to merge #59; #59 merged at 07:46 and #60 is
+the only one open — do you want #60 merged?" costs one exchange. It is also the same rule the
+session-start check exists for: **status is a fact, and facts get checked** before they are acted on.
+
 **Verify by running the thing and inspecting the result — never by reading the command or trusting its exit code.** Every defect this project has found in its own documentation and tooling failed by *appearing to work*: a seed command that reported success and seeded nothing, a restore that returned zero patients and reported mostly-success, a typecheck that passed against a renamed column, a CI pipeline that had never run the seed at all, a `--dry-run` that passed on exactly the lockfile CI then rejected. Five for five. An exit code of 0 is a claim, not evidence; the evidence is the row count, the rendered page, the error you deliberately introduced and watched appear.
 
 **Prove a guard by breaking what it guards, before trusting it.** A guard that silently does nothing looks exactly like one that works — both produce a green run. So a change whose purpose is to make some class of mistake detectable is not finished when the suite passes; it is finished when the mistake has been deliberately introduced, the tooling has been watched to fail, and the change has been reverted. Record the contrast, not the claim: "0 errors before, 18 after" is a fact, "this adds type safety" is not. This applies to every guard added from here on, without being asked.

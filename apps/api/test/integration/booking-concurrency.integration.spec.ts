@@ -97,17 +97,18 @@ describe("booking under concurrency", () => {
   }
 
   /**
-   * **30 seconds, not jest's 5-second default, and this is not a weakened assertion.**
+   * **Back on jest's 5-second default, and the reason it can be is the point.**
    *
-   * Every expectation below is unchanged. What changed on 2026-09-06 is the cost of the thing being
-   * measured: the `40P01` deadlock this suite exists to stress is now retried rather than thrown,
-   * and `deadlock_timeout` is `1s` on this cluster -- Postgres does not look for a cycle until a
-   * transaction has been blocked that long. Eight deliberately contending transactions, each able
-   * to meet up to three of those, is not a five-second workload, and it never really was: run 3 of
-   * three consecutive full runs failed here on the timeout, not on an assertion.
+   * For a few hours on 2026-09-06 this test carried an explicit 30-second budget. That was not a
+   * weakened assertion -- every expectation was unchanged -- but it was a symptom: the `40P01`
+   * deadlock this suite stresses was being *retried* rather than prevented, and `deadlock_timeout`
+   * is `1s` on this cluster, so eight contending transactions could spend several seconds simply
+   * waiting for Postgres to notice cycles. One of three consecutive full runs failed here on the
+   * timeout rather than on an assertion.
    *
-   * The budget is generous on purpose. A tight one turns a slow machine or a loaded CI runner into
-   * a red suite that says nothing, which is the failure mode this file has already cost a week to.
+   * The advisory doctor-day lock removed the collision instead of recovering from it, and with it
+   * the variance went too: ten consecutive runs at the default, slowest whole-suite time 3.2 s for
+   * all three tests plus fixture setup. Measured before the budget was handed back, not assumed.
    */
   test("N parallel bookings of one slot: exactly one wins, the rest get SLOT_TAKEN", async () => {
     const N = 8;
@@ -173,7 +174,7 @@ describe("booking under concurrency", () => {
     );
     expect(stored).toHaveLength(1);
     expect(stored[0]!.id).toBe((winners[0] as { appointmentId: string }).appointmentId);
-  }, 30_000);
+  });
 
   /**
    * A different slot on the same day must still be bookable while the first one is contended.
@@ -200,7 +201,7 @@ describe("booking under concurrency", () => {
       now: NOW,
     });
     expect(result.ok).toBe(true);
-  }, 30_000);
+  });
 
   /**
    * The losers' answer has to be actionable. `SLOT_TAKEN` maps to 409 and its detail tells the
@@ -250,5 +251,5 @@ describe("booking under concurrency", () => {
       now: NOW,
     });
     expect(again).toMatchObject({ ok: false, reason: "SLOT_TAKEN" });
-  }, 30_000);
+  });
 });
