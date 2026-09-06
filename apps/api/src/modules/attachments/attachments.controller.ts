@@ -76,7 +76,11 @@ export class AttachmentsController {
   constructor(@Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider) {}
 
   private caller(request: AuthenticatedRequest): AttachmentCaller {
-    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+    return {
+      tenantId: request.authClaims.tenantId,
+      actor: actorContext.getOrThrow(),
+      membershipId: request.authClaims.membershipId,
+    };
   }
 
   private unwrap<T>(result: AttachmentResult<T>): T {

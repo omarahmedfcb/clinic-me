@@ -93,6 +93,56 @@ describe("sidebar sections follow the permission matrix", () => {
     ]);
   });
 
+  test("the owner sees the queue, because the ruling was read-only and not hidden", () => {
+    // **This is the assertion whose absence let the queue disappear from the owner's sidebar.**
+    //
+    // The 2026-09-06 ruling is one sentence: an owner may watch the board and may not move anyone
+    // through it. The link was gated on `appointments.write`, which was correct until the same
+    // day's read/write split took `appointments.write` away from OWNER — at which point the link
+    // vanished for the one role the ruling is about. Nothing failed, because a sidebar is a
+    // display decision and a wrongly hidden section is silent.
+    //
+    // Written as "the owner sees it AND the owner cannot act on it", because either half alone
+    // passes under the wrong capability: gating on `queueActions` hides the board and still
+    // satisfies "cannot act", and gating on nothing shows it and satisfies "can see".
+    const owner = permissionSummary("OWNER");
+    expect(visibleNavItems(owner).map((item) => item.key)).toContain("shell.nav.queue");
+    expect(owner["appointments.queueActions"]).toBe("none");
+
+    // And every other staff role keeps it, so the fix cannot have been "show it to everybody".
+    for (const role of ["ADMIN", "DOCTOR", "RECEPTIONIST"] as const) {
+      expect(visibleNavItems(permissionSummary(role)).map((i) => i.key)).toContain("shell.nav.queue");
+    }
+  });
+
+  test("no nav item is gated on a capability that only an action needs", () => {
+    // The general form of the bug above, stated as a rule rather than left to be rediscovered:
+    // a link is gated by the capability of what you go there to SEE. A capability that exists to
+    // guard a write can never be the right gate for a section, because the section is still worth
+    // looking at by someone who may not write in it -- which is exactly the owner's queue, the
+    // owner's patient book, and the owner's appointment calendar.
+    //
+    // Kept as an explicit list rather than a name-pattern match: `queueActions` and `completeVisit`
+    // are writes whose names contain no verb a regex would catch, and a rule that silently stops
+    // matching is worse than no rule.
+    const WRITE_ONLY = [
+      "appointments.write",
+      "appointments.queueActions",
+      "appointments.completeVisit",
+      "appointments.overrideSlotConflict",
+      "patients.write",
+      "patients.transfer",
+      "patients.merge",
+      "visits.write",
+      "prescriptions.write",
+      "payments.adjust",
+    ];
+    const offenders = NAV_ITEMS.filter(
+      (item) => item.capability !== undefined && WRITE_ONLY.includes(item.capability),
+    ).map((item) => `${item.key} -> ${item.capability ?? ""}`);
+    expect(offenders).toEqual([]);
+  });
+
   test("every role sees at least one section, so nobody lands on an empty shell", () => {
     for (const role of ["OWNER", "ADMIN", "DOCTOR", "RECEPTIONIST"] as const) {
       expect(visibleNavItems(permissionSummary(role)).length).toBeGreaterThan(1);

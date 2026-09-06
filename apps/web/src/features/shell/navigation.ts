@@ -36,11 +36,21 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // reception, not a convenience. A patient calls asking 'when is my appointment next week' and the
   // day view makes that a hunt. It's deferred, not cancelled, and the badge was honest." Scoped
   // into Phase 5. The badge stays for deferred work; it comes off only for cancelled work.
-  { key: "shell.nav.appointments", capability: "appointments.write" },
-  // `appointments.write`, not `appointments.queueActions`. The owner lost queue *actions* on
-  // 2026-09-06 but keeps the board: "the queue is read-only for an owner" is the ruling, and
-  // gating the link on the action capability would have hidden the thing they are meant to see.
-  { key: "shell.nav.queue", capability: "appointments.write", path: "/queue" },
+  { key: "shell.nav.appointments", capability: "appointments.read" },
+  // **`appointments.read`, and the capability it names has been wrong twice for the same reason.**
+  //
+  // "The queue is read-only for an owner" is the ruling: the owner loses the moves and keeps the
+  // board. Gating this link on `appointments.queueActions` would hide the board — that was caught.
+  // It was then gated on `appointments.write`, which was right until later the same day, when
+  // `appointments.write` was split into a read half and a write half and the owner lost the write
+  // half. From that moment this line hid the queue from the only role the sentence above is about,
+  // and nothing failed: the sidebar is a display decision, so a wrongly hidden section produces a
+  // green suite and a missing link.
+  //
+  // The rule the two mistakes share: **a link is gated by the capability of the thing you go there
+  // to SEE, never by the capability of an action offered once you arrive.** The actions inside the
+  // screen gate themselves.
+  { key: "shell.nav.queue", capability: "appointments.read", path: "/queue" },
   { key: "shell.nav.patients", capability: "patients.browse", path: "/patients" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).
   { key: "shell.nav.visits", capability: "visits.readContent" },

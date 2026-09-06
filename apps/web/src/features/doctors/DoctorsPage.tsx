@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
-import { ConfirmDialog } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { loadDoctors, setDoctorActive, type Doctor } from "./doctors-api.ts";
+import { AddDoctorDialog } from "./AddDoctorDialog.tsx";
+import { DeactivateDoctorDialog } from "./DeactivateDoctorDialog.tsx";
+import { DoctorDetailDrawer } from "./DoctorDetailDrawer.tsx";
 
 /**
  * The clinic's doctors — list and deactivate. Ruled 2026-09-05.
@@ -14,20 +16,17 @@ import { loadDoctors, setDoctorActive, type Doctor } from "./doctors-api.ts";
  * keyed on, and an admin screen that manages services but silently excludes doctors is a gap
  * someone will hit on day one of a pilot."*
  *
- * ## Create is deliberately absent, and this is the gap written down
+ * ## Add and open, built 2026-09-06
  *
- * `POST /doctors` takes a `membershipId`, and **no endpoint in the API lists memberships or
- * users** — every `@Get` route in the product was checked before this screen was written. A create
- * form could therefore only offer a field for a raw UUID, which is a control that looks finished
- * and cannot be used without opening a database.
+ * Create was absent because `POST /doctors` takes a `membershipId` and nothing listed memberships,
+ * so the form could only have offered a raw UUID. `GET /memberships` shipped the next day and the
+ * founder ruled the form onto it. Opening a doctor came with it, for a reason that was visible on
+ * the screen: room number and licence expiry were rendered as columns and **no screen could write
+ * to either**, so the room column was permanently "—". A column nobody can fill reads as data the
+ * clinic failed to enter rather than as a control that was never built.
  *
- * Doing it properly needs a memberships-list endpoint under `users.manage`. That is new API surface
- * on an auth capability and appears in no phase document, so it was put to the founder rather than
- * assumed, and he ruled: ship list and deactivate, defer create. Until then a doctor is created the
- * way one always has been — by the operator, against the database.
- *
- * **`shell.nav.users` is still badged "coming soon" for the same reason**, and the two are the same
- * gap seen from different sides.
+ * `shell.nav.users` stays badged "coming soon", and that is now a narrower gap than it was: this
+ * screen can link a person who already has a login, and nothing in the API can create one.
  *
  * ## Deactivate, never delete
  *
@@ -38,10 +37,7 @@ import { loadDoctors, setDoctorActive, type Doctor } from "./doctors-api.ts";
  *
  * ## The warning is a warning, not a gate
  *
- * The same ruling services follow, and it matters more here. A deactivated service that still has
- * bookings gets performed anyway; a deactivated **doctor** has appointments that somebody now has
- * to move. So the dialog says how many are still standing and proceeds — refusing would make the
- * system disagree with the building, and the workaround for a refusal is worse than the refusal.
+ * Stated in full on `DeactivateDoctorDialog`, which is the component that has to honour it.
  *
  * ## No schedules on this screen
  *
@@ -56,6 +52,15 @@ export function DoctorsPage() {
   const [failed, setFailed] = useState(false);
   const [toggling, setToggling] = useState<Doctor | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  /**
+   * Which doctor the drawer is showing, held as an id rather than the row.
+   *
+   * The row is then looked up from `doctors` on every render, so a save that refetches the list
+   * puts the new values into the open drawer instead of leaving it showing what was there when it
+   * opened — which is the bug you get for free by storing the object.
+   */
+  const [openId, setOpenId] = useState<string | null>(null);
 
   /**
    * Whether to render the deactivate control at all.
@@ -167,22 +172,27 @@ export function DoctorsPage() {
           </div>
         ),
       },
-      ...(canManage
-        ? [
-            {
-              key: "actions",
-              header: t("doctors.column.actions"),
-              align: "end" as const,
-              render: (row: Doctor) => (
-                <div className="flex justify-end gap-2">
-                  <Button variant="secondary" onClick={() => setToggling(row)}>
-                    {row.isActive ? t("doctors.deactivate") : t("doctors.activate")}
-                  </Button>
-                </div>
-              ),
-            },
-          ]
-        : []),
+      {
+        // Always present, unlike the deactivate control beside it. Opening a doctor is a read, and
+        // the drawer renders read-only without `users.manage` -- so a receptionist who reaches this
+        // screen can look up which room a doctor is in, which is the question the room column
+        // exists to answer.
+        key: "actions",
+        header: t("doctors.column.actions"),
+        align: "end" as const,
+        render: (row: Doctor) => (
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setOpenId(row.id)}>
+              {t("doctors.open")}
+            </Button>
+            {canManage && (
+              <Button variant="secondary" onClick={() => setToggling(row)}>
+                {row.isActive ? t("doctors.deactivate") : t("doctors.activate")}
+              </Button>
+            )}
+          </div>
+        ),
+      },
     ],
     [t, canManage],
   );
@@ -201,7 +211,15 @@ export function DoctorsPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Card title={t("doctors.title")} subtitle={t("doctors.subtitle")} padded={false}>
+      <Card
+        title={t("doctors.title")}
+        subtitle={t("doctors.subtitle")}
+        padded={false}
+        actions={
+          canManage ? <Button onClick={() => setAdding(true)}>{t("doctors.add.action")}</Button> : undefined
+        }
+      >
+
         {actionError !== null && (
           <p role="alert" className="mx-4 mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
             {actionError}
@@ -215,47 +233,42 @@ export function DoctorsPage() {
           empty={<EmptyState title={t("doctors.empty.title")} message={t("doctors.empty.message")} />}
         />
         {/*
-          Said on the screen rather than only in a comment. An admin looking for "add doctor" and
-          not finding it will otherwise assume the screen is broken, and the honest answer is that
-          the button is not built yet and why.
+          Was a note saying the add button did not exist and why. The button exists now, so the note
+          became the narrower true statement: this screen links people who already have a login, and
+          nothing in the product creates one.
         */}
         {canManage && (
           <p className="border-t border-border px-4 py-3 text-xs text-ink-subtle">
-            {t("doctors.createDeferred")}
+            {t("doctors.add.noAccountNote")}
           </p>
         )}
       </Card>
 
-      <ConfirmDialog
-        open={toggling !== null}
+      <AddDoctorDialog
+        open={adding}
+        onOpenChange={setAdding}
+        onCreated={(doctor) => {
+          // Refetch and open the new row. Create cannot set room number or licence expiry -- those
+          // are on the PATCH route only -- so landing in the drawer is how the admin finishes the
+          // job rather than being returned to a list with two blank columns.
+          void refresh();
+          setOpenId(doctor.id);
+        }}
+      />
+
+      <DoctorDetailDrawer
+        doctor={doctors?.find((row) => row.id === openId) ?? null}
+        canManage={canManage}
+        onClose={() => setOpenId(null)}
+        onSaved={() => void refresh()}
+      />
+
+      <DeactivateDoctorDialog
+        doctor={toggling}
         onOpenChange={(open) => {
           if (!open) setToggling(null);
         }}
-        title={
-          toggling?.isActive === false ? t("doctors.reactivate.title") : t("doctors.deactivate.title")
-        }
-        message={
-          toggling === null
-            ? ""
-            : !toggling.isActive
-              ? t("doctors.reactivate.message")
-              : toggling.futureAppointmentCount === 0
-                ? t("doctors.deactivate.none")
-                : t("doctors.deactivate.inUse").replace(
-                    "{count}",
-                    String(toggling.futureAppointmentCount),
-                  )
-        }
-        confirmLabel={
-          toggling?.isActive === false
-            ? t("doctors.reactivate.confirm")
-            : t("doctors.deactivate.confirm")
-        }
-        cancelLabel={t("doctors.cancel")}
-        tone={toggling?.isActive === false ? "primary" : "danger"}
-        onConfirm={() => {
-          if (toggling !== null) void toggleActive(toggling);
-        }}
+        onConfirm={(doctor) => void toggleActive(doctor)}
       />
     </div>
   );

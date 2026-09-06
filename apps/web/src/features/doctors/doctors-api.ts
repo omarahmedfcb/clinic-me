@@ -13,16 +13,18 @@
  * a stronger reason. A service nobody can book still gets performed; a doctor taken off the board
  * has appointments with no one to see them.
  *
- * ## There is no `createDoctor` here, and that is a gap rather than an omission
+ * ## `createDoctor` exists now, and what unblocked it
  *
- * `POST /doctors` requires a `membershipId`, and **no endpoint in the API lists memberships or
- * users** — every `@Get` in the product was checked. So a create form could only offer a raw UUID
- * field, which is a control that looks complete and cannot be used without a database query.
+ * It was absent because `POST /doctors` takes a `membershipId` and nothing in the API listed
+ * memberships, so a create form could only have offered a field for a raw UUID — a control that
+ * looks finished and cannot be used without opening a database. `GET /memberships` shipped on
+ * 2026-09-05 under `users.manage` and the form is built on it.
  *
- * Building it properly needs a memberships-list endpoint under `users.manage`: new API surface, not
- * in any phase document, and touching an auth capability, which CLAUDE.md says to ask about. Ruled
- * on 2026-09-05: ship list and deactivate, defer create, write the gap down. This is where it is
- * written down.
+ * **Create takes four fields; room number and licence expiry are not among them.** That is the
+ * shape of `CreateDoctorDto`, not an oversight on this side: those two columns arrived later, only
+ * `UpdateDoctorDto` carries them, and widening the create route is API surface nobody has asked
+ * for. So a new doctor is added and then opened, which is one extra step on an action a clinic
+ * performs a handful of times a year. Flagged rather than absorbed.
  */
 
 export interface Doctor {
@@ -73,8 +75,79 @@ export async function setDoctorActive(
   });
 
   if (response.ok) return { ok: true, doctor: (await response.json()) as Doctor };
+  return { ok: false, message: await refusalMessage(response, `PATCH /doctors/${id}`) };
+}
 
+/**
+ * Adding a doctor is linking an existing membership, never creating a person.
+ *
+ * The distinction is the whole design: a `Doctor` row hangs off a `Membership`, which is what lets
+ * the same person work at two clinics without either seeing the other's row. So this takes a
+ * `membershipId` chosen from `GET /memberships` and cannot invent one — the API has no route that
+ * writes a `users` row, and the form says so rather than pretending otherwise.
+ *
+ * Two refusals are worth distinguishing to the admin and both come back as messages rather than
+ * exceptions: 404 when the membership is not in this clinic (a cross-tenant id is indistinguishable
+ * from one that never existed, by the 404-not-403 rule), and 422 when that membership already has a
+ * doctor record.
+ */
+export async function createDoctor(
+  authFetch: AuthFetch,
+  input: { membershipId: string; title: string; specialty: string; licenseNumber: string },
+): Promise<WriteResult> {
+  const response = await authFetch("/api/doctors", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (response.ok) return { ok: true, doctor: (await response.json()) as Doctor };
+  return { ok: false, message: await refusalMessage(response, "POST /doctors") };
+}
+
+/**
+ * Editing a doctor's details. Every field optional, because the route is a PATCH.
+ *
+ * `null` is a value here and is deliberately not the same as omitting the field: omitting leaves
+ * what is stored alone, and `null` says the recorded value was wrong and should go. A form that
+ * could only ever set is one an admin cannot use to undo a typo — which is why `licenseExpiry` and
+ * `roomNumber` are typed `string | null | undefined` rather than `string | undefined`, and why
+ * clearing the input sends `null` instead of dropping the key.
+ *
+ * `isActive` is reachable from here too, but the list keeps using `setDoctorActive` below: the
+ * deactivation flow has a warning attached to it and a second path into the same write would be a
+ * second place for that warning to be forgotten.
+ */
+export async function updateDoctor(
+  authFetch: AuthFetch,
+  id: string,
+  input: {
+    title?: string;
+    specialty?: string;
+    licenseNumber?: string;
+    licenseExpiry?: string | null;
+    roomNumber?: string | null;
+  },
+): Promise<WriteResult> {
+  const response = await authFetch(`/api/doctors/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (response.ok) return { ok: true, doctor: (await response.json()) as Doctor };
+  return { ok: false, message: await refusalMessage(response, `PATCH /doctors/${id}`) };
+}
+
+/**
+ * The refusal the server wrote, or the status if it wrote none.
+ *
+ * Extracted rather than repeated a third time. `class-validator` returns `message` as an array when
+ * several fields fail at once, and a screen that renders `[object Object]` at that moment is one
+ * that fails exactly when it has the most to say.
+ */
+async function refusalMessage(response: Response, route: string): Promise<string> {
   const body = (await response.json().catch(() => null)) as { message?: string | string[] } | null;
   const message = Array.isArray(body?.message) ? body.message.join(", ") : body?.message;
-  return { ok: false, message: message ?? `PATCH /doctors/${id} -> ${response.status}` };
+  return message ?? `${route} -> ${response.status}`;
 }

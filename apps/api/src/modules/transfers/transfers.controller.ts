@@ -81,7 +81,7 @@ export class TransfersController {
    * because three would be three chances for the screens to disagree about the same request.
    */
   @Get()
-  @RequirePermission("patients.transfer")
+  @RequirePermission("patients.transfer.read")
   async list(@Req() request: AuthenticatedRequest, @Query() query: ListTransfersQueryDto) {
     // Parsed here, once, because the DTO keeps it a string -- see ListTransfersQueryDto.
     const openOnly = query.openOnly !== "false";

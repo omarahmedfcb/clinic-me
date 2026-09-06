@@ -100,7 +100,16 @@ type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "className" | "
   label: string;
   hint?: string;
   error?: string;
-  options: ReadonlyArray<{ value: string; label: string }>;
+  /**
+   * `disabled` renders the option greyed and unselectable rather than removing it.
+   *
+   * Added for the add-doctor picker, where a member of staff who already has a doctor record
+   * cannot be linked a second time. Filtering them out would leave an admin wondering where a
+   * colleague went; showing them disabled answers that in place, and the native `<option>` element
+   * supports it without a custom listbox.
+   */
+  options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>;
+
   placeholder?: string;
 };
 
@@ -126,7 +135,7 @@ export function Select({ label, hint, error, options, placeholder, required, ...
         >
           {placeholder !== undefined && <option value="">{placeholder}</option>}
           {options.map((option) => (
-            <option key={option.value} value={option.value}>
+            <option key={option.value} value={option.value} disabled={option.disabled}>
               {option.label}
             </option>
           ))}

@@ -163,6 +163,30 @@ const NILE_FAMILY: ClinicBlueprint = {
       email: "owner@nile-family.example",
       role: "OWNER",
     },
+    /**
+     * **The owner's second membership — the single-doctor clinic, made testable.**
+     *
+     * The same human as `owner` above: same name, same phone, same email, so `upsertStaffUser`
+     * finds the existing user and this creates a second *membership* rather than a second person.
+     *
+     * It exists because of the 2026-09-06 ruling that took queue actions, transfers, booking,
+     * patient writes and payment recording away from OWNER. In a single-doctor Egyptian clinic the
+     * owner genuinely is the doctor and often the desk, and the escape hatch is that they hold a
+     * second membership and switch to it — which `memberships` refused until the unique constraint
+     * on (user_id, tenant_id) was dropped the same day.
+     *
+     * **RECEPTIONIST rather than DOCTOR, by ruling.** A clinic owner who is also the doctor already
+     * has a doctor account in that shape; what the seed needs to prove is *the switch itself*, and
+     * reception is the membership that makes the queue testable — it holds
+     * `appointments.queueActions`, which is exactly what the owner no longer does.
+     */
+    {
+      key: "owner-reception",
+      fullName: "أحمد عبد الرحمن الشناوي",
+      phoneE164: "+201005551001",
+      email: "owner@nile-family.example",
+      role: "RECEPTIONIST",
+    },
     {
       key: "admin",
       fullName: "منى سيد فهمي",
@@ -341,3 +365,12 @@ export const CLINICS: readonly ClinicBlueprint[] = [NILE_FAMILY, SHIFA_DERM];
 
 /** The user who holds a membership in both clinics, identified the way the seed links them. */
 export const SHARED_STAFF_PHONE = SHARED_DOCTOR_PHONE;
+
+/**
+ * The user who holds two memberships in the SAME clinic -- the single-doctor clinic's owner, who
+ * is also its receptionist. A different case from `SHARED_STAFF_PHONE`, and the one that was
+ * unrepresentable before the unique index on `(user_id, tenant_id)` was dropped on 2026-09-06.
+ * Named here so the seed's closing message can point at it rather than leaving the reader to
+ * notice that two entries share a phone number.
+ */
+export const DUAL_ROLE_STAFF_PHONE = "+201005551001";

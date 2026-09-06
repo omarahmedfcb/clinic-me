@@ -51,7 +51,11 @@ import {
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
 export class AttachmentsSummaryController {
   private caller(request: AuthenticatedRequest): AttachmentCaller {
-    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+    return {
+      tenantId: request.authClaims.tenantId,
+      actor: actorContext.getOrThrow(),
+      membershipId: request.authClaims.membershipId,
+    };
   }
 
   /**
