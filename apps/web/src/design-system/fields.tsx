@@ -74,6 +74,118 @@ export function TextInput({ label, hint, error, numeric = false, required, ...re
   );
 }
 
+/**
+ * The visible/hidden pair, as data rather than as two branches at the call site.
+ *
+ * Exported so the toggle's contract can be asserted without rendering anything: the input type and
+ * the label must move together, and the failure that matters is the silent one where the eye icon
+ * flips but the field stays `type="password"`.
+ */
+export const passwordVisibility = (visible: boolean) =>
+  visible
+    ? { type: "text" as const, labelKey: "login.password.hide" as const }
+    : { type: "password" as const, labelKey: "login.password.show" as const };
+
+type PasswordFieldProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "className" | "id" | "type"
+> & {
+  label: string;
+  hint?: string;
+  error?: string;
+  /** Translated label for the toggle, chosen by the caller from `passwordVisibility`. */
+  toggleLabel: string;
+  visible: boolean;
+  onToggleVisible: () => void;
+};
+
+/**
+ * A password field with a show/hide control.
+ *
+ * ## Why it exists
+ *
+ * Typing a password blind on a phone produces typos, and a typo here is not free: login is rate
+ * limited to ten attempts per fifteen minutes per identifier, so a receptionist can spend three of
+ * them on the same mistake and then be locked out of a shift she is already late for. The founder's
+ * framing: errors burn the rate limit.
+ *
+ * ## The details that are easy to get wrong
+ *
+ * **`inset-inline-end`, never the physical side.** Arabic is the default direction, so an icon
+ * pinned to the physical end sits on the wrong side of every screen the clinic actually uses.
+ * Tailwind spells the logical property `end-*`, and `web-logical-properties.spec.ts` fails the
+ * build for the physical one — it caught the first draft of *this comment*, which named the
+ * physical class as an example of what not to write. A scanner cannot tell an example from an
+ * instruction, and a guard that could would be a guard with a hole in it.
+ *
+ * **A real `<button type="button">`, not a span with a click handler.** It has to be reachable by
+ * keyboard and announced by a screen reader, and `type="button"` matters inside a form: the default
+ * is `submit`, so a span-turned-button would send the login request every time somebody peeked at
+ * their password.
+ *
+ * **Visibility is controlled by the caller.** Not because the caller needs it, but because a
+ * self-contained version cannot be tested without a DOM: rendering both states is how the type and
+ * the label are proven to move together.
+ *
+ * **It never touches the value.** Toggling changes `type` and nothing else, so a half-typed
+ * password survives a peek. That sounds obvious and is exactly what a naive implementation loses by
+ * remounting the input.
+ */
+export function PasswordField({
+  label,
+  hint,
+  error,
+  toggleLabel,
+  visible,
+  onToggleVisible,
+  required,
+  ...rest
+}: PasswordFieldProps) {
+  const id = useId();
+  return (
+    <FieldShell label={label} hint={hint} error={error} required={required} htmlFor={id}>
+      <div className="relative">
+        <input
+          {...rest}
+          id={id}
+          required={required}
+          type={passwordVisibility(visible).type}
+          aria-invalid={error !== undefined || undefined}
+          // `pe-11` leaves room for the button at the inline end -- logical padding, so the gap
+          // moves to the other side with the direction and never collides with the text.
+          className={cx(CONTROL_BASE, controlTone(error !== undefined), "pe-11")}
+        />
+        <button
+          type="button"
+          aria-label={toggleLabel}
+          aria-pressed={visible}
+          onClick={onToggleVisible}
+          // `tabIndex` is deliberately not set to -1: the control is part of the form's tab order.
+          className="absolute end-1 top-1/2 -translate-y-1/2 rounded-md p-2 text-ink-muted hover:bg-surface-sunken hover:text-ink transition-colors"
+        >
+          <EyeIcon crossed={visible} />
+        </button>
+      </div>
+    </FieldShell>
+  );
+}
+
+/** Open eye when hidden, struck-through eye when visible: the icon shows what clicking will undo. */
+function EyeIcon({ crossed }: { crossed: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <circle cx="10" cy="10" r="2.5" stroke="currentColor" strokeWidth="1.5" />
+      {crossed && <path d="M4 16 16 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />}
+    </svg>
+  );
+}
+
 type TextareaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className" | "id"> & {
   label: string;
   hint?: string;

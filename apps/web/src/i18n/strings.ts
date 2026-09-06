@@ -38,6 +38,8 @@ const AR = {
   "login.phone.label": "رقم الموبايل",
   "login.phone.hint": "اكتب رقم الموبايل المسجّل — مثال: 01001234567",
   "login.password.label": "كلمة المرور",
+  "login.password.show": "إظهار كلمة السر",
+  "login.password.hide": "إخفاء كلمة السر",
   "login.submit": "دخول",
   "login.submitting": "جارٍ الدخول",
 
@@ -569,6 +571,8 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "login.phone.label": "Mobile number",
   "login.phone.hint": "Enter your registered mobile number — for example 01001234567",
   "login.password.label": "Password",
+  "login.password.show": "Show password",
+  "login.password.hide": "Hide password",
   "login.submit": "Sign in",
   "login.submitting": "Signing in",
 
