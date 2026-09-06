@@ -57,6 +57,16 @@ describe("transfer access expires at the clinical-content endpoint", () => {
   /** The receiving doctor: not the appointment's doctor, so presence can never open the door. */
   let receivingDoctorId: string;
   let receivingUserId: string;
+  /**
+   * The receiving doctor's OWN membership. Held at this scope rather than left local to the
+   * fixture, because a `CallerContext` has to describe ONE person: `resolveAccess` resolves the
+   * doctor from `caller.membershipId`, so an actor belonging to one person paired with a
+   * membership belonging to another resolves to the wrong doctor -- or to none -- and the
+   * transfer grant then silently never applies. The boundary test below was written that way and
+   * turned red the day the lookup stopped keying on `userId`, which is the only reason anyone
+   * noticed.
+   */
+  let receivingMembershipId: string;
   let receivingToken: string;
 
   let appointmentId: string;
@@ -92,15 +102,15 @@ describe("transfer access expires at the clinical-content endpoint", () => {
     receivingUserId = await createTestUser();
 
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
-      const membershipId = randomUUID();
+      receivingMembershipId = randomUUID();
       await tx.membership.create({
-        data: injected({ id: membershipId, userId: receivingUserId, role: "DOCTOR", status: "ACTIVE" }),
+        data: injected({ id: receivingMembershipId, userId: receivingUserId, role: "DOCTOR", status: "ACTIVE" }),
       });
       receivingDoctorId = randomUUID();
       await tx.doctor.create({
         data: injected({
           id: receivingDoctorId,
-          membershipId,
+          membershipId: receivingMembershipId,
           specialty: "Cardiology",
           licenseNumber: `LIC-${receivingDoctorId.replace(/-/g, "").slice(0, 8)}`,
           title: "Dr.",
@@ -148,7 +158,7 @@ describe("transfer access expires at the clinical-content endpoint", () => {
           appointmentId,
           status: "ACCEPTED",
           initiatedByMembershipId: clinic.membershipId,
-          decidedByMembershipId: membershipId,
+          decidedByMembershipId: receivingMembershipId,
           decidedAt: new Date(),
         }),
       });
@@ -156,9 +166,7 @@ describe("transfer access expires at the clinical-content endpoint", () => {
 
     receivingToken = await issueAccessToken({
       sub: receivingUserId,
-      membershipId: (await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-        tx.doctor.findFirstOrThrow({ where: { id: receivingDoctorId }, select: { membershipId: true } }),
-      )).membershipId,
+      membershipId: receivingMembershipId,
       tenantId: clinic.tenantId,
       role: "DOCTOR",
     });
@@ -236,7 +244,8 @@ describe("transfer access expires at the clinical-content endpoint", () => {
         tenantId: clinic.tenantId,
         actor: actorFor(receivingUserId),
         role: "DOCTOR",
-        membershipId: clinic.membershipId,
+        // The receiving doctor's own membership, not the fixture doctor's. See its declaration.
+        membershipId: receivingMembershipId,
       };
 
       const deadline = accessExpiresAt(decidedAt);

@@ -3,7 +3,7 @@ import type { AttachmentCategory } from "../../generated/prisma/enums.ts";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
-import { doctorIdForUser, isPresentWithDoctor } from "../clinical/clinical.access.ts";
+import { doctorIdForMembership, isPresentWithDoctor } from "../clinical/clinical.access.ts";
 import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
 import { declaredTypeConflict } from "./domain/declared-type.ts";
 import { sniff } from "./domain/sniff.ts";
@@ -74,6 +74,12 @@ export type AttachmentResult<T> =
 export interface AttachmentCaller {
   tenantId: string;
   actor: ActorContext;
+  /**
+   * Which membership is acting. Added 2026-09-06 with the multiple-memberships change: a person may
+   * hold two memberships in one clinic, so "is this caller a doctor" is a question about the
+   * membership they are acting under, not about the human.
+   */
+  membershipId: string;
 }
 
 /**
@@ -233,7 +239,7 @@ export async function uploadAttachment(
   }
 
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctorId = await doctorIdForUser(tx, caller.actor.userId);
+    const doctorId = await doctorIdForMembership(tx, caller.membershipId);
     if (doctorId === null) {
       return {
         ok: false as const,
@@ -334,7 +340,7 @@ export async function listPatientAttachments(
   now: Date,
 ): Promise<AttachmentResult<AttachmentView[]>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctorId = await doctorIdForUser(tx, caller.actor.userId);
+    const doctorId = await doctorIdForMembership(tx, caller.membershipId);
     if (doctorId === null) {
       return {
         ok: false as const,
@@ -381,7 +387,7 @@ export async function readAttachmentContent(
   now: Date,
 ): Promise<AttachmentResult<{ fileName: string; mimeType: string; bytes: Buffer }>> {
   const found = await withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctorId = await doctorIdForUser(tx, caller.actor.userId);
+    const doctorId = await doctorIdForMembership(tx, caller.membershipId);
     if (doctorId === null) {
       return {
         ok: false as const,
@@ -449,7 +455,7 @@ export async function archiveAttachment(
   now: Date,
 ): Promise<AttachmentResult<AttachmentView>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctorId = await doctorIdForUser(tx, caller.actor.userId);
+    const doctorId = await doctorIdForMembership(tx, caller.membershipId);
     if (doctorId === null) {
       return {
         ok: false as const,

@@ -83,13 +83,32 @@ export async function isPresentWithDoctor(
   return present !== null;
 }
 
-/** The doctor row for a user in this tenant, or null if they are not a doctor here. */
-export async function doctorIdForUser(
+/**
+ * The doctor row for **this membership**, or null if this membership is not a doctor.
+ *
+ * ## Why membership and not user
+ *
+ * This was `doctorIdForUser`, a `findFirst` on `doctor.membership.userId` with no ordering. That
+ * was unambiguous only because `memberships` carried `@@unique([userId, tenantId])` — one
+ * membership per person per clinic meant at most one doctor row could match.
+ *
+ * **That constraint was lifted on 2026-09-06**, so a person can now hold two memberships in one
+ * clinic. An unordered `findFirst` across them would return a different row on a different day for
+ * no visible reason, and the row it returns decides whether someone may read a patient's clinical
+ * record. Flagged when the constraint was analysed and fixed in the same change that lifted it,
+ * rather than left as a latent one.
+ *
+ * Keying on `membershipId` needs no ordering at all: `doctors.membership_id` is `@unique`, so the
+ * answer is single by construction. It is also the more correct question — a person acting in a
+ * clinic acts *as* a membership, which is what the access token carries and what the audit trail
+ * records.
+ */
+export async function doctorIdForMembership(
   tx: TransactionClient,
-  userId: string,
+  membershipId: string,
 ): Promise<string | null> {
   const doctor = await tx.doctor.findFirst({
-    where: { membership: { userId } },
+    where: { membershipId },
     select: { id: true },
   });
   return doctor?.id ?? null;
@@ -120,7 +139,7 @@ export async function resolveAccess(
     return { ok: false, refusal: { reason: "NOT_FOUND", detail: "No such appointment." } };
   }
 
-  const callerDoctorId = await doctorIdForUser(tx, caller.actor.userId);
+  const callerDoctorId = await doctorIdForMembership(tx, caller.membershipId);
   const isAnotherDoctorsPatient = callerDoctorId === null || callerDoctorId !== appointment.doctorId;
 
   const presentWithCaller = !isAnotherDoctorsPatient && PRESENT.includes(appointment.status);
