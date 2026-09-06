@@ -14,14 +14,19 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "users.manage": ["full", "full", "none", "none"],
   "doctorSchedules.manage": ["full", "full", "own", "none"],
   "services.manage": ["full", "full", "none", "none"],
-  "patients.write": ["full", "full", "full", "full"],
+  // Split 2026-09-06. `patients.write` guarded six reads; naming a capability "write" and having
+  // it decide reads is how `appointments.write` came to gate /queue/today.
+  "patients.read": ["full", "full", "full", "full"],
+  "patients.write": ["none", "full", "full", "full"],
   "patients.browse": ["full", "full", "none", "full"],
   "patients.merge": ["full", "full", "none", "none"],
   // New 2026-09-06. Transfers were guarded by `appointments.write`, which also guards the queue
   // read and booking -- so "the owner loses the transfer capabilities" could not be expressed
   // without splitting it out. PHASE-3.md Q25 coming due.
   "patients.transfer": ["none", "full", "full", "full"],
-  "appointments.write": ["full", "full", "full", "full"],
+  // Split 2026-09-06: eleven reads and five writes across five modules under one name.
+  "appointments.read": ["full", "full", "full", "full"],
+  "appointments.write": ["none", "full", "full", "full"],
   // OWNER -> none 2026-09-06: forcing a booking past a conflict is a desk override.
   "appointments.overrideSlotConflict": ["none", "full", "own", "none"],
   // OWNER became `none` on 2026-09-06: an owner checking a patient in under the owner role records
@@ -57,8 +62,9 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
   // of §8 -- deriving it from the code under test is exactly the independence this file trades
   // convenience for. TypeScript already refuses an EXPECTED that is missing a capability.
   test("covers every capability x role cell", () => {
-    // 23 capabilities x 4 roles. Was 88 until `patients.transfer` was added on 2026-09-06.
-    expect(cases).toHaveLength(92);
+    // 25 capabilities x 4 roles. 88 -> 92 when `patients.transfer` was added on 2026-09-06,
+    // then -> 100 when patients and appointments were split into read and write the same day.
+    expect(cases).toHaveLength(100);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

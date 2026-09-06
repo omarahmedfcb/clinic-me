@@ -20,13 +20,13 @@ export class DoctorsController {
    * doctor to book with, and §8 grants `appointments.write` to every role.
    */
   @Get()
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async list(@Req() request: AuthenticatedRequest) {
     return listDoctors(this.caller(request), new Date());
   }
 
   @Get(":id")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async get(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const doctor = await getDoctor(this.caller(request), id, new Date());
     if (doctor === null) throw new NotFoundException("No such doctor.");

@@ -129,6 +129,8 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
    * "300.00" had nothing telling them which currency — on the one screen where the number is what a
    * patient is about to be asked to pay.
    */
+  const canWrite = me.permissions["appointments.write"] !== "none";
+
   const money = (minor: number): string => formatMinor(minor, me.currency, locale);
 
   return (
@@ -211,7 +213,14 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
             fix, never the whole of it: reschedule had no server-side check at all until this
             change, and hiding its button would have left the hole open.
           */}
-          {(canCancel(detail.status) || canReschedule(detail.status)) && (
+          {/*
+            `canWrite` on top of the status test. `canCancel`/`canReschedule` answer "does the state
+            machine allow this move"; they say nothing about whether *this caller* may make it. An
+            owner reaches this panel through `appointments.read` and lost `appointments.write` on
+            2026-09-06, so without this they would be offered cancel and reschedule and get 403 on
+            both. Two different questions, and the panel needs both answered.
+          */}
+          {canWrite && (canCancel(detail.status) || canReschedule(detail.status)) && (
           <section className="flex flex-col gap-2 border-t border-border pt-4">
             <h4 className="text-sm font-semibold text-ink">{t("detail.actions")}</h4>
             {canCancel(detail.status) && (

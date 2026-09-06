@@ -301,6 +301,14 @@ export function QueuePage() {
    */
   const canTransfer = me.permissions["patients.transfer"] !== "none";
 
+  /**
+   * Booking is a desk act, and `appointments.write` stopped being the owner's on 2026-09-06 when it
+   * was split from `appointments.read`. The board itself is `appointments.read`, which the owner
+   * keeps — so without this the owner would reach the queue and be offered a "new appointment"
+   * button that answers 403.
+   */
+  const canBook = me.permissions["appointments.write"] !== "none";
+
   /** Open requests, keyed by the appointment they hang off, for the badge on that row. */
   const pendingByAppointment = new Map<string, Transfer>();
   for (const transfer of transfers) {
@@ -493,7 +501,7 @@ export function QueuePage() {
           <h1 className="text-xl font-semibold text-ink">{t("queue.title")}</h1>
           <p className="text-sm text-ink-muted">{t("queue.subtitle")}</p>
         </div>
-        <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button>
+        {canBook && <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
       </header>
 
       {booking && (

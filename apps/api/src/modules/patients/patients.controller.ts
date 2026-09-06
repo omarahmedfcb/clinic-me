@@ -65,7 +65,7 @@ export class PatientsController {
   }
 
   @Get()
-  @RequirePermission("patients.write")
+  @RequirePermission("patients.read")
   async search(@Req() request: AuthenticatedRequest, @Query() query: SearchPatientsDto) {
     return searchPatients(this.caller(request), query.q, query.limit);
   }
@@ -97,7 +97,7 @@ export class PatientsController {
   }
 
   @Get(":id")
-  @RequirePermission("patients.write")
+  @RequirePermission("patients.read")
   async byId(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const patient = await getPatient(this.caller(request), id);
     // The one line this convention is about. Null means "not visible to you", which covers both
@@ -169,7 +169,7 @@ export class PatientsController {
    * when a patient says "but I came last Tuesday".
    */
   @Get(":id/appointments")
-  @RequirePermission("patients.write")
+  @RequirePermission("patients.read")
   async appointments(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const caller = this.caller(request);
     const patient = await getPatient(caller, id);
@@ -185,7 +185,7 @@ export class PatientsController {
    * be entitled to know exists.
    */
   @Get(":id/balance")
-  @RequirePermission("patients.write")
+  @RequirePermission("patients.read")
   async balance(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const caller = this.caller(request);
     const patient = await getPatient(caller, id);

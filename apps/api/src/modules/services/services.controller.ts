@@ -17,13 +17,13 @@ export class ServicesController {
 
   /** Reading is a booking need, not a management one — reception picks the service. */
   @Get()
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async list(@Req() request: AuthenticatedRequest) {
     return listServices(this.caller(request), new Date());
   }
 
   @Get(":id")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async get(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const service = await getService(this.caller(request), id, new Date());
     if (service === null) throw new NotFoundException("No such service.");

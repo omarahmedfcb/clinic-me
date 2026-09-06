@@ -43,13 +43,13 @@ export class NotificationsController {
 
   /** Polled every 15 seconds by the bell. Deliberately the cheapest query in the module. */
   @Get("count")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async count(@Req() request: AuthenticatedRequest) {
     return { unread: await unreadCount(this.caller(request)) };
   }
 
   @Get()
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async list(@Req() request: AuthenticatedRequest, @Query("limit") limit?: string) {
     const parsed = Number(limit);
     const items = await listNotifications(
@@ -60,7 +60,7 @@ export class NotificationsController {
   }
 
   @Post("read")
-  @RequirePermission("appointments.write")
+  @RequirePermission("appointments.read")
   async read(@Req() request: AuthenticatedRequest, @Body() body: MarkReadDto) {
     return { marked: await markRead(this.caller(request), body.ids) };
   }
