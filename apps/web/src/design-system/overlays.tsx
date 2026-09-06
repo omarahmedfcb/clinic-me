@@ -40,6 +40,25 @@ interface ModalProps {
   footer?: ReactNode;
 }
 
+/**
+ * **Every modal in the application had this bug, and one dialog found it — 2026-09-06.**
+ *
+ * `Modal` was `h-fit` with no height cap and no internal scroll, so a dialog taller than the
+ * viewport simply overflowed it. The footer is the last child, which means **the confirm button
+ * went below the fold and could not be reached at all** — not scrolled to, not tabbed to a visible
+ * position, not resized into view. On a 495px viewport the add-doctor form's only usable exit was
+ * Cancel.
+ *
+ * The founder's ruling on how to record it: *"that's a whole-app bug found by building one dialog.
+ * Note it in the design system file: every modal had it, and a confirm button below the fold on a
+ * 495px viewport is unreachable, not merely ugly."*
+ *
+ * The distinction is the point. A cramped dialog is a cosmetic complaint that waits its turn; a
+ * dialog whose primary action cannot be clicked is a dead end, and the only difference between the
+ * two is a viewport height nobody on the team happened to be using. The add-doctor form was the
+ * first modal with enough fields to cross the line — it did not introduce the fault, it revealed
+ * one that had been shipped in the shared component since it was written.
+ */
 export function Modal({ open, onOpenChange, title, description, children, footer }: ModalProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -50,12 +69,8 @@ export function Modal({ open, onOpenChange, title, description, children, footer
           // translate. `translate` is a physical transform with no logical equivalent, so the
           // translate approach needs opposite signs in RTL and LTR and is one `dir` change away
           // from sitting off-centre. Auto margins have no direction at all.
-          // `max-h` + a scrolling body, not `h-fit` alone. A modal taller than the viewport used to
-          // overflow it, and because the footer is the last child, **the confirm button went off
-          // the bottom of the screen with no way to reach it** -- found on 2026-09-06 on a 495px
-          // viewport with the add-doctor form, which is the first modal tall enough to hit it. A
-          // laptop with browser chrome and a bookmarks bar is not an unusual viewport, and a
-          // dialog whose only escape is Cancel is a dead end.
+          // `max-h` + a scrolling body, not `h-fit` alone -- see the note above the component for
+          // what that was costing and why it counted as unreachable rather than untidy.
           //
           // `dvh` rather than `vh`: on mobile Safari `vh` is the *largest* viewport height, so the
           // URL bar would eat exactly the strip the footer sits in and reproduce the same bug on
