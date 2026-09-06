@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
-import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
@@ -15,6 +14,7 @@ import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
 import { ServicesPage } from "../services/ServicesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
+import { roleLabel } from "../memberships/role-label.ts";
 
 /**
  * The authenticated shell: sidebar, header, tenant switcher, logout.
@@ -26,13 +26,6 @@ import { visibleNavItems } from "./navigation.ts";
  * so the English toggle mirrors the whole layout with no second stylesheet
  * (`web-logical-properties.spec.ts` enforces that repo-wide).
  */
-
-/** Maps a role to its Arabic/English label, falling back to the raw role rather than to nothing. */
-function roleLabel(role: string, t: (key: TranslationKey) => string): string {
-  const key = `shell.role.${role}` as TranslationKey;
-  const label = t(key);
-  return label === key ? role : label;
-}
 
 /**
  * Path-based navigation, without a router dependency.
