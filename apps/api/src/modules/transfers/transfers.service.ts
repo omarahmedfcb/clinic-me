@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { TransferStatus } from "../../generated/prisma/enums.ts";
 import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
@@ -14,16 +15,23 @@ import { appointmentClosesRequest, effectiveStatus, transition } from "./domain/
  * maps them, and the AI tool layer will call the same functions later without catching HTTP errors.
  */
 
+/**
+ * `NOT_THE_RECEIVING_DOCTOR` was here and is gone: it was declared and never returned. A caller who
+ * is not the receiving doctor gets `NOT_FOUND`, deliberately — a 403 would confirm the request
+ * exists and name a patient they have no business knowing about. The controller says so at the
+ * `NOT_FOUND` branch; the dead member made it look as though a second answer existed.
+ */
 export type TransferRefusalReason =
   | "NOT_FOUND"
   | "ALREADY_OPEN"
-  | "NOT_THE_RECEIVING_DOCTOR"
   | "ALREADY_DECIDED"
   | "NO_LONGER_OPEN"
   | "REASON_REQUIRED"
   | "SAME_DOCTOR";
 
-export type TransferResult<T> = { ok: true; value: T } | { ok: false; reason: TransferRefusalReason; detail: string };
+export type TransferResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: TransferRefusalReason; params: RefusalParams };
 
 export interface TransferView {
   id: string;
@@ -129,7 +137,11 @@ export async function requestTransfer(
       select: { id: true, patientId: true, doctorId: true, status: true },
     });
     if (appointment === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "appointment" } as const,
+      };
     }
 
     // ---- The guard permitted the request; this scopes it. ----
@@ -151,18 +163,26 @@ export async function requestTransfer(
     // appointment exists and tell a doctor which of a colleague's patients are in the building.
     const permittedDoctorId = await resolveReadableDoctorId(tx, caller, appointment.doctorId);
     if (permittedDoctorId === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such appointment." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "appointment" } as const,
+      };
     }
 
     const toDoctor = await tx.doctor.findFirst({ where: { id: input.toDoctorId }, select: { id: true } });
     if (toDoctor === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such doctor." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "doctor" } as const,
+      };
     }
     if (toDoctor.id === appointment.doctorId) {
       return {
         ok: false as const,
-        reason: "SAME_DOCTOR" as const,
-        detail: "That is the doctor the patient is already with.",
+        code: "SAME_DOCTOR" as const,
+        params: {},
       };
     }
 
@@ -176,8 +196,8 @@ export async function requestTransfer(
     if (open !== null) {
       return {
         ok: false as const,
-        reason: "ALREADY_OPEN" as const,
-        detail: "This patient already has a transfer request waiting for an answer.",
+        code: "ALREADY_OPEN" as const,
+        params: {},
       };
     }
 
@@ -227,14 +247,22 @@ export async function decideTransfer(
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const existing = await tx.patientTransfer.findFirst({ where: { id: transferId }, include: INCLUDE });
     if (existing === null) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such transfer request." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "transfer" } as const,
+      };
     }
 
     const mine = await callerDoctorId(tx, caller.membershipId);
     // 404, not 403: a 403 would confirm that this transfer exists and name a patient the caller has
     // no business knowing about. Same reasoning as the cross-tenant 404 in CLAUDE.md.
     if (mine === null || mine !== existing.toDoctorId) {
-      return { ok: false as const, reason: "NOT_FOUND" as const, detail: "No such transfer request." };
+      return {
+        ok: false as const,
+        code: "NOT_FOUND" as const,
+        params: { resource: "transfer" } as const,
+      };
     }
 
     /**
@@ -245,8 +273,8 @@ export async function decideTransfer(
     if (event === "REJECT" && note.length === 0) {
       return {
         ok: false as const,
-        reason: "REASON_REQUIRED" as const,
-        detail: "Say why, so reception knows whether to try another doctor or come and find you.",
+        code: "REASON_REQUIRED" as const,
+        params: {},
       };
     }
 
@@ -256,7 +284,7 @@ export async function decideTransfer(
       appointmentStatus: existing.appointment.status as never,
     });
     const step = transition(current, event);
-    if (!step.ok) return { ok: false as const, reason: step.reason, detail: step.detail };
+    if (!step.ok) return { ok: false as const, code: step.code, params: step.params };
 
     const claimed = await tx.patientTransfer.updateMany({
       where: { id: transferId, status: "PENDING" },
@@ -270,8 +298,8 @@ export async function decideTransfer(
     if (claimed.count === 0) {
       return {
         ok: false as const,
-        reason: "ALREADY_DECIDED" as const,
-        detail: "Someone answered this request already — the screen you acted on was out of date.",
+        code: "ALREADY_DECIDED" as const,
+        params: { status: existing.status },
       };
     }
 

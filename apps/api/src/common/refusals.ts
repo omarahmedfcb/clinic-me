@@ -107,6 +107,11 @@ export const REFUSAL_CODES = [
   // ---- transfers -------------------------------------------------------------------------
   "ALREADY_OPEN",
   "ALREADY_DECIDED",
+  // The request closed itself when the appointment ended, rather than being answered by a person.
+  // Kept distinct from ALREADY_DECIDED rather than folded into it with a `status` param: the two
+  // carry different facts about why nothing can be done, and both were already asserted by name.
+  // Flagged for a ruling -- see the migration report.
+  "NO_LONGER_OPEN",
   "SAME_DOCTOR",
   // ---- clinic management -----------------------------------------------------------------
   "ALREADY_A_DOCTOR",

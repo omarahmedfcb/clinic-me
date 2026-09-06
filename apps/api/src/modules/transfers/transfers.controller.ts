@@ -17,7 +17,8 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { CreateTransferDto, DecideTransferDto, ListTransfersQueryDto } from "./transfers.dto.ts";
@@ -52,25 +53,26 @@ export class TransfersController {
   private unwrap(result: TransferResult<TransferView>): TransferView {
     if (result.ok) return result.value;
 
-    const reason: TransferRefusalReason = result.reason;
-    switch (reason) {
+    const code: TransferRefusalReason = result.code;
+    const body = refusal(code, result.params);
+    switch (code) {
       case "NOT_FOUND":
         // Also the answer when the caller is not the receiving doctor. A 403 there would confirm
         // the request exists and name a patient they have no business knowing about.
-        throw new NotFoundException(result.detail);
+        throw new NotFoundException(body);
       case "ALREADY_OPEN":
       case "ALREADY_DECIDED":
       case "NO_LONGER_OPEN":
         // Conflicts with the world's current state, not malformed requests. The screen that sent
         // this was simply out of date, and the message says so in a sentence.
-        throw new ConflictException({ statusCode: 409, reason, message: result.detail });
+        throw new ConflictException(body);
       case "REASON_REQUIRED":
       case "SAME_DOCTOR":
         // Well-formed and refusable on content: 422 rather than 400, which is reserved for a shape
         // the server never offered.
-        throw new UnprocessableEntityException({ statusCode: 422, reason, message: result.detail });
+        throw new UnprocessableEntityException(body);
       default:
-        throw new BadRequestException(result.detail);
+        throw new BadRequestException(body);
     }
   }
 

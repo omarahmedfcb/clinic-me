@@ -300,7 +300,7 @@ describe("patient transfers over HTTP", () => {
 
       const rejected = await api("PATCH", `/transfers/${created.json["id"] as string}/reject`, toDoctorToken, {});
       expect(rejected.status).toBe(422);
-      expect(rejected.json["reason"]).toBe("REASON_REQUIRED");
+      expect(rejected.json["code"]).toBe("REASON_REQUIRED");
     });
 
     test("a rejection writes a notification carrying the reason", async () => {
@@ -381,7 +381,7 @@ describe("patient transfers over HTTP", () => {
 
       const attempt = await api("PATCH", `/transfers/${transferId}/accept`, toDoctorToken, {});
       expect(attempt.status).toBe(409);
-      expect(attempt.json["reason"]).toBe("NO_LONGER_OPEN");
+      expect(attempt.json["code"]).toBe("NO_LONGER_OPEN");
     });
   });
 
@@ -464,7 +464,7 @@ describe("patient transfers over HTTP", () => {
 
       const second = await api("POST", "/transfers", receptionToken, { appointmentId, toDoctorId });
       expect(second.status).toBe(409);
-      expect(second.json["reason"]).toBe("ALREADY_OPEN");
+      expect(second.json["code"]).toBe("ALREADY_OPEN");
     });
 
     test("transferring to the doctor the patient is already with is refused", async () => {
@@ -474,7 +474,7 @@ describe("patient transfers over HTTP", () => {
         toDoctorId: clinic.doctorId,
       });
       expect(same.status).toBe(422);
-      expect(same.json["reason"]).toBe("SAME_DOCTOR");
+      expect(same.json["code"]).toBe("SAME_DOCTOR");
     });
   });
 });
