@@ -463,12 +463,34 @@ this ruling — the last since Q13 on 2026-09-03, the rest since Phase 1. An own
 to author a diagnosis or a prescription through this matrix. `doctors.signature_url` is a column on
 a **doctor record**, which hangs off a membership; an owner without one has no signature to attach.
 
-**The intended escape hatch for a working owner does not exist yet, and this row is honest about
-that.** The ruling says such an owner holds a second membership as DOCTOR or RECEPTIONIST and
-switches to it. `memberships` carries `@@unique([userId, tenantId])`, proven against the database on
-2026-09-06 — one user cannot hold two memberships in one clinic, and the tenant switcher switches
-between clinics rather than between roles within one. Until that is resolved, an owner who works the
-desk needs a second login. Flagged, not worked around.
+**The escape hatch for a working owner exists: a second membership in the same clinic.** The ruling
+says such an owner holds a second membership as DOCTOR or RECEPTIONIST and switches to it. That was
+impossible until 2026-09-06, because `memberships` carried `@@unique([userId, tenantId])` — proven
+against the database, one user could not hold two memberships in one clinic — so an owner who worked
+the desk needed a second login. The constraint has been dropped
+(`20260906120000_memberships_multiple_per_tenant`); the migration records why, and the absence is
+documented in `schema.prisma` so nobody restores it as an oversight.
+
+Nothing depended on it. The session is keyed on `membershipId`, not on `(userId, tenantId)`;
+`switchTenant` validates that the target membership belongs to the caller rather than that it is the
+caller's only one in that tenant; and `doctors.membershipId` stays `@unique`, so one membership is
+still one doctor record and a person cannot accumulate two doctor rows in a clinic.
+
+Three consequences, all shipped in the same change:
+
+- **The tenant switcher is a membership switcher.** `/auth/me` returns every membership with its
+  role, and the client picks. Where a user holds two memberships in one clinic the entries are
+  labelled by role — `عيادة النيل — استقبال` and `عيادة النيل — مالك`; where they hold one, the
+  label stays the plain clinic name, because a role suffix on an unambiguous entry is noise.
+- **Doctor resolution keys on the membership.** `doctorIdForUser` looked up a doctor by `userId`
+  with an unordered `findFirst`, which was already fragile and became wrong the moment one user
+  could hold two memberships in a clinic. It is now `doctorIdForMembership(tx, membershipId)`, and
+  every caller passes the membership from the validated JWT. A `CallerContext` must therefore
+  describe **one** person: an actor from one membership and an id from another resolves to the
+  wrong doctor.
+- **The seed exercises it.** The single-doctor clinic's owner holds a second RECEPTIONIST
+  membership, so the case a real one-doctor clinic lives in is represented in test data rather than
+  only in prose.
 
 ### Clinical Visibility Split — APPROVED
 
