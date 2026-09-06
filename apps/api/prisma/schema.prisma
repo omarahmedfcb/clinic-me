@@ -437,7 +437,10 @@ model Membership {
   transfersInitiated PatientTransfer[]  @relation("TransferInitiatedBy")
   transfersDecided   PatientTransfer[]  @relation("TransferDecidedBy")
 
-  @@unique([userId, tenantId])
+  /// Deliberately NOT unique on (userId, tenantId) since 2026-09-06: an owner who also works the
+  /// desk holds a second membership as RECEPTIONIST and switches to it, so the audit trail records
+  /// the role that actually acted. `doctors.membershipId` stays unique, which is what keeps "which
+  /// doctor is this caller" answerable by construction.
   @@index([tenantId])
   @@map("memberships")
 }
