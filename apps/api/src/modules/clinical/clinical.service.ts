@@ -66,7 +66,10 @@ export async function getClinicalSummary(
       },
     });
     if (patient === null) {
-      return { ok: false as const, refusal: { reason: "NOT_FOUND" as const, detail: "No such patient." } };
+      return {
+        ok: false as const,
+        refusal: { code: "NOT_FOUND" as const, params: { resource: "patient" } as const },
+      };
     }
 
     const [allergies, plans, visits, latestPrescription] = await Promise.all([
@@ -158,10 +161,8 @@ export async function getClinicalHistory(
       return {
         ok: false as const,
         refusal: {
-          reason: "NOT_PRESENT" as const,
-          detail:
-            "The full record is available once this patient is with you — checked in, waiting, or " +
-            "in consultation on your own queue.",
+          code: "NOT_PRESENT" as const,
+          params: {},
         },
       };
     }

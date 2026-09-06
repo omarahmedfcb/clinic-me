@@ -90,7 +90,6 @@ describe("every refusal code has Arabic on the client", () => {
  */
 const NOT_YET_MIGRATED: Readonly<Record<string, number>> = {
   "apps/api/src/modules/appointments/appointments.controller.ts": 14,
-  "apps/api/src/modules/clinical/clinical.controller.ts": 5,
   "apps/api/src/modules/queue/queue.controller.ts": 4,
   "apps/api/src/modules/schedules/schedules.controller.ts": 5,
 };
@@ -123,7 +122,7 @@ describe("the wire carries codes, not sentences", () => {
     // Stated as a test so the intent survives the next reader. 46 sites across 9 controllers, plus
     // the service-layer `params` each one needs, is the remaining half of the 2026-09-06 ruling.
     const total = Object.values(NOT_YET_MIGRATED).reduce((sum, n) => sum + n, 0);
-    expect(total).toBe(28);
+    expect(total).toBe(23);
   });
 });
 
