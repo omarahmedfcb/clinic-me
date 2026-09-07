@@ -5,6 +5,7 @@ import {
   resolveAccess,
   type ClinicalRefusal,
 } from "./clinical.access.ts";
+import { visitScope } from "./visit-scope.ts";
 import type { ClinicalHistory, ClinicalSummary } from "./clinical.types.ts";
 
 /**
@@ -85,7 +86,7 @@ export async function getClinicalSummary(
       }),
       // Dates and doctor only. The content of a visit is Level 2.
       tx.visit.findMany({
-        where: { patientId: access.patientId },
+        where: { patientId: access.patientId, ...visitScope(caller) },
         select: { id: true, appointmentId: true, doctorId: true, completedAt: true, createdAt: true },
         orderBy: { createdAt: "desc" },
         take: 10,
@@ -169,7 +170,7 @@ export async function getClinicalHistory(
 
     const [visits, prescriptions] = await Promise.all([
       tx.visit.findMany({
-        where: { patientId: access.patientId },
+        where: { patientId: access.patientId, ...visitScope(caller) },
         select: {
           id: true,
           appointmentId: true,

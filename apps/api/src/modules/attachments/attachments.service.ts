@@ -6,6 +6,7 @@ import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
 import { doctorIdForMembership, isPresentWithDoctor } from "../clinical/clinical.access.ts";
 import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
+import { visitScope } from "../clinical/visit-scope.ts";
 import { declaredTypeConflict } from "./domain/declared-type.ts";
 import { sniff } from "./domain/sniff.ts";
 import { storageKeyFor } from "./domain/storage-key.ts";
@@ -151,11 +152,13 @@ async function hasCareRelationship(
   patientId: string,
   doctorId: string,
   now: Date,
+  viewerUserId: string,
 ): Promise<boolean> {
   if (await isPresentWithDoctor(tx, patientId, doctorId)) return true;
 
+  // Scoped: an unfinished draft by someone else is not a care relationship of this viewer's.
   const authored = await tx.visit.findFirst({
-    where: { patientId, doctorId },
+    where: { patientId, doctorId, ...visitScope({ actor: { userId: viewerUserId } }) },
     select: { id: true },
   });
   if (authored !== null) return true;
@@ -264,7 +267,7 @@ export async function uploadAttachment(
     // patient's record -- attributed to them correctly in `uploaded_by_user_id`, and looking
     // entirely legitimate. The registry entry for `visits.write` is removed in the same change that
     // adds this, which is what it was there to force.
-    if (!(await hasCareRelationship(tx, input.patientId, doctorId, now))) {
+    if (!(await hasCareRelationship(tx, input.patientId, doctorId, now, caller.actor.userId))) {
       return {
         ok: false as const,
         code: "NOT_PERMITTED" as const,
@@ -274,7 +277,7 @@ export async function uploadAttachment(
 
     if (input.visitId !== null) {
       const visit = await tx.visit.findFirst({
-        where: { id: input.visitId },
+        where: { id: input.visitId, ...visitScope({ actor: { userId: caller.actor.userId } }) },
         select: { id: true, patientId: true },
       });
       if (visit === null) {
@@ -364,7 +367,7 @@ export async function listPatientAttachments(
       };
     }
 
-    const permitted = await hasCareRelationship(tx, patientId, doctorId, now);
+    const permitted = await hasCareRelationship(tx, patientId, doctorId, now, caller.actor.userId);
 
     const rows = await tx.attachment.findMany({
       where: permitted
@@ -416,7 +419,7 @@ export async function readAttachmentContent(
     }
 
     const mine = attachment.uploadedByUserId === caller.actor.userId;
-    if (!mine && !(await hasCareRelationship(tx, attachment.patientId, doctorId, now))) {
+    if (!mine && !(await hasCareRelationship(tx, attachment.patientId, doctorId, now, caller.actor.userId))) {
       // NOT_PERMITTED rather than NOT_FOUND: the caller is a doctor in the right tenant, so the
       // row's existence is not a secret from them -- only its content is. The tenant boundary is
       // the one that must stay indistinguishable, and the query above already enforced it.
@@ -488,7 +491,7 @@ export async function archiveAttachment(
     }
 
     const mine = attachment.uploadedByUserId === caller.actor.userId;
-    if (!mine && !(await hasCareRelationship(tx, attachment.patientId, doctorId, now))) {
+    if (!mine && !(await hasCareRelationship(tx, attachment.patientId, doctorId, now, caller.actor.userId))) {
       return {
         ok: false as const,
         code: "NOT_PERMITTED" as const,
