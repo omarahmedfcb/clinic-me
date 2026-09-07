@@ -11,6 +11,7 @@ import { bookAppointment, type PatientMatch, type Slot } from "../booking/bookin
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { QUEUE_POLL_MS } from "../../lib/polling.ts";
 import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
+import { mayOpenVisit, openVisit } from "../visits/open-visit.ts";
 import { useSession } from "../auth/session.tsx";
 import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
 import { isDoctorRole, ownDoctorId } from "../auth/own-doctor.ts";
@@ -325,6 +326,9 @@ export function QueuePage() {
    */
   const canTransfer = me.permissions["patients.transfer"] !== "none";
 
+  /** Who may write a visit, and therefore who the record screen is for. DOCTOR only. */
+  const canWriteVisits = me.permissions["visits.write"] !== "none";
+
   /**
    * Booking is a desk act, and `appointments.write` stopped being the owner's on 2026-09-06 when it
    * was split from `appointments.read`. The board itself is `appointments.read`, which the owner
@@ -485,7 +489,12 @@ export function QueuePage() {
       const outcome = await moveQueue(authFetch, entry.appointmentId, move, entry.status);
       if (!outcome.ok) {
         push("error", refusalMessage(outcome.refusal, entry));
+        return;
       }
+      // Starting a consultation IS opening the record — a doctor who pressed "start" has begun the
+      // visit, and making them then find the way in was the gap that shipped with the screen.
+      // Only for the doctor: reception may start a consultation and has nothing to write.
+      if (move === "start" && canWriteVisits) openVisit(entry.appointmentId);
     } finally {
       setBusyId(null);
       // Refreshed on refusal as well as on success: a refusal means the screen was wrong, which is
@@ -668,6 +677,17 @@ export function QueuePage() {
                     <StatusBadge status={entry.status} />
 
                     <div className="flex gap-2">
+                      {/* A row already mid-consultation: the doctor navigated away, or someone else
+                          started it. Without this the only way back to the record is the URL. */}
+                      {mayOpenVisit(me.permissions, entry.status) && entry.status === "IN_CONSULTATION" && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openVisit(entry.appointmentId)}
+                        >
+                          {t("queue.action.openVisit")}
+                        </Button>
+                      )}
                       {move !== null && (
                         <Button
                           size="sm"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { mayOpenVisit, openVisit } from "../visits/open-visit.ts";
 import { StatusBadge } from "../../design-system/display.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -36,6 +37,7 @@ interface Props {
   /** Called after any mutation, so the calling screen can refetch and converge. */
   onChanged: () => void;
 }
+
 
 export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Props) {
   const { t, locale } = useLocale();
@@ -193,11 +195,24 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
             )}
           </section>
 
+          {/* The way into the record from the panel. Doctor only, and only once the patient is
+              present — the screen itself refuses otherwise, and a button that always fails is
+              worse than no button. */}
+          {mayOpenVisit(me.permissions, detail.status) && (
+            <Button variant="secondary" fullWidth onClick={() => openVisit(detail.appointmentId)}>
+              {t("queue.action.openVisit")}
+            </Button>
+          )}
+
           {/* Doctor only. Absent for reception because the server refused it, not because of a branch here. */}
           {summary !== null && (
             /* Scoped so a clinical-section fault shows there, leaving the rest of the panel usable. */
             <ErrorBoundary where="Clinical summary">
-              <ClinicalSection appointmentId={detail.appointmentId} summary={summary} />
+              <ClinicalSection
+                appointmentId={detail.appointmentId}
+                summary={summary}
+                status={detail.status}
+              />
             </ErrorBoundary>
           )}
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
@@ -41,9 +42,19 @@ import { loadHistory, type ClinicalHistory, type ClinicalSummary } from "./detai
 export function ClinicalSection({
   appointmentId,
   summary,
+  status,
 }: {
   appointmentId: string;
   summary: ClinicalSummary;
+  /**
+   * The appointment's current status, and it is a **dependency of the read below, not decoration.**
+   *
+   * `NOT_PRESENT` is decided by the server from this status. Without it in the dependency list the
+   * refusal is fetched once when the drawer opens and then latched forever: a doctor who opens a
+   * CONFIRMED appointment, presses "start consultation", and looks back at the panel is still told
+   * the patient is not with them, because nothing re-asked. Found on review, 2026-09-07.
+   */
+  status: AppointmentStatus;
 }) {
   const { t } = useLocale();
   const { authFetch } = useSession();
@@ -71,7 +82,7 @@ export function ClinicalSection({
     return () => {
       cancelled = true;
     };
-  }, [appointmentId, authFetch]);
+  }, [appointmentId, authFetch, status]);
 
   // A visit is open: this section becomes that visit. Rendering it here rather than as a nested
   // dialog keeps one overlay on screen -- the drawer -- which is the difference between "go back"

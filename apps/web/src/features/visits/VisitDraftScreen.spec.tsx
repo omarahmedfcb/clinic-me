@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { LocaleProvider } from "../../i18n/locale-context.tsx";
+import { VisitDraftScreen } from "./VisitDraftScreen.tsx";
+import { recall } from "./draft-store.ts";
+
+/**
+ * The indicator never claims "saved" when it has not saved — Q4.
+ *
+ * Driven through the real component rather than asserted on the state machine, because the failure
+ * this guards is a rendering one: a screen that shows a reassuring word while text is only in the
+ * browser. `web-password-toggle.spec.ts` established that a client behaviour is proven by driving it.
+ */
+
+const DRAFT = {
+  id: "visit-1",
+  appointmentId: "appt-1",
+  revision: 0,
+  complaint: null,
+  medicalHistory: null,
+  examination: null,
+  diagnosis: null,
+  treatmentPlan: null,
+  doctorNotes: null,
+  updatedAt: "2026-09-07T10:00:00.000Z",
+  resumed: false,
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function renderScreen(authFetch: (path: string, init?: RequestInit) => Promise<Response>) {
+  return render(
+    <LocaleProvider>
+      <VisitDraftScreen authFetch={authFetch} appointmentId="appt-1" delayMs={50} />
+    </LocaleProvider>,
+  );
+}
+
+const stateOf = () => screen.getByTestId("save-state").getAttribute("data-state");
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+afterEach(cleanup);
+
+describe("the autosave indicator", () => {
+  test("says unsaved while typing, then saved once the server confirms", async () => {
+    const authFetch = vi.fn(async (_path: string, init?: RequestInit) => {
+      if (init?.method === "POST") return jsonResponse(DRAFT, 201);
+      return jsonResponse({ ...DRAFT, revision: 1, diagnosis: "sinusitis" });
+    });
+
+    renderScreen(authFetch);
+    await screen.findByLabelText(/Diagnosis|التشخيص/);
+
+    // Typed key by key, which is what the debounce actually sees. A single change event would not
+    // exercise the timer being reset on every keystroke.
+    await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "sinusitis");
+    expect(stateOf()).toBe("unsaved");
+
+    await waitFor(() => expect(stateOf()).toBe("saved"));
+  });
+
+  test("a failed save never says saved, and the text stays on the device", async () => {
+    // The failure mode Q4 names: an indicator that reassures while the text exists nowhere but here.
+    const authFetch = vi.fn(async (_path: string, init?: RequestInit) => {
+      if (init?.method === "POST") return jsonResponse(DRAFT, 201);
+      return jsonResponse({ code: "INTERNAL", params: {} }, 500);
+    });
+
+    renderScreen(authFetch);
+    await screen.findByLabelText(/Diagnosis|التشخيص/);
+    await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "sinusitis");
+
+    await waitFor(() => expect(stateOf()).toBe("failed"));
+    expect(stateOf()).not.toBe("saved");
+    expect(recall("visit-1")?.text.diagnosis).toBe("sinusitis");
+  });
+
+  test("a stale save is shown as stale, not as a generic failure", async () => {
+    // Q7 reaching the screen: the doctor must be told someone else saved, because reloading is the
+    // action, and retrying is not.
+    const authFetch = vi.fn(async (_path: string, init?: RequestInit) => {
+      if (init?.method === "POST") return jsonResponse(DRAFT, 201);
+      return jsonResponse({ code: "STALE_REVISION", params: { revision: 4 } }, 409);
+    });
+
+    renderScreen(authFetch);
+    await screen.findByLabelText(/Diagnosis|التشخيص/);
+    await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "x");
+
+    await waitFor(() => expect(stateOf()).toBe("stale"));
+  });
+
+  test("text that never reached the server is restored and announced", async () => {
+    // Simulates the kill: local copy at the server's current revision, server text empty.
+    window.localStorage.setItem(
+      "clinic-os.visit-draft.visit-1",
+      JSON.stringify({
+        visitId: "visit-1",
+        revision: 0,
+        text: { diagnosis: "TYPED-BEFORE-CRASH" },
+        savedAt: "2026-09-07T10:00:00.000Z",
+      }),
+    );
+
+    const authFetch = vi.fn(async () => jsonResponse(DRAFT, 201));
+    renderScreen(authFetch);
+
+    await screen.findByTestId("recovered");
+    // The field carries the recovered text, and the state says unsaved -- never "saved", because
+    // the server has never seen it.
+    expect(screen.getByDisplayValue("TYPED-BEFORE-CRASH")).toBeTruthy();
+    expect(stateOf()).toBe("unsaved");
+  });
+});

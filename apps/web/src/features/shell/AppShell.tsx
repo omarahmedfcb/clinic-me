@@ -9,6 +9,7 @@ import { SupportLink } from "./SupportLink.tsx";
 import { QueuePage } from "../queue/QueuePage.tsx";
 import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
 import { PatientsPage } from "../patients/PatientsPage.tsx";
+import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
 import { ServicesPage } from "../services/ServicesPage.tsx";
@@ -57,7 +58,7 @@ function useCurrentPath(): [string, (path: string) => void] {
 export function AppShell() {
   const { t } = useLocale();
   const [path, navigate] = useCurrentPath();
-  const { me, logout, switchTenant } = useSession();
+  const { me, logout, switchTenant, authFetch } = useSession();
 
   /**
    * The first route with a parameter, which is what the note above anticipated: *"when a second and
@@ -70,6 +71,8 @@ export function AppShell() {
    * asked again rather than absorbed again.
    */
   const patientId = /^\/patients\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
+  // The visit screen is appointment-scoped, like every other clinical route.
+  const visitAppointmentId = /^\/visits\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
 
@@ -227,6 +230,8 @@ export function AppShell() {
             <DoctorsPage />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
+          ) : visitAppointmentId !== null ? (
+            <VisitDraftScreen authFetch={authFetch} appointmentId={visitAppointmentId} />
           ) : patientId !== null ? (
             <PatientDetailPage patientId={patientId} onBack={() => navigate("/patients")} />
           ) : (
