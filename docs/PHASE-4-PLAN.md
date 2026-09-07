@@ -51,13 +51,45 @@ Both are prerequisites, which is why PR 1 is a migration.
 ## 2. The order, and why this one
 
 Ten pull requests. The shape is the workflow `CLAUDE.md` already mandates — schema, then backend
-with tests, then endpoints, then screens — applied to a phase whose backend is entirely absent.
+with tests, then endpoints, then screens — applied to a phase whose backend is entirely absent, with
+**one deliberate exception** recorded below.
 
 **Backend first is not a preference here, it is arithmetic.** The founder reviews frontend with his
 eyes and has ten to fifteen hours a week. Seven of these ten PRs need no review time at all beyond
 reading a diff, because a test proves them. Putting a screen early would spend the scarce resource
 on a screen whose backend could still move underneath it — which is how the schedule editor, the day
 view and the visit history each got reviewed against a build that no longer matched.
+
+That argument is sound and it is not the whole picture, which is what the exception is about.
+
+### The order
+
+**1 → 2 → 7 → 3 → 4 → 5 → 6 → 8 → 9 → 10.** Amended by the founder on 2026-09-07; the PRs keep their
+original numbers so that nothing already written about them has to be renumbered.
+
+The change is that **PR 7, the visit screen, moves up to third** — immediately after the draft write
+path, and ahead of four backend PRs that were originally in front of it.
+
+**His reason, recorded because it overturns the ordering principle in the section above.** Autosave
+with compare-and-set is not a backend feature with a screen attached later. It is a **client/server
+contract**, and the client half is the half that discovers whether the contract is right — what the
+server should send when a save is refused, what the indicator can honestly claim, how a resumed
+draft announces itself. Building four more backend PRs on top of a contract no client has exercised
+means either they are right, or four PRs are built on a shape that has to change.
+
+That is a sharper argument than "backend first concentrates review time", and it wins where the two
+disagree. Backend-first still holds everywhere else in this plan, because nothing else here is a
+contract in that sense — a queue field, an append-only trigger and a prescription table are all
+things a test can settle completely.
+
+Two consequences, both his:
+
+- **PR 7 ships without the completion button.** Writing and saving a visit is the contract being
+  tested; finishing one is Q6, and Q6 arrives in PR 4. A screen that can autosave but not complete
+  is a coherent thing to review, and it keeps the two decisions separable.
+- **PR 3 lands before any real doctor touches a draft.** Draft privacy is not deferred by moving the
+  screen up — it stays ahead of use, which is the constraint that actually matters. The screen
+  reaching `develop` is not the same as a clinic using it.
 
 ### Estimates
 
@@ -168,17 +200,27 @@ Small and self-contained, so it slots wherever review capacity allows.
 
 **Delivers Q8, and Q9's data half. 2 days.**
 
-`prescription_items` has existed since Phase 1 and nothing writes it. Free text with autocomplete
-drawn from this clinic's own history — which is a tenant-scoped query, and therefore goes through
-the tenant extension like everything else.
+`prescription_items` has existed since Phase 1 and nothing writes it. **Free text only.**
+
+**Autocomplete is deferred** — ruled by the founder on 2026-09-07. Q8's ruling is "free text with
+autocomplete from this clinic's own history", and the free-text half is what ships here.
+
+The reason is that autocomplete is a matching rule, and **there is nothing yet to match against.**
+Every design for it would be tuned on invented data, which this project has already paid for once:
+`docs/SCHEMA-DECISIONS.md` D19 records a similarity threshold of 0.7 chosen against synthetic
+patient names, with trigram indexes that turned out to be unused. Deferring until the pilot has
+produced real prescriptions means the rule is designed against the medication names Egyptian
+outpatient clinics actually write, in the mixture of Arabic and Latin they actually write them in.
+
+This does not weaken Q8. The doctor can type any prescription from the first day; what is missing is
+the convenience of not retyping a common one, and that convenience is worth less than getting the
+matching right.
 
 **Guard: a prescription sentinel in `clinical-leak-guard`.** Prescription items are clinical content
 under `CLAUDE.md`, and the sweep currently has no sentinel that would notice one reaching reception.
 
-**Flag:** autocomplete "from this clinic's own history" is a search over free text the founder has
-ruled must never be normalised. The Arabic normalisation built for patient-name search **must not**
-be reused here. Worth confirming the intended matching before I build it, since getting it wrong is
-a data-shape decision rather than a code one.
+**Standing constraint for whenever autocomplete is built:** the Arabic normalisation written for
+patient-name search must not be reused. Clinical free text is stored and searched byte-identical.
 
 ---
 
@@ -231,19 +273,34 @@ reconstruct it from somewhere else.
 
 ### PR 10 — one screen on a real iPhone
 
-**Delivers Q16. 0.5 days, and it is yours to schedule.**
+**Delivers Q16. 0.5 days. Confirmed in scope by the founder on 2026-09-07.**
 
 `dev:https` already exists (commit `57ff421`), so the enabling work is done. This needs the device
-and a screen worth testing, which is why it is last. §8 of `PHASE-4.md` records that WebKit is not a
-Phase 4 deliverable by default — if that still holds, this PR does not exist and Q16 closes as a
-recorded decision instead.
+and a screen worth testing, which is why it is last rather than optional.
+
+**It is not dropped, and the reason is the pilot.** §8 of `PHASE-4.md` records WebKit as not a Phase
+4 deliverable by default, and the founder's ruling here is that the default does not apply: the
+pilot doctor is likely to be on a phone, so a screen that has never been rendered on WebKit is a
+screen nobody has checked in the place it will actually be used. Half a day against that is not a
+trade worth making.
+
+Q16 therefore closes by being **done**, not by being decided away.
 
 ---
 
 ## 3. Orderings I considered and rejected
 
-**Schema, then all screens, then backend.** Rejected outright. It inverts the project's stated
-workflow and spends review time on screens whose backend can still move.
+**Kept here after being overruled: putting PR 7 last among the backend work.** This was the original
+proposal, and the founder moved the visit screen to third on 2026-09-07. The argument for it is in
+§2 and is better than the one it replaced; it is recorded here rather than deleted so the next
+reader can see that the ordering principle has a known exception and why, instead of re-deriving it.
+
+What the original got wrong was treating the screen as *presentation of* the draft write path. It is
+not — it is the other end of a contract, and a contract with one end built is one end of a guess.
+
+**Schema, then all screens, then backend.** Rejected outright, and the amendment above does not
+reopen it. Moving one screen up to exercise a contract is not the same as moving every screen ahead
+of the work it displays. PRs 8 and 9 stay behind their backends, which are settled by tests.
 
 **One "drafts" PR covering PRs 2, 3 and 4.** Rejected. It is the natural unit conceptually — create,
 own, finish — and it would be roughly 1,500 lines with four guards, which is not one reviewable step.
@@ -269,12 +326,18 @@ cheapest before there are rows.
 
 ## 4. Open questions, flagged rather than absorbed
 
-1. **Q6's completion trigger** — `PHASE-4.md` marks it as the ruling most wanting a sanity check, and
-   PR 4 is where reversing it stops being cheap.
-2. **Prescription autocomplete matching** (PR 6) — must not reuse the patient-name normalisation, per
-   the standing rule that clinical text is stored and searched byte-identical. What it *should* use
-   is undecided.
-3. **Q16 / WebKit** — a decision, not a task. If it stays out of scope by default, PR 10 does not
-   exist.
+1. **Q6's completion trigger — still open.** `PHASE-4.md` marks it as the ruling most wanting a
+   sanity check, and PR 4 is where reversing it stops being cheap. The reordering makes this
+   slightly more urgent, not less: PR 7 now ships a visit screen *without* a completion button
+   precisely so that Q6 stays movable while a real screen exists to think about it against.
+2. **Prescription autocomplete matching — closed as `deferred`, not ruled.** The founder deferred it
+   on 2026-09-07 until the pilot has produced real prescription data. **The question is not
+   answered**, and the distinction matters: nothing here decides what the matching rule should be,
+   so whoever picks it up starts from an open question rather than from a ruling they might mistake
+   for settled. PR 6 ships free text. See PR 6 for the reasoning and for the standing constraint on
+   normalisation.
+3. **Q16 / WebKit — closed. In scope, as PR 10.** Ruled by the founder on 2026-09-07: the pilot
+   doctor is likely on a phone, so `PHASE-4.md` §8's default does not apply. Q16 closes by being
+   done.
 4. **`prisma/sql/` next free number is 22.** `PHASE-4.md` §5 says the same, checked against every
-   branch. Now that all 58 merged branches are deleted, 22 is unambiguous.
+   branch. Now that all merged branches are deleted, 22 is unambiguous.
