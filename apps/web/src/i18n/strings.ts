@@ -508,6 +508,7 @@ const AR = {
   // The four moves. Verbs, because each one is a button a receptionist presses.
   "queue.action.checkIn": "سجّل الوصول",
   "queue.action.start": "ابدأ الكشف",
+  "queue.action.openVisit": "افتح الكشف",
   "queue.action.complete": "أنهِ الكشف",
   "queue.action.noShow": "لم يحضر",
   "queue.action.working": "جارٍ…",
@@ -953,6 +954,7 @@ const EN: Partial<Record<TranslationKey, string>> = {
 
   "queue.action.checkIn": "Check in",
   "queue.action.start": "Start consultation",
+  "queue.action.openVisit": "Open the record",
   "queue.action.complete": "Complete",
   "queue.action.noShow": "No-show",
   "queue.action.working": "Working…",
