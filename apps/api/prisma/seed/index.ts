@@ -11,6 +11,7 @@ import {
 
 import { seedClinical } from "./seed-clinical.ts";
 import { seedStaff } from "./seed-staff.ts";
+import { RESEED_INSTRUCTIONS } from "./reseed-instructions.ts";
 
 /**
  * Development seed. `npm run seed`.
@@ -34,10 +35,10 @@ import { seedStaff } from "./seed-staff.ts";
  *
  * So "idempotent" here means: if the seed has already run, do nothing and say so. It does not mean
  * "wipe and start over", because wiping is structurally impossible. To genuinely re-seed, discard
- * the database:
- *
- *     docker compose down -v && docker compose up -d
- *     cd apps/api && npx prisma migrate deploy && npm run seed
+ * the database — the recipe is `RESEED_INSTRUCTIONS` in `./reseed-instructions.ts`, and it is
+ * deliberately **not** repeated here. It was, until 2026-09-07, and the copy in this comment and
+ * the copy in the printed string were both missing the same step, which is what two copies are
+ * for. `seed-reseed-instructions.spec.ts` now fails the build if a second copy reappears.
  *
  * ── Why it goes through withTenant() ─────────────────────────────────────────────────────────
  * Because there is no other way in, and that is the point. The tenant-scoping extension throws
@@ -68,8 +69,7 @@ async function main(): Promise<void> {
       "\nThis seed is re-runnable but not re-seedable: seeded tenants own append-only audit_logs\n" +
         "rows referencing them with ON DELETE RESTRICT, so they cannot be deleted. To start over,\n" +
         "discard the database volume:\n\n" +
-        "    docker compose down -v && docker compose up -d\n" +
-        "    cd apps/api && npx prisma migrate deploy && npm run seed\n",
+        `${RESEED_INSTRUCTIONS}\n`,
     );
     return;
   }
