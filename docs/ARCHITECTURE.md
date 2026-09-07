@@ -186,7 +186,9 @@ Queue timestamps live on the same row:
 
 ### Clinical
 
-**visits** — `id, tenant_id, patient_id, doctor_id, appointment_id, complaint, medical_history, examination, diagnosis, treatment_plan, doctor_notes, follow_up_date NULL, follow_up_interval_days NULL, status (draft|completed), completed_at, vitals JSONB NULL, created_by`
+**visits** — `id, tenant_id, patient_id, doctor_id, appointment_id, complaint, medical_history, examination, diagnosis, treatment_plan, doctor_notes, follow_up_date NULL, follow_up_interval_days NULL, status (draft|completed), completed_at, revision, vitals JSONB NULL, created_by`
+`UNIQUE (appointment_id) WHERE status = 'COMPLETED'` — partial, so several drafts may coexist and only one may finish. See §4's relationship notes.
+`revision` is the compare-and-set counter for concurrent edits (`PHASE-4.md` Q7), not a timestamp.
 
 **visit_revisions** — append-only
 `id, tenant_id, visit_id, changed_fields JSONB, previous_values JSONB, actor_user_id, reason, created_at`
@@ -294,7 +296,7 @@ tenants ─┬─< memberships >─ users
          ├─< services
          ├─< contacts ──< patients
          └─< patients ─┬─< appointments ─┬─< appointment_events
-                       │                 ├─── visits ─┬─< visit_revisions
+                       │                 ├─< visits ───┬─< visit_revisions
                        │                 │            └─< prescriptions ──< prescription_items
                        │                 └─── payments ──< payment_adjustments
                        └─< consents
@@ -302,7 +304,21 @@ tenants ─┬─< memberships >─ users
 
 **Cardinality notes:**
 - `contacts 1:N patients` — one WhatsApp number, many patient files.
-- `appointments 1:0..1 visits` — a walk-in still creates an appointment row (source = `walkin`), so every visit has an appointment. This keeps the queue model uniform.
+- `appointments 1:0..N visits`, of which **at most one may be `COMPLETED`** — a walk-in still creates an appointment row (source = `walkin`), so every visit has an appointment. This keeps the queue model uniform.
+
+  **Corrected 2026-09-07. This line read `appointments 1:0..1 visits`, and that was wrong twice.**
+  It was never enforced — checked on 2026-09-02, `visits` carried no unique index on
+  `appointment_id` at all — and after `PHASE-4.md` Q15 it is not the relationship we want. A
+  transfer gives the receiving doctor their own empty draft while the originating doctor's draft
+  still exists, so several `DRAFT` rows against one appointment is the ordinary case rather than an
+  edge one. What must never happen is two *finished* clinical records for one visit.
+
+  The distinction is now carried by a partial unique index on `(appointment_id) WHERE status =
+  'COMPLETED'` — `20260907120000_visit_revision_and_completed_index`, mirrored at
+  `prisma/sql/22-visit-revision-and-completed-index.sql`, proven at the database in
+  `sql-guarantees.integration.spec.ts`. A plain unique constraint would have satisfied the old
+  sentence and forbidden the drafts, which is why the correction is to the *relationship* and not
+  only to its enforcement.
 - `visits 1:0..N prescriptions` — a visit may produce more than one prescription.
 
 ---
