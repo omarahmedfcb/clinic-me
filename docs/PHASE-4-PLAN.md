@@ -98,6 +98,10 @@ hours a week, **one day here is roughly half a calendar week.** Total is 18–21
 calendar figure for the whole phase is **nine to twelve weeks**, and the estimate least worth
 trusting is PR 7.
 
+**Every PR body records its start and end time, and the elapsed figure.** The estimates above are
+guesses; recording what each one actually took turns the remaining ones into arithmetic on evidence.
+A guess that is never checked against a clock stays a guess for the whole phase.
+
 ---
 
 ### PR 1 — the migration Q2 and Q7 depend on
@@ -200,27 +204,20 @@ Small and self-contained, so it slots wherever review capacity allows.
 
 **Delivers Q8, and Q9's data half. 2 days.**
 
-`prescription_items` has existed since Phase 1 and nothing writes it. **Free text only.**
+`prescription_items` has existed since Phase 1 and nothing writes it. Free text **with autocomplete
+from this clinic's own history**, as Q8 rules — a tenant-scoped query, through the tenant extension.
 
-**Autocomplete is deferred** — ruled by the founder on 2026-09-07. Q8's ruling is "free text with
-autocomplete from this clinic's own history", and the free-text half is what ships here.
-
-The reason is that autocomplete is a matching rule, and **there is nothing yet to match against.**
-Every design for it would be tuned on invented data, which this project has already paid for once:
-`docs/SCHEMA-DECISIONS.md` D19 records a similarity threshold of 0.7 chosen against synthetic
-patient names, with trigram indexes that turned out to be unused. Deferring until the pilot has
-produced real prescriptions means the rule is designed against the medication names Egyptian
-outpatient clinics actually write, in the mixture of Arabic and Latin they actually write them in.
-
-This does not weaken Q8. The doctor can type any prescription from the first day; what is missing is
-the convenience of not retyping a common one, and that convenience is worth less than getting the
-matching right.
+Scope confirmed unchanged 2026-09-07. Autocomplete was briefly deferred earlier the same day; the
+deferral is withdrawn and it ships with PR 6.
 
 **Guard: a prescription sentinel in `clinical-leak-guard`.** Prescription items are clinical content
 under `CLAUDE.md`, and the sweep currently has no sentinel that would notice one reaching reception.
 
-**Standing constraint for whenever autocomplete is built:** the Arabic normalisation written for
-patient-name search must not be reused. Clinical free text is stored and searched byte-identical.
+**Constraint:** the Arabic normalisation written for patient-name search must not be reused.
+Clinical free text is stored and searched byte-identical.
+
+**Open, and it decides the shape:** what the matching rule should be. D19 records a 0.7 threshold
+tuned on synthetic names with trigram indexes that turned out unused. Flagged before building.
 
 ---
 
@@ -330,12 +327,8 @@ cheapest before there are rows.
    sanity check, and PR 4 is where reversing it stops being cheap. The reordering makes this
    slightly more urgent, not less: PR 7 now ships a visit screen *without* a completion button
    precisely so that Q6 stays movable while a real screen exists to think about it against.
-2. **Prescription autocomplete matching — closed as `deferred`, not ruled.** The founder deferred it
-   on 2026-09-07 until the pilot has produced real prescription data. **The question is not
-   answered**, and the distinction matters: nothing here decides what the matching rule should be,
-   so whoever picks it up starts from an open question rather than from a ruling they might mistake
-   for settled. PR 6 ships free text. See PR 6 for the reasoning and for the standing constraint on
-   normalisation.
+2. **Prescription autocomplete matching — open, and in scope for PR 6.** The rule itself is
+   undecided; the feature is not deferred. Must not reuse the patient-name normalisation.
 3. **Q16 / WebKit — closed. In scope, as PR 10.** Ruled by the founder on 2026-09-07: the pilot
    doctor is likely on a phone, so `PHASE-4.md` §8's default does not apply. Q16 closes by being
    done.

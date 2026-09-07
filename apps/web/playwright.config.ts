@@ -51,7 +51,7 @@ export default defineConfig({
 
   webServer: {
     // Builds, then serves what it just built.
-    command: "npm run preview:fresh",
+    command: "npm run smoke:serve",
     url: "http://localhost:4173",
     // Never reuse: an already-running preview is very likely serving an older bundle, which is the
     // failure this whole file exists to detect.

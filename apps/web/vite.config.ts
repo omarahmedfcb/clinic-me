@@ -62,7 +62,15 @@ const API_PROXY = {
   },
 };
 
+// Stamped into the bundle so the login footer can say which commit is being reviewed.
+// Empty defaults mean an ordinary `npm run dev` shows nothing rather than a lie.
+const BUILD_STAMP = {
+  "import.meta.env.VITE_BUILD_COMMIT": JSON.stringify(process.env["VITE_BUILD_COMMIT"] ?? ""),
+  "import.meta.env.VITE_BUILD_TIME": JSON.stringify(process.env["VITE_BUILD_TIME"] ?? ""),
+};
+
 export default defineConfig({
+  define: BUILD_STAMP,
   /**
    * Source maps in the production build.
    *

@@ -52,7 +52,7 @@ be older than the code it is supposed to represent, and each one needs closing s
 
 | | |
 |---|---|
-| **Frontend** | **Closed.** `npm run preview:fresh` builds and then serves what it just built, and `preview` and `review` are aliases of it. **No npm script in `apps/web` can serve a build it did not just make.** `docs/SETUP.md` had warned "use this, not `npm run preview`" since the second occurrence and the warning did not hold, because the command it warned about still worked — a convention rather than a guardrail |
+| **Frontend** | **Closed.** **Superseded 2026-09-07 by `npm run preview` at the repository root**, which is now the only review build. At the time this was closed by making every `apps/web` serve-script build first. `docs/SETUP.md` had warned "use this, not `npm run preview`" since the second occurrence and the warning did not hold, because the command it warned about still worked — a convention rather than a guardrail |
 | **API** | **Was still open, and is what broke today.** `npm start` is `node dist/main.js`, which runs whatever was last compiled. Now `npm run start:fresh` builds first, and `docs/SETUP.md`'s review-stack recipe uses it |
 | **The review database** | **Not automatic, and worth knowing.** Nothing migrates `clinic_os_review`; the test suite migrates `clinic_os_test`. It was found two migrations behind and predating `patient_transfers` entirely, which would have made every transfer screen fail at the database while looking like a frontend bug |
 
