@@ -120,12 +120,16 @@ export const REFUSAL_CODES = [
   "VISIT_MISMATCH",
   // ---- transfers -------------------------------------------------------------------------
   "ALREADY_OPEN",
+  // One code for every way a transfer request is no longer answerable, with `status` saying which:
+  // ACCEPTED and REJECTED were answered by a person, LAPSED closed itself when the appointment
+  // ended. Ruled 2026-09-07, folding in the former NO_LONGER_OPEN.
+  //
+  // The two codes asked the reader for the same next action -- look at the request again, it is
+  // settled -- and by the ruling that governs NOT_FOUND's `resource` param, only a sentence that
+  // asks for something *different* earns its own code. The distinction they carried is not lost:
+  // it was already in `params.status` on both branches before this merge, and the client renders
+  // it, so the sentence still says whether the answer was yes, no, or nobody's.
   "ALREADY_DECIDED",
-  // The request closed itself when the appointment ended, rather than being answered by a person.
-  // Kept distinct from ALREADY_DECIDED rather than folded into it with a `status` param: the two
-  // carry different facts about why nothing can be done, and both were already asserted by name.
-  // Flagged for a ruling -- see the migration report.
-  "NO_LONGER_OPEN",
   "SAME_DOCTOR",
   // ---- clinic management -----------------------------------------------------------------
   "ALREADY_A_DOCTOR",

@@ -171,13 +171,49 @@ describe("schedules: own scoping and cross-tenant 404", () => {
     });
 
     /** Closing the clinic is an admin act; a doctor may only close their own diary. */
-    it("cannot create a clinic-wide exception", async () => {
+    /**
+     * **403, not 404 — ruled 2026-09-07.** The one place in this controller where a refusal is
+     * allowed to be a 403, and the reason it does not undermine the file's cross-tenant rule.
+     *
+     * Every other refusal here is about a *record*: a doctor id that belongs to a colleague or to
+     * another clinic. Those must be indistinguishable from an id that never existed, because a 403
+     * would confirm the row is real. This request names no record — `doctorId: null` is a
+     * clinic-wide closure — and the refusal is decided from the caller's own role before anything
+     * is read. It confirms only the caller's permission level, which they already hold.
+     *
+     * The 404 it used to return said "the thing you are creating does not exist", which is not a
+     * sentence anybody could act on. The code carries the action instead: ask an admin.
+     */
+    it("cannot create a clinic-wide exception, and is told why rather than shown a 404", async () => {
       const response = await fetch(`${baseUrl}/doctors/${clinicA.doctorId}/schedule/exceptions`, {
         method: "POST",
         headers: { authorization: `Bearer ${doctorToken}`, "content-type": "application/json" },
         body: JSON.stringify({ doctorId: null, date: "2026-09-10", type: "HOLIDAY" }),
       });
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(403);
+      expect(await response.clone().json()).toMatchObject({ code: "SCOPE_TOO_NARROW" });
+    });
+
+    /**
+     * The half of the ruling that is easy to lose: widening one refusal to 403 must not widen the
+     * neighbouring one. A doctor reaching for a *colleague's* diary still gets the same 404 as a
+     * doctor id that never existed, byte for byte.
+     */
+    it("still cannot tell a colleague's diary from one that never existed", async () => {
+      const colleague = await fetch(`${baseUrl}/doctors/${colleagueDoctorId}/schedule/exceptions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${doctorToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ doctorId: colleagueDoctorId, date: "2026-09-10", type: "HOLIDAY" }),
+      });
+      const nonexistent = await fetch(`${baseUrl}/doctors/${NEVER_EXISTED}/schedule/exceptions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${doctorToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ doctorId: NEVER_EXISTED, date: "2026-09-10", type: "HOLIDAY" }),
+      });
+
+      expect(colleague.status).toBe(404);
+      expect(nonexistent.status).toBe(404);
+      expect(await colleague.text()).toBe(await nonexistent.text());
     });
   });
 

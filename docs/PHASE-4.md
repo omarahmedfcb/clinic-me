@@ -1,6 +1,7 @@
 # Phase 4 — the visit screen, prescriptions, and attachments
 
-**Nothing here is built.** Scope and rulings, for review before the first line.
+**Scope and rulings. Nothing here records what is built** — status is read from `gh pr list` and
+`git log`, never from this document.
 
 Eighteen questions.
 

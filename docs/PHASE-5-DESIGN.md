@@ -10,7 +10,7 @@ session that only sees the conclusion.
 `gh pr list` and `git log`, per `CLAUDE.md`. What is recorded here is decisions, open questions and
 their arguments, which do not go stale when a branch merges.
 
-**The design is ruled; nothing in it is built.** All seven decisions were ruled by the founder on
+**The design is ruled.** All seven decisions were ruled by the founder on
 2026-09-03 and are recorded in section 7. Two of them were raised as questions in `docs/PHASE-4.md`
 and their rulings are written there as well as here: **Q19** (payment can arrive before the invoice
 exists) and **Q20** (`startConsultation` sends a WhatsApp message).

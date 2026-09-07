@@ -17,7 +17,7 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
@@ -62,9 +62,9 @@ export class TransfersController {
         throw new NotFoundException(body);
       case "ALREADY_OPEN":
       case "ALREADY_DECIDED":
-      case "NO_LONGER_OPEN":
         // Conflicts with the world's current state, not malformed requests. The screen that sent
-        // this was simply out of date, and the message says so in a sentence.
+        // this was simply out of date, and the message says so in a sentence. ALREADY_DECIDED
+        // covers the lapsed case too since the 2026-09-07 merge; `params.status` says which.
         throw new ConflictException(body);
       case "REASON_REQUIRED":
       case "SAME_DOCTOR":

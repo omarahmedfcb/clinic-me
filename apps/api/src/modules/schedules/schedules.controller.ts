@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, ForbiddenException, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -21,6 +21,11 @@ import {
  * *service* decides whether this particular doctor is theirs. When it is not, the answer is 404,
  * identical to a doctor who does not exist. That is not politeness: producing a 403 would mean
  * having read a row the caller may not see, and would confirm which doctor ids are real.
+ *
+ * **`SCOPE_TOO_NARROW` is the one 403 here, and it does not weaken that rule.** It is decided from
+ * the caller's role alone, on a request that names no record at all — a clinic-wide closure, which
+ * is an admin act. Nothing about a row's existence is revealed by it. The reasoning is at
+ * `postException`; ruled 2026-09-07.
  */
 @Controller("doctors/:doctorId/schedule")
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
@@ -57,16 +62,11 @@ export class SchedulesController {
     );
     if (result.ok) return { ok: true };
     const refused = refusal(result.code, result.params);
-    // **SCOPE_TOO_NARROW keeps its 404, and that is deliberate rather than left alone.**
-    //
-    // The code is new and more accurate -- the exception is not missing, the caller's scope is too
-    // narrow to create it -- but the *status* is unchanged. This migration was about what the wire
-    // carries, not about restating which HTTP code each refusal deserves, and 404 -> 403 is a
-    // behavioural change that `schedules-own-scope.integration.spec.ts` asserts. Whether it should
-    // be a 403 is raised in the migration report rather than decided here.
-    if (result.code === "NOT_FOUND" || result.code === "SCOPE_TOO_NARROW") {
-      throw new NotFoundException(refused);
-    }
+    // **SCOPE_TOO_NARROW is a 403 -- ruled 2026-09-07.** See the note on `postException`, which is
+    // the only path that can actually emit it; the branch is here because both share
+    // `ScheduleWriteResult`.
+    if (result.code === "SCOPE_TOO_NARROW") throw new ForbiddenException(refused);
+    if (result.code === "NOT_FOUND") throw new NotFoundException(refused);
     throw new BadRequestException(refused);
   }
 
@@ -90,10 +90,22 @@ export class SchedulesController {
     });
     if (result.ok) return { ok: true };
     const refused = refusal(result.code, result.params);
-    // SCOPE_TOO_NARROW keeps the 404 it has always returned -- see the note on the other branch.
-    if (result.code === "NOT_FOUND" || result.code === "SCOPE_TOO_NARROW") {
-      throw new NotFoundException(refused);
-    }
+    // **SCOPE_TOO_NARROW is a 403, and it is the one refusal here that may be** -- ruled
+    // 2026-09-07, replacing the 404 it returned since it was introduced.
+    //
+    // The class docstring's rule still holds for everything else: a doctor asking about a doctor
+    // who is not theirs gets 404, because a 403 would confirm the row exists. SCOPE_TOO_NARROW is
+    // outside that rule rather than an exception to it. It is emitted on exactly one condition --
+    // `doctorId === null`, a clinic-wide closure, attempted by a caller holding `own` -- and that
+    // condition is decided from the caller's own role before any row is read. There is no record
+    // whose existence a 403 could confirm, because the request never named one. What it confirms
+    // is the caller's own permission level, which they already know.
+    //
+    // 404 was actively misleading here: it told a doctor that a thing they were creating did not
+    // exist. 403 tells them the truth, which is that this act belongs to an admin -- the different
+    // next action that earned the code its own name in the first place.
+    if (result.code === "SCOPE_TOO_NARROW") throw new ForbiddenException(refused);
+    if (result.code === "NOT_FOUND") throw new NotFoundException(refused);
     throw new BadRequestException(refused);
   }
 

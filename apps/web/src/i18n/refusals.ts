@@ -46,6 +46,24 @@ const RESOURCE_KEY: Record<string, TranslationKey> = {
 };
 
 /**
+ * The ways a transfer request can already be settled.
+ *
+ * Substituted into `ALREADY_DECIDED`, which since the 2026-09-07 merge is the only code for all
+ * three — `NO_LONGER_OPEN` was folded into it. That makes this table load-bearing in a way the
+ * `resource` nouns are not: it carries the entire distinction the second code used to carry, so a
+ * status missing from here turns three different sentences into one with a hole in it.
+ *
+ * Translated rather than inserted raw for the same reason `resource` is: `LAPSED` is a wire
+ * vocabulary term, and dropping it into an Arabic sentence would put a Latin enum in front of a
+ * receptionist.
+ */
+const STATUS_KEY: Record<string, TranslationKey> = {
+  ACCEPTED: "transfer.status.ACCEPTED",
+  REJECTED: "transfer.status.REJECTED",
+  LAPSED: "transfer.status.LAPSED",
+};
+
+/**
  * Codes that describe a programming error rather than something the user did.
  *
  * Ruled: they get one generic apology, not a translated explanation of an internal edge. Rendering
@@ -80,10 +98,14 @@ export function refusalText(
  * `{name}` substitution, using the convention `strings.ts` already follows for `doctors.upcoming`
  * and `shell.support.message`.
  *
- * `resource` is special-cased: its value is a vocabulary term, not a display value, so it is
- * translated through the noun table before it is substituted. Everything else is a number, a date
- * or a status and is inserted as written — the client's status labels handle statuses separately
- * where a screen shows one.
+ * `resource` and `status` are special-cased: their values are vocabulary terms off the wire, not
+ * display values, so each is translated through its own table before substitution. Everything else
+ * is a number or a date and is inserted as written.
+ *
+ * An unknown value falls back differently for the two, on purpose. `resource` has a generic noun
+ * ("that item") that keeps its sentence grammatical. `status` has none that would be honest — a
+ * transfer state this client has never heard of is not something to paper over with a vague word,
+ * so it renders the raw term, visibly, the same way `t()` renders a missing key.
  */
 function substitute(
   template: string,
@@ -96,6 +118,10 @@ function substitute(
     if (name === "resource") {
       const nounKey = RESOURCE_KEY[String(value)];
       return nounKey === undefined ? t("resource.unknown") : t(nounKey);
+    }
+    if (name === "status") {
+      const statusKey = STATUS_KEY[String(value)];
+      return statusKey === undefined ? String(value) : t(statusKey);
     }
     return Array.isArray(value) ? value.join("، ") : String(value);
   });
