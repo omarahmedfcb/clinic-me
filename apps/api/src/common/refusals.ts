@@ -102,6 +102,8 @@ export const REFUSAL_CODES = [
   // ---- things that were not there --------------------------------------------------------
   "NOT_FOUND",
   "NO_VISIT_YET",
+  // The caller saved against a revision the row no longer has: someone else saved first (Q7).
+  "STALE_REVISION",
   "NO_CONTACT_RECORD",
   // ---- permission and care relationship --------------------------------------------------
   "NOT_A_DOCTOR",

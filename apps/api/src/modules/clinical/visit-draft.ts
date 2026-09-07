@@ -1,0 +1,144 @@
+// The visit write path: open a draft, and autosave into it under compare-and-set. Q2, Q4, Q7, Q17.
+// No completion here — finishing a visit is Q6 and arrives with PR 4.
+
+import { uuidv7 } from "uuidv7";
+import type { RefusalParams } from "../../common/refusals.ts";
+import { injected } from "../../prisma/injected.ts";
+import { withTenant } from "../../prisma/with-tenant.ts";
+import type { CallerContext } from "../appointments/appointments.service.ts";
+import { resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
+import { visitScope } from "./visit-scope.ts";
+
+export type DraftRefusal =
+  | ClinicalRefusal
+  | { code: "NOT_A_DOCTOR"; params: RefusalParams }
+  | { code: "STALE_REVISION"; params: RefusalParams };
+
+export type DraftResult<T> = { ok: true; value: T } | { ok: false; refusal: DraftRefusal };
+
+export interface VisitDraft {
+  id: string;
+  appointmentId: string;
+  revision: number;
+  complaint: string | null;
+  medicalHistory: string | null;
+  examination: string | null;
+  diagnosis: string | null;
+  treatmentPlan: string | null;
+  doctorNotes: string | null;
+  updatedAt: Date;
+  /** True when this draft already existed, so the screen can say it is resuming one (Q4). */
+  resumed: boolean;
+}
+
+const DRAFT_COLUMNS = {
+  id: true,
+  appointmentId: true,
+  revision: true,
+  complaint: true,
+  medicalHistory: true,
+  examination: true,
+  diagnosis: true,
+  treatmentPlan: true,
+  doctorNotes: true,
+  updatedAt: true,
+} as const;
+
+/** The fields a save may set. Nothing here decides status, which is Q6's alone. */
+export interface DraftPatch {
+  complaint?: string | null;
+  medicalHistory?: string | null;
+  examination?: string | null;
+  diagnosis?: string | null;
+  treatmentPlan?: string | null;
+  doctorNotes?: string | null;
+}
+
+/**
+ * Open the caller's draft for an appointment, creating one only if they have none.
+ *
+ * Idempotent per author, which is what makes Q17 work: two tabs on one visit resume the same row
+ * rather than racing to create two. A second doctor calling this gets their own draft, never this one.
+ */
+export async function openDraft(
+  caller: CallerContext,
+  appointmentId: string,
+  now: Date,
+): Promise<DraftResult<VisitDraft>> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const resolved = await resolveAccess(tx, caller, appointmentId, now);
+    if (!resolved.ok) return { ok: false as const, refusal: resolved.refusal };
+    const { access } = resolved;
+
+    if (access.callerDoctorId === null) {
+      return { ok: false as const, refusal: { code: "NOT_A_DOCTOR" as const, params: {} } };
+    }
+    if (!access.mayReadFullHistory) {
+      return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
+    }
+
+    const existing = await tx.visit.findFirst({
+      where: { appointmentId, status: "DRAFT", ...visitScope(caller) },
+      select: DRAFT_COLUMNS,
+    });
+    if (existing !== null) return { ok: true as const, value: { ...existing, resumed: true } };
+
+    const created = await tx.visit.create({
+      data: injected({
+        id: uuidv7(),
+        patientId: access.patientId,
+        doctorId: access.callerDoctorId,
+        appointmentId,
+        status: "DRAFT",
+        createdBy: caller.actor.userId,
+      }),
+      select: DRAFT_COLUMNS,
+    });
+    return { ok: true as const, value: { ...created, resumed: false } };
+  });
+}
+
+/**
+ * Save into a draft, refusing when the caller's revision is not the one on the row.
+ *
+ * Compare-and-set in a single UPDATE ... WHERE revision = expected, so the check and the write
+ * cannot be separated by another client's save. Never last-write-wins, never a lock (Q7).
+ */
+export async function saveDraft(
+  caller: CallerContext,
+  visitId: string,
+  expectedRevision: number,
+  patch: DraftPatch,
+): Promise<DraftResult<VisitDraft>> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const updated = await tx.visit.updateMany({
+      where: { id: visitId, status: "DRAFT", revision: expectedRevision, ...visitScope(caller) },
+      data: { ...patch, revision: { increment: 1 } },
+    });
+
+    if (updated.count === 0) {
+      // Either the row is not the caller's to write, or someone saved first. Distinguished by a
+      // scoped read: a draft the caller cannot see is NOT_FOUND, one they can is STALE_REVISION.
+      const current = await tx.visit.findFirst({
+        where: { id: visitId, status: "DRAFT", ...visitScope(caller) },
+        select: DRAFT_COLUMNS,
+      });
+      if (current === null) {
+        return {
+          ok: false as const,
+          refusal: { code: "NOT_FOUND" as const, params: { resource: "visit" } },
+        };
+      }
+      return {
+        ok: false as const,
+        refusal: { code: "STALE_REVISION" as const, params: { revision: current.revision } },
+      };
+    }
+
+    const saved = await tx.visit.findFirst({
+      where: { id: visitId, ...visitScope(caller) },
+      select: DRAFT_COLUMNS,
+    });
+    return { ok: true as const, value: { ...saved!, resumed: true } };
+  });
+}

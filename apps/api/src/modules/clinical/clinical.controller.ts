@@ -1,8 +1,12 @@
 import {
+  Body,
   ConflictException,
+  ForbiddenException,
   Controller,
   Get,
   NotFoundException,
+  Patch,
+  Post,
   Param,
   ParseUUIDPipe,
   Req,
@@ -11,13 +15,15 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { getAppointmentDetail } from "../appointments/appointment-detail.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { getClinicalHistory, getClinicalSummary } from "./clinical.service.ts";
 import { getAppointmentVisit } from "./visit-detail.ts";
+import { openDraft, saveDraft, type DraftRefusal } from "./visit-draft.ts";
+import { SaveVisitDraftDto } from "./visit-draft.dto.ts";
 
 /**
  * The appointment detail panel's reads — `PHASE-4.md`.
@@ -126,4 +132,53 @@ export class ClinicalController {
     if (result.refusal.code === "NOT_PRESENT") throw new ConflictException(body);
     throw new NotFoundException(body);
   }
+
+  /**
+   * Open this appointment's draft, creating one only if the caller has none.
+   *
+   * `POST` rather than `PUT` because it is not idempotent in the HTTP sense on first call, and
+   * idempotent per author thereafter — two tabs resume one row instead of racing to make two (Q17).
+   */
+  @Post("visit/draft")
+  @RequirePermission("visits.write")
+  async startDraft(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    const result = await openDraft(this.caller(request), id, new Date());
+    if (result.ok) return result.value;
+    throw draftRefusal(result.refusal);
+  }
+
+  /**
+   * Autosave into a draft under compare-and-set. Q4, Q7.
+   *
+   * The visit id is in the path rather than the appointment id: by this point the client holds a
+   * draft it was given, and several drafts may exist for one appointment (Q15).
+   */
+  @Patch("visit/draft/:visitId")
+  @RequirePermission("visits.write")
+  async patchDraft(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) _appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: SaveVisitDraftDto,
+  ) {
+    const { expectedRevision, ...patch } = body;
+    const result = await saveDraft(this.caller(request), visitId, expectedRevision, patch);
+    if (result.ok) return result.value;
+    throw draftRefusal(result.refusal);
+  }
+}
+
+/**
+ * One place deciding a draft refusal's status, so the two routes cannot disagree.
+ *
+ * `STALE_REVISION` is 409: the request is well-formed and the caller may write here, but the world
+ * moved. It carries the current revision so a client can refetch without a second round trip.
+ */
+function draftRefusal(refused: DraftRefusal) {
+  const { code } = refused;
+  const body = refusal(code, refused.params);
+  if (code === "STALE_REVISION") return new ConflictException(body);
+  if (code === "NOT_PRESENT") return new ConflictException(body);
+  if (code === "NOT_A_DOCTOR") return new ForbiddenException(body);
+  return new NotFoundException(body);
 }

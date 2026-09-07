@@ -9,6 +9,7 @@ import {
   type ClinicalRefusal,
 } from "./clinical.access.ts";
 import type { VisitDetail } from "./clinical.types.ts";
+import { visitScope } from "./visit-scope.ts";
 
 void injected;
 
@@ -163,7 +164,7 @@ export async function getAppointmentVisit(
      * Flagged rather than guessed at.
      */
     const visit = await tx.visit.findFirst({
-      where: { appointmentId },
+      where: { appointmentId, ...visitScope(caller) },
       select: VISIT_COLUMNS,
       orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
     });
