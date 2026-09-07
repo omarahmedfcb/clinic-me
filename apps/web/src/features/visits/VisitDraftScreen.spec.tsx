@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { VisitDraftScreen } from "./VisitDraftScreen.tsx";
 import { recall } from "./draft-store.ts";
@@ -36,7 +37,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function renderScreen(authFetch: (path: string, init?: RequestInit) => Promise<Response>) {
   return render(
     <LocaleProvider>
-      <VisitDraftScreen authFetch={authFetch} appointmentId="appt-1" delayMs={5} />
+      <VisitDraftScreen authFetch={authFetch} appointmentId="appt-1" delayMs={50} />
     </LocaleProvider>,
   );
 }
@@ -59,7 +60,9 @@ describe("the autosave indicator", () => {
     renderScreen(authFetch);
     await screen.findByLabelText(/Diagnosis|التشخيص/);
 
-    fireEvent.change(screen.getByLabelText(/Diagnosis|التشخيص/), { target: { value: "sinusitis" } });
+    // Typed key by key, which is what the debounce actually sees. A single change event would not
+    // exercise the timer being reset on every keystroke.
+    await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "sinusitis");
     expect(stateOf()).toBe("unsaved");
 
     await waitFor(() => expect(stateOf()).toBe("saved"));
@@ -74,7 +77,7 @@ describe("the autosave indicator", () => {
 
     renderScreen(authFetch);
     await screen.findByLabelText(/Diagnosis|التشخيص/);
-    fireEvent.change(screen.getByLabelText(/Diagnosis|التشخيص/), { target: { value: "sinusitis" } });
+    await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "sinusitis");
 
     await waitFor(() => expect(stateOf()).toBe("failed"));
     expect(stateOf()).not.toBe("saved");
@@ -91,7 +94,7 @@ describe("the autosave indicator", () => {
 
     renderScreen(authFetch);
     await screen.findByLabelText(/Diagnosis|التشخيص/);
-    fireEvent.change(screen.getByLabelText(/Diagnosis|التشخيص/), { target: { value: "x" } });
+    await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "x");
 
     await waitFor(() => expect(stateOf()).toBe("stale"));
   });
