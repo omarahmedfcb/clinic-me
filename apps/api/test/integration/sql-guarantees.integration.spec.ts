@@ -394,4 +394,176 @@ describe("SQL guarantees", () => {
       expect(updated.durationMinutes).toBe(480);
     });
   });
+
+  /**
+   * One COMPLETED visit per appointment — `PHASE-4.md` Q2 and Q15, `PHASE-4-PLAN.md` PR 1.
+   *
+   * **Here rather than in a service spec, deliberately.** The Definition of Done says this is
+   * "proven by attempting a second and being refused by the database, not by the service", and the
+   * distinction is the entire value of the constraint: a service-layer check passes unchanged on a
+   * machine where the migration was never applied. These calls go through the tenant extension but
+   * nothing else — there is no visit write path yet to route around, and when there is (PR 2), this
+   * file still asserts the floor beneath it.
+   *
+   * The pair of tests matters more than either alone. A plain `@@unique([appointmentId])` would
+   * satisfy the first and fail the second, and it is the obvious wrong implementation — which is
+   * why "several drafts are allowed" is asserted as a guarantee rather than assumed.
+   */
+  describe("one COMPLETED visit per appointment", () => {
+    async function appointmentFor(hour: string): Promise<string> {
+      const appointment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.appointment.create({
+          data: injected({
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: new Date(`2027-02-02T${hour}:00:00Z`),
+            scheduledEnd: new Date(`2027-02-02T${hour}:30:00Z`),
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          }),
+        }),
+      );
+      return appointment.id;
+    }
+
+    async function createVisit(appointmentId: string, status: "DRAFT" | "COMPLETED"): Promise<string> {
+      const visit = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.visit.create({
+          data: injected({
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            appointmentId,
+            status,
+            createdBy: fixture.userId,
+            ...(status === "COMPLETED" ? { completedAt: new Date() } : {}),
+          }),
+        }),
+      );
+      return visit.id;
+    }
+
+    /**
+     * The duplicate insert goes through `$executeRawUnsafe`, not `tx.visit.create()`.
+     *
+     * Not for convenience: Prisma reports a partial unique index as
+     * *"Unique constraint failed on the (not available)"* — it knows the write was refused and
+     * cannot name what refused it, because `@@unique` has no `WHERE` and the index is invisible to
+     * the client's model. Asserting on that message would prove only that *some* unique constraint
+     * fired, which is exactly the weaker claim this test exists to avoid making.
+     *
+     * Raw SQL surfaces Postgres's own error, which names the index. That is also what this file
+     * says it does and why: reach the database directly, so the guarantee is shown to hold
+     * independently of anything the application layer believes.
+     */
+    test("a second COMPLETED visit is refused by Postgres, and by the named index", async () => {
+      const appointmentId = await appointmentFor("09");
+      await createVisit(appointmentId, "COMPLETED");
+
+      await expect(
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+          tx.$executeRawUnsafe(
+            `INSERT INTO visits (id, tenant_id, patient_id, doctor_id, appointment_id, status, completed_at, created_by, created_at, updated_at)
+             VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'COMPLETED'::"VisitStatus", now(), $6::uuid, now(), now())`,
+            randomUUID(),
+            fixture.tenantId,
+            fixture.patientId,
+            fixture.doctorId,
+            appointmentId,
+            fixture.userId,
+          ),
+        ),
+      ).rejects.toThrow(/visits_one_completed_per_appointment/);
+    });
+
+    test("and the same refusal reaches application code through Prisma", async () => {
+      // The pairing matters. The raw test proves *what* refuses; this proves the refusal is not
+      // swallowed on the way back to the service that will have to handle it in PR 4. Prisma
+      // cannot name a partial index, so P2002 is the most this half can honestly assert -- which
+      // is why it is the second test and not the only one.
+      const appointmentId = await appointmentFor("12");
+      await createVisit(appointmentId, "COMPLETED");
+
+      await expect(createVisit(appointmentId, "COMPLETED")).rejects.toMatchObject({ code: "P2002" });
+    });
+
+    test("several DRAFTs on one appointment are allowed, which is the half a plain unique breaks", async () => {
+      // Q15: after a transfer the receiving doctor gets their own empty draft while the
+      // originating doctor's draft still exists. Two drafts against one appointment is the
+      // ordinary case, not an edge one.
+      const appointmentId = await appointmentFor("10");
+      const first = await createVisit(appointmentId, "DRAFT");
+      const second = await createVisit(appointmentId, "DRAFT");
+      const third = await createVisit(appointmentId, "DRAFT");
+
+      expect(new Set([first, second, third]).size).toBe(3);
+    });
+
+    test("a draft may be completed while other drafts on the same appointment remain", async () => {
+      // The two rules meeting: the index counts COMPLETED rows only, so finishing one draft does
+      // not require the others to be gone first. This is the state PR 2 and PR 3 will produce.
+      const appointmentId = await appointmentFor("11");
+      const toFinish = await createVisit(appointmentId, "DRAFT");
+      await createVisit(appointmentId, "DRAFT");
+
+      const finished = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.visit.update({
+          where: { id: toFinish },
+          data: { status: "COMPLETED", completedAt: new Date() },
+        }),
+      );
+      expect(finished.status).toBe("COMPLETED");
+
+      // And a second completion on that same appointment is still refused — the constraint holds
+      // against an UPDATE, not only against an INSERT. This is the case PR 4 will actually hit:
+      // completing a visit is an UPDATE of an existing draft, never an insert.
+      const other = await createVisit(appointmentId, "DRAFT");
+      await expect(
+        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+          tx.visit.update({
+            where: { id: other },
+            data: { status: "COMPLETED", completedAt: new Date() },
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "P2002" });
+    });
+  });
+
+  describe("visits.revision, the compare-and-set counter", () => {
+    test("defaults to 0 so every row has a value to compare against", async () => {
+      // Q7's mechanism needs a defined starting point on rows created before the write path
+      // exists. Asserted because a nullable or absent default would make the first save of every
+      // visit compare against undefined, which fails open rather than closed.
+      const appointment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.appointment.create({
+          data: injected({
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            serviceId: fixture.serviceId,
+            scheduledStart: new Date("2027-02-03T09:00:00Z"),
+            scheduledEnd: new Date("2027-02-03T09:30:00Z"),
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: fixture.userId,
+            updatedBy: fixture.userId,
+          }),
+        }),
+      );
+      const visit = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.visit.create({
+          data: injected({
+            patientId: fixture.patientId,
+            doctorId: fixture.doctorId,
+            appointmentId: appointment.id,
+            status: "DRAFT",
+            createdBy: fixture.userId,
+          }),
+        }),
+      );
+
+      expect(visit.revision).toBe(0);
+    });
+  });
 });
