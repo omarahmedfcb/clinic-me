@@ -90,8 +90,15 @@ than leaving a hole in the sentence.
 | Code | params | What it means | HTTP |
 |---|---|---|---|
 | `ALREADY_OPEN` | — | This patient already has a request waiting for an answer | 409 |
-| `ALREADY_DECIDED` | `status` | Answered already; the screen you acted on was out of date | 409 |
+| `ALREADY_DECIDED` | `status` | The request is settled. `status` says how: `ACCEPTED` or `REJECTED` by a person, `LAPSED` when the appointment ended under it | 409 |
 | `SAME_DOCTOR` | — | That is the doctor the patient is already with | 422 |
+
+**`ALREADY_DECIDED` is the only code a settled request returns, and `params.status` is not
+decoration.** It absorbed `NO_LONGER_OPEN` on 2026-09-07, and with it the entire distinction
+between "somebody answered before you" and "nobody could answer, because the appointment ended".
+A caller that drops the param collapses three different sentences into one vague one, which is why
+`transfer-state.spec.ts` asserts the three statuses stay distinguishable rather than only asserting
+the code.
 
 ### Clinic management
 
@@ -127,7 +134,6 @@ guessing at a surface nobody ruled on.
 
 | Code | Why it was not in the first list |
 |---|---|
-| `NO_LONGER_OPEN` | Emitted by the transfer state machine; the inventory missed it |
 | `NO_FILE_UPLOADED` | A multipart request with no file part, as opposed to `EMPTY_FILE`'s zero bytes |
 
 ### Codes removed
@@ -136,4 +142,11 @@ guessing at a surface nobody ruled on.
 |---|---|
 | `ILLEGAL` | Flattened every state-machine refusal into one. The machine's own code is forwarded now |
 | `UNKNOWN_DOCTOR`, `UNKNOWN_SERVICE`, `UNKNOWN_PATIENT`, `UNKNOWN_MEMBERSHIP` | All `NOT_FOUND` with a `resource` |
+| `NO_LONGER_OPEN` | Folded into `ALREADY_DECIDED` with `status: "LAPSED"`, ruled 2026-09-07. Both asked the reader for the same next action, and both already carried `status` — so the second code was a distinction the param was already making |
+
+### Statuses corrected
+
+| Code | Was | Is | Why |
+|---|---|---|---|
+| `SCOPE_TOO_NARROW` | 404 | **403** | Ruled 2026-09-07. The 2026-09-06 migration changed what the wire carried and deliberately left every HTTP status alone, so this table's 403 described an intent the code had not yet caught up with. It is safe to be a 403 because the refusal names no record: it fires only on a clinic-wide closure attempted by a caller holding `own`, decided from the role before any row is read. Every *other* refusal in `SchedulesController` stays 404 for the usual reason — a 403 there would confirm a doctor row exists |
 | `NOT_THE_RECEIVING_DOCTOR` | Declared in a union and never emitted. A caller who is not the receiving doctor gets `NOT_FOUND`, deliberately |
