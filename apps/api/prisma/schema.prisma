@@ -832,6 +832,11 @@ model Visit {
   followUpDate         DateTime?   @map("follow_up_date") @db.Date
   followUpIntervalDays Int?        @map("follow_up_interval_days")
   status               VisitStatus
+  /// Compare-and-set counter for concurrent edits (`PHASE-4.md` Q7). Incremented by the visit
+  /// write path; a save carrying a stale value is refused rather than overwriting. Never a
+  /// timestamp: two saves in one millisecond are indistinguishable by `updated_at`, and a clock
+  /// can move backwards.
+  revision             Int         @default(0)
   completedAt          DateTime?   @map("completed_at") @db.Timestamptz(6)
   vitals               Json?
   createdBy            String      @map("created_by") @db.Uuid
@@ -851,6 +856,17 @@ model Visit {
   followupTasks         FollowupTask[]
   attachments           Attachment[]
 
+  // A PARTIAL UNIQUE INDEX on (appointment_id) WHERE status = 'COMPLETED' exists on this table and
+  // is not expressible here -- `@@unique` has no WHERE clause. It lives in
+  // 20260907120000_visit_revision_and_completed_index, mirrored at
+  // prisma/sql/22-visit-revision-and-completed-index.sql, and is treated the same way as the
+  // append-only triggers (D5) and the GENERATED remaining_minor column (D7): created in SQL,
+  // recorded here so nobody concludes from this block that the table is unconstrained.
+  //
+  // It permits SEVERAL DRAFTS per appointment and exactly ONE COMPLETED (PHASE-4.md Q2, Q15). A
+  // plain @@unique([appointmentId]) would be wrong -- it forbids the second draft a transfer
+  // creates. ARCHITECTURE.md §4's "appointments 1:0..1 visits" describes neither the old state
+  // (nothing enforced it) nor the wanted one.
   @@index([tenantId, patientId, completedAt])
   @@index([tenantId, doctorId, status])
   @@map("visits")
