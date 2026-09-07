@@ -1779,3 +1779,66 @@ The reason it has to be written as a rule rather than left to whoever meets it: 
 ordering is what makes a cycle impossible, and *any* two transactions disagreeing about the order is
 enough to reintroduce one. Two callers each choosing their own reasonable order is the failure, and
 neither of them looks wrong in review.
+
+---
+
+## D26 — Date of birth and gender are required at intake, reversing the 21 August ruling
+
+**Ruled 2026-09-07.** They were made nullable on 21 August 2026 with the reason recorded in
+`schema.prisma`: *"a walk-in registration will not have a date of birth, and a required field here
+means staff invent one."*
+
+That prediction was wrong in a specific way, and the pilot showed how. **Reception was not inventing
+values — reception was skipping the fields.** An optional field on a busy desk is an empty field,
+and the result is a patient record that cannot answer the questions it exists to answer: no age for
+a paediatric dose, no gender for a reference range, and no way to tell one رانيا السيد from another.
+Inventing a date would at least have been visible as a suspicious birthday; skipping is invisible.
+
+So date of birth and gender are **required at intake**, along with full name (Arabic), phone, and
+nationality.
+
+**The columns stay nullable.** Requiring them in the schema would mean backfilling every patient
+already recorded without them, and the only values available are guesses — which is the falsification
+this project already refused for `appointments.quoted_price_minor`. `NULL` means "nobody recorded
+this", which is the truth about those rows.
+
+The gap between "required at intake" and "nullable in the column" is carried by a **derived
+incomplete flag**, not a stored one: a patient missing any required field is shown with a
+*"ملف ناقص"* badge, which clears when the record is completed. Derived on read, so it cannot go
+stale and no job maintains it.
+
+---
+
+## D27 — The Egyptian national ID is parsed, never trusted, and is unique per tenant when present
+
+**Ruled 2026-09-07.** A 14-digit Egyptian NID encodes century, birth date and governorate, so
+entering one can fill date of birth, gender and governorate.
+
+**It auto-fills; it does not overwrite silently.** Staff may correct any filled field, and a
+correction that disagrees with the ID shows a warning rather than being rejected. The ID is evidence,
+not authority: a mistyped digit that changes a birth year must not be able to overwrite a date
+somebody read off a passport.
+
+**Optional, and Egyptian-only.** A patient with no ID to hand is registered without one, and for a
+non-Egyptian patient the field is not shown at all — a passport number takes its place, which is what
+that patient actually carries.
+
+**Unique per tenant when present, enforced by a partial unique index** rather than by a service
+check, because two receptionists registering the same walk-in seconds apart is exactly the race a
+service-layer check loses. `NULL` is not constrained, which is why the index is partial.
+
+---
+
+## D28 — A household phone is a contact, and a child may have neither phone nor ID
+
+**Ruled 2026-09-07, extending D24's household reasoning to intake.**
+
+`contacts` already carries `UNIQUE (tenant_id, phone_e164)` and is the household. So a phone typed at
+intake may already belong to one. When it does, intake offers two honest choices — **add a new member
+to this household**, with a relationship, or **open the patient who already holds it** — and never
+silently creates a second patient on the same number.
+
+**A child has no phone and no national ID of their own.** The household phone is the parent's, and
+that is not a data-quality problem to be worked around: it is how families arrive at a clinic. The
+phone is required on the *contact*, not on each patient individually.
+

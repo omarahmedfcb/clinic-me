@@ -196,8 +196,10 @@ His ruling: *"merging a PR is the founder's action only, never inferred from int
 **Standing exception, granted 2026-09-07 — the Phase 4 plan only.** A pull request that is one of
 the numbered PRs in `docs/PHASE-4-PLAN.md` may be merged without asking, when **both** hold: CI is
 green, and every guard it adds has been proven by breaking what it guards and watching the failure.
-**PRs 7, 8 and 9 are excluded** — they carry screens, and a screen waits for the founder's eyes.
-Report each merge after the fact.
+**PRs 8 and 9 are excluded** — they carry screens, and a screen waits for the founder's eyes. PR 7 was
+excluded and has merged. **7a, 7b and 7c are covered**, by the founder's ruling of 2026-09-07: they
+carry screens too, and he reviews them on `develop` with `npm run preview` and files fixes as
+follow-ups rather than gating the merge. Report each merge after the fact.
 
 This narrows nothing about the rule above, which still governs everything else. The authorization is
 specific to a numbered, already-agreed list; a pull request that is not on that list is not covered
