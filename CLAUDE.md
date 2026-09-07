@@ -53,6 +53,21 @@ Built by a solo non-developer founder with ~10–15 hours a week, working with C
 - Commits: `feat(appointments): add slot generation`. Small and logical. Never one giant commit.
 - Branches: `main` ← `develop` ← `feature/*`
 
+**Never edit a file containing Arabic text with `sed`, `perl -i`, or any shell substitution — use the
+editor.** Ruled 2026-09-07, after a `sed` rewriting `fireEvent` calls in a spec whose matchers held
+Arabic produced `فireEvent`, three times, silently. This codebase is Arabic-first: a one-liner is
+written against how a bidirectional line *looks*, which is not how its bytes are ordered.
+
+**Comments: at most two lines per file, saying what and why.** No rejected alternatives in source —
+those go in `docs/`, three lines max per decision. Guards, and the recorded contrast from breaking
+one, are exempt and unchanged.
+
+Ruled 2026-09-07, correcting a habit rather than filling a gap: docblocks of twenty to forty lines
+rehearsing a decision's history had left several files with more prose than code. A long comment
+does not make a diff easier to review, it makes it longer — and the scarce resource here is review
+time. Reasoning worth keeping is more useful in `docs/`, where someone not already reading that file
+can find it, and where it need not be re-read every time the code beneath it changes.
+
 ## Start of every session
 
 **Run `gh pr list` and `git branch -r` before doing anything else.** Not as a formality — as the
@@ -178,12 +193,30 @@ an unmerged branch waits, a wrongly merged one is on `develop`.
 
 His ruling: *"merging a PR is the founder's action only, never inferred from intent."*
 
+**Standing exception, granted 2026-09-07 — the Phase 4 plan only.** A pull request that is one of
+the numbered PRs in `docs/PHASE-4-PLAN.md` may be merged without asking, when **both** hold: CI is
+green, and every guard it adds has been proven by breaking what it guards and watching the failure.
+**PRs 7, 8 and 9 are excluded** — they carry screens, and a screen waits for the founder's eyes.
+Report each merge after the fact.
+
+This narrows nothing about the rule above, which still governs everything else. The authorization is
+specific to a numbered, already-agreed list; a pull request that is not on that list is not covered
+by it, and neither is one whose guards were only observed passing.
+
 **In a stacked chain, never delete a branch until the whole stack has landed on `develop`.** Deleting a base branch does not retarget its child to `develop` — GitHub **closes** the child instead, and its own base then points at a branch that no longer exists. That happened on 2026-09-06: `--delete-branch` on #61 closed #62 and left it `CONFLICTING/DIRTY`. Nothing was lost, because the head branches survived, but recovering it took a replacement pull request. Merge the whole stack first, delete the branches afterwards.
 
 So when an instruction names a pull request that is already merged, or names one number and means
 another, report the discrepancy and wait. "You asked me to merge #59; #59 merged at 07:46 and #60 is
 the only one open — do you want #60 merged?" costs one exchange. It is also the same rule the
 session-start check exists for: **status is a fact, and facts get checked** before they are acted on.
+
+**Every pull request delivers a numbered phase item or fixes a named bug.** Nothing else. No
+standalone infrastructure or tooling pull request unless something is actually blocked — and then
+the pull request says what is blocked, in its first line.
+
+Ruled 2026-09-07. Of the sixteen pull requests merged after #49, eleven delivered none of Phase 4's
+eighteen questions. Each was defensible alone; together they were most of a week. Tooling that a
+blocked phase item needs is part of that item's pull request, not a separate one.
 
 **Verify by running the thing and inspecting the result — never by reading the command or trusting its exit code.** Every defect this project has found in its own documentation and tooling failed by *appearing to work*: a seed command that reported success and seeded nothing, a restore that returned zero patients and reported mostly-success, a typecheck that passed against a renamed column, a CI pipeline that had never run the seed at all, a `--dry-run` that passed on exactly the lockfile CI then rejected. Five for five. An exit code of 0 is a claim, not evidence; the evidence is the row count, the rendered page, the error you deliberately introduced and watched appear.
 

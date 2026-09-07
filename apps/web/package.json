@@ -11,11 +11,9 @@
     "dev": "vite",
     "dev:https": "vite --host",
     "build": "tsc -b && vite build",
-    "preview:fresh": "npm run build && vite preview --port 4173 --strictPort",
-    "preview": "npm run preview:fresh",
+    "smoke:serve": "npm run build && vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "smoke": "playwright test",
-    "review": "npm run preview:fresh",
     "test": "vitest run",
     "test:watch": "vitest"
   },
