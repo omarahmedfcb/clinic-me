@@ -619,6 +619,14 @@ model Patient {
   gender                String?
   dateOfBirth           DateTime?           @map("date_of_birth") @db.Date
   nationalId            String?             @map("national_id")
+  /// ISO 3166-1 alpha-2, CHECK-constrained. Required at intake (D26); NULL on rows recorded before
+  /// this column existed, which the derived "incomplete" flag surfaces rather than a backfill.
+  nationality           String?
+  /// Offered instead of nationalId when the patient is not Egyptian (D27).
+  passportNumber        String?             @map("passport_number")
+  /// Filled from the national ID when one is given, and correctable (D27).
+  governorate           String?
+  referralSource        String?             @map("referral_source")
   email                 String?
   address               String?
   emergencyContact      Json?               @map("emergency_contact")
@@ -657,6 +665,11 @@ model Patient {
   // dateOfBirth, gender, emergencyContact made nullable per founder instruction (21 Aug 2026) — a walk-in
   // registration will not have a date of birth, and a required field here means staff invent one.
   // Back-ported into ARCHITECTURE.md §4 on 2026-08-24, so the written spec no longer drifts from this.
+  // A PARTIAL UNIQUE INDEX on (tenant_id, national_id) WHERE national_id IS NOT NULL exists and is
+  // not expressible here -- `@@unique` has no WHERE. Created in
+  // 20260907160000_patient_intake_fields, mirrored at prisma/sql/23-patient-intake-fields.sql.
+  // It is the enforcement for D27: two receptionists registering the same walk-in seconds apart is
+  // the race a service-layer "does this ID exist" check loses.
   @@index([tenantId, phoneE164])
   @@index([tenantId, fullNameAr])
   // The two GIN trigram indexes on name_search_ar / name_search_latin are created in

@@ -125,13 +125,59 @@ export interface CreatePatientInput {
   fullNameEn?: string | null;
   phoneE164: string;
   secondaryPhone?: string | null;
+  /** Required at intake since D26; still typed optional because the column stays nullable. */
   gender?: string | null;
   dateOfBirth?: Date | null;
+  nationality?: string | null;
   nationalId?: string | null;
+  passportNumber?: string | null;
+  governorate?: string | null;
+  referralSource?: string | null;
   email?: string | null;
   address?: string | null;
   notes?: string | null;
   relationshipToContact: PatientRelationship;
+}
+
+/** One household, addressed by the phone that identifies it. D28. */
+export interface Household {
+  contactId: string;
+  phoneE164: string;
+  members: {
+    id: string;
+    fullNameAr: string;
+    relationshipToContact: PatientRelationship;
+    dateOfBirth: Date | null;
+  }[];
+}
+
+/**
+ * Who already answers to this phone. Intake asks before writing — D28.
+ *
+ * Returns `null` when the number is new. When it is not, the caller offers two honest choices: add
+ * a member to this household, or open the patient who already holds it. What it must never do is
+ * create a second patient on the same number without saying so.
+ */
+export async function householdByPhone(
+  ctx: CallerContext,
+  phoneE164: string,
+): Promise<Household | null> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    const contact = await tx.contact.findFirst({
+      where: { phoneE164 },
+      select: {
+        id: true,
+        phoneE164: true,
+        patients: {
+          where: { status: "ACTIVE" },
+          select: { id: true, fullNameAr: true, relationshipToContact: true, dateOfBirth: true },
+          orderBy: { createdAt: "asc" },
+        },
+      },
+    });
+    if (contact === null) return null;
+    return { contactId: contact.id, phoneE164: contact.phoneE164, members: contact.patients };
+  });
 }
 
 /**
@@ -253,7 +299,20 @@ export async function searchPatients(
                phone_e164     AS "phoneE164",
                date_of_birth  AS "dateOfBirth",
                status,
-               phone_e164 ILIKE '%' || ${query} || '%' AS phone_hit,
+               -- A national ID is exact, never fuzzy: it is copied off a card, and a near-match on
+               -- a 14-digit number is not a near-match on a person. Treated like a phone hit so it
+               -- bypasses the relative floor below (D27).
+               -- A national ID is exact, never fuzzy: it is copied off a card, and a near match on
+               -- a 14-digit number is not a near match on a person. Grouped with the phone hit so
+               -- it bypasses the relative floor below (D27).
+               --
+               -- coalesce is load-bearing. A comparison against a NULL national_id yields NULL, not
+               -- false, so OR-ing it makes phone_hit NULL -- and WHERE NOT phone_hit in the outer
+               -- query then matches nothing, emptying every name search. Four specs went red.
+               coalesce(
+                 phone_e164 ILIKE '%' || ${query} || '%' OR national_id = ${query},
+                 false
+               ) AS phone_hit,
                greatest(
                  word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')),
                  word_similarity(${latin}, coalesce(name_search_latin, ''))
@@ -263,6 +322,7 @@ export async function searchPatients(
            AND status <> 'MERGED'
            AND (
                 phone_e164 ILIKE '%' || ${query} || '%'
+             OR national_id = ${query}
              OR word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')) >= ${SIMILARITY_THRESHOLD}
              OR word_similarity(${latin}, coalesce(name_search_latin, '')) >= ${SIMILARITY_THRESHOLD}
            )
@@ -323,9 +383,25 @@ export async function createPatient(ctx: CallerContext, input: CreatePatientInpu
   const id = uuidv7();
 
   await withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    // The household, found or created, in the same transaction as the patient — D28. `contacts`
+    // carries UNIQUE (tenant_id, phone_e164), so two intakes racing on one number cannot both win.
+    const existing = await tx.contact.findFirst({
+      where: { phoneE164: input.phoneE164 },
+      select: { id: true },
+    });
+    const contactId =
+      existing?.id ??
+      (
+        await tx.contact.create({
+          data: injected({ id: uuidv7(), phoneE164: input.phoneE164 }),
+          select: { id: true },
+        })
+      ).id;
+
     await tx.patient.create({
       data: injected({
         id,
+        contactId,
         fullNameAr: input.fullNameAr,
         fullNameEn: input.fullNameEn ?? null,
         nameSearchLatin: latinSearchKey(input.fullNameAr, input.fullNameEn ?? null),
@@ -333,7 +409,11 @@ export async function createPatient(ctx: CallerContext, input: CreatePatientInpu
         secondaryPhone: input.secondaryPhone ?? null,
         gender: input.gender ?? null,
         dateOfBirth: input.dateOfBirth ?? null,
+        nationality: input.nationality ?? null,
         nationalId: input.nationalId ?? null,
+        passportNumber: input.passportNumber ?? null,
+        governorate: input.governorate ?? null,
+        referralSource: input.referralSource ?? null,
         email: input.email ?? null,
         address: input.address ?? null,
         notes: input.notes ?? null,

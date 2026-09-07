@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsEmail, IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsEmail, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 
 /**
  * Request shapes for the patients endpoints.
@@ -82,22 +82,49 @@ export class CreatePatientDto {
   @MaxLength(20)
   secondaryPhone?: string;
 
-  @IsOptional()
+  /**
+   * Required at intake since 2026-09-07 — `SCHEMA-DECISIONS.md` D26, which reverses the 21 August
+   * ruling that made this and `dateOfBirth` optional.
+   *
+   * That ruling expected staff to invent values if forced. The pilot showed the opposite: reception
+   * skipped the fields, and a skipped field is invisible where an invented birthday would at least
+   * look suspicious. The column stays nullable for rows already recorded.
+   */
   @IsIn(["MALE", "FEMALE"])
-  gender?: string;
+  gender!: string;
+
+  /** Date only, no time. Required at intake, nullable in the column — D26. */
+  @IsISO8601()
+  dateOfBirth!: string;
+
+  /** ISO 3166-1 alpha-2, matching the column's CHECK. The form defaults to EG; the column does not. */
+  @Matches(/^[A-Z]{2}$/)
+  nationality!: string;
 
   /**
-   * Date only, no time. Nullable in the schema by founder instruction (21 Aug 2026): a walk-in
-   * registration will not have a date of birth, and a required field means staff invent one.
+   * Egyptian national ID. Optional, and validated rather than merely length-checked — D27. The
+   * parse also fills date of birth, gender and governorate on the client, where a disagreement
+   * warns instead of refusing.
    */
   @IsOptional()
-  @IsISO8601()
-  dateOfBirth?: string;
+  @Matches(/^\d{14}$/)
+  nationalId?: string;
 
+  /** Offered instead of `nationalId` for a non-Egyptian patient. */
   @IsOptional()
   @IsString()
   @MaxLength(30)
-  nationalId?: string;
+  passportNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  governorate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  referralSource?: string;
 
   @IsOptional()
   @IsEmail()
@@ -186,4 +213,12 @@ export class UpdatePatientDto {
   @IsOptional()
   @IsIn(["SELF", "CHILD", "SPOUSE", "PARENT", "SIBLING", "OTHER"])
   relationshipToContact?: "SELF" | "CHILD" | "SPOUSE" | "PARENT" | "SIBLING" | "OTHER";
+}
+
+/** The phone intake is about to write, asked about before writing it. D28. */
+export class HouseholdQueryDto {
+  @IsString()
+  @MinLength(5)
+  @MaxLength(20)
+  phoneE164!: string;
 }

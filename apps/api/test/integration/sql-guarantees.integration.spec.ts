@@ -531,6 +531,49 @@ describe("SQL guarantees", () => {
     });
   });
 
+  /**
+   * One national ID per tenant — `SCHEMA-DECISIONS.md` D27, `PHASE-4-PLAN.md` PR 7a.
+   *
+   * At the database, because the race this loses at the service layer is real and ordinary: two
+   * receptionists registering the same walk-in seconds apart both read, both find nothing, both
+   * insert. A unique index has no such window.
+   */
+  describe("one national ID per tenant", () => {
+    const NID = "29001010123456";
+
+    async function createPatient(nationalId: string | null): Promise<string> {
+      const id = randomUUID();
+      await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
+        await tx.patient.create({
+          data: injected({
+            id,
+            fullNameAr: "مريض اختبار",
+            phoneE164: `+2010${String(Date.now()).slice(-8)}`,
+            nationalId,
+            relationshipToContact: "SELF",
+            status: "ACTIVE",
+          }),
+        });
+      });
+      return id;
+    }
+
+    test("a second patient with the same national ID is refused by Postgres", async () => {
+      await createPatient(NID);
+      await expect(createPatient(NID)).rejects.toMatchObject({ code: "P2002" });
+    });
+
+    test("several patients with no national ID are fine, which a plain UNIQUE would still allow", async () => {
+      // Asserted anyway: the index is partial on purpose, and a later "tidy-up" that dropped the
+      // WHERE clause would still pass the test above while breaking every child and every walk-in
+      // without a card.
+      const a = await createPatient(null);
+      const b = await createPatient(null);
+      const c = await createPatient(null);
+      expect(new Set([a, b, c]).size).toBe(3);
+    });
+  });
+
   describe("visits.revision, the compare-and-set counter", () => {
     test("defaults to 0 so every row has a value to compare against", async () => {
       // Q7's mechanism needs a defined starting point on rows created before the write path

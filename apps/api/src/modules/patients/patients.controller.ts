@@ -13,12 +13,13 @@ import {
 } from "@nestjs/common";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import {
   CreatePatientDto,
+  HouseholdQueryDto,
   ListPatientsDto,
   SearchPatientsDto,
   UpdatePatientDto,
@@ -26,6 +27,7 @@ import {
 import {
   createPatient,
   getPatient,
+  householdByPhone,
   getOutstandingBalance,
   listAppointmentHistory,
   listRecentPatients,
@@ -78,6 +80,22 @@ export class PatientsController {
       ...body,
       dateOfBirth: body.dateOfBirth === undefined ? null : new Date(body.dateOfBirth),
     });
+  }
+
+  /**
+   * Who already answers to this phone — D28. Asked by intake before it writes.
+   *
+   * `patients.read`, not `patients.write`: it answers a question about existing records, and a
+   * receptionist who may not create a patient may still need to know the number is taken.
+   *
+   * Declared before `@Get(":id")`, like `/recent`: Nest matches in declaration order, and
+   * `/patients/household` would otherwise reach `ParseUUIDPipe` and 400 on a path that exists.
+   */
+  @Get("household")
+  @RequirePermission("patients.read")
+  async household(@Req() request: AuthenticatedRequest, @Query() query: HouseholdQueryDto) {
+    const found = await householdByPhone(this.caller(request), query.phoneE164);
+    return { household: found };
   }
 
   /**
