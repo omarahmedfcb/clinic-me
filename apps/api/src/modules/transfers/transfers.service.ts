@@ -25,7 +25,6 @@ export type TransferRefusalReason =
   | "NOT_FOUND"
   | "ALREADY_OPEN"
   | "ALREADY_DECIDED"
-  | "NO_LONGER_OPEN"
   | "REASON_REQUIRED"
   | "SAME_DOCTOR";
 

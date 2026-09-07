@@ -381,7 +381,11 @@ describe("patient transfers over HTTP", () => {
 
       const attempt = await api("PATCH", `/transfers/${transferId}/accept`, toDoctorToken, {});
       expect(attempt.status).toBe(409);
-      expect(attempt.json["code"]).toBe("NO_LONGER_OPEN");
+      // One code for every settled request since 2026-09-07; `params.status` is what says the
+      // appointment ended rather than a person having answered. Asserting the code alone would
+      // pass against an implementation that had lost that distinction.
+      expect(attempt.json["code"]).toBe("ALREADY_DECIDED");
+      expect(attempt.json["params"]).toMatchObject({ status: "LAPSED" });
     });
   });
 

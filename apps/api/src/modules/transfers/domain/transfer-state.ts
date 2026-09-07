@@ -19,10 +19,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type TransferEvent = "ACCEPT" | "REJECT" | "LAPSE";
 
-export type TransferRefusal =
-  | "ALREADY_DECIDED"
-  /** The decision arrived after the appointment had already closed the request. */
-  | "NO_LONGER_OPEN";
+/**
+ * The one refusal a settled request can give. `params.status` says which way it settled —
+ * `ACCEPTED` or `REJECTED` by a person, `LAPSED` by the appointment ending underneath it.
+ *
+ * Ruled 2026-09-07: this was two codes until then, `NO_LONGER_OPEN` for the lapsed case. Both
+ * already carried `status`, and both asked the reader for the same next action, so the second code
+ * was a distinction the param was already making.
+ */
+export type TransferRefusal = "ALREADY_DECIDED";
 
 export type TransferTransition =
   | { ok: true; next: TransferStatus }
@@ -59,9 +64,11 @@ export function transition(current: TransferStatus, event: TransferEvent): Trans
   if (current !== "PENDING") {
     return {
       ok: false,
-      code: current === "LAPSED" ? "NO_LONGER_OPEN" : "ALREADY_DECIDED",
-      // `status` carries which answer it already had, which is the half of the old sentence a
-      // person actually needs: accepted or rejected, not merely "already decided".
+      code: "ALREADY_DECIDED",
+      // `status` carries which answer it already had, which is the half of the sentence a person
+      // actually needs: accepted, rejected, or lapsed — not merely "already decided". Since the
+      // 2026-09-07 merge this param is the *only* thing distinguishing the three, so a caller that
+      // drops it turns three different sentences into one vague one.
       params: { status: current },
     };
   }

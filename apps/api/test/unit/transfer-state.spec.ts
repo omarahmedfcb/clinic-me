@@ -52,21 +52,40 @@ describe("the transfer request state machine", () => {
       }
     }
 
-    test("a decided request and a lapsed one refuse with different codes", () => {
-      // A person who tries to accept a request that lapsed needs to be told the appointment ended,
-      // not that "someone already answered" -- nobody answered, which is the whole problem. The
-      // wire carries a code and params since 2026-09-06, so the distinction is asserted there
-      // rather than in the sentence that used to carry it.
+    test("one code for every settled request, with `status` carrying which", () => {
+      // Ruled 2026-09-07: `NO_LONGER_OPEN` folded into `ALREADY_DECIDED`. The distinction did not
+      // go anywhere -- it moved from the code to the param, which already carried it on both
+      // branches before the merge.
+      //
+      // A person who tries to accept a request that lapsed still needs to be told the appointment
+      // ended, not that "someone already answered" -- nobody answered, which is the whole problem.
+      // That sentence now comes from `params.status`, so this asserts the param, not just the code:
+      // a merge that dropped `status` would leave the code meaning only "too late" for all three.
       expect(transition("LAPSED", "ACCEPT")).toMatchObject({
-        code: "NO_LONGER_OPEN",
+        code: "ALREADY_DECIDED",
         params: { status: "LAPSED" },
       });
       expect(transition("REJECTED", "ACCEPT")).toMatchObject({
-        // `status` is what makes ALREADY_DECIDED say *which* answer it had. Without it the code
-        // means only "somebody got there first", which is the weaker half of the old sentence.
         code: "ALREADY_DECIDED",
         params: { status: "REJECTED" },
       });
+      expect(transition("ACCEPTED", "REJECT")).toMatchObject({
+        code: "ALREADY_DECIDED",
+        params: { status: "ACCEPTED" },
+      });
+    });
+
+    test("the three statuses produce three different sentences, not one", () => {
+      // The guard on the merge itself. Folding two codes into one is only safe while the param
+      // distinguishes them; if `status` were ever dropped or hard-coded, every settled request
+      // would read identically and this fails.
+      const settled = ["ACCEPTED", "REJECTED", "LAPSED"] as const;
+      const params = settled.map((status) => {
+        const result = transition(status, "ACCEPT");
+        expect(result.ok).toBe(false);
+        return result.ok ? null : result.params["status"];
+      });
+      expect(new Set(params).size).toBe(3);
     });
   });
 });

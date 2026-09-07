@@ -58,8 +58,13 @@ const AR = {
   "refusal.TYPE_MISMATCH": "اسم الملف أو نوعه {claimed}، لكن محتواه {detected}.",
   "refusal.VISIT_MISMATCH": "هذه الزيارة تخص مريضًا آخر.",
   "refusal.ALREADY_OPEN": "لهذا المريض طلب تحويل في انتظار الرد بالفعل.",
-  "refusal.ALREADY_DECIDED": "تمت الإجابة على هذا الطلب بالفعل — الشاشة التي عملت عليها كانت قديمة.",
-  "refusal.NO_LONGER_OPEN": "أُغلق هذا الطلب عند انتهاء الموعد.",
+  "refusal.ALREADY_DECIDED": "لم يعد بالإمكان الرد على هذا الطلب: {status}. الشاشة التي عملت عليها كانت قديمة.",
+  // The three ways a transfer request settles. Substituted into refusal.ALREADY_DECIDED, which
+  // since the 2026-09-07 merge is the only code for all three -- so these labels carry the whole
+  // distinction the second code used to carry, and a missing one leaves a hole in the sentence.
+  "transfer.status.ACCEPTED": "تم قبوله",
+  "transfer.status.REJECTED": "تم رفضه",
+  "transfer.status.LAPSED": "أُغلق عند انتهاء الموعد",
   "refusal.SAME_DOCTOR": "هذا هو الطبيب المتابع للمريض بالفعل.",
   "refusal.ALREADY_A_DOCTOR": "هذا الموظف مسجَّل كطبيب بالفعل.",
   "refusal.OVERLAPPING_TEMPLATE": "موعدان متداخلان في نفس اليوم: {windows}.",
@@ -637,8 +642,10 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "refusal.TYPE_MISMATCH": "This file is named or sent as {claimed}, but its contents are {detected}.",
   "refusal.VISIT_MISMATCH": "That visit belongs to a different patient.",
   "refusal.ALREADY_OPEN": "This patient already has a transfer request waiting for an answer.",
-  "refusal.ALREADY_DECIDED": "Someone answered this request already — the screen you acted on was out of date.",
-  "refusal.NO_LONGER_OPEN": "This request closed when the appointment ended.",
+  "refusal.ALREADY_DECIDED": "This request can no longer be answered: {status}. The screen you acted on was out of date.",
+  "transfer.status.ACCEPTED": "it was accepted",
+  "transfer.status.REJECTED": "it was rejected",
+  "transfer.status.LAPSED": "it closed when the appointment ended",
   "refusal.SAME_DOCTOR": "That is the doctor the patient is already with.",
   "refusal.ALREADY_A_DOCTOR": "That member of staff is already recorded as a doctor.",
   "refusal.OVERLAPPING_TEMPLATE": "Two windows overlap on the same day: {windows}.",
