@@ -5,6 +5,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { notificationSound } from "../notifications/sound.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { LanguageToggle } from "./LanguageToggle.tsx";
+import { BuildStamp } from "./BuildStamp.tsx";
 import { login } from "./login-api.ts";
 import { fetchMe, type CurrentUser } from "./session.tsx";
 
@@ -195,6 +196,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: Curr
             call about a broken page instead of a conversation with the person who can actually help.
           */}
           <p className="text-center text-xs text-ink-muted">{t("login.forgotPassword")}</p>
+          <BuildStamp />
         </form>
       </div>
     </main>
