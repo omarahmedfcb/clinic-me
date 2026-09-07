@@ -53,6 +53,11 @@ Built by a solo non-developer founder with ~10–15 hours a week, working with C
 - Commits: `feat(appointments): add slot generation`. Small and logical. Never one giant commit.
 - Branches: `main` ← `develop` ← `feature/*`
 
+**Never edit a file containing Arabic text with `sed`, `perl -i`, or any shell substitution — use the
+editor.** Ruled 2026-09-07, after a `sed` rewriting `fireEvent` calls in a spec whose matchers held
+Arabic produced `فireEvent`, three times, silently. This codebase is Arabic-first: a one-liner is
+written against how a bidirectional line *looks*, which is not how its bytes are ordered.
+
 **Comments: at most two lines per file, saying what and why.** No rejected alternatives in source —
 those go in `docs/`, three lines max per decision. Guards, and the recorded contrast from breaking
 one, are exempt and unchanged.

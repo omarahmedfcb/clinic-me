@@ -23,7 +23,17 @@ function refuse(what, detail) {
   process.exit(1);
 }
 
+// `--pr <n>` reviews that pull request's head instead of develop. Same gates, minus the two that
+// are about develop being current — a PR head is not expected to be, and often must not be.
+const prFlag = process.argv.indexOf("--pr");
+const prNumber = prFlag === -1 ? null : process.argv[prFlag + 1];
+if (prFlag !== -1 && (prNumber === undefined || !/^\d+$/.test(prNumber))) {
+  refuse("--pr needs a pull request number", "For example: npm run preview -- --pr 72");
+}
+
 // --- gates -------------------------------------------------------------------------------------
+// Checked before the checkout, not after: `gh pr checkout` on a dirty tree can carry uncommitted
+// work onto another branch, which is a worse outcome than the refusal.
 const dirty = run("git", ["status", "--porcelain"], { cwd: ROOT });
 if (dirty !== "") {
   refuse(
@@ -35,17 +45,25 @@ if (dirty !== "") {
 
 step("git", ["fetch", "origin", "--quiet"], { cwd: ROOT });
 
-const branch = run("git", ["branch", "--show-current"], { cwd: ROOT });
-if (branch !== "develop") {
-  refuse(`on branch '${branch}', not develop`, "This command reviews develop. `git checkout develop`.");
-}
+if (prNumber !== null) {
+  console.log(`\n  Checking out pull request #${prNumber}.\n`);
+  step("gh", ["pr", "checkout", prNumber], { cwd: ROOT, shell: true });
+} else {
+  const branch = run("git", ["branch", "--show-current"], { cwd: ROOT });
+  if (branch !== "develop") {
+    refuse(
+      `on branch '${branch}', not develop`,
+      "This command reviews develop. `git checkout develop`, or pass --pr <n> to review a\npull request's head.",
+    );
+  }
 
-const behind = run("git", ["rev-list", "--count", "HEAD..origin/develop"], { cwd: ROOT });
-if (behind !== "0") {
-  refuse(
-    `develop is ${behind} commit(s) behind origin`,
-    "This is the stale-build trap the command exists to prevent. `git pull`, then run this again.",
-  );
+  const behind = run("git", ["rev-list", "--count", "HEAD..origin/develop"], { cwd: ROOT });
+  if (behind !== "0") {
+    refuse(
+      `develop is ${behind} commit(s) behind origin`,
+      "This is the stale-build trap the command exists to prevent. `git pull`, then run this again.",
+    );
+  }
 }
 
 // --- connection strings ------------------------------------------------------------------------
@@ -134,12 +152,19 @@ if (Number(tenants) === 0) {
 // --- build -------------------------------------------------------------------------------------
 const commit = run("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT });
 const builtAt = new Date().toISOString();
+// Read after any checkout, so --pr reports the branch actually built rather than the one started on.
+const builtBranch = run("git", ["branch", "--show-current"], { cwd: ROOT });
 
 step("npm", ["run", "build"], { cwd: API, shell: true });
 step("npm", ["run", "build"], {
   cwd: WEB,
   shell: true,
-  env: { ...process.env, VITE_BUILD_COMMIT: commit, VITE_BUILD_TIME: builtAt },
+  env: {
+    ...process.env,
+    VITE_BUILD_COMMIT: commit,
+    VITE_BUILD_TIME: builtAt,
+    VITE_BUILD_BRANCH: builtBranch,
+  },
 });
 
 // --- serve -------------------------------------------------------------------------------------
@@ -180,8 +205,9 @@ setTimeout(() => {
   const rule = "─".repeat(72);
   console.log(
     `\n${rule}\n  REVIEW BUILD READY\n\n      http://localhost:${PORT_WEB}\n\n` +
+      `  branch ${builtBranch}${prNumber === null ? "" : `   (pull request #${prNumber})`}\n` +
       `  commit ${commit}   built ${builtAt}\n  database ${REVIEW_DB}   api :${PORT_API}\n\n` +
-      `  The login footer shows that commit and time. If it shows anything else you are\n` +
+      `  The login footer shows that branch and commit. If it shows anything else you are\n` +
       `  looking at a cached page -- hard-reload before giving feedback.\n\n` +
       `  Ctrl+C to stop.\n${rule}\n`,
   );

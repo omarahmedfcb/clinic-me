@@ -414,9 +414,21 @@ It **refuses** rather than warns, in two cases: a dirty working tree (the build 
 no commit, so feedback on it cannot be traced to code anyone else can check out) and a `develop`
 behind `origin` (the stale-build trap this command exists to prevent).
 
-**The login footer shows the short commit hash and the build time.** If it does not match what the
-command printed, the page is cached — hard-reload before giving feedback. That is the check that
-makes a stale review impossible to give silently rather than merely unlikely.
+**To review a pull request before it merges:**
+
+```bash
+npm run preview -- --pr 72
+```
+
+It runs `gh pr checkout` and builds that head. Same gates, minus the two about `develop` being
+current — a pull request head is not expected to be, and often must not be. The dirty-tree gate is
+checked **before** the checkout, because `gh pr checkout` on a dirty tree can carry uncommitted work
+onto another branch, which is worse than the refusal.
+
+**The login footer shows the branch, the short commit hash and the build time.** If it does not match
+what the command printed, the page is cached — hard-reload before giving feedback. That is the check
+that makes a stale review impossible to give silently rather than merely unlikely, and with `--pr`
+the branch is the part that says *which* review you are giving.
 
 It targets **`clinic_os_review`**, never `clinic_os_dev`, and creates and migrates it if needed —
 `CLAUDE.md` forbids driving a browser at the dev database, and nothing else in the project migrates

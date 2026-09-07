@@ -3,9 +3,10 @@
 
 const COMMIT = import.meta.env.VITE_BUILD_COMMIT ?? "";
 const BUILT_AT = import.meta.env.VITE_BUILD_TIME ?? "";
+const BRANCH = import.meta.env.VITE_BUILD_BRANCH ?? "";
 
 export function BuildStamp() {
-  if (COMMIT === "" && BUILT_AT === "") return null;
+  if (COMMIT === "" && BUILT_AT === "" && BRANCH === "") return null;
 
   const built = BUILT_AT === "" ? null : new Date(BUILT_AT);
   const when =
@@ -15,9 +16,7 @@ export function BuildStamp() {
 
   return (
     <p dir="ltr" className="text-center text-[11px] text-ink-muted/70 tabular-nums">
-      {COMMIT}
-      {COMMIT !== "" && when !== "" ? " · " : ""}
-      {when}
+      {[BRANCH, COMMIT, when].filter((part) => part !== "").join(" · ")}
     </p>
   );
 }

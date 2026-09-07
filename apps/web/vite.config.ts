@@ -67,6 +67,7 @@ const API_PROXY = {
 const BUILD_STAMP = {
   "import.meta.env.VITE_BUILD_COMMIT": JSON.stringify(process.env["VITE_BUILD_COMMIT"] ?? ""),
   "import.meta.env.VITE_BUILD_TIME": JSON.stringify(process.env["VITE_BUILD_TIME"] ?? ""),
+  "import.meta.env.VITE_BUILD_BRANCH": JSON.stringify(process.env["VITE_BUILD_BRANCH"] ?? ""),
 };
 
 export default defineConfig({
