@@ -879,6 +879,73 @@ the message itself:**
   in — which is a biased sample, since a clinic that opts in is one that expects to use it. The
   number is still worth having; it is no longer a projection of the whole book.
 
+
+---
+
+## 4b. Rulings from the visit-screen review, 2026-09-08
+
+Thirteen, from the founder's first look at the built visit screen. One line each, with the reason,
+because the reason is the half that survives when the requirement is re-read.
+
+**Q21. The visit screen carries a fixed patient header** — name, age, sex, phone, insurance, a red
+allergy alert, visit count and last visit date. *The doctor was working on an anonymous record.*
+
+**Q22. The clinical profile holds past medical and surgical history, chronic conditions, chronic
+medications, family and hereditary history, risk factors, height, and links to allergies — and it is
+APPEND-ONLY, author and timestamp per entry.** Any doctor may add; nobody edits or deletes. *D5's
+spirit: a clinical record that can be silently rewritten is not a record.* Shown expanded on a
+patient's first visit, collapsed above the visit afterwards with "last updated by".
+
+**Q23. Per-visit `medicalHistory` becomes "history of present illness".** Past history lives in the
+profile only. *One field was carrying two different questions, and the durable one was being retyped
+every visit.*
+
+**Q24. New per-visit fields: investigations requested, follow-up, and a structured prescription.**
+Investigations are free text plus structured lines; follow-up is an interval or a date and **creates
+the next appointment on completion**; the prescription is lines of drug/dose/frequency/duration/note
+plus a free-text note. *These are what the visit produces; without them the screen records thinking
+and no output.*
+
+**Q25. A procedures section on the visit** — reception's recorded consultation plus doctor-added
+services from the clinic's list, with quantity and a price snapshot. *Extends
+`PHASE-5-DESIGN.md`'s "the invoice is built at COMPLETE from recorded procedures" rather than
+inventing a parallel model; that document already rules the invoice is generated at completion.*
+
+**Q26. An "إنهاء الزيارة" button at the bottom completes the visit (Q6) and returns the patient to
+reception.** *The completion trigger Q6 chose was the queue's action; this gives it a home on the
+screen where the work actually finished.*
+
+**Q27. The stock button is present, disabled, labelled "قريبًا", with a tooltip and no handler.**
+**A deliberate exception to the no-dead-buttons rule**, ruled by the founder. *`AppShell` renders
+`aria-disabled` "coming soon" nav items for the same reason — a visible gap is information, where a
+missing one is indistinguishable from a bug. It is an exception because it is a button rather than a
+nav item, and a guard asserts it stays disabled.*
+
+**Q28. Clinic identity and doctor print fields are pulled forward from Phase 5** — clinic name, logo,
+address, phones; and per doctor a printed name and title, syndicate number, signature image and stamp
+image. *Printing needs them, and Q9 rules that a prescription prints.*
+
+**Q29. Printing stays browser print (Q9); a PDF is the browser's "save as PDF".** Three documents in
+Egyptian visit-paper layout on clinic letterhead: prescription, medical report / visit summary, and
+investigations request. *No PDF service, no new dependency — the ruling Q9 already made, now with the
+document list attached.*
+
+**Q30. Family linking on intake and on patient detail**: rows of a patient search plus a relationship
+from husband/wife/son/daughter/father/mother, **bidirectional**. *D28's household is a shared phone;
+this is kinship, which is a different fact — a son may have his own number and still be a son.*
+
+**Q31. Date of birth is typed `dd/mm/yyyy` with a computed age beside it, past years only, and the
+national ID fills it.** *A date picker is slow for a birthday forty years ago, and the age beside it
+is how a receptionist notices they typed the wrong decade.*
+
+**Q32. Booking a newly-registered patient must select them automatically — it does not.** *A bug
+introduced in PR 7a: the code searched by patient id, and search matches name, phone and national ID,
+so a UUID matched nothing and the selection was silently null.*
+
+**Q33. After Phase 4's visit cycle closes, Phase 5 (invoicing and payments) starts, then an inventory
+module as a new phase with a design document first, and only then Phase 4's remaining items** — the
+attachments UI and the iPhone check. *The visit cycle has to be usable end to end before anything
+else earns time.*
 ---
 ## 5. Schema changes
 
