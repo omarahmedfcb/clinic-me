@@ -7,6 +7,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { intlLocale } from "../../i18n/format.ts";
 import type { DoctorSummary } from "../schedules/schedules-api.ts";
 import { loadServices, loadSlots, searchPatients, type PatientMatch, type ServiceOption, type Slot } from "./booking-api.ts";
+import { NewPatientDialog } from "../patients/NewPatientDialog.tsx";
 
 /**
  * Booking a new appointment, from the desk.
@@ -55,6 +56,8 @@ export function BookAppointmentDialog({
 
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<PatientMatch[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [intakeOpen, setIntakeOpen] = useState(false);
   const [patient, setPatient] = useState<PatientMatch | null>(null);
 
   const [services, setServices] = useState<ServiceOption[]>([]);
@@ -79,6 +82,9 @@ export function BookAppointmentDialog({
 
   const search = useCallback(async (): Promise<void> => {
     setMatches(await searchPatients(authFetch, query));
+    // Distinguishes "no results" from "you have not searched yet". Without it an untouched dialog
+    // would offer to register a patient nobody has looked for.
+    setSearched(true);
   }, [authFetch, query]);
 
   const fetchSlots = useCallback(async (): Promise<void> => {
@@ -145,6 +151,35 @@ export function BookAppointmentDialog({
 
         {patient === null ? (
           <ul className="flex flex-col gap-1">
+            {/* The gap this closes: a walk-in whose name was not already in the system could not be
+                booked at all — the search returned nothing and the dialog offered no way forward. */}
+            {searched && matches.length === 0 && (
+              <li className="rounded-lg border border-dashed border-border px-3 py-3 text-center">
+                <p className="text-sm text-ink-muted">{t("booking.noPatients")}</p>
+                <div className="mt-2">
+                  <Button size="sm" onClick={() => setIntakeOpen(true)}>
+                    {t("intake.new")}
+                  </Button>
+                </div>
+              </li>
+            )}
+            {intakeOpen && (
+              <NewPatientDialog
+                initialName={query}
+                onClose={() => setIntakeOpen(false)}
+                onCreated={(id) => {
+                  setIntakeOpen(false);
+                  // Selected immediately: the receptionist came here to book, not to register.
+                  // Re-searched rather than synthesised: the row the server wrote is the truth about
+                  // the name and phone, and guessing them here would show the typed query back as
+                  // if it were a saved record.
+                  void searchPatients(authFetch, id).then((found) => {
+                    setMatches(found);
+                    setPatient(found.find((m) => m.id === id) ?? null);
+                  });
+                }}
+              />
+            )}
             {matches.map((match) => (
               <li key={match.id}>
                 {/*

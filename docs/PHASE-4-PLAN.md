@@ -64,7 +64,7 @@ That argument is sound and it is not the whole picture, which is what the except
 
 ### The order
 
-**1 → 2 → 7 → 3 → 4 → 5 → 6 → 8 → 9 → 10.** Amended by the founder on 2026-09-07; the PRs keep their
+**1 → 2 → 7 → 7a → 7b → 7c → 3 → 4 → 5 → 6 → 8 → 9 → 10.** Amended by the founder on 2026-09-07; the PRs keep their
 original numbers so that nothing already written about them has to be renumbered.
 
 The change is that **PR 7, the visit screen, moves up to third** — immediately after the draft write
@@ -243,6 +243,75 @@ stale build in front of him three times, and his ruling stands — *"a review lo
 looking at last week's code is worse than no review loop."*
 
 ---
+### PR 7a — patient intake
+
+**Delivers the registration path the product did not have. 2–3 days.**
+
+Before this, `POST /patients` existed and **nothing in the client called it** — no create function in
+`patients-api.ts`, no button on `PatientsPage`, and no way out of the booking dialog's empty search
+result. A walk-in whose name was not already in the system could not be booked at all.
+
+- **"مريض جديد"** on `PatientsPage`, and inside **"موعد جديد"** when the search finds nothing,
+  prefilled with what was typed.
+- **Required at intake:** full name (Arabic), phone, date of birth, gender, nationality. Columns stay
+  nullable for rows already recorded — **D26**, which reverses the 21 August ruling and says why.
+- **"ملف ناقص"** badge on any patient missing a required field, derived on read, cleared by
+  completing the record.
+- **Nationality** is an ISO country list with Arabic names, default `EG`.
+- **Egyptian national ID** optional, 14 digits, validated on century, date and governorate. Fills date
+  of birth, gender and governorate; staff may correct, and a disagreement warns rather than refuses.
+  Unique per tenant when present, searchable from the same box as name and phone — **D27**.
+- **Non-Egyptian:** the national ID field is not shown; passport number is offered instead.
+- **Family:** a phone that already belongs to a contact offers *"فرد جديد في نفس الأسرة"* with a
+  relationship, or opens the existing patient. A child may have neither phone nor ID — **D28**. Family
+  members are listed on the patient detail page.
+- **Optional:** English name, second phone, address and governorate, emergency contact, referral
+  source, notes.
+
+**Guards:** the NID parser is a pure function with tests; a second patient with the same NID is
+refused **by the database**; the booking dialog's no-results path offers the button.
+
+---
+
+### PR 7b — clinical profile and vitals
+
+**Delivers the patient-level clinical record and per-visit measurements. 2 days.**
+
+- **Profile**, patient-level and doctor-editable: family and hereditary history, risk factors.
+  **Allergies already exist** (`patient_allergies`, and the safety summary reads them) — linked, not
+  duplicated. A second allergy list is a second thing to keep in step, and one of them would go stale.
+- **Vitals**, per visit, on the visit screen: weight, height, blood pressure, temperature, pulse, and
+  **head circumference when the patient is under 5**. Free numeric fields with fixed units
+  (kg / cm / mmHg / °C / bpm), shown against the previous visit's values so a trend is visible without
+  opening the history.
+
+**Guards:** vitals go through `visitScope` like every other visit read — the counting guard from PR 2
+already fails a reader that does not; and `clinical-leak-guard` gains a vitals sentinel, because a
+weight reaching reception is a clinical leak the existing sentinels cannot see.
+
+---
+
+### PR 7c — insurance registry
+
+**Delivers the company registry reception picks from. 2 days.**
+
+**Reports what the insurance module already models before changing anything, and extends rather than
+replaces.** `patient_insurance`, `insurance_policies` and the household policy shape exist
+(`prisma/sql/21-patient-insurance.sql`). **Claims stay in Phase 5** — `PHASE-5-DESIGN.md` records the
+finding that Egyptian insurers offer a portal each plus paper, so modelling a claim now builds an
+integration nobody can use.
+
+- **Clinic admin:** an insurance companies list and form — name, type (insurer / TPA / corporate
+  contract / government), contract number and dates, contact person, phone, email, claim submission
+  method, payment terms in days, default coverage percentage and copay, prior-approval required,
+  active flag.
+- **Reception:** a patient's insurance names a company **from that list** — member number, plan, card
+  expiry, primary or secondary. A patient may hold more than one.
+
+**Guard:** an inactive company cannot be attached to a patient.
+
+---
+
 
 ### PR 8 — the prescription screen, and it prints
 
