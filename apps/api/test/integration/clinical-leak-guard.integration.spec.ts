@@ -89,6 +89,17 @@ const SENTINELS = {
    * red as well as the attachment spec.
    */
   attachmentFileName: "SENTINEL-ATTACHMENT-right-knee-mri.pdf",
+  /**
+   * Vitals and the clinical profile, added 2026-09-08 with PR 7b, for the same reason the filename
+   * sentinel was added: a sweep can only find content it planted.
+   *
+   * A weight is clinical content. So is a family history of breast cancer — arguably the most
+   * sensitive field in the system, and it lives in its own table precisely so a reception read
+   * cannot join to it by accident.
+   */
+  vitalsMarker: "SENTINEL-VITALS-97531",
+  familyHistory: "SENTINEL-FAMILYHISTORY-maternal-brca",
+  riskFactors: "SENTINEL-RISKFACTORS-thirty-pack-years",
 };
 
 describe("no reception-facing endpoint returns clinical content", () => {
@@ -175,8 +186,25 @@ describe("no reception-facing endpoint returns clinical content", () => {
           diagnosis: SENTINELS.diagnosis,
           treatmentPlan: SENTINELS.treatmentPlan,
           doctorNotes: SENTINELS.doctorNotes,
+          // The marker is a value inside the JSON, so a payload that serialised the whole column
+          // would carry it — which is what a leak of vitals would look like.
+          vitals: { weightKg: 72.5, note: SENTINELS.vitalsMarker },
           status: "COMPLETED",
           createdBy: clinic.userId,
+        }),
+      });
+    });
+
+    // The clinical profile. In its own table, which is exactly why it needs its own sentinel: no
+    // amount of leaking from `visits` could ever surface a family history.
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      await tx.patientClinicalProfile.create({
+        data: injected({
+          id: randomUUID(),
+          patientId,
+          familyHistory: SENTINELS.familyHistory,
+          riskFactors: SENTINELS.riskFactors,
+          updatedByUserId: clinic.userId,
         }),
       });
     });
@@ -231,10 +259,27 @@ describe("no reception-facing endpoint returns clinical content", () => {
   test("the visit content exists and a doctor reaches it", async () => {
     const history = await get(`/appointments/${appointmentId}/clinical-history`, doctorToken);
     expect(history.status).toBe(200);
+    // Three sentinels are reached through their own endpoints, asserted in the tests below. They
+    // are skipped here rather than dropped: a sentinel nobody proves reachable is a sentinel the
+    // sweep can never find, which is how the attachment leak survived a green run.
+    const elsewhere = ["attachmentFileName", "vitalsMarker", "familyHistory", "riskFactors"];
     for (const [field, sentinel] of Object.entries(SENTINELS)) {
-      if (field === "attachmentFileName") continue;
+      if (elsewhere.includes(field)) continue;
       expect(history.text).toContain(sentinel);
     }
+  });
+
+  test("the vitals exist and a doctor reaches them", async () => {
+    const visit = await get(`/appointments/${appointmentId}/visit`, doctorToken);
+    expect(visit.status).toBe(200);
+    expect(visit.text).toContain(SENTINELS.vitalsMarker);
+  });
+
+  test("the clinical profile exists and a doctor reaches it", async () => {
+    const profile = await get(`/appointments/${appointmentId}/clinical-profile`, doctorToken);
+    expect(profile.status).toBe(200);
+    expect(profile.text).toContain(SENTINELS.familyHistory);
+    expect(profile.text).toContain(SENTINELS.riskFactors);
   });
 
   test("the attachment filename exists and a doctor reaches it", async () => {

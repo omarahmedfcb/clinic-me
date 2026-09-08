@@ -95,6 +95,7 @@ const VISIT_COLUMNS = {
   treatmentPlan: true,
   doctorNotes: true,
   followUpDate: true,
+  vitals: true,
   followUpIntervalDays: true,
 } as const;
 
