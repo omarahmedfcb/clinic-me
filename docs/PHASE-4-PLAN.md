@@ -295,16 +295,16 @@ weight reaching reception is a clinical leak the existing sentinels cannot see.
 
 ---
 
-### PR 7c — insurance registry — **WITHDRAWN 2026-09-08, awaiting a ruling**
+### PR 7c — insurance registry — **MOVED TO PHASE 5, ruled 2026-09-08**
 
-Not built, and not scheduled. Seven of its nine fields have no conflict, but **default coverage
-percentage and copay contradict a recorded ruling**: `schema.prisma` on `InsurancePolicy` says *"No
-money here… A percentage here invites a service to multiply by it and store the result"*, and
-`PHASE-5-DESIGN.md` §4.2 makes the payer split manual precisely because no coverage rate exists yet.
+Not a Phase 4 step. **The two money fields — default coverage percentage and copay — wait for Phase
+5**, because `schema.prisma` on `InsurancePolicy` says *"No money here… A percentage here invites a
+service to multiply by it and store the result"* and `PHASE-5-DESIGN.md` §4.2 makes the payer split
+manual precisely because no coverage rate exists yet.
 
-The question put to the founder and not yet answered: do the two money fields go in, or wait for
-Phase 5? If they go in, the schema comment is amended and a D-entry records the reversal, the way
-D26 did for the date-of-birth ruling.
+The rest ships as **the first PR of Phase 5**, built on the existing `insurance_policies` model: a
+registry the policy points at, with the legacy free-text `insurerName` staying readable rather than
+migrated away.
 
 **Delivers the company registry reception picks from. 2 days.**
 
@@ -357,9 +357,10 @@ asserted to exist after completion; the stock button asserted disabled and handl
 asserted to carry a price snapshot that a later price change does not move — the rule PR #50 already
 enforces for `quoted_price_minor`.
 
-**Flagged:** Q22's append-only profile replaces the single mutable row PR 7b built three days
-earlier. That is a schema change to a table with rows in it, and the migration has to say what
-happens to those rows rather than assume there are none.
+**Migration rule, ruled 2026-09-08.** Q22's append-only profile replaces the single mutable row PR 7b
+built the day before, and that table has rows in it. **Every existing `patient_clinical_profiles` row
+becomes the first append-only entry, authored by its `updatedByUserId` at its `updatedAt`. Nothing is
+dropped.** Guard: a row present before the migration is readable after it with the same author.
 
 ---
 

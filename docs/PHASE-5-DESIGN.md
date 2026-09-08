@@ -287,6 +287,10 @@ what it says.
 
 **Manual split in Phase 5. Automatic not until real policies have been seen.**
 
+**Confirmed 2026-09-08:** a default coverage percentage and copay were proposed for the Phase 4
+insurance registry and ruled to wait for Phase 5 — so the registry ships here, in the first PR of
+this phase, carrying every field except those two.
+
 The blocker is factual rather than preferential: **there is no coverage rate anywhere in the schema.**
 `insurance_policies` carries insurer name, policy number, policyholder name, `valid_from` and
 `valid_to` — and the comment at `schema.prisma:673` quoted in section 1.1 says the absence is
