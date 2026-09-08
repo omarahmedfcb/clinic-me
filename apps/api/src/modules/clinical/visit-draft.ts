@@ -8,6 +8,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
+import { isAbandoned } from "./draft-abandonment.ts";
 import { visitScope } from "./visit-scope.ts";
 
 export type DraftRefusal =
@@ -32,6 +33,8 @@ export interface VisitDraft {
   updatedAt: Date;
   /** True when this draft already existed, so the screen can say it is resuming one (Q4). */
   resumed: boolean;
+  /** Derived on read against the instant passed in, never stored (Q15). */
+  abandoned: boolean;
   /** Sent on open only. Head circumference is a paediatric field, so the screen needs the age. */
   patientDateOfBirth?: Date | null;
   /** The last completed visit's vitals, so this visit's numbers can be read as a trend (PR 7b). */
@@ -109,7 +112,17 @@ export async function openDraft(
       select: DRAFT_COLUMNS,
     });
     if (existing !== null) {
-      return { ok: true as const, value: { ...existing, resumed: true, ...context } };
+      return {
+        ok: true as const,
+        // Derived here against `now`, which the caller passed in — never stored, so it cannot go
+        // stale and no sweep has to run for it to be right (Q15).
+        value: {
+          ...existing,
+          resumed: true,
+          abandoned: isAbandoned({ status: "DRAFT", updatedAt: existing.updatedAt }, now),
+          ...context,
+        },
+      };
     }
 
     const created = await tx.visit.create({
@@ -123,7 +136,8 @@ export async function openDraft(
       }),
       select: DRAFT_COLUMNS,
     });
-    return { ok: true as const, value: { ...created, resumed: false, ...context } };
+    // A draft created this instant cannot be abandoned; stated rather than assumed.
+    return { ok: true as const, value: { ...created, resumed: false, abandoned: false, ...context } };
   });
 }
 
@@ -175,6 +189,6 @@ export async function saveDraft(
       where: { id: visitId, ...visitScope(caller) },
       select: DRAFT_COLUMNS,
     });
-    return { ok: true as const, value: { ...saved!, resumed: true } };
+    return { ok: true as const, value: { ...saved!, resumed: true, abandoned: false } };
   });
 }
