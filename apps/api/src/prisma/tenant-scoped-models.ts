@@ -66,6 +66,8 @@ const TENANT_POLICY = {
   InsurancePolicy: "scoped",
   PatientInsurance: "scoped",
   PatientTransfer: "scoped",
+  // A procedure line belongs to one clinic's visit, like every other clinical table.
+  VisitProcedure: "scoped",
 } satisfies Record<Prisma.ModelName, TenantPolicy>;
 
 export function tenantPolicyOf(model: Prisma.ModelName): TenantPolicy {

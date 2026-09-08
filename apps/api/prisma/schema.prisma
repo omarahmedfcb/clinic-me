@@ -167,6 +167,13 @@ enum VisitStatus {
   COMPLETED
 }
 
+/// Who put a procedure line on a visit. RECEPTION is the consultation already booked at the desk;
+/// DOCTOR is a service added during the consultation. PHASE-4.md Q25.
+enum ProcedureSource {
+  RECEPTION
+  DOCTOR
+}
+
 enum TreatmentPlanStatus {
   ACTIVE
   COMPLETED
@@ -355,6 +362,7 @@ model Tenant {
   visitRevisions           VisitRevision[]
   prescriptions            Prescription[]
   prescriptionItems        PrescriptionItem[]
+  visitProcedures          VisitProcedure[]
   payments                 Payment[]
   paymentAdjustments       PaymentAdjustment[]
   auditLogs                AuditLog[]
@@ -418,6 +426,7 @@ model User {
   allergiesRecorded       PatientAllergy[]
   clinicalProfilesUpdated PatientClinicalProfile[]
   patientRelationsCreated PatientRelation[]
+  visitProceduresRecorded VisitProcedure[]
 
   @@map("users")
 }
@@ -504,8 +513,9 @@ model Service {
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant       Tenant        @relation(fields: [tenantId], references: [id])
-  appointments Appointment[]
+  tenant          Tenant           @relation(fields: [tenantId], references: [id])
+  appointments    Appointment[]
+  visitProcedures VisitProcedure[]
 
   @@index([tenantId])
   @@map("services")
@@ -875,6 +885,7 @@ model Visit {
   treatmentPlanOrigins  TreatmentPlan[]        @relation("TreatmentPlanOrigin")
   followupTasks         FollowupTask[]
   attachments           Attachment[]
+  procedures            VisitProcedure[]
 
   // A PARTIAL UNIQUE INDEX on (appointment_id) WHERE status = 'COMPLETED' exists on this table and
   // is not expressible here -- `@@unique` has no WHERE clause. It lives in
@@ -952,6 +963,35 @@ model PrescriptionItem {
 
   @@index([tenantId, prescriptionId])
   @@map("prescription_items")
+}
+
+/// What was done at a visit, and what it cost at the moment it was recorded. PHASE-4.md Q25.
+///
+/// unitPriceMinor is NULLABLE and means "no price was recorded", never zero -- the same reading
+/// appointments.quoted_price_minor carries, and for the same reason: the only value available to
+/// invent is today's services.price_minor, which would assert a charge nobody made.
+model VisitProcedure {
+  id               String          @id @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  visitId          String          @map("visit_id") @db.Uuid
+  serviceId        String          @map("service_id") @db.Uuid
+  quantity         Int             @default(1)
+  unitPriceMinor   Int?            @map("unit_price_minor")
+  source           ProcedureSource
+  recordedByUserId String          @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id])
+  visit          Visit   @relation(fields: [visitId], references: [id])
+  service        Service @relation(fields: [serviceId], references: [id])
+  recordedByUser User    @relation(fields: [recordedByUserId], references: [id])
+
+  // A PARTIAL UNIQUE INDEX on (visit_id) WHERE source = 'RECEPTION' exists on this table and is not
+  // expressible here -- @@unique has no WHERE clause. It lives in 20260908130000_visit_procedures,
+  // mirrored at prisma/sql/26-visit-procedures.sql.
+  @@index([tenantId, visitId])
+  @@map("visit_procedures")
 }
 
 // ============================================================================
