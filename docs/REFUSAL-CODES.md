@@ -65,6 +65,18 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 `patient`, `policy`, `service`, `transfer`, `visit`. An unknown value renders a generic noun rather
 than leaving a hole in the sentence.
 
+### The visit record
+
+| Code | params | What it means | HTTP |
+|---|---|---|---|
+| `STALE_REVISION` | `revision` | The autosave carried a revision the row no longer has — someone saved first (Q7). `revision` is what the row now holds, so the client refetches once rather than twice | 409 |
+
+### Kinship
+
+| Code | params | What it means | HTTP |
+|---|---|---|---|
+| `ALREADY_LINKED` | — | These two patients are already linked as kin (Q30). Different action: remove the link, or pick another patient | 409 |
+
 ### Permission and the care relationship
 
 | Code | params | What it means | HTTP |
