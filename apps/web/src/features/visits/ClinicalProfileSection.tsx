@@ -1,11 +1,18 @@
-// Patient-level clinical profile on the visit screen. PR 7b.
-// Saved explicitly, not autosaved: it is a standing fact being corrected, not a note being written.
+// The patient-level clinical profile, append-only — Q22. Any doctor may add; nobody edits.
+// Expanded on a first visit, collapsed afterwards with who last added to it.
 
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { Textarea } from "../../design-system/fields.tsx";
+import { Select, Textarea } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import { loadClinicalProfile, saveClinicalProfile } from "./draft-api.ts";
+import type { TranslationKey } from "../../i18n/strings.ts";
+import {
+  addProfileEntry,
+  loadClinicalProfile,
+  PROFILE_FIELDS,
+  type ClinicalProfileView,
+  type ProfileField,
+} from "./draft-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -17,62 +24,100 @@ export function ClinicalProfileSection({
   appointmentId: string;
 }) {
   const { t } = useLocale();
-  const [familyHistory, setFamilyHistory] = useState("");
-  const [riskFactors, setRiskFactors] = useState("");
+  const [profile, setProfile] = useState<ClinicalProfileView | null>(null);
+  const [open, setOpen] = useState(false);
+  const [field, setField] = useState<ProfileField>("PAST_MEDICAL");
+  const [content, setContent] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void loadClinicalProfile(authFetch, appointmentId).then((profile) => {
-      if (cancelled || profile === null) return;
-      setFamilyHistory(profile.familyHistory ?? "");
-      setRiskFactors(profile.riskFactors ?? "");
+    void loadClinicalProfile(authFetch, appointmentId).then((value) => {
+      if (cancelled || value === null) return;
+      setProfile(value);
+      // Expanded on a first visit, because that is when there is a profile to build (Q22).
+      setOpen(value.firstVisit);
     });
     return () => {
       cancelled = true;
     };
   }, [authFetch, appointmentId]);
 
-  async function save(): Promise<void> {
+  async function add(): Promise<void> {
+    if (content.trim() === "") return;
     setSaving(true);
-    const ok = await saveClinicalProfile(authFetch, appointmentId, { familyHistory, riskFactors });
+    const next = await addProfileEntry(authFetch, appointmentId, { field, content });
     setSaving(false);
-    setSaved(ok);
+    if (next === null) return;
+    setProfile(next);
+    setContent("");
   }
+
+  const entries = profile?.entries ?? [];
 
   return (
     <section className="grid gap-3 rounded-lg border border-border p-3">
-      <h2 className="text-sm font-semibold text-ink">{t("profile.title")}</h2>
-      {/* Allergies live in `patient_allergies` and the safety summary reads them. A second list
-          here would be a second thing to keep in step, and one of them would go stale. */}
-      <p className="text-xs text-ink-subtle">{t("profile.allergiesNote")}</p>
-
-      <Textarea
-        label={t("profile.familyHistory")}
-        rows={3}
-        value={familyHistory}
-        onChange={(event) => {
-          setFamilyHistory(event.target.value);
-          setSaved(false);
-        }}
-      />
-      <Textarea
-        label={t("profile.riskFactors")}
-        rows={3}
-        value={riskFactors}
-        onChange={(event) => {
-          setRiskFactors(event.target.value);
-          setSaved(false);
-        }}
-      />
-
-      <div className="flex items-center gap-3">
-        <Button size="sm" variant="secondary" loading={saving} onClick={() => void save()}>
-          {t("profile.save")}
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold text-ink">{t("profile.title")}</h2>
+        <Button size="sm" variant="ghost" onClick={() => setOpen((previous) => !previous)}>
+          {open ? t("profile.hide") : t("profile.show")}
         </Button>
-        {saved && <span className="text-xs text-success">{t("profile.saved")}</span>}
       </div>
+
+      <p className="text-xs text-ink-subtle">
+        {profile?.lastUpdatedAt === null || profile === null
+          ? t("profile.empty")
+          : t("profile.lastUpdated")
+              .replace("{by}", profile.lastUpdatedBy ?? "")
+              .replace("{at}", new Date(profile.lastUpdatedAt).toLocaleString())}
+      </p>
+
+      {open && (
+        <>
+          <p className="text-xs text-ink-subtle">{t("profile.allergiesNote")}</p>
+          <p className="text-xs text-ink-subtle">{t("profile.appendOnly")}</p>
+          <p className="text-xs text-ink-muted">
+            {profile?.heightCm == null
+              ? t("profile.heightUnknown")
+              : t("profile.height").replace("{value}", String(profile.heightCm))}
+          </p>
+
+          <ul className="grid gap-2">
+            {entries.map((entry) => (
+              <li key={entry.id} className="rounded-lg bg-surface-sunken px-3 py-2">
+                <p className="text-xs font-semibold text-ink">
+                  {t(`profile.field.${entry.field}` as TranslationKey)}
+                </p>
+                <p className="whitespace-pre-wrap text-sm text-ink">{entry.content}</p>
+                <p className="mt-1 text-xs text-ink-subtle">
+                  {entry.authorName} — {new Date(entry.createdAt).toLocaleString()}
+                </p>
+              </li>
+            ))}
+          </ul>
+
+          <Select
+            label={t("profile.title")}
+            value={field}
+            options={PROFILE_FIELDS.map((name) => ({
+              value: name,
+              label: t(`profile.field.${name}` as TranslationKey),
+            }))}
+            onChange={(event) => setField(event.target.value as ProfileField)}
+          />
+          <Textarea
+            label={t("profile.add")}
+            rows={3}
+            value={content}
+            onChange={(event) => setContent(event.target.value)}
+          />
+          <div>
+            <Button size="sm" variant="secondary" loading={saving} onClick={() => void add()}>
+              {t("profile.add")}
+            </Button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

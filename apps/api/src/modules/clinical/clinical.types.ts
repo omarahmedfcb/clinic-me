@@ -1,5 +1,6 @@
 import type { AllergySeverity, AppointmentStatus, VisitStatus } from "../../generated/prisma/client.ts";
 import type { AttachmentView } from "../attachments/attachments.service.ts";
+import type { QueueCoverage } from "../queue/queue.types.ts";
 
 /**
  * The two clinical read shapes — `PHASE-4.md`.
@@ -68,6 +69,12 @@ export interface ClinicalSummary {
    * way to address the route that opens it.
    */
   recentVisits: { id: string; appointmentId: string; doctorId: string; at: Date }[];
+
+  /** The three-state insurance badge, decided by the same rule the queue row uses (Q21). */
+  coverage: QueueCoverage;
+  /** Completed visits, counted rather than taken from `recentVisits`, which is capped at ten. */
+  visitCount: number;
+  lastVisitAt: Date | null;
 
   /** Whether Level 2 would be served right now, so the interface can explain rather than guess. */
   mayReadFullHistory: boolean;

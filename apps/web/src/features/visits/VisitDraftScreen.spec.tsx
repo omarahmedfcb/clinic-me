@@ -27,6 +27,29 @@ const DRAFT = {
   resumed: false,
 };
 
+const HEADER = {
+  patientId: "patient-1",
+  fullNameAr: "مريم حسن",
+  fullNameEn: null,
+  dateOfBirth: "1990-04-02",
+  gender: "FEMALE",
+  phoneE164: "+201000000000",
+  allergies: [],
+  allergiesReviewedAt: null,
+  coverage: { standing: "NONE" as const },
+  visitCount: 2,
+  lastVisitAt: "2026-08-01T09:00:00.000Z",
+};
+
+const PROFILE = {
+  patientId: "patient-1",
+  entries: [],
+  lastUpdatedAt: null,
+  lastUpdatedBy: null,
+  heightCm: null,
+  firstVisit: false,
+};
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -34,10 +57,33 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/**
+ * The header, profile, orders and procedures panels each fetch on mount. Answering them here keeps
+ * these tests about the autosave indicator, rather than about a panel's payload.
+ */
+function withPanels(
+  // Named `inner`, not `authFetch`: `route-capability-manifest.spec.ts` scans for `authFetch(...)`
+  // call sites and would report this delegate as a client calling a route that does not exist.
+  inner: (path: string, init?: RequestInit) => Promise<Response>,
+): (path: string, init?: RequestInit) => Promise<Response> {
+  return async (path, init) => {
+    if (path.includes("/clinical-summary")) return jsonResponse(HEADER);
+    if (path.includes("/clinical-profile")) return jsonResponse(PROFILE);
+    if (path.includes("/prescription")) {
+      return jsonResponse({ prescriptionId: null, notes: null, items: [], printedCount: 0 });
+    }
+    if (path.includes("/investigations")) return jsonResponse({ freeText: null, items: [] });
+    if (path.includes("/procedures")) return jsonResponse([]);
+    if (path.includes("/api/services")) return jsonResponse([]);
+    if (path.includes("/medications")) return jsonResponse([]);
+    return inner(path, init);
+  };
+}
+
 function renderScreen(authFetch: (path: string, init?: RequestInit) => Promise<Response>) {
   return render(
     <LocaleProvider>
-      <VisitDraftScreen authFetch={authFetch} appointmentId="appt-1" delayMs={50} />
+      <VisitDraftScreen authFetch={withPanels(authFetch)} appointmentId="appt-1" delayMs={50} />
     </LocaleProvider>,
   );
 }

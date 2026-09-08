@@ -1,4 +1,7 @@
 import { withTenant } from "../../prisma/with-tenant.ts";
+import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
+import { standingOf } from "../insurance/domain/policy-window.ts";
+import type { QueueCoverage } from "../queue/queue.types.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import {
   recordSensitiveRead,
@@ -73,7 +76,8 @@ export async function getClinicalSummary(
       };
     }
 
-    const [allergies, plans, visits, latestPrescription] = await Promise.all([
+    const [allergies, plans, visits, latestPrescription, completedVisits, policies, tenant] =
+      await Promise.all([
       tx.patientAllergy.findMany({
         where: { patientId: access.patientId, status: "ACTIVE" },
         select: { id: true, substance: true, reaction: true, severity: true, recordedAt: true },
@@ -96,7 +100,36 @@ export async function getClinicalSummary(
         orderBy: { issuedAt: "desc" },
         select: { id: true, issuedAt: true, items: { select: { medicationName: true, dose: true, frequency: true } } },
       }),
+      // Counted, not `recentVisits.length`: that list is capped at ten, and a header saying "10
+      // visits" about a patient with forty would be a confident wrong number (Q21).
+      tx.visit.count({ where: { patientId: access.patientId, status: "COMPLETED", ...visitScope(caller) } }),
+      tx.patientInsurance.findMany({
+        where: { patientId: access.patientId },
+        select: { policy: { select: { insurerName: true, validFrom: true, validTo: true } } },
+      }),
+      tx.tenant.findUniqueOrThrow({ where: { id: caller.tenantId }, select: { timezone: true } }),
     ]);
+
+    // The same three-state badge the queue row carries, decided by the same `standingOf` — "your
+    // cover ended" and "you have no cover with us" are different conversations (PHASE-3.md Q18).
+    const onDay = calendarDayIn(now, tenant.timezone);
+    let coverage: QueueCoverage = { standing: "NONE" };
+    for (const row of policies) {
+      const standing = standingOf(
+        {
+          validFrom: row.policy.validFrom.toISOString().slice(0, 10),
+          validTo: row.policy.validTo === null ? null : row.policy.validTo.toISOString().slice(0, 10),
+        },
+        onDay,
+      );
+      if (standing === "ACTIVE") {
+        coverage = { standing: "COVERED", insurerName: row.policy.insurerName };
+        break;
+      }
+      if (standing === "LAPSED" && coverage.standing === "NONE") {
+        coverage = { standing: "LAPSED", insurerName: row.policy.insurerName };
+      }
+    }
 
     if (access.isAnotherDoctorsPatient) {
       await recordSensitiveRead(tx, caller, actorRole, access, "SUMMARY");
@@ -128,6 +161,9 @@ export async function getClinicalSummary(
           doctorId: v.doctorId,
           at: v.completedAt ?? v.createdAt,
         })),
+        coverage,
+        visitCount: completedVisits,
+        lastVisitAt: visits[0] === undefined ? null : (visits[0].completedAt ?? visits[0].createdAt),
         mayReadFullHistory: access.mayReadFullHistory,
         appointmentStatus: access.status,
       },

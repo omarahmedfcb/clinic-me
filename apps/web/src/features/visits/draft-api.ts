@@ -1,4 +1,4 @@
-// The visit draft endpoints. Q2, Q4, Q7, Q17.
+// The visit draft endpoints, and everything the visit screen reads or writes. Q2, Q4, Q7, Q17.
 // A stale save is an outcome the screen must show, never an error it can retry through.
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -30,6 +30,7 @@ export type DraftField =
   | "treatmentPlan"
   | "doctorNotes";
 
+/** `medicalHistory` is the history of *present illness* since Q23; past history is the profile. */
 export const DRAFT_FIELDS: readonly DraftField[] = [
   "complaint",
   "medicalHistory",
@@ -81,32 +82,250 @@ export async function saveDraft(
   return { ok: false, reason: "ERROR" };
 }
 
-// --- PR 7b -------------------------------------------------------------------------------------
+// --- PR 7e: the profile, the patient header, what the visit orders, and what it did -------------
 
-export interface ClinicalProfile {
+export type ProfileField =
+  | "PAST_MEDICAL"
+  | "PAST_SURGICAL"
+  | "CHRONIC_CONDITIONS"
+  | "CHRONIC_MEDICATIONS"
+  | "FAMILY_HISTORY"
+  | "RISK_FACTORS";
+
+export const PROFILE_FIELDS: readonly ProfileField[] = [
+  "PAST_MEDICAL",
+  "PAST_SURGICAL",
+  "CHRONIC_CONDITIONS",
+  "CHRONIC_MEDICATIONS",
+  "FAMILY_HISTORY",
+  "RISK_FACTORS",
+];
+
+export interface ProfileEntry {
+  id: string;
+  field: ProfileField;
+  content: string;
+  authorUserId: string;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface ClinicalProfileView {
   patientId: string;
-  familyHistory: string | null;
-  riskFactors: string | null;
-  updatedAt: string | null;
+  entries: ProfileEntry[];
+  lastUpdatedAt: string | null;
+  lastUpdatedBy: string | null;
+  heightCm: number | null;
+  firstVisit: boolean;
 }
 
 export async function loadClinicalProfile(
   authFetch: AuthFetch,
   appointmentId: string,
-): Promise<ClinicalProfile | null> {
+): Promise<ClinicalProfileView | null> {
   const response = await authFetch(`/api/appointments/${appointmentId}/clinical-profile`);
-  return response.ok ? ((await response.json()) as ClinicalProfile) : null;
+  return response.ok ? ((await response.json()) as ClinicalProfileView) : null;
 }
 
-export async function saveClinicalProfile(
+/** Append one entry. There is no update and no delete, here or at the database — Q22. */
+export async function addProfileEntry(
   authFetch: AuthFetch,
   appointmentId: string,
-  patch: { familyHistory?: string; riskFactors?: string },
-): Promise<boolean> {
+  entry: { field: ProfileField; content: string },
+): Promise<ClinicalProfileView | null> {
   const response = await authFetch(`/api/appointments/${appointmentId}/clinical-profile`, {
-    method: "PUT",
+    method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(patch),
+    body: JSON.stringify(entry),
   });
-  return response.ok;
+  return response.ok ? ((await response.json()) as ClinicalProfileView) : null;
+}
+
+export interface PatientHeader {
+  patientId: string;
+  fullNameAr: string;
+  fullNameEn: string | null;
+  dateOfBirth: string | null;
+  gender: string | null;
+  phoneE164: string;
+  allergies: { id: string; substance: string; severity: string }[];
+  allergiesReviewedAt: string | null;
+  coverage: { standing: "COVERED" | "LAPSED" | "NONE"; insurerName?: string };
+  visitCount: number;
+  lastVisitAt: string | null;
+}
+
+/** The safety summary, which already carries everything Q21's header needs. One endpoint, not two. */
+export async function loadPatientHeader(
+  authFetch: AuthFetch,
+  appointmentId: string,
+): Promise<PatientHeader | null> {
+  const response = await authFetch(`/api/appointments/${appointmentId}/clinical-summary`);
+  return response.ok ? ((await response.json()) as PatientHeader) : null;
+}
+
+export interface PrescriptionLine {
+  medicationName: string;
+  dose: string;
+  frequency: string;
+  duration: string;
+  instructions: string | null;
+}
+
+export interface VisitPrescription {
+  prescriptionId: string | null;
+  notes: string | null;
+  items: PrescriptionLine[];
+  printedCount: number;
+}
+
+export async function loadPrescription(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+): Promise<VisitPrescription | null> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/visit/${visitId}/prescription`,
+  );
+  return response.ok ? ((await response.json()) as VisitPrescription) : null;
+}
+
+export async function savePrescription(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+  body: { notes: string | null; items: PrescriptionLine[] },
+): Promise<VisitPrescription | null> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/visit/${visitId}/prescription`,
+    { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+  );
+  return response.ok ? ((await response.json()) as VisitPrescription) : null;
+}
+
+export interface InvestigationLine {
+  name: string;
+  notes: string | null;
+}
+
+export interface VisitInvestigations {
+  freeText: string | null;
+  items: InvestigationLine[];
+}
+
+export async function loadInvestigations(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+): Promise<VisitInvestigations | null> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/visit/${visitId}/investigations`,
+  );
+  return response.ok ? ((await response.json()) as VisitInvestigations) : null;
+}
+
+export async function saveInvestigations(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+  body: { freeText: string | null; items: InvestigationLine[] },
+): Promise<VisitInvestigations | null> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/visit/${visitId}/investigations`,
+    { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+  );
+  return response.ok ? ((await response.json()) as VisitInvestigations) : null;
+}
+
+export interface ProcedureLine {
+  id: string;
+  serviceId: string;
+  serviceNameAr: string;
+  serviceNameEn: string;
+  quantity: number;
+  /** Minor units, or null meaning no price was recorded. Never rendered as zero. */
+  unitPriceMinor: number | null;
+  source: "RECEPTION" | "DOCTOR";
+}
+
+export async function loadProcedures(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+): Promise<ProcedureLine[]> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/visit/${visitId}/procedures`,
+  );
+  return response.ok ? ((await response.json()) as ProcedureLine[]) : [];
+}
+
+export async function addProcedure(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+  body: { serviceId: string; quantity: number },
+): Promise<ProcedureLine[] | null> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/visit/${visitId}/procedures`,
+    { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+  );
+  return response.ok ? ((await response.json()) as ProcedureLine[]) : null;
+}
+
+export async function removeProcedure(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+  procedureId: string,
+): Promise<ProcedureLine[] | null> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/visit/${visitId}/procedures/${procedureId}`,
+    { method: "DELETE" },
+  );
+  return response.ok ? ((await response.json()) as ProcedureLine[]) : null;
+}
+
+/** This clinic's own prescribing history. No dictionary, and no normalisation of the query — Q8. */
+export async function suggestMedications(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  query: string,
+): Promise<string[]> {
+  const response = await authFetch(
+    `/api/appointments/${appointmentId}/medications?q=${encodeURIComponent(query)}`,
+  );
+  return response.ok ? ((await response.json()) as string[]) : [];
+}
+
+export interface CompletedVisit {
+  visitId: string;
+  revision: number;
+  completedAt: string;
+  appointmentStatus: string;
+  followUpDate: string | null;
+  /** Null when the day asked for had no free slot. Reception books it; it is not a silent failure. */
+  followUpAppointmentId: string | null;
+}
+
+export type CompleteResult =
+  | { ok: true; completed: CompletedVisit }
+  | { ok: false; reason: "STALE" | "ALREADY_COMPLETED" | "ERROR" };
+
+export async function completeVisit(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  visitId: string,
+  body: { expectedRevision: number; followUpDate?: string; followUpIntervalDays?: number },
+): Promise<CompleteResult> {
+  const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/complete`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (response.ok) return { ok: true, completed: (await response.json()) as CompletedVisit };
+  if (response.status === 409) {
+    const code = ((await response.json()) as { code?: string }).code;
+    return { ok: false, reason: code === "ALREADY_COMPLETED" ? "ALREADY_COMPLETED" : "STALE" };
+  }
+  return { ok: false, reason: "ERROR" };
 }

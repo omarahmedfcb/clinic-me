@@ -11,6 +11,7 @@ import {
   Put,
   Param,
   ParseUUIDPipe,
+  Query,
   Req,
   UnprocessableEntityException,
   UseGuards,
@@ -26,9 +27,21 @@ import type { CallerContext } from "../appointments/appointments.service.ts";
 import { getClinicalHistory, getClinicalSummary } from "./clinical.service.ts";
 import { getAppointmentVisit } from "./visit-detail.ts";
 import { openDraft, saveDraft, type DraftRefusal } from "./visit-draft.ts";
-import { getClinicalProfile, saveClinicalProfile } from "./clinical-profile.ts";
-import { SaveClinicalProfileDto } from "./visit-draft.dto.ts";
+import { addClinicalProfileEntry, getClinicalProfile } from "./clinical-profile.ts";
 import { SaveVisitDraftDto } from "./visit-draft.dto.ts";
+import {
+  AddProfileEntryDto,
+  MedicationQueryDto,
+  SaveInvestigationsDto,
+  SavePrescriptionDto,
+} from "./visit-orders.dto.ts";
+import {
+  getInvestigations,
+  getPrescription,
+  saveInvestigations,
+  savePrescription,
+  suggestMedications,
+} from "./visit-orders.ts";
 import { AddProcedureDto, AmendVisitDto, CompleteVisitDto } from "./visit-completion.dto.ts";
 import { amendVisit, completeVisit, type CompletionRefusal } from "./visit-completion.ts";
 import { addProcedure, getProcedures, removeProcedure } from "./visit-procedures.ts";
@@ -276,16 +289,97 @@ export class ClinicalController {
     throw draftRefusal(result.refusal);
   }
 
-  @Put("clinical-profile")
+  /** Append one entry. There is no update and no delete, here or below — Q22. */
+  @Post("clinical-profile")
   @RequirePermission("visits.write")
-  async saveProfile(
+  async addProfileEntry(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
-    @Body() body: SaveClinicalProfileDto,
+    @Body() body: AddProfileEntryDto,
   ) {
-    const result = await saveClinicalProfile(this.caller(request), id, body, new Date());
+    const result = await addClinicalProfileEntry(this.caller(request), id, body, new Date());
     if (result.ok) return result.value;
-    throw draftRefusal(result.refusal);
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /** The prescription this visit produced — Q24's structured lines, and Q8's free text per line. */
+  @Get("visit/:visitId/prescription")
+  @RequirePermission("visits.readContent")
+  async prescription(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+  ) {
+    const result = await getPrescription(this.caller(request), appointmentId, visitId, new Date());
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /** Replaced whole: the doctor edits a list, and a per-line protocol would make them reconcile two. */
+  @Put("visit/:visitId/prescription")
+  @RequirePermission("visits.write")
+  async writePrescription(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: SavePrescriptionDto,
+  ) {
+    const result = await savePrescription(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      { notes: body.notes ?? null, items: body.items.map((item) => ({ ...item, instructions: item.instructions ?? null })) },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  @Get("visit/:visitId/investigations")
+  @RequirePermission("visits.readContent")
+  async investigations(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+  ) {
+    const result = await getInvestigations(this.caller(request), appointmentId, visitId, new Date());
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  @Put("visit/:visitId/investigations")
+  @RequirePermission("visits.write")
+  async writeInvestigations(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: SaveInvestigationsDto,
+  ) {
+    const result = await saveInvestigations(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      { freeText: body.freeText ?? null, items: body.items.map((item) => ({ ...item, notes: item.notes ?? null })) },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /**
+   * What this clinic has prescribed before — Q8's autocomplete, and nothing wider.
+   *
+   * Appointment-scoped like its siblings so the capability gate is the same one; the query itself
+   * is tenant-scoped by the extension and reaches no other clinic's list.
+   */
+  @Get("medications")
+  @RequirePermission("visits.readContent")
+  async medications(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) _appointmentId: string,
+    @Query() query: MedicationQueryDto,
+  ) {
+    return suggestMedications(this.caller(request), query.q);
   }
 }
 

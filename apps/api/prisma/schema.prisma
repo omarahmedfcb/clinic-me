@@ -174,6 +174,16 @@ enum ProcedureSource {
   DOCTOR
 }
 
+/// The standing clinical facts a profile entry can be about. PHASE-4.md Q22.
+enum ClinicalProfileField {
+  PAST_MEDICAL
+  PAST_SURGICAL
+  CHRONIC_CONDITIONS
+  CHRONIC_MEDICATIONS
+  FAMILY_HISTORY
+  RISK_FACTORS
+}
+
 enum TreatmentPlanStatus {
   ACTIVE
   COMPLETED
@@ -363,6 +373,7 @@ model Tenant {
   prescriptions            Prescription[]
   prescriptionItems        PrescriptionItem[]
   visitProcedures          VisitProcedure[]
+  visitInvestigations      VisitInvestigation[]
   payments                 Payment[]
   paymentAdjustments       PaymentAdjustment[]
   auditLogs                AuditLog[]
@@ -383,7 +394,7 @@ model Tenant {
   notifications            Notification[]
   notificationReads        NotificationRead[]
   patientAllergies         PatientAllergy[]
-  patientClinicalProfiles  PatientClinicalProfile[]
+  clinicalProfileEntries   PatientClinicalProfileEntry[]
   patientRelations         PatientRelation[]
 
   @@map("tenants")
@@ -424,7 +435,7 @@ model User {
   attachmentsUploaded     Attachment[]
   notifications           Notification[]
   allergiesRecorded       PatientAllergy[]
-  clinicalProfilesUpdated PatientClinicalProfile[]
+  clinicalProfileEntries  PatientClinicalProfileEntry[]
   patientRelationsCreated PatientRelation[]
   visitProceduresRecorded VisitProcedure[]
 
@@ -666,7 +677,7 @@ model Patient {
   attachments       Attachment[]
   notifications     Notification[]
   allergies         PatientAllergy[]
-  clinicalProfile   PatientClinicalProfile?
+  clinicalProfileEntries PatientClinicalProfileEntry[]
   relationsFrom     PatientRelation[]       @relation("PatientRelationFrom")
   relationsTo       PatientRelation[]       @relation("PatientRelationTo")
   /// Coverage is per patient, never inferred from the household contact: a live-in grandparent on
@@ -859,6 +870,9 @@ model Visit {
   diagnosis            String?
   treatmentPlan        String?     @map("treatment_plan")
   doctorNotes          String?     @map("doctor_notes")
+  /// Investigations requested, as a sentence. The structured lines are `visit_investigations`;
+  /// a request is often both, which is what Q24 rules.
+  investigations       String?
   followUpDate         DateTime?   @map("follow_up_date") @db.Date
   followUpIntervalDays Int?        @map("follow_up_interval_days")
   status               VisitStatus
@@ -886,6 +900,7 @@ model Visit {
   followupTasks         FollowupTask[]
   attachments           Attachment[]
   procedures            VisitProcedure[]
+  investigationLines    VisitInvestigation[]
 
   // A PARTIAL UNIQUE INDEX on (appointment_id) WHERE status = 'COMPLETED' exists on this table and
   // is not expressible here -- `@@unique` has no WHERE clause. It lives in
@@ -992,6 +1007,26 @@ model VisitProcedure {
   // mirrored at prisma/sql/26-visit-procedures.sql.
   @@index([tenantId, visitId])
   @@map("visit_procedures")
+}
+
+/// One investigation requested at a visit. PHASE-4.md Q24.
+/// Ordered by `sortOrder` for the same reason `prescription_items` is: the list has an intent.
+model VisitInvestigation {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  visitId   String   @map("visit_id") @db.Uuid
+  /// Free text, stored byte-identical. Clinical content is never normalised.
+  name      String
+  notes     String?
+  sortOrder Int      @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  visit  Visit  @relation(fields: [visitId], references: [id])
+
+  @@index([tenantId, visitId])
+  @@map("visit_investigations")
 }
 
 // ============================================================================
@@ -1582,25 +1617,27 @@ enum PatientKinship {
   RELATIVE
 }
 
-/// Patient-level clinical content. Its own table, never columns on `patients`, which reception reads.
-/// Allergies are NOT duplicated here — `patient_allergies` is the one list.
-model PatientClinicalProfile {
-  id              String   @id @db.Uuid
-  tenantId        String   @map("tenant_id") @db.Uuid
-  patientId       String   @unique @map("patient_id") @db.Uuid
+/// Patient-level clinical content, APPEND-ONLY — PHASE-4.md Q22. Its own table, never columns on
+/// `patients`, which reception reads. Allergies stay in `patient_allergies`, the one list.
+///
+/// Any doctor may add an entry; nobody edits or deletes one. Enforced by a BEFORE UPDATE OR DELETE
+/// trigger (D5), not by the service, because a service check passes on a database that never got it.
+model PatientClinicalProfileEntry {
+  id           String               @id @db.Uuid
+  tenantId     String               @map("tenant_id") @db.Uuid
+  patientId    String               @map("patient_id") @db.Uuid
+  field        ClinicalProfileField
   /// Free text, stored byte-identical. Clinical content is never normalised.
-  familyHistory   String?  @map("family_history")
-  riskFactors     String?  @map("risk_factors")
-  updatedByUserId String   @map("updated_by_user_id") @db.Uuid
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  content      String
+  authorUserId String               @map("author_user_id") @db.Uuid
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant        Tenant  @relation(fields: [tenantId], references: [id])
-  patient       Patient @relation(fields: [patientId], references: [id])
-  updatedByUser User    @relation(fields: [updatedByUserId], references: [id])
+  tenant     Tenant  @relation(fields: [tenantId], references: [id])
+  patient    Patient @relation(fields: [patientId], references: [id])
+  authorUser User    @relation(fields: [authorUserId], references: [id])
 
-  @@index([tenantId])
-  @@map("patient_clinical_profiles")
+  @@index([tenantId, patientId, createdAt])
+  @@map("patient_clinical_profile_entries")
 }
 
 /// Known allergies — asserted, not derived.
