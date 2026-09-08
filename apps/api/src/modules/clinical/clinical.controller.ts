@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Patch,
   Post,
+  Put,
   Param,
   ParseUUIDPipe,
   Req,
@@ -23,6 +24,8 @@ import type { CallerContext } from "../appointments/appointments.service.ts";
 import { getClinicalHistory, getClinicalSummary } from "./clinical.service.ts";
 import { getAppointmentVisit } from "./visit-detail.ts";
 import { openDraft, saveDraft, type DraftRefusal } from "./visit-draft.ts";
+import { getClinicalProfile, saveClinicalProfile } from "./clinical-profile.ts";
+import { SaveClinicalProfileDto } from "./visit-draft.dto.ts";
 import { SaveVisitDraftDto } from "./visit-draft.dto.ts";
 
 /**
@@ -163,6 +166,27 @@ export class ClinicalController {
   ) {
     const { expectedRevision, ...patch } = body;
     const result = await saveDraft(this.caller(request), visitId, expectedRevision, patch);
+    if (result.ok) return result.value;
+    throw draftRefusal(result.refusal);
+  }
+
+  /** The patient-level clinical profile — its own table, so reception's reads cannot reach it. */
+  @Get("clinical-profile")
+  @RequirePermission("visits.readContent")
+  async clinicalProfile(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    const result = await getClinicalProfile(this.caller(request), id, new Date());
+    if (result.ok) return result.value;
+    throw draftRefusal(result.refusal);
+  }
+
+  @Put("clinical-profile")
+  @RequirePermission("visits.write")
+  async saveProfile(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: SaveClinicalProfileDto,
+  ) {
+    const result = await saveClinicalProfile(this.caller(request), id, body, new Date());
     if (result.ok) return result.value;
     throw draftRefusal(result.refusal);
   }

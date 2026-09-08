@@ -2,6 +2,7 @@
 // No completion here — finishing a visit is Q6 and arrives with PR 4.
 
 import { uuidv7 } from "uuidv7";
+import { Prisma } from "../../generated/prisma/client.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
@@ -20,6 +21,8 @@ export interface VisitDraft {
   id: string;
   appointmentId: string;
   revision: number;
+  /** Whatever the client last saved. Shape is the client's (domain/vitals.ts), not the schema's. */
+  vitals: unknown;
   complaint: string | null;
   medicalHistory: string | null;
   examination: string | null;
@@ -29,6 +32,10 @@ export interface VisitDraft {
   updatedAt: Date;
   /** True when this draft already existed, so the screen can say it is resuming one (Q4). */
   resumed: boolean;
+  /** Sent on open only. Head circumference is a paediatric field, so the screen needs the age. */
+  patientDateOfBirth?: Date | null;
+  /** The last completed visit's vitals, so this visit's numbers can be read as a trend (PR 7b). */
+  previousVitals?: unknown;
 }
 
 const DRAFT_COLUMNS = {
@@ -41,11 +48,14 @@ const DRAFT_COLUMNS = {
   diagnosis: true,
   treatmentPlan: true,
   doctorNotes: true,
+  vitals: true,
   updatedAt: true,
 } as const;
 
 /** The fields a save may set. Nothing here decides status, which is Q6's alone. */
 export interface DraftPatch {
+  /** Per-visit measurements. Units are fixed by the client and never stored (PR 7b). */
+  vitals?: Record<string, number> | null;
   complaint?: string | null;
   medicalHistory?: string | null;
   examination?: string | null;
@@ -77,11 +87,30 @@ export async function openDraft(
       return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
     }
 
+    const [patient, previous] = await Promise.all([
+      tx.patient.findUnique({
+        where: { id: access.patientId },
+        select: { dateOfBirth: true },
+      }),
+      // The last finished visit, for the trend. Scoped like every other read of `visits`.
+      tx.visit.findFirst({
+        where: { patientId: access.patientId, status: "COMPLETED", ...visitScope(caller) },
+        select: { vitals: true },
+        orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
+      }),
+    ]);
+    const context = {
+      patientDateOfBirth: patient?.dateOfBirth ?? null,
+      previousVitals: previous?.vitals ?? null,
+    };
+
     const existing = await tx.visit.findFirst({
       where: { appointmentId, status: "DRAFT", ...visitScope(caller) },
       select: DRAFT_COLUMNS,
     });
-    if (existing !== null) return { ok: true as const, value: { ...existing, resumed: true } };
+    if (existing !== null) {
+      return { ok: true as const, value: { ...existing, resumed: true, ...context } };
+    }
 
     const created = await tx.visit.create({
       data: injected({
@@ -94,7 +123,7 @@ export async function openDraft(
       }),
       select: DRAFT_COLUMNS,
     });
-    return { ok: true as const, value: { ...created, resumed: false } };
+    return { ok: true as const, value: { ...created, resumed: false, ...context } };
   });
 }
 
@@ -111,9 +140,16 @@ export async function saveDraft(
   patch: DraftPatch,
 ): Promise<DraftResult<VisitDraft>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    // `vitals` is a Json column, which Prisma types separately from the text fields — an absent key
+    // must stay absent rather than becoming a JSON null that overwrites what was measured.
+    const { vitals, ...text } = patch;
     const updated = await tx.visit.updateMany({
       where: { id: visitId, status: "DRAFT", revision: expectedRevision, ...visitScope(caller) },
-      data: { ...patch, revision: { increment: 1 } },
+      data: {
+        ...text,
+        ...(vitals === undefined ? {} : { vitals: vitals ?? Prisma.JsonNull }),
+        revision: { increment: 1 },
+      },
     });
 
     if (updated.count === 0) {

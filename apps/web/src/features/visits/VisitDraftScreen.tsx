@@ -14,6 +14,9 @@ import {
   type VisitDraft,
 } from "./draft-api.ts";
 import { forget, recall, recoverable, remember, type DraftText } from "./draft-store.ts";
+import { VitalsSection } from "./VitalsSection.tsx";
+import { ClinicalProfileSection } from "./ClinicalProfileSection.tsx";
+import type { Vitals } from "../../domain/vitals.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -60,9 +63,11 @@ export function VisitDraftScreen({ authFetch, appointmentId, delayMs = AUTOSAVE_
   const [text, setText] = useState<DraftText>({});
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   const [recovered, setRecovered] = useState(false);
+  const [vitals, setVitals] = useState<Vitals>({});
 
   const revision = useRef(0);
-  const pending = useRef<DraftText>({});
+  /** Text fields plus, since PR 7b, the whole vitals object — sent as one patch. */
+  const pending = useRef<DraftText & { vitals?: Vitals }>({});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -86,6 +91,7 @@ export function VisitDraftScreen({ authFetch, appointmentId, delayMs = AUTOSAVE_
       revision.current = result.draft.revision;
       setDraft(result.draft);
       setText(restored.text);
+      setVitals((result.draft.vitals ?? {}) as Vitals);
       setRecovered(restored.recovered);
       if (restored.recovered) setState({ kind: "unsaved" });
     })();
@@ -178,6 +184,22 @@ export function VisitDraftScreen({ authFetch, appointmentId, delayMs = AUTOSAVE_
           {t("draft.recovered")}
         </p>
       )}
+
+      <div className="mb-4 grid gap-4">
+        <VitalsSection
+          vitals={vitals}
+          previous={(draft.previousVitals ?? {}) as Vitals}
+          patientDateOfBirth={draft.patientDateOfBirth ?? null}
+          onChange={(next) => {
+            setVitals(next);
+            pending.current = { ...pending.current, vitals: next };
+            setState((previous) => (previous.kind === "stale" ? previous : { kind: "unsaved" }));
+            if (timer.current !== null) clearTimeout(timer.current);
+            timer.current = setTimeout(() => void flush(), delayMs);
+          }}
+        />
+        <ClinicalProfileSection authFetch={authFetch} appointmentId={appointmentId} />
+      </div>
 
       <form className="grid gap-4" onSubmit={(event) => event.preventDefault()}>
         {DRAFT_FIELDS.map((field) => (

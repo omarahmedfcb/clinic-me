@@ -375,6 +375,7 @@ model Tenant {
   notifications            Notification[]
   notificationReads        NotificationRead[]
   patientAllergies         PatientAllergy[]
+  patientClinicalProfiles  PatientClinicalProfile[]
 
   @@map("tenants")
 }
@@ -401,19 +402,20 @@ model User {
   appointmentEventsActed  AppointmentEvent[]
   visitRevisionsActed     VisitRevision[]
   visitsCreated           Visit[]
-  appointmentsCreated     Appointment[]       @relation("AppointmentCreatedBy")
-  appointmentsUpdated     Appointment[]       @relation("AppointmentUpdatedBy")
-  paymentsCollected       Payment[]           @relation("PaymentCollectedBy")
-  paymentsConfirmed       Payment[]           @relation("PaymentConfirmedBy")
+  appointmentsCreated     Appointment[]            @relation("AppointmentCreatedBy")
+  appointmentsUpdated     Appointment[]            @relation("AppointmentUpdatedBy")
+  paymentsCollected       Payment[]                @relation("PaymentCollectedBy")
+  paymentsConfirmed       Payment[]                @relation("PaymentConfirmedBy")
   paymentAdjustmentsActed PaymentAdjustment[]
   auditLogsActed          AuditLog[]
   consentsCaptured        Consent[]
-  accessGrantsReceived    AccessGrant[]       @relation("AccessGrantGrantedTo")
-  accessGrantsApproved    AccessGrant[]       @relation("AccessGrantApprovedBy")
+  accessGrantsReceived    AccessGrant[]            @relation("AccessGrantGrantedTo")
+  accessGrantsApproved    AccessGrant[]            @relation("AccessGrantApprovedBy")
   conversationsAssigned   Conversation[]
   attachmentsUploaded     Attachment[]
   notifications           Notification[]
   allergiesRecorded       PatientAllergy[]
+  clinicalProfilesUpdated PatientClinicalProfile[]
 
   @@map("users")
 }
@@ -429,11 +431,11 @@ model Membership {
   createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user              User               @relation(fields: [userId], references: [id])
-  tenant            Tenant             @relation(fields: [tenantId], references: [id])
-  doctor            Doctor?
-  refreshTokens     RefreshToken[]
-  notificationReads NotificationRead[]
+  user               User               @relation(fields: [userId], references: [id])
+  tenant             Tenant             @relation(fields: [tenantId], references: [id])
+  doctor             Doctor?
+  refreshTokens      RefreshToken[]
+  notificationReads  NotificationRead[]
   transfersInitiated PatientTransfer[]  @relation("TransferInitiatedBy")
   transfersDecided   PatientTransfer[]  @relation("TransferDecidedBy")
 
@@ -450,21 +452,21 @@ model Membership {
 // ============================================================================
 
 model Doctor {
-  id            String   @id @db.Uuid
-  tenantId      String   @map("tenant_id") @db.Uuid
-  membershipId  String   @unique @map("membership_id") @db.Uuid
+  id            String    @id @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  membershipId  String    @unique @map("membership_id") @db.Uuid
   specialty     String
-  licenseNumber String   @map("license_number")
+  licenseNumber String    @map("license_number")
   /// When the practising licence lapses. Nullable and unconstrained -- an expired licence must be
   /// recordable, or the one case worth surfacing is the one that cannot be stored.
   licenseExpiry DateTime? @map("license_expiry") @db.Date
   title         String
   /// Free text: rooms are called "2", "2أ" and "الأشعة". A numeric column would refuse most of them.
-  roomNumber    String?  @map("room_number")
-  signatureUrl  String?  @map("signature_url")
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  roomNumber    String?   @map("room_number")
+  signatureUrl  String?   @map("signature_url")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant             Tenant              @relation(fields: [tenantId], references: [id])
   membership         Membership          @relation(fields: [membershipId], references: [id])
@@ -637,21 +639,22 @@ model Patient {
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant         Tenant          @relation(fields: [tenantId], references: [id])
-  contact        Contact?        @relation(fields: [contactId], references: [id])
-  mergedInto     Patient?        @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
-  mergedFrom     Patient[]       @relation("PatientMerge")
-  appointments   Appointment[]
-  visits         Visit[]
-  transfers      PatientTransfer[]
-  prescriptions  Prescription[]
-  payments       Payment[]
-  consents       Consent[]
-  treatmentPlans TreatmentPlan[]
-  followupTasks  FollowupTask[]
-  attachments    Attachment[]
-  notifications  Notification[]
-  allergies      PatientAllergy[]
+  tenant            Tenant                  @relation(fields: [tenantId], references: [id])
+  contact           Contact?                @relation(fields: [contactId], references: [id])
+  mergedInto        Patient?                @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
+  mergedFrom        Patient[]               @relation("PatientMerge")
+  appointments      Appointment[]
+  visits            Visit[]
+  transfers         PatientTransfer[]
+  prescriptions     Prescription[]
+  payments          Payment[]
+  consents          Consent[]
+  treatmentPlans    TreatmentPlan[]
+  followupTasks     FollowupTask[]
+  attachments       Attachment[]
+  notifications     Notification[]
+  allergies         PatientAllergy[]
+  clinicalProfile   PatientClinicalProfile?
   /// Coverage is per patient, never inferred from the household contact: a live-in grandparent on
   /// their own government scheme is the ordinary case. See prisma/sql/21-patient-insurance.sql.
   insuranceCoverage PatientInsurance[]
@@ -1502,6 +1505,27 @@ model Attachment {
   @@map("attachments")
 }
 
+/// Patient-level clinical content. Its own table, never columns on `patients`, which reception reads.
+/// Allergies are NOT duplicated here — `patient_allergies` is the one list.
+model PatientClinicalProfile {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  patientId       String   @unique @map("patient_id") @db.Uuid
+  /// Free text, stored byte-identical. Clinical content is never normalised.
+  familyHistory   String?  @map("family_history")
+  riskFactors     String?  @map("risk_factors")
+  updatedByUserId String   @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant  @relation(fields: [tenantId], references: [id])
+  patient       Patient @relation(fields: [patientId], references: [id])
+  updatedByUser User    @relation(fields: [updatedByUserId], references: [id])
+
+  @@index([tenantId])
+  @@map("patient_clinical_profiles")
+}
+
 /// Known allergies — asserted, not derived.
 ///
 /// Chronic medication is deliberately NOT modelled here. It is derived from prescription items at
@@ -1509,22 +1533,22 @@ model Attachment {
 /// changed a dose in a prescription without updating the copy, and a stale medication list in a
 /// safety summary is worse than an empty one because it will be trusted. See PHASE-4.md.
 model PatientAllergy {
-  id               String           @id @db.Uuid
-  tenantId         String           @map("tenant_id") @db.Uuid
-  patientId        String           @map("patient_id") @db.Uuid
+  id               String          @id @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  patientId        String          @map("patient_id") @db.Uuid
   /// Free text, stored byte-identical. Clinical content is never normalised.
   substance        String
   /// Ready for a coded catalogue without a rewrite. NULL until one exists — never invented.
-  substanceCode    String?          @map("substance_code")
-  codeSystem       String?          @map("code_system")
+  substanceCode    String?         @map("substance_code")
+  codeSystem       String?         @map("code_system")
   reaction         String?
   severity         AllergySeverity
-  status           AllergyStatus    @default(ACTIVE)
+  status           AllergyStatus   @default(ACTIVE)
   notes            String?
-  recordedByUserId String           @map("recorded_by_user_id") @db.Uuid
-  recordedAt       DateTime         @default(now()) @map("recorded_at") @db.Timestamptz(6)
-  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  recordedByUserId String          @map("recorded_by_user_id") @db.Uuid
+  recordedAt       DateTime        @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant         Tenant  @relation(fields: [tenantId], references: [id])
   patient        Patient @relation(fields: [patientId], references: [id])
@@ -1570,13 +1594,13 @@ model PatientTransfer {
   createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant              Tenant      @relation(fields: [tenantId], references: [id])
-  patient             Patient     @relation(fields: [patientId], references: [id])
-  fromDoctor          Doctor      @relation("TransferFrom", fields: [fromDoctorId], references: [id])
-  toDoctor            Doctor      @relation("TransferTo", fields: [toDoctorId], references: [id])
-  appointment         Appointment @relation(fields: [appointmentId], references: [id])
-  initiatedBy         Membership  @relation("TransferInitiatedBy", fields: [initiatedByMembershipId], references: [id])
-  decidedBy           Membership? @relation("TransferDecidedBy", fields: [decidedByMembershipId], references: [id])
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  patient     Patient     @relation(fields: [patientId], references: [id])
+  fromDoctor  Doctor      @relation("TransferFrom", fields: [fromDoctorId], references: [id])
+  toDoctor    Doctor      @relation("TransferTo", fields: [toDoctorId], references: [id])
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+  initiatedBy Membership  @relation("TransferInitiatedBy", fields: [initiatedByMembershipId], references: [id])
+  decidedBy   Membership? @relation("TransferDecidedBy", fields: [decidedByMembershipId], references: [id])
 
   /// The partial unique index (`WHERE status = 'PENDING'`) lives in prisma/sql/19 -- Prisma cannot
   /// express a partial unique constraint, and it is what makes "one open request per patient"

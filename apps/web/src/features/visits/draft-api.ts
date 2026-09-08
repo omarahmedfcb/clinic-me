@@ -15,6 +15,11 @@ export interface VisitDraft {
   doctorNotes: string | null;
   updatedAt: string;
   resumed: boolean;
+  /** PR 7b. Sent on open only — the screen needs the age for the paediatric field, and the last
+   *  completed visit's numbers so this visit's read as a trend. */
+  vitals?: Record<string, number> | null;
+  patientDateOfBirth?: string | null;
+  previousVitals?: Record<string, number> | null;
 }
 
 export type DraftField =
@@ -58,7 +63,7 @@ export async function saveDraft(
   appointmentId: string,
   visitId: string,
   expectedRevision: number,
-  patch: Partial<Record<DraftField, string>>,
+  patch: Partial<Record<DraftField, string>> & { vitals?: Record<string, number> },
 ): Promise<SaveResult> {
   const response = await authFetch(
     `/api/appointments/${appointmentId}/visit/draft/${visitId}`,
@@ -74,4 +79,34 @@ export async function saveDraft(
     return { ok: false, reason: "STALE", currentRevision: body.params?.revision ?? expectedRevision };
   }
   return { ok: false, reason: "ERROR" };
+}
+
+// --- PR 7b -------------------------------------------------------------------------------------
+
+export interface ClinicalProfile {
+  patientId: string;
+  familyHistory: string | null;
+  riskFactors: string | null;
+  updatedAt: string | null;
+}
+
+export async function loadClinicalProfile(
+  authFetch: AuthFetch,
+  appointmentId: string,
+): Promise<ClinicalProfile | null> {
+  const response = await authFetch(`/api/appointments/${appointmentId}/clinical-profile`);
+  return response.ok ? ((await response.json()) as ClinicalProfile) : null;
+}
+
+export async function saveClinicalProfile(
+  authFetch: AuthFetch,
+  appointmentId: string,
+  patch: { familyHistory?: string; riskFactors?: string },
+): Promise<boolean> {
+  const response = await authFetch(`/api/appointments/${appointmentId}/clinical-profile`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  return response.ok;
 }
