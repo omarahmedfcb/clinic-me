@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Patch,
@@ -11,6 +12,7 @@ import {
   Param,
   ParseUUIDPipe,
   Req,
+  UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
 import { actorContext } from "../../common/actor-context.ts";
@@ -27,6 +29,9 @@ import { openDraft, saveDraft, type DraftRefusal } from "./visit-draft.ts";
 import { getClinicalProfile, saveClinicalProfile } from "./clinical-profile.ts";
 import { SaveClinicalProfileDto } from "./visit-draft.dto.ts";
 import { SaveVisitDraftDto } from "./visit-draft.dto.ts";
+import { AddProcedureDto, AmendVisitDto, CompleteVisitDto } from "./visit-completion.dto.ts";
+import { amendVisit, completeVisit, type CompletionRefusal } from "./visit-completion.ts";
+import { addProcedure, getProcedures, removeProcedure } from "./visit-procedures.ts";
 
 /**
  * The appointment detail panel's reads — `PHASE-4.md`.
@@ -170,6 +175,98 @@ export class ClinicalController {
     throw draftRefusal(result.refusal);
   }
 
+  /**
+   * Finish the visit — Q6's completion, given a home on the screen by Q26.
+   *
+   * One act, one transaction: the visit becomes COMPLETED and the appointment is carried to
+   * COMPLETED through the same state machine the queue uses, so the two cannot disagree.
+   */
+  @Post("visit/:visitId/complete")
+  @RequirePermission("visits.write")
+  async complete(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: CompleteVisitDto,
+  ) {
+    const result = await completeVisit(this.caller(request), appointmentId, visitId, body, new Date());
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /** Correct a completed visit. A reason is required and the original is preserved (Q6). */
+  @Post("visit/:visitId/amend")
+  @RequirePermission("visits.write")
+  async amend(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: AmendVisitDto,
+  ) {
+    const { reason, ...changes } = body;
+    const result = await amendVisit(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      { reason, changes },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /** What was done at the visit, and what it cost when recorded — Q25. */
+  @Get("visit/:visitId/procedures")
+  @RequirePermission("visits.readContent")
+  async procedures(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+  ) {
+    const result = await getProcedures(this.caller(request), appointmentId, visitId, new Date());
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  @Post("visit/:visitId/procedures")
+  @RequirePermission("visits.write")
+  async addProcedureLine(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: AddProcedureDto,
+  ) {
+    const result = await addProcedure(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      { serviceId: body.serviceId, quantity: body.quantity ?? 1 },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /** Removable only while the visit is a draft, and never reception's own consultation line. */
+  @Delete("visit/:visitId/procedures/:procedureId")
+  @RequirePermission("visits.write")
+  async removeProcedureLine(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Param("procedureId", ParseUUIDPipe) procedureId: string,
+  ) {
+    const result = await removeProcedure(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      procedureId,
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
   /** The patient-level clinical profile — its own table, so reception's reads cannot reach it. */
   @Get("clinical-profile")
   @RequirePermission("visits.readContent")
@@ -199,10 +296,31 @@ export class ClinicalController {
  * moved. It carries the current revision so a client can refetch without a second round trip.
  */
 function draftRefusal(refused: DraftRefusal) {
+  return clinicalRefusal(refused);
+}
+
+/**
+ * `ALREADY_COMPLETED` and `NOT_COMPLETED` are 409: the request is well-formed and the caller may
+ * write here, but the visit is not in the state the act needs. The state-machine codes are 422,
+ * matching what the queue's own controller returns for them.
+ */
+function clinicalRefusal(refused: DraftRefusal | CompletionRefusal) {
   const { code } = refused;
   const body = refusal(code, refused.params);
   if (code === "STALE_REVISION") return new ConflictException(body);
   if (code === "NOT_PRESENT") return new ConflictException(body);
+  if (code === "ALREADY_COMPLETED") return new ConflictException(body);
+  if (code === "NOT_COMPLETED") return new ConflictException(body);
+  if (code === "QUEUE_MOVED_ON") return new ConflictException(body);
   if (code === "NOT_A_DOCTOR") return new ForbiddenException(body);
+  if (
+    code === "ILLEGAL_TRANSITION" ||
+    code === "TERMINAL_STATUS" ||
+    code === "MISSING_CONTEXT" ||
+    code === "GRACE_PERIOD_NOT_ELAPSED" ||
+    code === "REASON_REQUIRED"
+  ) {
+    return new UnprocessableEntityException(body);
+  }
   return new NotFoundException(body);
 }

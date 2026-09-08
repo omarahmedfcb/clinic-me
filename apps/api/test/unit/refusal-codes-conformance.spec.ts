@@ -64,6 +64,22 @@ describe("every refusal code has Arabic on the client", () => {
     expect(KEYS.has("resource.unknown")).toBe(true);
   });
 
+  test("every code and every resource noun has a row in REFUSAL-CODES.md", () => {
+    // The document calls itself the source of truth and nothing kept it true: `STALE_REVISION` and
+    // `ALREADY_LINKED` both shipped without a row, so a reader would have concluded the API cannot
+    // return them. Same shape as the Arabic check above, pointed at the other reader.
+    //
+    // A row, not a mention: the first version of this asked whether the code appeared anywhere in
+    // the document, and it stayed green with the row deleted, because a *neighbouring* row named
+    // the code in its prose. A guard that a deletion cannot fail is not one.
+    const doc = readFileSync(path.join(REPO_ROOT, "docs", "REFUSAL-CODES.md"), "utf8");
+    const rows = new Set(
+      [...doc.matchAll(/^\| `([A-Z_]+)` \|/gm)].map((match) => match[1] as string),
+    );
+    expect(REFUSAL_CODES.filter((code) => !rows.has(code))).toEqual([]);
+    expect(RESOURCE_NAMES.filter((name) => !doc.includes("`" + name + "`"))).toEqual([]);
+  });
+
   test("no `refusal.*` string exists for a code the API cannot return", () => {
     // The other direction, and it is not pedantry: a leftover string is a code somebody removed or
     // renamed, and the rename is exactly the breaking change this contract forbids doing quietly.

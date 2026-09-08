@@ -62,8 +62,22 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 | `NO_CONTACT_RECORD` | — | No household to attach a policy to. Different action: add contact details first | 422 |
 
 `resource` is one of: `appointment`, `attachment`, `coverage`, `doctor`, `exception`, `membership`,
-`patient`, `policy`, `service`, `transfer`, `visit`. An unknown value renders a generic noun rather
-than leaving a hole in the sentence.
+`patient`, `policy`, `procedure`, `service`, `transfer`, `visit`. An unknown value renders a generic
+noun rather than leaving a hole in the sentence.
+
+### The visit record
+
+| Code | params | What it means | HTTP |
+|---|---|---|---|
+| `STALE_REVISION` | `revision` | The autosave carried a revision the row no longer has — someone saved first (Q7). `revision` is what the row now holds, so the client refetches once rather than twice | 409 |
+| `ALREADY_COMPLETED` | — | The visit is finished. Different action from `STALE_REVISION`: amend it with a reason, do not save into it | 409 |
+| `NOT_COMPLETED` | — | An amendment was sent to a visit still in draft. Different action: just save it | 409 |
+
+### Kinship
+
+| Code | params | What it means | HTTP |
+|---|---|---|---|
+| `ALREADY_LINKED` | — | These two patients are already linked as kin (Q30). Different action: remove the link, or pick another patient | 409 |
 
 ### Permission and the care relationship
 

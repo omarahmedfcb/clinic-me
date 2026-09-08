@@ -48,6 +48,8 @@ export interface RefusalParams {
   /** A declared MIME type, and what the bytes actually were. */
   claimed?: string;
   detected?: string;
+  /** The revision a row now carries, so a client that lost a compare-and-set can refetch once. */
+  revision?: number;
   /** ISO weekday, for a schedule refusal that names a day. */
   weekday?: number;
   /**
@@ -71,6 +73,7 @@ export const RESOURCE_NAMES = [
   "membership",
   "patient",
   "policy",
+  "procedure",
   "service",
   "transfer",
   "visit",
@@ -104,6 +107,10 @@ export const REFUSAL_CODES = [
   "NO_VISIT_YET",
   // The caller saved against a revision the row no longer has: someone else saved first (Q7).
   "STALE_REVISION",
+  // The visit is finished. Different action from STALE_REVISION: amend it, do not save into it.
+  "ALREADY_COMPLETED",
+  // An amendment was sent to a visit still in draft. Different action: just save it.
+  "NOT_COMPLETED",
   "NO_CONTACT_RECORD",
   // ---- permission and care relationship --------------------------------------------------
   "NOT_A_DOCTOR",
