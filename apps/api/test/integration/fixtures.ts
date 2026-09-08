@@ -142,6 +142,7 @@ export async function teardownClinic(fixture: ClinicFixture): Promise<void> {
   try {
     await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
       await tx.payment.deleteMany();
+      await tx.visitProcedure.deleteMany();
       await tx.visit.deleteMany();
       await tx.appointment.deleteMany();
       await tx.patient.deleteMany();

@@ -6,7 +6,11 @@ import { lapseOpenRequests } from "../transfers/transfers.service.ts";
 import { transition, type AppointmentEvent } from "../appointments/domain/transition.ts";
 import { graceReferenceInstant } from "./domain/no-show.ts";
 import { doctorFreeAt } from "./queue.readiness.ts";
-import type { QueueMoveInput, QueueMoveResult } from "./queue.types.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
+import type { QueueMoveInput, QueueMoveResult, QueueRefusalReason } from "./queue.types.ts";
+
+/** The refused half of a move. `applyEvent` never returns the other one, and the caller narrows. */
+type QueueRefusal = Extract<QueueMoveResult, { ok: false }>;
 
 /**
  * The queue's state changes. Reads live in `queue.queries.ts`; the contracts in `queue.types.ts`.
@@ -115,7 +119,9 @@ async function applyEvent(
   // Non-optional here even though `transition()` defaults it: every queue event needs at least
   // `now`, and a missing context would silently skip the grace check on MARK_NO_SHOW.
   context: NonNullable<Parameters<typeof transition>[2]> & { now: Date },
-): Promise<{ ok: true; status: AppointmentStatus } | { ok: false; refusal: QueueMoveResult }> {
+): Promise<
+  { ok: true; status: AppointmentStatus } | { ok: false; refusal: QueueRefusal }
+> {
   const decision = transition(row.status, event, context);
   if (!decision.ok) {
     return {
@@ -279,4 +285,47 @@ async function moveOne(
 
     return { ok: true as const, appointmentId: claimed.row.id, status: applied.status };
   });
+}
+
+/**
+ * Complete an appointment from inside a caller's own transaction — the visit screen's end-visit
+ * button (Q26), which is Q6's completion trigger and not a second act that could disagree with it.
+ *
+ * Walks the legal edges rather than jumping: a doctor who never pressed "start" on the queue still
+ * consulted, so ARRIVED and WAITING are carried through `MARK_WAITING`/`START_CONSULTATION` first,
+ * each writing its own `appointment_events` row. Bundling edges for one human act is the same
+ * decision `checkIn` already makes. An appointment somebody else already completed is a no-op.
+ */
+export async function completeAppointmentInTx(
+  tx: TransactionClient,
+  caller: CallerContext,
+  appointmentId: string,
+  now: Date,
+): Promise<
+  { ok: true; status: AppointmentStatus } | { ok: false; code: QueueRefusalReason; params: RefusalParams }
+> {
+  const row = await tx.appointment.findFirst({
+    where: { id: appointmentId },
+    select: { id: true, status: true },
+  });
+  if (row === null) {
+    return { ok: false, code: "NOT_FOUND", params: { resource: "appointment" } };
+  }
+  if (row.status === "COMPLETED") return { ok: true, status: "COMPLETED" };
+
+  const path: Partial<Record<AppointmentStatus, readonly AppointmentEvent[]>> = {
+    ARRIVED: ["MARK_WAITING", "START_CONSULTATION", "COMPLETE"],
+    WAITING: ["START_CONSULTATION", "COMPLETE"],
+    IN_CONSULTATION: ["COMPLETE"],
+  };
+
+  let current: AppointmentStatus = row.status;
+  for (const event of path[current] ?? ["COMPLETE"]) {
+    const applied = await applyEvent(tx, caller, { id: row.id, status: current }, event, { now });
+    if (!applied.ok) {
+      return { ok: false, code: applied.refusal.code, params: applied.refusal.params };
+    }
+    current = applied.status;
+  }
+  return { ok: true, status: current };
 }

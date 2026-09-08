@@ -1842,3 +1842,41 @@ silently creates a second patient on the same number.
 that is not a data-quality problem to be worked around: it is how families arrive at a clinic. The
 phone is required on the *contact*, not on each patient individually.
 
+---
+
+## D29 — `visit_procedures`, and the price that is written down rather than looked up
+
+**Ruled 2026-09-08 by Q25, which is the ruling `PHASE-4.md` §5 anticipated when it said "no new
+table. If one appears, a ruling went the other way."**
+
+`PHASE-5-DESIGN.md` builds the invoice at COMPLETE from recorded procedures and there was nowhere to
+record one. So: one row per line, with `quantity` and `unit_price_minor` snapshotted at insert.
+
+**`unit_price_minor` is nullable and means "no price was recorded", never zero** — the same reading
+`appointments.quoted_price_minor` carries. Reception's own consultation line is priced from that
+column, not from `services.price_minor`, so a re-priced catalogue cannot re-quote a conversation that
+already happened. A partial unique index allows exactly one RECEPTION line per visit.
+
+**Rejected: deriving reception's line on read from the appointment.** It avoids a duplicate row and
+gives the Phase 5 invoice two sources for one list, which is the shape that drifts. Rejected also:
+`NOT NULL DEFAULT 0`, which makes "not recorded" indistinguishable from "free".
+
+**A line is removable only while the visit is a draft.** That is not an exception to "medical and
+financial records are never hard-deleted": nothing is recorded until the visit completes, so removing
+a mistyped line is the same act as deleting a mistyped sentence.
+
+## D30 — A follow-up books the first free slot on the day asked for, or reports that there was none
+
+**Ruled 2026-09-08 with Q24, which says the follow-up "creates the next appointment on completion".**
+
+The day comes from an explicit date or from an interval counted in the clinic's own zone. The slot
+comes from the same engine every other booking path uses, so there is no second notion of what is
+free, and the exclusion constraint stays the arbiter.
+
+**When the day has no free slot the visit still completes and the response says the follow-up was not
+booked.** A doctor mid-consultation cannot be made to negotiate a diary, and a silent failure here
+would be a follow-up nobody knows is missing.
+
+**Rejected: searching forward until something is free.** It needs an arbitrary window, and it books a
+date the doctor did not choose. Rejected also: refusing the completion, which would hold a finished
+consultation hostage to a full diary.

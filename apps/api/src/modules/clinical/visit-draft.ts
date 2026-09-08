@@ -9,6 +9,7 @@ import { withTenant } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
 import { isAbandoned } from "./draft-abandonment.ts";
+import { seedReceptionLine } from "./visit-procedures.ts";
 import { visitScope } from "./visit-scope.ts";
 
 export type DraftRefusal =
@@ -136,6 +137,16 @@ export async function openDraft(
       }),
       select: DRAFT_COLUMNS,
     });
+
+    // The consultation reception already booked becomes this visit's first procedure line (Q25),
+    // priced from what reception quoted rather than from what the service costs today.
+    const booked = await tx.appointment.findFirst({
+      where: { id: appointmentId },
+      select: { serviceId: true, quotedPriceMinor: true },
+    });
+    if (booked !== null) {
+      await seedReceptionLine(tx, caller.actor.userId, created.id, booked);
+    }
     // A draft created this instant cannot be abandoned; stated rather than assumed.
     return { ok: true as const, value: { ...created, resumed: false, abandoned: false, ...context } };
   });

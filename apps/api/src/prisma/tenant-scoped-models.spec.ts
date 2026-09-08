@@ -17,7 +17,8 @@ describe("tenant-scoped-models registry", () => {
     // 38 as of 2026-09-01: PatientTransfer joined (SCHEMA-DECISIONS.md D24).
     // 40 as of 2026-09-02: InsurancePolicy and PatientInsurance joined (PHASE-3.md Q18).
     // 41 as of 2026-09-08: PatientClinicalProfile joined (PR 7b).
-    expect(allModelNames).toHaveLength(42);
+    // 43 as of 2026-09-08: VisitProcedure joined (PR 4, PHASE-4.md Q25).
+    expect(allModelNames).toHaveLength(43);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none"]).toContain(tenantPolicyOf(name));
     }
