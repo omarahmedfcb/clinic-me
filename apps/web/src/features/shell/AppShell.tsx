@@ -231,7 +231,11 @@ export function AppShell() {
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
           ) : visitAppointmentId !== null ? (
-            <VisitDraftScreen authFetch={authFetch} appointmentId={visitAppointmentId} />
+            <VisitDraftScreen
+              authFetch={authFetch}
+              appointmentId={visitAppointmentId}
+              currency={me.currency}
+            />
           ) : patientId !== null ? (
             <PatientDetailPage patientId={patientId} onBack={() => navigate("/patients")} />
           ) : (

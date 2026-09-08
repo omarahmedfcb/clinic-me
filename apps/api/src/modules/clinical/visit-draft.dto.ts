@@ -55,9 +55,3 @@ export class SaveVisitDraftDto {
   @NumericValues()
   vitals?: Record<string, number>;
 }
-
-/** The patient-level clinical profile. Free text, never normalised. */
-export class SaveClinicalProfileDto {
-  @IsOptional() @IsString() @MaxLength(FIELD_MAX) familyHistory?: string;
-  @IsOptional() @IsString() @MaxLength(FIELD_MAX) riskFactors?: string;
-}

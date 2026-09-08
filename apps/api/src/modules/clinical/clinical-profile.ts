@@ -1,103 +1,162 @@
-// The patient-level clinical profile: family history and risk factors. PR 7b.
+// The patient-level clinical profile, append-only with an author and a timestamp per entry. Q22.
 // Allergies are NOT here — `patient_allergies` is the one list, and two would drift.
 
 import { uuidv7 } from "uuidv7";
+import type { ClinicalProfileField } from "../../generated/prisma/client.ts";
+import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
-import { resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
+import { isPresentWithDoctor, resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
+import { visitScope } from "./visit-scope.ts";
 
-export interface ClinicalProfile {
-  patientId: string;
-  familyHistory: string | null;
-  riskFactors: string | null;
-  updatedAt: Date | null;
+export type ProfileRefusal = ClinicalRefusal | { code: "NOT_A_DOCTOR"; params: RefusalParams };
+
+export type ProfileResult<T> = { ok: true; value: T } | { ok: false; refusal: ProfileRefusal };
+
+export interface ProfileEntry {
+  id: string;
+  field: ClinicalProfileField;
+  content: string;
+  authorUserId: string;
+  authorName: string;
+  createdAt: Date;
 }
 
-export type ProfileResult<T> = { ok: true; value: T } | { ok: false; refusal: ClinicalRefusal };
+export interface ClinicalProfileView {
+  patientId: string;
+  /** Newest first. Never edited and never removed, so the list only ever grows. */
+  entries: ProfileEntry[];
+  lastUpdatedAt: Date | null;
+  lastUpdatedBy: string | null;
+  /**
+   * The most recently measured height, read from vitals rather than stored again here. Q22 lists
+   * height among the standing facts; a second copy of a number that is already measured every
+   * visit is the kind of duplicate that goes stale — the reason allergies are not duplicated either.
+   */
+  heightCm: number | null;
+  /** True when this patient has no completed visit yet, so the screen knows to show it expanded. */
+  firstVisit: boolean;
+}
 
 /**
  * Read the profile for the patient on this appointment.
  *
  * Appointment-scoped like every other clinical read, so ownership comes from `resolveAccess` and
- * the transfer grant composes without being mentioned — the reversal Q18 already paid for.
- *
- * A patient with no profile row returns nulls rather than 404: nothing recorded is a legitimate
+ * the transfer grant composes without being mentioned — the reversal Q18 already paid for. A
+ * patient with no entries returns an empty list rather than 404: nothing recorded is a legitimate
  * answer, and a 404 would make the screen show an error for an ordinary state.
  */
 export async function getClinicalProfile(
   caller: CallerContext,
   appointmentId: string,
   now: Date,
-): Promise<ProfileResult<ClinicalProfile>> {
+): Promise<ProfileResult<ClinicalProfileView>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const resolved = await resolveAccess(tx, caller, appointmentId, now);
     if (!resolved.ok) return { ok: false as const, refusal: resolved.refusal };
-    if (!resolved.access.mayReadFullHistory) {
+    const { access } = resolved;
+    if (
+      !access.mayReadFullHistory &&
+      !(
+        access.callerDoctorId !== null &&
+        (await isPresentWithDoctor(tx, access.patientId, access.callerDoctorId))
+      )
+    ) {
       return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
     }
 
-    const row = await tx.patientClinicalProfile.findUnique({
-      where: { patientId: resolved.access.patientId },
-      select: { familyHistory: true, riskFactors: true, updatedAt: true },
-    });
+    const [rows, visits] = await Promise.all([
+      tx.patientClinicalProfileEntry.findMany({
+        where: { patientId: access.patientId },
+        select: {
+          id: true,
+          field: true,
+          content: true,
+          authorUserId: true,
+          createdAt: true,
+          authorUser: { select: { fullName: true } },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+      tx.visit.findMany({
+        where: { patientId: access.patientId, status: "COMPLETED", ...visitScope(caller) },
+        select: { vitals: true, completedAt: true },
+        orderBy: [{ completedAt: "desc" }, { createdAt: "desc" }],
+      }),
+    ]);
+
+    const entries: ProfileEntry[] = rows.map(({ authorUser, ...entry }) => ({
+      ...entry,
+      authorName: authorUser.fullName,
+    }));
+
     return {
       ok: true as const,
       value: {
-        patientId: resolved.access.patientId,
-        familyHistory: row?.familyHistory ?? null,
-        riskFactors: row?.riskFactors ?? null,
-        updatedAt: row?.updatedAt ?? null,
+        patientId: access.patientId,
+        entries,
+        lastUpdatedAt: entries[0]?.createdAt ?? null,
+        lastUpdatedBy: entries[0]?.authorName ?? null,
+        heightCm: latestHeight(visits.map((visit) => visit.vitals)),
+        firstVisit: visits.length === 0,
       },
     };
   });
 }
 
-export interface ProfilePatch {
-  familyHistory?: string | null;
-  riskFactors?: string | null;
+/** The most recent visit that actually recorded a height. An absent measurement is skipped, not zero. */
+function latestHeight(vitals: unknown[]): number | null {
+  for (const measured of vitals) {
+    const height = (measured as { heightCm?: unknown } | null)?.heightCm;
+    if (typeof height === "number" && Number.isFinite(height)) return height;
+  }
+  return null;
 }
 
-/** Upsert, because "no profile yet" and "profile with empty fields" are the same thing to a doctor. */
-export async function saveClinicalProfile(
+export interface NewProfileEntry {
+  field: ClinicalProfileField;
+  content: string;
+}
+
+/**
+ * Add one entry. There is no update and no delete, at this layer or below it (Q22).
+ *
+ * Any doctor with access may add — the profile is the patient's, not its first author's. Who said
+ * what is answered by the entry's own author and timestamp rather than by ownership of the row.
+ */
+export async function addClinicalProfileEntry(
   caller: CallerContext,
   appointmentId: string,
-  patch: ProfilePatch,
+  entry: NewProfileEntry,
   now: Date,
-): Promise<ProfileResult<ClinicalProfile>> {
-  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+): Promise<ProfileResult<ClinicalProfileView>> {
+  const written = await withTenant(caller.tenantId, caller.actor, async (tx) => {
     const resolved = await resolveAccess(tx, caller, appointmentId, now);
     if (!resolved.ok) return { ok: false as const, refusal: resolved.refusal };
-    if (!resolved.access.mayReadFullHistory) {
+    const { access } = resolved;
+    if (access.callerDoctorId === null) {
+      return { ok: false as const, refusal: { code: "NOT_A_DOCTOR" as const, params: {} } };
+    }
+    if (
+      !access.mayReadFullHistory &&
+      !(await isPresentWithDoctor(tx, access.patientId, access.callerDoctorId))
+    ) {
       return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
     }
 
-    const patientId = resolved.access.patientId;
-    const row = await tx.patientClinicalProfile.upsert({
-      where: { patientId },
-      create: injected({
+    await tx.patientClinicalProfileEntry.create({
+      data: injected({
         id: uuidv7(),
-        patientId,
-        familyHistory: patch.familyHistory ?? null,
-        riskFactors: patch.riskFactors ?? null,
-        updatedByUserId: caller.actor.userId,
+        patientId: access.patientId,
+        field: entry.field,
+        content: entry.content,
+        authorUserId: caller.actor.userId,
       }),
-      update: {
-        ...(patch.familyHistory === undefined ? {} : { familyHistory: patch.familyHistory }),
-        ...(patch.riskFactors === undefined ? {} : { riskFactors: patch.riskFactors }),
-        updatedByUserId: caller.actor.userId,
-      },
-      select: { familyHistory: true, riskFactors: true, updatedAt: true },
     });
-
-    return {
-      ok: true as const,
-      value: {
-        patientId,
-        familyHistory: row.familyHistory,
-        riskFactors: row.riskFactors,
-        updatedAt: row.updatedAt,
-      },
-    };
+    return { ok: true as const };
   });
+
+  if (!written.ok) return { ok: false, refusal: written.refusal };
+  return getClinicalProfile(caller, appointmentId, now);
 }

@@ -198,13 +198,22 @@ describe("no reception-facing endpoint returns clinical content", () => {
     // The clinical profile. In its own table, which is exactly why it needs its own sentinel: no
     // amount of leaking from `visits` could ever surface a family history.
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
-      await tx.patientClinicalProfile.create({
+      await tx.patientClinicalProfileEntry.create({
         data: injected({
           id: randomUUID(),
           patientId,
-          familyHistory: SENTINELS.familyHistory,
-          riskFactors: SENTINELS.riskFactors,
-          updatedByUserId: clinic.userId,
+          field: "FAMILY_HISTORY",
+          content: SENTINELS.familyHistory,
+          authorUserId: clinic.userId,
+        }),
+      });
+      await tx.patientClinicalProfileEntry.create({
+        data: injected({
+          id: randomUUID(),
+          patientId,
+          field: "RISK_FACTORS",
+          content: SENTINELS.riskFactors,
+          authorUserId: clinic.userId,
         }),
       });
     });

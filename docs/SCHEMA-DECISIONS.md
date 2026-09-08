@@ -1880,3 +1880,44 @@ would be a follow-up nobody knows is missing.
 **Rejected: searching forward until something is free.** It needs an arbitrary window, and it books a
 date the doctor did not choose. Rejected also: refusing the completion, which would hold a finished
 consultation hostage to a full diary.
+
+---
+
+## D31 — The clinical profile is append-only entries, and the old row was copied, not dropped
+
+**Ruled 2026-09-08 by Q22**, replacing the single mutable `patient_clinical_profiles` row PR 7b built
+the day before. Any doctor may add an entry; nobody edits or deletes one, enforced by a
+BEFORE UPDATE OR DELETE trigger (D5) rather than by the service — a service check passes on a
+database that never got the trigger.
+
+**Every existing row was copied first.** Each non-empty `family_history` and `risk_factors` became
+the first entry for its field, authored by its `updated_by_user_id` at its `updated_at`, and only
+then was the table dropped. The migration's own INSERT statements are read out of the file and run
+against a fixture row by `visit-orders.integration.spec.ts`, because a migration nobody exercised is
+a guess.
+
+**Height is not an entry.** Q22 lists it among the standing facts; it is already measured every visit
+in `visits.vitals`, so the profile reads the most recent one instead of storing a second copy. Two
+places to record one number is how a stale value gets trusted — the reason allergies were never
+duplicated here either.
+
+**Rejected: keeping the mutable row and adding a history table beside it.** Two sources for one fact,
+and the mutable one is the one a screen would read. Rejected also: soft-deleting entries, which is an
+edit wearing a different word.
+
+## D32 — A finished appointment answers the wrong question about presence
+
+**Ruled 2026-09-08 while building Q6's amendment path.** `resolveAccess` answers presence from the
+appointment being viewed, which is correct while that appointment is the thing in front of the
+caller. For a **finished** visit — an amendment, its procedures, its orders — that appointment is
+`COMPLETED` by definition, so the same phrasing silently asks about a record instead of about a
+patient.
+
+Those paths therefore ask `isPresentWithDoctor(patientId, doctorId)`: does this doctor have this
+patient with them **now**, on any appointment. That is the helper's stated purpose, and it adds no
+door — Q18's rule is unchanged, current care or an active grant, never authorship.
+
+**The consequence, flagged rather than absorbed:** completion ends the appointment, so in the minutes
+right after finishing a visit its author cannot reach the amendment path at all. Q6 already names the
+possible fix — *"a short grace window after COMPLETE during which edits are still edits"* — and calls
+itself the ruling most wanting a sanity check. It is the founder's call, not mine.
