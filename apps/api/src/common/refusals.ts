@@ -122,6 +122,8 @@ export const REFUSAL_CODES = [
   "VISIT_MISMATCH",
   // ---- transfers -------------------------------------------------------------------------
   "ALREADY_OPEN",
+  // Two patients are already linked as kin (Q30). Different action: remove the link or pick another.
+  "ALREADY_LINKED",
   // One code for every way a transfer request is no longer answerable, with `status` saying which:
   // ACCEPTED and REJECTED were answered by a person, LAPSED closed itself when the appointment
   // ended. Ruled 2026-09-07, folding in the former NO_LONGER_OPEN.

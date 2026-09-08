@@ -222,3 +222,14 @@ export class HouseholdQueryDto {
   @MaxLength(20)
   phoneE164!: string;
 }
+
+/** A kinship link between two patients. Q30. */
+export class LinkPatientDto {
+  @IsString()
+  @MinLength(36)
+  @MaxLength(36)
+  relatedPatientId!: string;
+
+  @IsIn(["HUSBAND", "WIFE", "SON", "DAUGHTER", "FATHER", "MOTHER"])
+  relation!: "HUSBAND" | "WIFE" | "SON" | "DAUGHTER" | "FATHER" | "MOTHER";
+}

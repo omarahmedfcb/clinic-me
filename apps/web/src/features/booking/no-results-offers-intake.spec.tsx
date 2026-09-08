@@ -19,6 +19,7 @@ vi.mock("../auth/session.tsx", async () => {
   return { ...actual, useSession: () => ({ me: { permissions: {} }, authFetch: async () => new Response("[]") }) };
 });
 
+
 const { BookAppointmentDialog } = await import("./BookAppointmentDialog.tsx");
 
 function renderDialog() {
@@ -59,3 +60,4 @@ describe("booking with no matching patient", () => {
     expect(intakeButton()).toBeNull();
   });
 });
+

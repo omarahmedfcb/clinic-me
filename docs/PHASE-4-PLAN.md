@@ -64,44 +64,41 @@ That argument is sound and it is not the whole picture, which is what the except
 
 ### The order
 
-**1 → 2 → 7 → 7a → 7b → 7c → 3 → 4 → 5 → 6 → 8 → 9 → 10.** Amended by the founder on 2026-09-07; the PRs keep their
-original numbers so that nothing already written about them has to be renumbered.
+**7d → 3 → 4 → 7e → 5 → 7f → 8 → Phase 5 → inventory → 9 → 10.** Rewritten 2026-09-08 after the
+founder's first review of the built visit screen (`PHASE-4.md` §4b, Q21–Q33).
 
-The change is that **PR 7, the visit screen, moves up to third** — immediately after the draft write
-path, and ahead of four backend PRs that were originally in front of it.
+**PR 6 and PR 7c no longer exist as separate steps.** PR 6's prescription backend folds into 7e,
+which builds the structured prescription the screen actually needs (Q24) — a backend written first
+would have been written against a guess at the line shape. PR 7c, the insurance registry, is
+withdrawn from this phase: its money fields conflict with a recorded ruling and are unresolved.
 
-**His reason, recorded because it overturns the ordering principle in the section above.** Autosave
-with compare-and-set is not a backend feature with a screen attached later. It is a **client/server
-contract**, and the client half is the half that discovers whether the contract is right — what the
-server should send when a save is refused, what the indicator can honestly claim, how a resumed
-draft announces itself. Building four more backend PRs on top of a contract no client has exercised
-means either they are right, or four PRs are built on a shape that has to change.
+The order the founder proposed is kept unchanged. Dependencies were checked against it and agree:
 
-That is a sharper argument than "backend first concentrates review time", and it wins where the two
-disagree. Backend-first still holds everywhere else in this plan, because nothing else here is a
-contract in that sense — a queue field, an append-only trigger and a prescription table are all
-things a test can settle completely.
+- **7d before everything** — three intake defects, one of them a bug PR 7a introduced (Q32). A
+  defect in the screen reception uses all day outranks new work.
+- **3 before 4 and 7e** — draft privacy has to land before any real doctor writes a draft, which was
+  already this plan's constraint and has not moved.
+- **4 before 7e** — 7e's end-visit button (Q26) *is* Q6's completion, and 7e's procedures section
+  (Q25) is what the completion turns into an invoice. Building the button before the thing it
+  triggers would mean building it twice.
+- **7e before 5** — the queue's visit status (Q14) reports on a visit whose shape 7e changes.
+- **7f before 8** — printing cannot render a letterhead that does not exist (Q28, Q29).
 
-Two consequences, both his:
-
-- **PR 7 ships without the completion button.** Writing and saving a visit is the contract being
-  tested; finishing one is Q6, and Q6 arrives in PR 4. A screen that can autosave but not complete
-  is a coherent thing to review, and it keeps the two decisions separable.
-- **PR 3 lands before any real doctor touches a draft.** Draft privacy is not deferred by moving the
-  screen up — it stays ahead of use, which is the constraint that actually matters. The screen
-  reaching `develop` is not the same as a clinic using it.
+**Phase 5 and the inventory module now interrupt Phase 4** (Q33). The attachments UI and the iPhone
+check wait behind them. That is the founder's call and it follows from Q33's reason: the visit cycle
+has to be usable end to end before anything else earns time.
 
 ### Estimates
 
 A **day** below means one working session of build-and-verify, not a calendar day. At ten to fifteen
-hours a week, **one day here is roughly half a calendar week.** Total is 18–21 days, so the honest
-calendar figure for the whole phase is **nine to twelve weeks**, and the estimate least worth
-trusting is PR 7.
+hours a week, **one day here is roughly half a calendar week.**
 
-**Every PR body records its start and end time, and the elapsed figure.** The estimates above are
-guesses; recording what each one actually took turns the remaining ones into arithmetic on evidence.
-A guess that is never checked against a clock stays a guess for the whole phase.
+**Every PR body records its start and end time, and the elapsed figure.** Six PRs have now done so,
+and the figures are 6–20 minutes each rather than days — they measure build-and-verify against a
+ruled design, not the review time that is the actual constraint. **They are not a basis for
+rescaling the remaining estimates**, and saying so is the point of recording them.
 
+---
 ---
 
 ### PR 1 — the migration Q2 and Q7 depend on
@@ -169,7 +166,10 @@ changes nothing for the originating doctor.
 
 ### PR 4 — completion, and what an amendment is
 
-**Delivers Q6. 2 days.**
+**Delivers Q6, and extended 2026-09-08 to carry Q24's follow-up appointment and Q25's procedures.
+3 days.** Completion is the moment both happen: the follow-up becomes a real appointment, and the
+recorded procedures become the invoice `PHASE-5-DESIGN.md` says is built at COMPLETE. Building the
+button in 7e before the thing it triggers exists would mean building it twice.
 
 Completing a visit; editing a completed one writes a `visit_revisions` row with a reason, originals
 recoverable.
@@ -200,7 +200,11 @@ Small and self-contained, so it slots wherever review capacity allows.
 
 ---
 
-### PR 6 — prescriptions, backend
+### PR 6 — prescriptions, backend — **RETIRED 2026-09-08, folded into 7e**
+
+Q24 rules the prescription as structured lines on the visit screen. A backend built first would have
+been built against a guess at the line shape, and 7e is where the shape becomes known. Kept here
+rather than deleted so the entry is not re-derived: the reasoning below still applies to 7e.
 
 **Delivers Q8, and Q9's data half. 2 days.**
 
@@ -291,7 +295,16 @@ weight reaching reception is a clinical leak the existing sentinels cannot see.
 
 ---
 
-### PR 7c — insurance registry
+### PR 7c — insurance registry — **WITHDRAWN 2026-09-08, awaiting a ruling**
+
+Not built, and not scheduled. Seven of its nine fields have no conflict, but **default coverage
+percentage and copay contradict a recorded ruling**: `schema.prisma` on `InsurancePolicy` says *"No
+money here… A percentage here invites a service to multiply by it and store the result"*, and
+`PHASE-5-DESIGN.md` §4.2 makes the payer split manual precisely because no coverage rate exists yet.
+
+The question put to the founder and not yet answered: do the two money fields go in, or wait for
+Phase 5? If they go in, the schema comment is amended and a D-entry records the reversal, the way
+D26 did for the date-of-birth ruling.
 
 **Delivers the company registry reception picks from. 2 days.**
 
@@ -312,6 +325,53 @@ integration nobody can use.
 
 ---
 
+
+### PR 7d — the intake defects
+
+**Delivers Q30, Q31, Q32. 1 day.** Three defects in the screen reception uses all day, one of them
+mine.
+
+- **Booking a new patient does not select them (Q32).** PR 7a searched by patient id; search matches
+  name, phone and national ID, so a UUID matched nothing and the selection was silently `null`. The
+  comment beside it described the correct intent while the code did the wrong thing.
+- **Date of birth is typed `dd/mm/yyyy` with a computed age beside it (Q31)**, past years only.
+- **Family linking (Q30)** — kinship, bidirectional, distinct from D28's shared-phone household.
+
+**Guards:** the created patient is asserted *selected*, not merely created; a future date of birth is
+refused; a link written in one direction is asserted readable from the other.
+
+---
+
+### PR 7e — the visit screen, restructured
+
+**Delivers Q21–Q27, and folds in the prescription backend that was PR 6. 4–5 days, and the largest
+step left.**
+
+Patient header (Q21); the profile becomes append-only with author and timestamp (Q22); per-visit
+`medicalHistory` becomes history of present illness (Q23); investigations, follow-up and a structured
+prescription (Q24); the procedures section (Q25); the end-visit button (Q26); the disabled stock
+placeholder (Q27).
+
+**Guards:** append-only proven by attempting an update and a delete; the follow-up appointment
+asserted to exist after completion; the stock button asserted disabled and handler-less; procedures
+asserted to carry a price snapshot that a later price change does not move — the rule PR #50 already
+enforces for `quoted_price_minor`.
+
+**Flagged:** Q22's append-only profile replaces the single mutable row PR 7b built three days
+earlier. That is a schema change to a table with rows in it, and the migration has to say what
+happens to those rows rather than assume there are none.
+
+---
+
+### PR 7f — clinic identity and doctor print fields
+
+**Delivers Q28. 1 day.** Pulled forward from Phase 5 because printing needs them.
+
+Clinic name, logo, address and phones; per doctor a printed name and title, syndicate number,
+signature image and stamp image. Images go through the `StorageProvider` seam PR #53 already built —
+a second upload path would be a second thing to secure.
+
+---
 
 ### PR 8 — the prescription screen, and it prints
 

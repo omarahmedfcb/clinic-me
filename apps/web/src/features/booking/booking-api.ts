@@ -126,3 +126,17 @@ export async function rescheduleAppointment(
   if (!response.ok) return { ok: false, refusal: await refusalOf(response) };
   return { ok: true, appointmentId };
 }
+
+/**
+ * One patient by id — Q32. Search cannot answer this: it matches name, phone and national ID, and a
+ * UUID is none of those, so searching by id returns nothing and selects nobody.
+ */
+export async function loadPatientById(
+  authFetch: AuthFetch,
+  patientId: string,
+): Promise<PatientMatch | null> {
+  const response = await authFetch(`/api/patients/${patientId}`);
+  if (!response.ok) return null;
+  const patient = (await response.json()) as PatientMatch;
+  return { id: patient.id, fullNameAr: patient.fullNameAr, fullNameEn: patient.fullNameEn, phoneE164: patient.phoneE164 };
+}

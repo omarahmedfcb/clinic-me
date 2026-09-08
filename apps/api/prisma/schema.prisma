@@ -376,6 +376,7 @@ model Tenant {
   notificationReads        NotificationRead[]
   patientAllergies         PatientAllergy[]
   patientClinicalProfiles  PatientClinicalProfile[]
+  patientRelations         PatientRelation[]
 
   @@map("tenants")
 }
@@ -416,6 +417,7 @@ model User {
   notifications           Notification[]
   allergiesRecorded       PatientAllergy[]
   clinicalProfilesUpdated PatientClinicalProfile[]
+  patientRelationsCreated PatientRelation[]
 
   @@map("users")
 }
@@ -655,6 +657,8 @@ model Patient {
   notifications     Notification[]
   allergies         PatientAllergy[]
   clinicalProfile   PatientClinicalProfile?
+  relationsFrom     PatientRelation[]       @relation("PatientRelationFrom")
+  relationsTo       PatientRelation[]       @relation("PatientRelationTo")
   /// Coverage is per patient, never inferred from the household contact: a live-in grandparent on
   /// their own government scheme is the ordinary case. See prisma/sql/21-patient-insurance.sql.
   insuranceCoverage PatientInsurance[]
@@ -1503,6 +1507,39 @@ model Attachment {
 
   @@index([tenantId, patientId])
   @@map("attachments")
+}
+
+/// Kinship between two patients — Q30. Distinct from D28's household, which is a shared phone.
+/// Both directions are stored as separate rows, written and deleted as a pair by the service.
+model PatientRelation {
+  id               String         @id @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  patientId        String         @map("patient_id") @db.Uuid
+  relatedPatientId String         @map("related_patient_id") @db.Uuid
+  relation         PatientKinship
+  createdByUserId  String         @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id])
+  patient        Patient @relation("PatientRelationFrom", fields: [patientId], references: [id])
+  relatedPatient Patient @relation("PatientRelationTo", fields: [relatedPatientId], references: [id])
+  createdByUser  User    @relation(fields: [createdByUserId], references: [id])
+
+  @@unique([patientId, relatedPatientId])
+  @@index([tenantId, patientId])
+  @@map("patient_relations")
+}
+
+enum PatientKinship {
+  HUSBAND
+  WIFE
+  SON
+  DAUGHTER
+  FATHER
+  MOTHER
+  /// Used when the reciprocal cannot be derived — the other patient has no recorded sex.
+  RELATIVE
 }
 
 /// Patient-level clinical content. Its own table, never columns on `patients`, which reception reads.

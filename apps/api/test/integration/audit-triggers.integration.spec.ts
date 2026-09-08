@@ -290,6 +290,6 @@ describe("audit triggers", () => {
     // 36 as of 2026-09-08: patient_clinical_profiles joined (PR 7b). A corrected family history
     // must leave a trace, and the trigger list is a literal array — which is how `attachments`
     // once ended up with a gap.
-    expect(Number(counted[0]?.n)).toBe(36);
+    expect(Number(counted[0]?.n)).toBe(37);
   });
 });

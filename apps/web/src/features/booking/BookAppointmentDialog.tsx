@@ -6,7 +6,7 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { intlLocale } from "../../i18n/format.ts";
 import type { DoctorSummary } from "../schedules/schedules-api.ts";
-import { loadServices, loadSlots, searchPatients, type PatientMatch, type ServiceOption, type Slot } from "./booking-api.ts";
+import { loadPatientById, loadServices, loadSlots, searchPatients, type PatientMatch, type ServiceOption, type Slot } from "./booking-api.ts";
 import { NewPatientDialog } from "../patients/NewPatientDialog.tsx";
 
 /**
@@ -169,13 +169,13 @@ export function BookAppointmentDialog({
                 onClose={() => setIntakeOpen(false)}
                 onCreated={(id) => {
                   setIntakeOpen(false);
-                  // Selected immediately: the receptionist came here to book, not to register.
-                  // Re-searched rather than synthesised: the row the server wrote is the truth about
-                  // the name and phone, and guessing them here would show the typed query back as
-                  // if it were a saved record.
-                  void searchPatients(authFetch, id).then((found) => {
-                    setMatches(found);
-                    setPatient(found.find((m) => m.id === id) ?? null);
+                  // Fetched by id, not searched for. Q32: this searched by id, and search matches
+                  // name, phone and national ID — a UUID matched nothing, so the selection was
+                  // silently null and the receptionist had to find the patient they just created.
+                  void loadPatientById(authFetch, id).then((created) => {
+                    if (created === null) return;
+                    setMatches([created]);
+                    setPatient(created);
                   });
                 }}
               />
