@@ -28,6 +28,13 @@ export interface PatientSummary {
   phoneE164: string;
   dateOfBirth: string | null;
   status: PatientStatus;
+  /**
+   * D26's required-at-intake fields this row lacks. Empty means complete.
+   *
+   * On the summary rather than only the profile so browse and search agree: a badge that appears
+   * in the book and vanishes in search reads as a bug in the badge.
+   */
+  missingIntakeFields: IntakeField[];
 }
 
 export type PolicyStanding = "ACTIVE" | "LAPSED" | "FUTURE";
@@ -56,12 +63,18 @@ export interface PatientProfile extends PatientSummary {
   secondaryPhone: string | null;
   gender: string | null;
   nationalId: string | null;
+  nationality: string | null;
+  passportNumber: string | null;
+  governorate: string | null;
+  referralSource: string | null;
   email: string | null;
   address: string | null;
   notes: string | null;
   relationshipToContact: string;
   mergedIntoPatientId: string | null;
   createdAt: string;
+  /** D26's required-at-intake fields this row lacks. Empty means complete; drives the badge. */
+  missingIntakeFields: IntakeField[];
 }
 
 export interface OutstandingBalance {
@@ -161,4 +174,72 @@ export async function loadInsurance(
   if (response.status === 403) return null;
   if (!response.ok) throw new Error(`GET insurance -> ${response.status}`);
   return (await response.json()) as PatientCoverage;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Intake — PR 7a. D26 (required fields), D27 (national ID), D28 (households).
+
+export type IntakeField = "fullNameAr" | "phoneE164" | "dateOfBirth" | "gender" | "nationality";
+
+export type Relationship = "SELF" | "SPOUSE" | "CHILD" | "PARENT" | "SIBLING" | "OTHER";
+
+export interface HouseholdMember {
+  id: string;
+  fullNameAr: string;
+  relationshipToContact: Relationship;
+  dateOfBirth: string | null;
+}
+
+export interface Household {
+  contactId: string;
+  phoneE164: string;
+  members: HouseholdMember[];
+}
+
+export interface NewPatient {
+  fullNameAr: string;
+  fullNameEn?: string;
+  phoneE164: string;
+  secondaryPhone?: string;
+  dateOfBirth: string;
+  gender: "MALE" | "FEMALE";
+  nationality: string;
+  nationalId?: string;
+  passportNumber?: string;
+  governorate?: string;
+  address?: string;
+  email?: string;
+  referralSource?: string;
+  notes?: string;
+  relationshipToContact: Relationship;
+}
+
+/** Null means the number is new. D28: intake asks before it writes, never after. */
+export async function loadHousehold(
+  authFetch: AuthFetch,
+  phoneE164: string,
+): Promise<Household | null> {
+  const response = await authFetch(`/api/patients/household?phoneE164=${encodeURIComponent(phoneE164)}`);
+  if (!response.ok) return null;
+  return ((await response.json()) as { household: Household | null }).household;
+}
+
+export type CreateResult =
+  | { ok: true; patient: { id: string } }
+  /** DUPLICATE_ID is the partial unique index refusing a second patient on one national ID (D27). */
+  | { ok: false; reason: "DUPLICATE_ID" | "INVALID" | "ERROR" };
+
+export async function createPatient(
+  authFetch: AuthFetch,
+  patient: NewPatient,
+): Promise<CreateResult> {
+  const response = await authFetch("/api/patients", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patient),
+  });
+  if (response.ok) return { ok: true, patient: (await response.json()) as { id: string } };
+  if (response.status === 409) return { ok: false, reason: "DUPLICATE_ID" };
+  if (response.status === 400) return { ok: false, reason: "INVALID" };
+  return { ok: false, reason: "ERROR" };
 }

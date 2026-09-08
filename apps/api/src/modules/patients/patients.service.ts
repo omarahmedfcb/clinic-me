@@ -9,6 +9,7 @@ import {
   type PolicyStanding,
 } from "../insurance/domain/policy-window.ts";
 import { latinSearchKey } from "./domain/transliterate.ts";
+import { missingIntakeFields, type MissingIntakeField } from "./domain/intake-completeness.ts";
 
 /**
  * Patients: search, create, read, and visit history.
@@ -64,18 +65,40 @@ export interface PatientSearchResult {
   phoneE164: string;
   dateOfBirth: Date | null;
   status: PatientStatus;
+  /**
+   * D26's required-at-intake fields this row lacks, so the book and search agree about the badge.
+   *
+   * Carried on the list rather than only on the profile: a badge that appears when browsing and
+   * vanishes when searching for the same person reads as a bug in the badge.
+   */
+  missingIntakeFields: MissingIntakeField[];
 }
+
+/** What the raw queries select. Narrower than a profile — only what the flag needs. */
+type IntakeJudgeable = Omit<PatientSearchResult, "missingIntakeFields"> & {
+  gender: string | null;
+  nationality: string | null;
+};
+
+const withCompleteness = <T extends IntakeJudgeable>(rows: T[]): (T & PatientSearchResult)[] =>
+  rows.map((row) => ({ ...row, missingIntakeFields: missingIntakeFields(row) }));
 
 export interface PatientProfile extends PatientSearchResult {
   secondaryPhone: string | null;
   gender: string | null;
   nationalId: string | null;
+  nationality: string | null;
+  passportNumber: string | null;
+  governorate: string | null;
+  referralSource: string | null;
   email: string | null;
   address: string | null;
   notes: string | null;
   relationshipToContact: PatientRelationship;
   mergedIntoPatientId: string | null;
   createdAt: Date;
+  /** Which of D26's required-at-intake fields this row lacks. Empty means complete. */
+  missingIntakeFields: MissingIntakeField[];
 }
 
 /**
@@ -149,6 +172,58 @@ export interface Household {
     relationshipToContact: PatientRelationship;
     dateOfBirth: Date | null;
   }[];
+}
+
+/**
+ * One mapping from row to profile, used by every read path.
+ *
+ * Written once because there were two hand-maintained copies and adding a column meant remembering
+ * both — the shape of drift this project keeps finding. `missingIntakeFields` is derived here so a
+ * caller cannot forget it.
+ */
+function toProfile(row: {
+  id: string;
+  fullNameAr: string;
+  fullNameEn: string | null;
+  phoneE164: string;
+  secondaryPhone: string | null;
+  gender: string | null;
+  dateOfBirth: Date | null;
+  nationalId: string | null;
+  nationality: string | null;
+  passportNumber: string | null;
+  governorate: string | null;
+  referralSource: string | null;
+  email: string | null;
+  address: string | null;
+  notes: string | null;
+  relationshipToContact: PatientRelationship;
+  status: PatientStatus;
+  mergedIntoPatientId: string | null;
+  createdAt: Date;
+}): PatientProfile {
+  return {
+    id: row.id,
+    fullNameAr: row.fullNameAr,
+    fullNameEn: row.fullNameEn,
+    phoneE164: row.phoneE164,
+    secondaryPhone: row.secondaryPhone,
+    gender: row.gender,
+    dateOfBirth: row.dateOfBirth,
+    nationalId: row.nationalId,
+    nationality: row.nationality,
+    passportNumber: row.passportNumber,
+    governorate: row.governorate,
+    referralSource: row.referralSource,
+    email: row.email,
+    address: row.address,
+    notes: row.notes,
+    relationshipToContact: row.relationshipToContact,
+    status: row.status,
+    mergedIntoPatientId: row.mergedIntoPatientId,
+    createdAt: row.createdAt,
+    missingIntakeFields: missingIntakeFields(row),
+  };
 }
 
 /**
@@ -291,13 +366,16 @@ export async function searchPatients(
   const latin = latinSearchKey(query, null) ?? query.toLowerCase();
 
   return withTenant(ctx.tenantId, ctx.actor, async (tx) =>
-    tx.$queryRaw<PatientSearchResult[]>`
+    withCompleteness(
+      await tx.$queryRaw<IntakeJudgeable[]>`
       WITH scored AS (
         SELECT id,
                full_name_ar   AS "fullNameAr",
                full_name_en   AS "fullNameEn",
                phone_e164     AS "phoneE164",
                date_of_birth  AS "dateOfBirth",
+               gender,
+               nationality,
                status,
                -- A national ID is exact, never fuzzy: it is copied off a card, and a near-match on
                -- a 14-digit number is not a near-match on a person. Treated like a phone hit so it
@@ -327,13 +405,14 @@ export async function searchPatients(
              OR word_similarity(${latin}, coalesce(name_search_latin, '')) >= ${SIMILARITY_THRESHOLD}
            )
       )
-      SELECT id, "fullNameAr", "fullNameEn", "phoneE164", "dateOfBirth", status
+      SELECT id, "fullNameAr", "fullNameEn", "phoneE164", "dateOfBirth", gender, nationality, status
         FROM scored
        WHERE phone_hit
           OR score >= ${RELATIVE_FLOOR} * (SELECT max(score) FROM scored WHERE NOT phone_hit)
        ORDER BY score DESC, "fullNameAr" ASC
        LIMIT ${limit}
     `,
+    ),
   );
 }
 
@@ -351,23 +430,7 @@ export async function getPatient(ctx: CallerContext, patientId: string): Promise
   return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
     const patient = await tx.patient.findUnique({ where: { id: patientId } });
     if (patient === null) return null;
-    return {
-      id: patient.id,
-      fullNameAr: patient.fullNameAr,
-      fullNameEn: patient.fullNameEn,
-      phoneE164: patient.phoneE164,
-      secondaryPhone: patient.secondaryPhone,
-      gender: patient.gender,
-      dateOfBirth: patient.dateOfBirth,
-      nationalId: patient.nationalId,
-      email: patient.email,
-      address: patient.address,
-      notes: patient.notes,
-      relationshipToContact: patient.relationshipToContact,
-      status: patient.status,
-      mergedIntoPatientId: patient.mergedIntoPatientId,
-      createdAt: patient.createdAt,
-    };
+    return toProfile(patient);
   });
 }
 
@@ -512,23 +575,7 @@ export async function updatePatient(
     });
 
     const updated = await tx.patient.findUniqueOrThrow({ where: { id: patientId } });
-    return {
-      id: updated.id,
-      fullNameAr: updated.fullNameAr,
-      fullNameEn: updated.fullNameEn,
-      phoneE164: updated.phoneE164,
-      secondaryPhone: updated.secondaryPhone,
-      gender: updated.gender,
-      dateOfBirth: updated.dateOfBirth,
-      nationalId: updated.nationalId,
-      email: updated.email,
-      address: updated.address,
-      notes: updated.notes,
-      relationshipToContact: updated.relationshipToContact,
-      status: updated.status,
-      mergedIntoPatientId: updated.mergedIntoPatientId,
-      createdAt: updated.createdAt,
-    };
+    return toProfile(updated);
   });
 }
 
@@ -709,6 +756,9 @@ export async function listRecentPatients(
              p.full_name_en  AS "fullNameEn",
              p.phone_e164    AS "phoneE164",
              p.date_of_birth AS "dateOfBirth",
+             -- Carried so the row can be judged complete (D26). Not rendered as fields.
+             p.gender,
+             p.nationality,
              p.status,
              (SELECT max(a.scheduled_start)
                 FROM appointments a
@@ -756,6 +806,7 @@ export async function listRecentPatients(
     return {
       patients: patients.map(({ insurerName, insuranceValidFrom, insuranceValidTo, ...row }) => ({
         ...row,
+        missingIntakeFields: missingIntakeFields(row),
         insurance:
           insurerName === null || insuranceValidFrom === null
             ? null
@@ -776,7 +827,10 @@ export async function listRecentPatients(
 }
 
 /** The raw shape the query returns, before the badge is assembled from its three flat columns. */
-interface RecentPatientRow extends Omit<RecentPatient, "insurance"> {
+/** `missingIntakeFields` is omitted because the query cannot produce it — it is derived below. */
+interface RecentPatientRow extends Omit<RecentPatient, "insurance" | "missingIntakeFields"> {
+  gender: string | null;
+  nationality: string | null;
   insurerName: string | null;
   insuranceValidFrom: Date | null;
   insuranceValidTo: Date | null;

@@ -4,10 +4,13 @@ import { Card, DataTable, EmptyState, type Column } from "../../design-system/di
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { ageInYears } from "../../domain/age.ts";
 import { formatMinor, intlLocale } from "../../i18n/format.ts";
+import type { TranslationKey } from "../../i18n/strings.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import {
   loadAppointmentHistory,
+  loadHousehold,
+  type Household,
   loadInsurance,
   loadBalance,
   loadPatient,
@@ -61,6 +64,12 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
 
   const [data, setData] = useState<DetailData | null>(null);
   const [failed, setFailed] = useState(false);
+  /**
+   * `null` covers two different things and the section says which: no household on this number, and
+   * a patient recorded before intake linked records to households at all (D28). Legacy rows carry
+   * no `contact_id`, so this must render, not throw.
+   */
+  const [household, setHousehold] = useState<Household | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setFailed(false);
@@ -73,6 +82,9 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
         loadInsurance(authFetch, patientId),
       ]);
       setData({ patient, balance, appointments, visits, insurance });
+      // Separate from the Promise.all above: a household lookup that fails must not blank the whole
+      // record. It returns null on any non-OK response, so this cannot reject.
+      setHousehold(await loadHousehold(authFetch, patient.phoneE164));
     } catch {
       setFailed(true);
     }
@@ -206,6 +218,41 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
           )}
         </Card>
       )}
+
+      <Card title={t("patients.family.title")}>
+        {(() => {
+          // Legacy patients have no contact row, so there is nothing to look up and nothing to
+          // crash on. The two empty cases are worded apart: "no household on this number" is a
+          // fact about today, "recorded before households existed" explains why there is no answer.
+          const others = (household?.members ?? []).filter((m) => m.id !== data.patient.id);
+          if (household === null) {
+            return (
+              <p className="text-sm text-ink-subtle" data-testid="family-empty">
+                {t("patients.family.legacy")}
+              </p>
+            );
+          }
+          if (others.length === 0) {
+            return (
+              <p className="text-sm text-ink-subtle" data-testid="family-empty">
+                {t("patients.family.none")}
+              </p>
+            );
+          }
+          return (
+            <ul className="grid gap-2" data-testid="family-list">
+              {others.map((member) => (
+                <li key={member.id} className="flex items-center justify-between gap-3">
+                  <span className="text-sm">{member.fullNameAr}</span>
+                  <span className="text-xs text-ink-muted">
+                    {t(`intake.rel.${member.relationshipToContact}` as TranslationKey)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+        })()}
+      </Card>
 
       <Card title={t("patients.detail.balance")}>
         {/*

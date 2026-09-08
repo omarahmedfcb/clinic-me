@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { NewPatientDialog } from "./NewPatientDialog.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { SearchField } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -40,8 +41,12 @@ import {
  */
 export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }) {
   const { t, locale } = useLocale();
-  const { authFetch } = useSession();
+  const { authFetch, me } = useSession();
 
+  /** Reception, admin and owner hold `patients.write`; a doctor does not create patients. */
+  const canWritePatients = me.permissions["patients.write"] !== "none";
+
+  const [intakeOpen, setIntakeOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState<(RecentPatient | PatientSummary)[] | null>(null);
@@ -87,6 +92,17 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
             <span className="font-medium">{row.fullNameAr}</span>
             {row.fullNameEn !== null && (
               <span className="text-xs text-ink-muted">{row.fullNameEn}</span>
+            )}
+            {/* D26. Shown on rows recorded before the fields were required, and on any completed
+                badly since. Clears itself when the record is completed, because it is derived. */}
+            {row.missingIntakeFields.length > 0 && (
+              <span
+                data-testid="incomplete-badge"
+                title={t("patients.incomplete.title")}
+                className="mt-0.5 inline-flex w-fit rounded-full bg-warning-soft px-2 py-0.5 text-[11px] text-warning"
+              >
+                {t("patients.incomplete")}
+              </span>
             )}
           </div>
         ),
@@ -176,17 +192,37 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
   return (
     <div className="mx-auto max-w-5xl">
       <Card title={t("patients.title")} subtitle={t("patients.subtitle")} padded={false}>
-        <div className="border-b border-border p-4">
-          <SearchField
-            label={t("patients.search.label")}
-            placeholder={t("patients.search.placeholder")}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setOffset(0);
+        <div className="flex items-end gap-3 border-b border-border p-4">
+          <div className="flex-1">
+            <SearchField
+              label={t("patients.search.label")}
+              placeholder={t("patients.search.placeholder")}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setOffset(0);
+              }}
+            />
+          </div>
+          {canWritePatients && (
+            <Button onClick={() => setIntakeOpen(true)}>{t("intake.new")}</Button>
+          )}
+        </div>
+
+        {intakeOpen && (
+          <NewPatientDialog
+            initialName={query}
+            onClose={() => setIntakeOpen(false)}
+            onCreated={(id) => {
+              setIntakeOpen(false);
+              onOpen(id);
+            }}
+            onOpenExisting={(id) => {
+              setIntakeOpen(false);
+              onOpen(id);
             }}
           />
-        </div>
+        )}
 
         {failed ? (
           <EmptyState
