@@ -1,6 +1,8 @@
 import {
   Body,
+  ConflictException,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
@@ -11,6 +13,7 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
+import { linkPatients, listRelations, unlinkPatients } from "./patient-relations.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
@@ -20,6 +23,7 @@ import { actorContext } from "../../common/actor-context.ts";
 import {
   CreatePatientDto,
   HouseholdQueryDto,
+  LinkPatientDto,
   ListPatientsDto,
   SearchPatientsDto,
   UpdatePatientDto,
@@ -80,6 +84,40 @@ export class PatientsController {
       ...body,
       dateOfBirth: body.dateOfBirth === undefined ? null : new Date(body.dateOfBirth),
     });
+  }
+
+  /** Kinship, both directions — Q30. A family, not D28's shared-phone household. */
+  @Get(":id/relations")
+  @RequirePermission("patients.read")
+  async relations(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    return { relations: await listRelations(this.caller(request), id) };
+  }
+
+  @Post(":id/relations")
+  @RequirePermission("patients.write")
+  async link(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: LinkPatientDto,
+  ) {
+    const result = await linkPatients(this.caller(request), id, body.relatedPatientId, body.relation);
+    if (result.ok) return { ok: true };
+    if (result.code === "NOT_FOUND") {
+      throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
+    }
+    throw new ConflictException(refusal("ALREADY_LINKED", {}));
+  }
+
+  @Delete(":id/relations/:relatedId")
+  @RequirePermission("patients.write")
+  async unlink(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("relatedId", ParseUUIDPipe) relatedId: string,
+  ) {
+    const result = await unlinkPatients(this.caller(request), id, relatedId);
+    if (result.ok) return { ok: true };
+    throw new NotFoundException(refusal("NOT_FOUND", { resource: "patient" }));
   }
 
   /**

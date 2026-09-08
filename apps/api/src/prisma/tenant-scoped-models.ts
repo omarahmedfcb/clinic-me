@@ -62,6 +62,7 @@ const TENANT_POLICY = {
   // Tenant-scoped like every other clinical table: an allergy belongs to one clinic's patient.
   PatientAllergy: "scoped",
   PatientClinicalProfile: "scoped",
+  PatientRelation: "scoped",
   InsurancePolicy: "scoped",
   PatientInsurance: "scoped",
   PatientTransfer: "scoped",

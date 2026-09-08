@@ -221,7 +221,10 @@ export async function loadHousehold(
 ): Promise<Household | null> {
   const response = await authFetch(`/api/patients/household?phoneE164=${encodeURIComponent(phoneE164)}`);
   if (!response.ok) return null;
-  return ((await response.json()) as { household: Household | null }).household;
+  const body = (await response.json()) as { household?: Household | null };
+  // `?? null` rather than the bare field: a body without the key yields `undefined`, which is not
+  // `null` and so passes a `!== null` check — and the caller then reads `.members` off nothing.
+  return body.household ?? null;
 }
 
 export type CreateResult =
@@ -242,4 +245,51 @@ export async function createPatient(
   if (response.status === 409) return { ok: false, reason: "DUPLICATE_ID" };
   if (response.status === 400) return { ok: false, reason: "INVALID" };
   return { ok: false, reason: "ERROR" };
+}
+
+// --- Kinship, Q30 ------------------------------------------------------------------------------
+
+export type Kinship = "HUSBAND" | "WIFE" | "SON" | "DAUGHTER" | "FATHER" | "MOTHER" | "RELATIVE";
+
+export interface RelatedPatient {
+  id: string;
+  relatedPatientId: string;
+  fullNameAr: string;
+  phoneE164: string;
+  /** Read as: this person is the <relation> of the patient being viewed. */
+  relation: Kinship;
+}
+
+export async function loadRelations(
+  authFetch: AuthFetch,
+  patientId: string,
+): Promise<RelatedPatient[]> {
+  const response = await authFetch(`/api/patients/${patientId}/relations`);
+  if (!response.ok) return [];
+  return ((await response.json()) as { relations?: RelatedPatient[] }).relations ?? [];
+}
+
+export async function linkPatient(
+  authFetch: AuthFetch,
+  patientId: string,
+  relatedPatientId: string,
+  relation: Exclude<Kinship, "RELATIVE">,
+): Promise<boolean> {
+  const response = await authFetch(`/api/patients/${patientId}/relations`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ relatedPatientId, relation }),
+  });
+  return response.ok;
+}
+
+export async function unlinkPatient(
+  authFetch: AuthFetch,
+  patientId: string,
+  relatedPatientId: string,
+): Promise<boolean> {
+  const response = await authFetch(`/api/patients/${patientId}/relations/${relatedPatientId}`, {
+    method: "DELETE",
+  });
+  return response.ok;
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { FamilyLinks } from "./FamilyLinks.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { ageInYears } from "../../domain/age.ts";
@@ -218,6 +219,10 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
           )}
         </Card>
       )}
+
+      <Card title={t("family.title")}>
+        <FamilyLinks patientId={data.patient.id} />
+      </Card>
 
       <Card title={t("patients.family.title")}>
         {(() => {
