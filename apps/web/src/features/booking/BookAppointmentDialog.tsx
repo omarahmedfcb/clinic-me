@@ -146,6 +146,17 @@ export function BookAppointmentDialog({
             <Button size="sm" onClick={() => void search()}>
               {t("booking.search")}
             </Button>
+            {/*
+              Q41: always beside the search, not only after an empty result.
+              A receptionist with a walk-in in front of them already knows the patient is new, and
+              making them search for someone they know is not there — to be offered the button —
+              is a step that exists only because the button used to live inside the empty state.
+              The duplicate risk the old placement guarded against is real, which is why the search
+              is still the first thing on the row and this sits after it.
+            */}
+            <Button size="sm" variant="secondary" onClick={() => setIntakeOpen(true)}>
+              {t("intake.new")}
+            </Button>
           </div>
         )}
 
@@ -156,11 +167,6 @@ export function BookAppointmentDialog({
             {searched && matches.length === 0 && (
               <li className="rounded-lg border border-dashed border-border px-3 py-3 text-center">
                 <p className="text-sm text-ink-muted">{t("booking.noPatients")}</p>
-                <div className="mt-2">
-                  <Button size="sm" onClick={() => setIntakeOpen(true)}>
-                    {t("intake.new")}
-                  </Button>
-                </div>
               </li>
             )}
             {intakeOpen && (

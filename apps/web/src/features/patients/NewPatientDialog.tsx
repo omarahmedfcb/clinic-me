@@ -9,8 +9,14 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { countries, DEFAULT_NATIONALITY } from "../../domain/countries.ts";
-import { ageInYears } from "../../domain/age.ts";
-import { formatTypedDate, parseTypedDate, type DateProblem } from "../../domain/typed-date.ts";
+import {
+  EMPTY_BIRTH_DATE,
+  isoFromParts,
+  partsFromIso,
+  type BirthDateParts,
+  type BirthDateProblem,
+} from "../../domain/birth-date.ts";
+import { BirthDateField } from "./BirthDateField.tsx";
 import {
   nationalIdDisagreements,
   parseEgyptianNationalId,
@@ -48,11 +54,10 @@ export function NewPatientDialog({
   const [fullNameEn, setFullNameEn] = useState("");
   const [phoneE164, setPhone] = useState(initialPhone);
   const [secondaryPhone, setSecondaryPhone] = useState("");
-  /** What the field shows (`dd/mm/yyyy`) and what the server gets (ISO). Q31. */
-  const [dobText, setDobText] = useState("");
+  /** What the three selects hold, and what the server gets (ISO). Q31 as amended 2026-09-09. */
+  const [dobParts, setDobParts] = useState<BirthDateParts>(EMPTY_BIRTH_DATE);
   const [dateOfBirth, setDateOfBirth] = useState("");
-  const [dobProblem, setDobProblem] = useState<DateProblem | null>(null);
-  const [age, setAge] = useState<number | null>(null);
+  const [dobProblem, setDobProblem] = useState<BirthDateProblem | null>(null);
   const [gender, setGender] = useState("");
   const [nationality, setNationality] = useState(DEFAULT_NATIONALITY);
   const [nationalId, setNationalId] = useState("");
@@ -72,20 +77,13 @@ export function NewPatientDialog({
   const [error, setError] = useState<TranslationKey | null>(null);
   const [showRequired, setShowRequired] = useState(false);
 
-  // The typed date drives both the ISO value and the age. An empty box is "not entered yet", not a
-  // format error — the required-field message covers that, and two errors on one field is noise.
+  // The three parts drive the ISO value. "Not finished choosing" is not a format error — the
+  // required-field message covers that, and two errors on one control is noise.
   useEffect(() => {
-    if (dobText.trim() === "") {
-      setDateOfBirth("");
-      setDobProblem(null);
-      setAge(null);
-      return;
-    }
-    const parsed = parseTypedDate(dobText, new Date());
+    const parsed = isoFromParts(dobParts, new Date());
     setDobProblem(parsed.ok ? null : parsed.problem);
     setDateOfBirth(parsed.ok ? parsed.iso : "");
-    setAge(parsed.ok ? ageInYears(parsed.iso, new Date()) : null);
-  }, [dobText]);
+  }, [dobParts]);
 
   const isEgyptian = nationality === "EG";
   const countryOptions = countries(locale).map((c) => ({ value: c.code, label: c.name }));
@@ -129,7 +127,7 @@ export function NewPatientDialog({
     let filled = false;
     if (dateOfBirth === "") {
       // Through the visible field, so the filled value is one a person can then correct (D27).
-      setDobText(formatTypedDate(parsed.facts.dateOfBirth));
+      setDobParts(partsFromIso(parsed.facts.dateOfBirth));
       filled = true;
     }
     if (gender === "") {
@@ -249,19 +247,15 @@ export function NewPatientDialog({
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {/* Typed, not picked (Q31). The age beside it is how a wrong decade gets noticed. */}
-          <TextInput
-            label={t("intake.field.dateOfBirth")}
+          {/* Three selects (Q31 as amended 2026-09-09). The age beside them is unchanged and is
+              still how a wrong decade gets noticed; a select simply cannot produce 31/02. */}
+          <BirthDateField
+            parts={dobParts}
+            onChange={setDobParts}
+            iso={dateOfBirth}
+            problem={dobProblem}
             required
-            placeholder="dd/mm/yyyy"
-            value={dobText}
-            error={
-              dobProblem === null
-                ? required(dateOfBirth)
-                : t(`intake.dob.${dobProblem}` as TranslationKey)
-            }
-            hint={age === null ? undefined : t("intake.dob.age").replace("{age}", String(age))}
-            onChange={(e) => setDobText(e.target.value)}
+            requiredError={required(dateOfBirth)}
           />
           <Select
             label={t("intake.field.gender")}

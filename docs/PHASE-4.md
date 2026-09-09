@@ -970,6 +970,26 @@ queue shows it distinctly to reception; "resume" returns it to IN_CONSULTATION. 
 appointment state machine with its own `legalFrom`. D36. *Guards: reception can neither pause nor
 resume; a paused draft is still refused to a second doctor.*
 
+**Q40. Starting, pausing, resuming and completing a consultation are the appointment's own
+doctor's.** Reception keeps check-in, transfer and no-show. Enforced at the route (`visits.write`,
+DOCTOR-only) **and** in `moveOwn`, which refuses a colleague. *Which patient a doctor starts seeing
+is not a desk fact; who is here, who has gone and who is being handed on are.* Guard: reception's
+start is 403 and the row does not move.
+
+**Q41. The «مريض جديد» button is always beside the search**, not only after an empty result. *A
+receptionist with a walk-in in front of them already knows the patient is new; searching for someone
+they know is absent, in order to be shown the button, is a step that existed only because the button
+lived inside the empty state.* The search still comes first, which is what keeps duplicates down.
+
+**Q42. Patient detail is editable by permission.** Reception edits personal, contact, insurance and
+family; the «ملف ناقص» badge clears when the record is complete, because it is derived. Guard:
+**reception cannot write any clinical field through this path** — a clinical name on the patient PATCH
+is refused by the whitelist rather than silently dropped.
+
+**Q31 amended 2026-09-09: date of birth is three selects** — day, month, year, the year list running
+back from the current one — with the age still computed beside them, and the national ID filling all
+three. *A select cannot produce 31/02, and the typed `dd/mm/yyyy` could.*
+
 **Q37. Clinic settings gains tax registration number, commercial register number, email, WhatsApp
 number, printed working hours and a tagline.** All nullable and all free text; **the letterhead prints
 what is filled and omits what is not**. *Working hours are text and not a schedule: a letterhead

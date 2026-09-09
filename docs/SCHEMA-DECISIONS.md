@@ -2102,3 +2102,38 @@ reached, not who may write them.
 **Rejected: keeping both.** Two screens editing one record is two places to look and two to keep in
 step. Rejected also: putting the doctor's own edit in the sidebar behind an `own` capability, which
 is what Q36 did and is the thing this reverses.
+
+---
+
+## D41 — The consultation moves belong to the appointment's own doctor
+
+**Ruled 2026-09-09 as Q40**, extending to `START_CONSULTATION` and `COMPLETE` the rule Q34 had
+already applied to pause and resume.
+
+Two layers, and they answer different questions. `visits.write` is DOCTOR-only, so the
+`PermissionGuard` refuses reception before any handler runs. `moveOwn` then compares the caller's
+doctor row with the appointment's, so a colleague is refused too. Reception keeps check-in, transfer
+and no-show — the desk facts: who is here, who has gone, who is being handed on.
+
+**Rejected: leaving start on `appointments.queueActions`.** It reads as a desk action because the
+desk used to press it, but which patient a doctor starts seeing is a clinical sequencing decision and
+the doctor is the only person who knows when they are ready.
+
+**A consequence worth recording:** the queue spec's doctor token had been issued against a membership
+id that did not exist, which was invisible while these moves needed only a role. Once they resolved a
+doctor row from the membership, that token stopped being a doctor at all. Fixed to the fixture's real
+membership; a token whose membership does not exist is not a doctor, and tests should not pretend
+otherwise.
+
+## D42 — Reception edits the patient record, and the boundary is asserted from outside
+
+**Ruled 2026-09-09 as Q42.** Patient detail is editable where `patients.write` allows — personal,
+contact, insurance and family — and the «ملف ناقص» badge clears by itself because it is derived from
+what is stored (D26).
+
+The clinical boundary already holds structurally: `patients` carries no clinical column, and
+diagnosis, examination, the profile and the allergy list live in their own tables behind
+`visits.readContent`. **That is a good design and a poor guard on its own**, because it is true only
+until someone adds a column. So the guard asserts it from the outside: a receptionist naming a
+clinical field on the patient PATCH is **refused by the whitelist**, not quietly ignored — and the
+quiet ignore is the dangerous half, since the request succeeds, nothing lands, and nobody is told.

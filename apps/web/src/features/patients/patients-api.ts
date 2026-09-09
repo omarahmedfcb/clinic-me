@@ -293,3 +293,63 @@ export async function unlinkPatient(
   });
   return response.ok;
 }
+
+// --- PR 7j: reception edits the record it already reads -----------------------------------------
+
+export interface PatientPatch {
+  fullNameAr?: string;
+  fullNameEn?: string | null;
+  phoneE164?: string;
+  secondaryPhone?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  nationalId?: string | null;
+  address?: string | null;
+}
+
+/**
+ * `PATCH /patients/:id`, gated on `patients.write` — which reception holds.
+ *
+ * **Nothing clinical is reachable here.** `patients` carries no clinical column by design; the
+ * record's clinical half lives in its own tables behind `visits.readContent`, and
+ * `reception-writes-no-clinical-field.spec.ts` fails the build if a field on this path ever
+ * matches one.
+ */
+export async function updatePatient(
+  authFetch: AuthFetch,
+  patientId: string,
+  patch: PatientPatch,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const response = await authFetch(`/api/patients/${patientId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (response.ok) return { ok: true };
+  const body = (await response.json().catch(() => null)) as { message?: string | string[] } | null;
+  const message = Array.isArray(body?.message) ? body?.message.join("، ") : body?.message;
+  return { ok: false, message: message ?? `PATCH /patients/${patientId} -> ${response.status}` };
+}
+
+export interface NewCoverage {
+  insurerName: string;
+  policyNumber: string;
+  policyholderName: string;
+  validFrom: string;
+  validTo: string | null;
+  relationshipToPolicyholder: string;
+}
+
+/** `POST /patients/:id/insurance` — the route has existed since Phase 3 and nothing called it. */
+export async function addCoverage(
+  authFetch: AuthFetch,
+  patientId: string,
+  coverage: NewCoverage,
+): Promise<boolean> {
+  const response = await authFetch(`/api/patients/${patientId}/insurance`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(coverage),
+  });
+  return response.ok;
+}
