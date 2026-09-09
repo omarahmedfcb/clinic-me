@@ -114,6 +114,12 @@ expanded to its absolute form. **A relative path is refused at startup**, becaus
 against whatever directory the process happened to start in. The directory is created for you if it
 does not exist; what cannot be created for you is a *sensible location*, which is why you choose it.
 
+**One optional variable is not in the block above**, because leaving it unset is the right answer
+for an Egyptian clinic: `DEFAULT_PHONE_COUNTRY` is the country `libphonenumber-js` parses a typed
+number against when nothing else hints at one — the login identifier, and the clinic's own
+letterhead numbers. It takes `EG`, `SA` or `AE`, and anything else, including unset, means `EG`.
+It exists as a variable rather than a literal because `CLAUDE.md` forbids assuming +20 in code.
+
 Keep it outside the repository. That is not tidiness: `apps/web` is served as static files in a
 real deployment, and a storage root inside a served directory would put doctor-only patient scans
 behind a plain URL, defeating the gate the API puts in front of them.
