@@ -1083,6 +1083,8 @@ together — the database refuses a half-written certificate — and an unissued
 all, which is the one place a sheet is dropped rather than printed empty: an empty prescription is a
 statement that nothing was prescribed, while an empty sick note is not a document.* D46.
 
+**Q47 — BLOCKED ON LICENSING, 2026-09-09; see §4d. The pull request is removed, not deferred.**
+
 **Q47. A medication reference, global rather than tenant-scoped — inspection first, and the
 inspection is reported below.** Trade name EN, trade name AR, composition, manufacturer, class,
 route; no prices; case-folded exact matching stays; free text remains allowed and is flagged "not in
@@ -1093,6 +1095,37 @@ in the repository is a commit message reading *"Refresh prices from Drug Eye"*, 
 commercial product rather than the EDA register; and the reference's trade names embed strength,
 form and pack size in one string (`LEXOPAM 1.5MG 30 TAB.`), so autocompleting on them does not yield
 the clean trade name Q45's new `strength` and `form` columns expect.
+
+
+---
+## 4d. What Phase 4 closes with — ruled 2026-09-09
+
+Four rulings taken as the phase closed, recorded here rather than in a status section: each is a
+decision, and decisions do not go stale when a branch merges.
+
+**Q47 is blocked on licensing, and 7m is removed.** The Egyptian drug dataset was inspected before
+anything was built, and the inspection is why. **The repository contains no LICENSE file** — only
+`README.md` and `data/` — and GitHub's own licence detection returns nothing; the CC0 claim is a
+README badge and a paragraph. The **only statement of provenance anywhere in the repository** is a
+commit message reading *"Refresh prices from Drug Eye"*, which is a commercial product rather than
+the EDA register, and a public-domain dedication is only valid from someone entitled to make it.
+**Nothing from that dataset enters the product**, and the medication-reference pull request is
+removed rather than deferred: it returns if and when a licensed source exists. Autocomplete
+therefore stays what it has always been — this clinic's own prescribing history, case-folded exact.
+
+**Print polish and any remaining English-name refinements go to the end of the roadmap, not to Phase
+5.** They are improvements to a thing that works, and Phase 5 is money — the visit produces a
+document today, and a better-looking document earns no time ahead of billing the visit.
+
+**A patient file number — sequential per clinic — is an open item carried into Phase 5.** Q45's
+printed patient block needs one and there is none in the schema: patients are identified by a UUID
+and no per-clinic numbering exists anywhere in the project, so the sheet prints a stable reference
+derived from the id. **Invoices and receipts will need the real thing**, which is what moves it into
+Phase 5 rather than leaving it with the print work: it is a numbering policy (per clinic, sequential
+from where, printed on a card the patient keeps) and a migration, not a formatting change.
+
+**9b and 10 stay deferred, as previously ruled** — the camera on a real device, and the iPhone
+check. Both need hardware in a hand rather than a test, and neither blocks the visit cycle.
 
 ---
 ## 5. Schema changes
