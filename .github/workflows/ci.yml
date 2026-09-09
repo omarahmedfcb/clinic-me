@@ -189,7 +189,9 @@ jobs:
       # Chromium and needs only Ubuntu's own libraries, so the source is removed first. This is not
       # a `|| true` in disguise: every failure that is actually about installing a browser still
       # fails the step and stops the job.
-      - run: sudo rm -f /etc/apt/sources.list.d/google-chrome.list
+      # Any extension: the runner image has used both `google-chrome.list` and, since the deb822
+      # change, `google-chrome.sources`. Removing only the first left the step failing identically.
+      - run: sudo rm -f /etc/apt/sources.list.d/*google*
       - run: npx playwright install --with-deps chromium
 
       # **The layer nothing had: the built bundle, executed in a real browser.**
