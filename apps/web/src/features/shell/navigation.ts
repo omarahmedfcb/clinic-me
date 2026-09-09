@@ -53,7 +53,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.queue", capability: "appointments.read", path: "/queue" },
   { key: "shell.nav.patients", capability: "patients.browse", path: "/patients" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).
-  { key: "shell.nav.visits", capability: "visits.readContent" },
+  // The قريبًا badge came off when the screen shipped — for work that lands, never for work that
+  // is merely deferred (the founder's distinction, ruled 2026-09-03).
+  { key: "shell.nav.visits", capability: "visits.readContent", path: "/visits" },
   { key: "shell.nav.payments", capability: "payments.record" },
   { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules" },
   { key: "shell.nav.services", capability: "services.manage", path: "/services" },
