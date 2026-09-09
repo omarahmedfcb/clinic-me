@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   PayloadTooLargeException,
+  Delete,
   Post,
   Put,
   Req,
@@ -28,14 +29,16 @@ import { TenantGuard } from "../../common/tenant.guard.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import type { BrandingKind } from "../attachments/domain/branding-key.ts";
 import { STORAGE_PROVIDER, type StorageProvider } from "../attachments/storage/storage-provider.ts";
-import { SaveClinicIdentityDto } from "./clinic-identity.dto.ts";
+import { SaveClinicIdentityDto, SaveDoctorPrintFieldsDto } from "./clinic-identity.dto.ts";
 import {
   getClinicIdentity,
   getDoctorPrintIdentity,
   MAX_BRANDING_BYTES,
   putBrandingImage,
   readBrandingImage,
+  removeBrandingImage,
   saveClinicIdentity,
+  saveDoctorPrintFields,
   type IdentityRefusal,
 } from "./clinic-identity.service.ts";
 
@@ -92,6 +95,47 @@ export class ClinicIdentityController {
     return identity;
   }
 
+  /**
+   * Q36. `doctorProfile.manage` is `own` for DOCTOR and `full` for OWNER and ADMIN — the shape the
+   * founder's ruling names, "admin and the doctor themselves", which no existing capability had.
+   */
+  @Put("doctors/:doctorId")
+  @RequirePermission("doctorProfile.manage")
+  async saveDoctorFields(
+    @Req() request: AuthenticatedRequest,
+    @Param("doctorId", ParseUUIDPipe) doctorId: string,
+    @Body() body: SaveDoctorPrintFieldsDto,
+  ) {
+    const result = await saveDoctorPrintFields(this.caller(request), doctorId, body);
+    if (result.ok) return result.value;
+    throw brandingRefusal(result.refusal);
+  }
+
+  /** Clears the pointer. The stored object stays — `StorageProvider` has no `delete()` by design. */
+  @Delete("logo")
+  @RequirePermission("clinicSettings.manage")
+  async removeLogo(@Req() request: AuthenticatedRequest) {
+    return this.forget(request, { kind: "logo" });
+  }
+
+  @Delete("doctors/:doctorId/signature")
+  @RequirePermission("doctorProfile.manage")
+  async removeSignature(
+    @Req() request: AuthenticatedRequest,
+    @Param("doctorId", ParseUUIDPipe) doctorId: string,
+  ) {
+    return this.forget(request, { kind: "signature", doctorId });
+  }
+
+  @Delete("doctors/:doctorId/stamp")
+  @RequirePermission("doctorProfile.manage")
+  async removeStamp(
+    @Req() request: AuthenticatedRequest,
+    @Param("doctorId", ParseUUIDPipe) doctorId: string,
+  ) {
+    return this.forget(request, { kind: "stamp", doctorId });
+  }
+
   @Post("logo")
   @RequirePermission("clinicSettings.manage")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_BRANDING_BYTES + 1, files: 1 } }))
@@ -106,7 +150,7 @@ export class ClinicIdentityController {
   }
 
   @Post("doctors/:doctorId/signature")
-  @RequirePermission("users.manage")
+  @RequirePermission("doctorProfile.manage")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_BRANDING_BYTES + 1, files: 1 } }))
   async uploadSignature(
     @Req() request: AuthenticatedRequest,
@@ -127,7 +171,7 @@ export class ClinicIdentityController {
   }
 
   @Post("doctors/:doctorId/stamp")
-  @RequirePermission("users.manage")
+  @RequirePermission("doctorProfile.manage")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_BRANDING_BYTES + 1, files: 1 } }))
   async uploadStamp(
     @Req() request: AuthenticatedRequest,
@@ -145,6 +189,15 @@ export class ClinicIdentityController {
     @Res() response: Response,
   ) {
     return this.stream(request, { kind: "stamp", doctorId }, response);
+  }
+
+  private async forget(
+    request: AuthenticatedRequest,
+    target: { kind: BrandingKind; doctorId?: string },
+  ) {
+    const result = await removeBrandingImage(this.caller(request), target);
+    if (result.ok) return result.value;
+    throw brandingRefusal(result.refusal);
   }
 
   private async store(

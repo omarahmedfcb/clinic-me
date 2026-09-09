@@ -101,6 +101,11 @@ export const OWN_ENFORCEMENT: Record<string, OwnEnforcement> = {
     where: "modules/schedules/schedules.service.ts resolveWritableDoctor()",
     provenBy: "test/integration/schedules-own-scope.integration.spec.ts",
   },
+  "doctorProfile.manage": {
+    status: "enforced",
+    where: "modules/clinic-identity/clinic-identity.service.ts resolveOwnDoctor()",
+    provenBy: "test/integration/clinic-identity.integration.spec.ts",
+  },
   "appointments.overrideSlotConflict": {
     status: "no-endpoint-yet",
     owed:

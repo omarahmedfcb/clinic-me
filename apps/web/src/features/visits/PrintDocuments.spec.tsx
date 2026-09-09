@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { PrintDocuments, type PrintableVisit } from "./PrintDocuments.tsx";
 import { PRINT_MARKERS, PRINT_STYLESHEET } from "./print-styles.ts";
@@ -151,6 +151,53 @@ describe("the printed sheets", () => {
     // One document per sheet, and rows that do not split across a page break.
     expect(PRINT_STYLESHEET).toContain("page-break-after: always");
     expect(PRINT_STYLESHEET).toContain("page-break-inside: avoid");
+  });
+
+  test("an uploaded logo and signature reach the sheet as images (Q36)", async () => {
+    // The point of PR 7h: before its screens existed the fields were reachable only with curl, so
+    // every sheet printed bare. Asserted as rendered output — `<img>` elements on the sheet — rather
+    // than by checking that a fetch happened.
+    const created: string[] = [];
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockImplementation(() => {
+        const url = `blob:stub-${created.length}`;
+        created.push(url);
+        return url;
+      });
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    const authFetch = vi.fn(async (path: string) => {
+      if (path.endsWith("/logo") || path.endsWith("/signature") || path.endsWith("/stamp")) {
+        return new Response(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])]), { status: 200 });
+      }
+      if (path.includes("/clinic-identity/doctors/")) {
+        return jsonResponse({ ...DOCTOR, hasSignature: true, hasStamp: true });
+      }
+      if (path.includes("/clinic-identity")) return jsonResponse({ ...IDENTITY, hasLogo: true });
+      return jsonResponse({});
+    });
+
+    render(
+      <LocaleProvider>
+        <PrintDocuments authFetch={authFetch} visit={VISIT} />
+      </LocaleProvider>,
+    );
+    await screen.findAllByText("عيادة النيل");
+
+    await waitFor(() => {
+      // One logo per sheet's letterhead, and a signature and a stamp in each signature block.
+      const letterheads = document.querySelectorAll(".print-letterhead img");
+      const signatures = document.querySelectorAll(".print-signature img");
+      expect(letterheads.length).toBe(3);
+      expect(signatures.length).toBe(6);
+      for (const image of [...letterheads, ...signatures]) {
+        expect(image.getAttribute("src")).toMatch(/^blob:/);
+      }
+    });
+
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
   });
 
   test("a visit with nothing prescribed still prints a prescription sheet that says so", async () => {

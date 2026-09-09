@@ -20,3 +20,21 @@ export class SaveClinicIdentityDto {
   @MaxLength(40)
   secondaryPhone?: string | null;
 }
+
+/** The doctor's printed identity. `null` clears a field; omitting it leaves the stored value. */
+export class SaveDoctorPrintFieldsDto {
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(120)
+  printedName?: string | null;
+
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(40)
+  title?: string;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(60)
+  syndicateNumber?: string | null;
+}

@@ -2039,3 +2039,31 @@ answer to give. Making the wrong answer expressible is what made the guard possi
 **Rejected: flushing the other draft on a tab switch.** It turns navigation into a write, and a save
 that fails then does so while the doctor is looking at a different patient. Rejected also: React
 context, which dies with the tree it is mounted in and would have kept the original bug.
+
+---
+
+## D38 — `doctorProfile.manage`, because "admin and the doctor themselves" had no capability
+
+**Added 2026-09-09 with Q36.** The founder ruled that a doctor's print fields are editable by an admin
+*and by the doctor themselves*, and no existing capability expresses that shape: `users.manage` is
+NONE for DOCTOR, so a doctor is refused at the guard before any own-scoping could run, and
+`doctorSchedules.manage` has exactly the right shape under a name about something else.
+
+`doctorProfile.manage` is `full` for OWNER and ADMIN and `own` for DOCTOR. `own` is enforced the way
+`doctorSchedules.manage` already is: **the scope is applied to the lookup**, so a colleague's row is
+"no such thing" rather than a refused authorisation, and a 404 cannot be read as confirming the row
+exists. It is registered in `own-capability-enforcement.ts` as enforced, with the spec that proves it.
+
+**The upload routes moved onto it too.** Leaving them on `users.manage` would have made the fields
+editable by their owner while the signature filed onto their record was not — and the signature is the
+half that matters.
+
+**Rejected: reusing `doctorSchedules.manage`.** Right shape, wrong name; a capability whose name
+describes one thing and gates another is how `appointments.write` came to decide the queue read.
+Rejected also: relaxing `users.manage` to `own` for DOCTOR, which would have handed a doctor every
+other route that capability guards, including creating and deactivating staff.
+
+**"Remove" clears a pointer and never a file.** `StorageProvider` has no `delete()` (Q11), and this
+does not reach around it: `logo_storage_key` becomes NULL and the object stays. A sheet printed last
+week was made with that file, and destroying it to clear a logo would be the one irreversible action
+on the screen. The screen says so in as many words rather than leaving "remove" to be read the usual way.

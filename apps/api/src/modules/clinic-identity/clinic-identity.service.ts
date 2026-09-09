@@ -13,6 +13,8 @@ import {
 import { sniff } from "../attachments/domain/sniff.ts";
 import { ObjectNotFound, type StorageProvider } from "../attachments/storage/storage-provider.ts";
 import { normalisePhone } from "../auth/phone.ts";
+import { permissionLevel } from "../../common/permissions.ts";
+import type { TransactionClient } from "../../prisma/with-tenant.ts";
 
 export interface ClinicIdentity {
   name: string;
@@ -104,6 +106,94 @@ export async function saveClinicIdentity(
   return getClinicIdentity(caller);
 }
 
+/**
+ * The doctor row this caller may write to, or null.
+ *
+ * The same shape `schedules.service.ts` uses for `doctorSchedules.manage`, and for the same reason:
+ * **the scope is applied to the lookup, not to a decision afterwards.** Another doctor's row is "no
+ * such thing" rather than a refused authorisation, so a 404 cannot be read as confirmation that the
+ * row exists. `doctorProfile.manage` is `own` for DOCTOR and `full` for OWNER and ADMIN.
+ */
+async function resolveOwnDoctor(
+  tx: TransactionClient,
+  caller: CallerContext,
+  doctorId: string,
+): Promise<{ id: string } | null> {
+  const doctor = await tx.doctor.findFirst({
+    where: { id: doctorId },
+    select: { id: true, membershipId: true },
+  });
+  if (doctor === null) return null;
+  if (permissionLevel(caller.role as never, "doctorProfile.manage") === "own") {
+    return doctor.membershipId === caller.membershipId ? { id: doctor.id } : null;
+  }
+  return { id: doctor.id };
+}
+
+export interface DoctorPrintPatch {
+  printedName?: string | null;
+  title?: string;
+  syndicateNumber?: string | null;
+}
+
+/** Q36. The name, title and syndicate number that appear on a printed sheet. */
+export async function saveDoctorPrintFields(
+  caller: CallerContext,
+  doctorId: string,
+  patch: DoctorPrintPatch,
+): Promise<IdentityResult<DoctorPrintIdentity>> {
+  const written = await withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const doctor = await resolveOwnDoctor(tx, caller, doctorId);
+    if (doctor === null) {
+      return { ok: false as const, refusal: { code: "NOT_FOUND" as const, params: { resource: "doctor" as const } } };
+    }
+    await tx.doctor.update({
+      where: { id: doctor.id },
+      data: {
+        ...(patch.printedName === undefined ? {} : { printedName: patch.printedName }),
+        ...(patch.title === undefined ? {} : { title: patch.title }),
+        ...(patch.syndicateNumber === undefined ? {} : { syndicateNumber: patch.syndicateNumber }),
+      },
+    });
+    return { ok: true as const };
+  });
+  if (!written.ok) return { ok: false, refusal: written.refusal };
+
+  const identity = await getDoctorPrintIdentity(caller, doctorId);
+  if (identity === null) {
+    return { ok: false, refusal: { code: "NOT_FOUND", params: { resource: "doctor" } } };
+  }
+  return { ok: true, value: identity };
+}
+
+/**
+ * Stop using a branding image. **The stored object is left exactly where it is.**
+ *
+ * `StorageProvider` has no `delete()` by design (Q11), and this does not reach around it: what is
+ * removed is the row's pointer. A sheet printed last week was made with that file, and destroying it
+ * to clear a logo would be the one irreversible thing on this screen.
+ */
+export async function removeBrandingImage(
+  caller: CallerContext,
+  target: { kind: BrandingKind; doctorId?: string },
+): Promise<IdentityResult<{ removed: true }>> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    if (target.kind === "logo") {
+      await tx.tenant.update({ where: { id: caller.tenantId }, data: { logoStorageKey: null } });
+      return { ok: true as const, value: { removed: true as const } };
+    }
+    const doctor = await resolveOwnDoctor(tx, caller, target.doctorId ?? "");
+    if (doctor === null) {
+      return { ok: false as const, refusal: { code: "NOT_FOUND" as const, params: { resource: "doctor" as const } } };
+    }
+    await tx.doctor.update({
+      where: { id: doctor.id },
+      data: target.kind === "signature" ? { signatureStorageKey: null } : { stampStorageKey: null },
+    });
+    return { ok: true as const, value: { removed: true as const } };
+  });
+}
+
 export async function getDoctorPrintIdentity(
   caller: CallerContext,
   doctorId: string,
@@ -189,8 +279,9 @@ export async function putBrandingImage(
       return { ok: true as const, value: { stored: true as const } };
     }
 
-    // Scoped by the tenant extension, so another clinic's doctor id is simply absent.
-    const doctor = await tx.doctor.findFirst({ where: { id: ownerId }, select: { id: true } });
+    // Scoped by the tenant extension *and* by `doctorProfile.manage`: another clinic's doctor id is
+    // absent, and so is a colleague's when the caller only holds `own`.
+    const doctor = await resolveOwnDoctor(tx, caller, ownerId);
     if (doctor === null) {
       return { ok: false as const, refusal: { code: "NOT_FOUND" as const, params: { resource: "doctor" as const } } };
     }

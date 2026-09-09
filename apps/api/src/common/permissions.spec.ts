@@ -13,6 +13,9 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "clinicSettings.manage": ["full", "full", "none", "none"],
   "users.manage": ["full", "full", "none", "none"],
   "doctorSchedules.manage": ["full", "full", "own", "none"],
+  // New 2026-09-09 (Q36). "Admin and the doctor themselves" is a shape no existing capability had:
+  // users.manage refuses a doctor at the guard, before own-scoping could ever run.
+  "doctorProfile.manage": ["full", "full", "own", "none"],
   "services.manage": ["full", "full", "none", "none"],
   // Split 2026-09-06. `patients.write` guarded six reads; naming a capability "write" and having
   // it decide reads is how `appointments.write` came to gate /queue/today.
@@ -67,7 +70,9 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
   test("covers every capability x role cell", () => {
     // 26 capabilities x 4 roles. 88 -> 92 when `patients.transfer` was added on 2026-09-06,
     // then -> 100 when patients and appointments were split into read and write the same day.
-    expect(cases).toHaveLength(104);
+    // -> 108 on 2026-09-09 when doctorProfile.manage arrived (Q36): "admin and the doctor
+    // themselves" is a shape no existing capability expressed.
+    expect(cases).toHaveLength(108);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {
