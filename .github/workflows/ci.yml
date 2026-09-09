@@ -190,8 +190,14 @@ jobs:
       # review cycles — 062ae51, every route blank because a plugin injected its preamble into a
       # comment, with compilation perfectly happy throughout.
       #
-      # Deliberately narrow: load the routes, assert the app mounted and threw nothing. No content
-      # assertions, ever — the moment this checks what a screen *says* it becomes a second suite
-      # duplicating the first, and it rots. It builds its own bundle via `preview:fresh`, so it can
-      # never test a stale `dist/`.
+      # `smoke.spec.ts` stays deliberately narrow: load the routes, assert the app mounted and threw
+      # nothing. No content assertions there, ever — the moment it checks what a screen *says* it
+      # becomes a second suite duplicating the first, and it rots.
+      #
+      # `print-and-layout.spec.ts` joined it on 2026-09-09, approved by the founder, and is the one
+      # exception with a stated boundary: it asserts only what jsdom is structurally incapable of
+      # evaluating — the `@media print` cascade, and layout geometry. Both are properties of a real
+      # rendering engine, not of a screen's wording, so neither can duplicate a unit test.
+      #
+      # The server builds its own bundle before serving, so this can never test a stale `dist/`.
       - run: npm run smoke
