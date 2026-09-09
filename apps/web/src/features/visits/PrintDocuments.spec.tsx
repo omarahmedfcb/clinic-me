@@ -18,6 +18,7 @@ import { PRINT_MARKERS, PRINT_STYLESHEET } from "./print-styles.ts";
 const VISIT: PrintableVisit = {
   patient: {
     patientId: "patient-1",
+    fileNumber: 42,
     fullNameAr: "مريم حسن",
     fullNameEn: null,
     nameSearchLatin: "maryam hassan",

@@ -337,6 +337,8 @@ model Tenant {
   /// Q45: the letterhead prints English. Nullable — a clinic that has not filled these still
   /// prints, falling back to the Arabic name and address rather than refusing the sheet.
   nameEn                   String?      @map("name_en")
+  /// The next patient file number this clinic will hand out. Incremented under a row lock.
+  nextPatientFileNumber    Int          @default(1) @map("next_patient_file_number")
   addressEn                String?      @map("address_en")
   taxRegistrationNumber    String?      @map("tax_registration_number")
   commercialRegisterNumber String?      @map("commercial_register_number")
@@ -659,6 +661,9 @@ model Patient {
   id                    String              @id @db.Uuid
   tenantId              String              @map("tenant_id") @db.Uuid
   contactId             String?             @map("contact_id") @db.Uuid
+  /// Per clinic, sequential, allocated under a row lock on the tenant (Phase 5 PR 2). A unique
+  /// index on (tenant_id, file_number) is what makes a duplicate impossible rather than unlikely.
+  fileNumber            Int                 @default(dbgenerated()) @map("file_number")
   fullNameAr            String              @map("full_name_ar")
   fullNameEn            String?             @map("full_name_en")
   /// Postgres GENERATED ALWAYS ... STORED, from normalize_arabic_name(full_name_ar). `@ignore`

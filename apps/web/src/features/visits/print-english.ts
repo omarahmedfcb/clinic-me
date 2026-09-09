@@ -87,16 +87,18 @@ export function printedPatientName(patient: {
 }
 
 /**
- * A stable short reference, printed as the file number.
+ * The clinic's own file number for this patient.
  *
- * **There is no file-number column in this schema.** Patients are identified by a UUID, and no
- * per-clinic sequential number exists anywhere in the project. This derives a stable, unique
- * reference from the id so the block Q45 specifies has no hole in it; a real file number is a
- * numbering policy (per clinic? sequential from what? printed on a card?) and therefore the
- * founder's decision, flagged rather than invented here.
+ * Q45 printed an eight-character reference derived from the patient's UUID, because no file number
+ * existed and a hole in the patient block was worse. Phase 5 PR 2 added the real thing — per
+ * clinic, sequential, allocated by a trigger — so the sheet prints what the receptionist reads
+ * down a phone. The UUID fallback stays for a payload from an API older than that column: a sheet
+ * that cannot identify its patient is not a document.
  */
-export function fileReference(patientId: string): string {
-  return patientId.replace(/-/g, "").slice(-8).toUpperCase();
+export function fileReference(patient: { fileNumber?: number | null; patientId: string }): string {
+  const number = patient.fileNumber;
+  if (typeof number === "number" && Number.isFinite(number)) return String(number);
+  return patient.patientId.replace(/-/g, "").slice(-8).toUpperCase();
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -69,7 +69,7 @@ export function PatientBlock({ patient }: { patient: PatientHeader }) {
       <div className="col-span-2">
         <Field label={EN.name} value={name} />
       </div>
-      <Field label={EN.fileNo} value={fileReference(patient.patientId)} />
+      <Field label={EN.fileNo} value={fileReference(patient)} />
       <Field label={EN.dob} value={printedDate(patient.dateOfBirth)} />
       <Field label={EN.age} value={age === null ? "" : `${age} ${EN.years}`} />
       <Field label={EN.sex} value={printedSex(patient.gender)} />
