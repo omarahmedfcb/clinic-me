@@ -60,14 +60,11 @@ describe("sidebar sections follow the permission matrix", () => {
       expect(keys).not.toContain("shell.nav.settings");
       expect(keys).not.toContain("shell.nav.users");
     }
-    // Q36: the doctor's own print details are the one settings screen a doctor reaches, because
-    // `doctorProfile.manage` is `own` for them and `full` for the two admin roles.
-    for (const role of ["OWNER", "ADMIN", "DOCTOR"] as const) {
+    // Q38 took the doctor's print details out of the sidebar: they are fields on the doctor's own
+    // record in the Doctors screen, and a doctor edits their own from the account menu. A person's
+    // own details are not a section of the clinic.
+    for (const role of ["OWNER", "ADMIN", "DOCTOR", "RECEPTIONIST"] as const) {
       const keys = visibleNavItems(permissionSummary(role)).map((item) => item.key);
-      expect(keys).toContain("shell.nav.doctorProfile");
-    }
-    {
-      const keys = visibleNavItems(permissionSummary("RECEPTIONIST")).map((item) => item.key);
       expect(keys).not.toContain("shell.nav.doctorProfile");
     }
   });

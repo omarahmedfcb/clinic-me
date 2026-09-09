@@ -2067,3 +2067,38 @@ other route that capability guards, including creating and deactivating staff.
 does not reach around it: `logo_storage_key` becomes NULL and the object stays. A sheet printed last
 week was made with that file, and destroying it to clear a logo would be the one irreversible action
 on the screen. The screen says so in as many words rather than leaving "remove" to be read the usual way.
+
+---
+
+## D39 — The letterhead's remaining fields are nullable free text, and working hours are not a schedule
+
+**Ruled 2026-09-09 as Q37.** Six columns on `tenants`: tax registration number, commercial register
+number, email, WhatsApp number, printed working hours, tagline. All nullable, all free text, and the
+sheet **prints what is filled and omits what is not** — a letterhead carrying "السجل التجاري: —" is
+worse than one without the line, and a clinic that has no commercial register must still be printable.
+
+**Working hours are deliberately text.** `schedule_templates` already holds when each doctor works,
+per weekday, with breaks and validity windows. What a letterhead carries is a phrase covering the
+clinic as a whole, and deriving one from the other would be a second calendar that disagrees with the
+first the day one doctor changes a shift.
+
+**Rejected: reusing `schedule_templates` to compose the line.** It reads as the tidy answer and it is
+the one that goes wrong silently. Rejected also: `NOT NULL DEFAULT ''`, which makes "not recorded"
+indistinguishable from "recorded as empty" for six fields at once.
+
+## D40 — A doctor's printed identity lives on the doctor, not on a screen of its own
+
+**Ruled 2026-09-09 as Q38**, withdrawing the separate «بيانات الطبيب المطبوعة» page added the same
+day by Q36.
+
+The fields are properties of a doctor and now sit in the doctor's form on the Doctors screen, beside
+the licence number and the room. A doctor edits their own from the **account menu** — a person's own
+record is not a section of the clinic, so it does not belong in a sidebar listing Services, Doctors
+and Settings.
+
+`doctorProfile.manage` is unchanged and still `own` for DOCTOR: what moved is where the fields are
+reached, not who may write them.
+
+**Rejected: keeping both.** Two screens editing one record is two places to look and two to keep in
+step. Rejected also: putting the doctor's own edit in the sidebar behind an `own` capability, which
+is what Q36 did and is the thing this reverses.

@@ -21,6 +21,13 @@ export interface ClinicIdentity {
   address: string;
   phone: string;
   secondaryPhone: string | null;
+  /** Q37. All nullable and all free text: the sheet prints what is filled and omits what is not. */
+  taxRegistrationNumber: string | null;
+  commercialRegisterNumber: string | null;
+  email: string | null;
+  whatsappPhone: string | null;
+  printedWorkingHours: string | null;
+  tagline: string | null;
   /** Whether a logo is stored. The bytes come from the route, never a URL — see `branding-key.ts`. */
   hasLogo: boolean;
 }
@@ -51,15 +58,22 @@ export async function getClinicIdentity(caller: CallerContext): Promise<ClinicId
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: caller.tenantId },
-      select: { name: true, address: true, phone: true, secondaryPhone: true, logoStorageKey: true },
+      select: {
+        name: true,
+        address: true,
+        phone: true,
+        secondaryPhone: true,
+        taxRegistrationNumber: true,
+        commercialRegisterNumber: true,
+        email: true,
+        whatsappPhone: true,
+        printedWorkingHours: true,
+        tagline: true,
+        logoStorageKey: true,
+      },
     });
-    return {
-      name: tenant.name,
-      address: tenant.address,
-      phone: tenant.phone,
-      secondaryPhone: tenant.secondaryPhone,
-      hasLogo: tenant.logoStorageKey !== null,
-    };
+    const { logoStorageKey, ...printed } = tenant;
+    return { ...printed, hasLogo: logoStorageKey !== null };
   });
 }
 
@@ -68,7 +82,22 @@ export interface ClinicIdentityPatch {
   address?: string;
   phone?: string;
   secondaryPhone?: string | null;
+  taxRegistrationNumber?: string | null;
+  commercialRegisterNumber?: string | null;
+  email?: string | null;
+  whatsappPhone?: string | null;
+  printedWorkingHours?: string | null;
+  tagline?: string | null;
 }
+
+/** The Q37 fields, which are stored exactly as typed. Only the phones are parsed. */
+const VERBATIM = [
+  "taxRegistrationNumber",
+  "commercialRegisterNumber",
+  "email",
+  "printedWorkingHours",
+  "tagline",
+] as const;
 
 /**
  * Save the clinic's letterhead details.
@@ -100,6 +129,16 @@ export async function saveClinicIdentity(
               secondaryPhone:
                 patch.secondaryPhone === null ? null : printable(patch.secondaryPhone),
             }),
+        // WhatsApp is a phone and is parsed like the others; the rest are stored as typed.
+        ...(patch.whatsappPhone === undefined
+          ? {}
+          : {
+              whatsappPhone:
+                patch.whatsappPhone === null ? null : printable(patch.whatsappPhone),
+            }),
+        ...Object.fromEntries(
+          VERBATIM.filter((field) => patch[field] !== undefined).map((field) => [field, patch[field]]),
+        ),
       },
     });
   });

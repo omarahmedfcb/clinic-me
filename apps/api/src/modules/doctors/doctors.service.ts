@@ -35,6 +35,15 @@ export interface DoctorSummary {
    */
   licenseExpiry: string | null;
   roomNumber: string | null;
+  /**
+   * What a printed sheet says about this doctor — Q28's fields, on the doctor's own record since
+   * Q38 folded the separate profile screen into this one. `hasSignature` and `hasStamp` are
+   * existence, never the bytes: the images are streamed from their own capability-gated routes.
+   */
+  printedName: string | null;
+  syndicateNumber: string | null;
+  hasSignature: boolean;
+  hasStamp: boolean;
   isActive: boolean;
   /**
    * Appointments still to happen that are booked with this doctor — the number the deactivate
@@ -91,6 +100,10 @@ interface DoctorRow {
   licenseNumber: string;
   licenseExpiry: Date | null;
   roomNumber: string | null;
+  printedName: string | null;
+  syndicateNumber: string | null;
+  signatureStorageKey: string | null;
+  stampStorageKey: string | null;
   isActive: boolean;
   membership: { user: { fullName: string } };
 }
@@ -106,6 +119,10 @@ const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummar
   // sending an instant would invite a client to render it in its own timezone and shift it a day.
   licenseExpiry: row.licenseExpiry === null ? null : row.licenseExpiry.toISOString().slice(0, 10),
   roomNumber: row.roomNumber,
+  printedName: row.printedName,
+  syndicateNumber: row.syndicateNumber,
+  hasSignature: row.signatureStorageKey !== null,
+  hasStamp: row.stampStorageKey !== null,
   isActive: row.isActive,
   futureAppointmentCount,
 });

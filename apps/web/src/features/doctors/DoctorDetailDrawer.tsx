@@ -5,6 +5,15 @@ import { Drawer } from "../../design-system/overlays.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { updateDoctor, type Doctor } from "./doctors-api.ts";
+import { ImageField } from "../settings/ImageField.tsx";
+import {
+  loadSignature,
+  loadStamp,
+  removeSignature,
+  removeStamp,
+  uploadSignature,
+  uploadStamp,
+} from "../settings/settings-api.ts";
 
 /**
  * A doctor's details, and the only place room number and licence expiry can be set.
@@ -53,6 +62,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
   const [licenseNumber, setLicenseNumber] = useState("");
   const [licenseExpiry, setLicenseExpiry] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
+  const [printedName, setPrintedName] = useState("");
+  const [syndicateNumber, setSyndicateNumber] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +78,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
     setLicenseNumber(doctor.licenseNumber);
     setLicenseExpiry(doctor.licenseExpiry ?? "");
     setRoomNumber(doctor.roomNumber ?? "");
+    setPrintedName(doctor.printedName ?? "");
+    setSyndicateNumber(doctor.syndicateNumber ?? "");
     setError(null);
     setSaved(false);
   }, [doctor]);
@@ -91,6 +104,10 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
       if (expiry !== doctor.licenseExpiry) patch.licenseExpiry = expiry;
       const room = roomNumber.trim() === "" ? null : roomNumber.trim();
       if (room !== doctor.roomNumber) patch.roomNumber = room;
+      const printed = printedName.trim() === "" ? null : printedName.trim();
+      if (printed !== doctor.printedName) patch.printedName = printed;
+      const syndicate = syndicateNumber.trim() === "" ? null : syndicateNumber.trim();
+      if (syndicate !== doctor.syndicateNumber) patch.syndicateNumber = syndicate;
 
       if (Object.keys(patch).length === 0) {
         setSaved(true);
@@ -207,6 +224,50 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
             value={roomNumber}
             onChange={(event) => setRoomNumber(event.target.value)}
           />
+
+          {/*
+            Q38 folded the separate «بيانات الطبيب المطبوعة» screen into this form. A doctor's
+            printed identity is a property of the doctor, and a second screen listing doctors to
+            edit one field of was a second place to look for the same record.
+          */}
+          <p className="mt-2 text-xs font-semibold text-ink">{t("doctors.printSection")}</p>
+          <TextInput
+            label={t("settings.doctor.printedName")}
+            hint={t("doctors.field.printedNameHint")}
+            disabled={!canManage}
+            value={printedName}
+            onChange={(event) => setPrintedName(event.target.value)}
+          />
+          <TextInput
+            label={t("settings.doctor.syndicateNumber")}
+            numeric
+            disabled={!canManage}
+            value={syndicateNumber}
+            onChange={(event) => setSyndicateNumber(event.target.value)}
+          />
+          {canManage && (
+            <>
+              <ImageField
+                label={t("settings.doctor.signature")}
+                testId="doctor-signature"
+                present={doctor.hasSignature}
+                load={() => loadSignature(authFetch, doctor.id)}
+                upload={(file) => uploadSignature(authFetch, doctor.id, file)}
+                remove={() => removeSignature(authFetch, doctor.id)}
+                onChanged={onSaved}
+              />
+              <ImageField
+                label={t("settings.doctor.stamp")}
+                testId="doctor-stamp"
+                present={doctor.hasStamp}
+                load={() => loadStamp(authFetch, doctor.id)}
+                upload={(file) => uploadStamp(authFetch, doctor.id, file)}
+                remove={() => removeStamp(authFetch, doctor.id)}
+                onChanged={onSaved}
+              />
+              <p className="text-xs text-ink-subtle">{t("settings.removeKeepsFile")}</p>
+            </>
+          )}
 
           {doctor.futureAppointmentCount > 0 && (
             <p className="numeric text-xs text-ink-muted">

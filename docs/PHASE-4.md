@@ -970,6 +970,24 @@ queue shows it distinctly to reception; "resume" returns it to IN_CONSULTATION. 
 appointment state machine with its own `legalFrom`. D36. *Guards: reception can neither pause nor
 resume; a paused draft is still refused to a second doctor.*
 
+**Q37. Clinic settings gains tax registration number, commercial register number, email, WhatsApp
+number, printed working hours and a tagline.** All nullable and all free text; **the letterhead prints
+what is filled and omits what is not**. *Working hours are text and not a schedule: a letterhead
+carries a phrase, which no set of columns reproduces without inventing a second calendar beside
+`schedule_templates`.* `SCHEMA-DECISIONS.md` D39.
+
+**Q38. The «بيانات الطبيب المطبوعة» screen is removed.** Its fields — printed name, title, syndicate
+number, signature, stamp — move onto the doctor's own record in the Doctors screen, and a doctor
+edits their own from the account menu as «بياناتي». *A doctor's printed identity is a property of the
+doctor; a second screen listing doctors to edit one field of was a second place to look for the same
+record. A person's own details are not a section of the clinic, so they do not belong in the sidebar
+beside Services and Doctors.* D40.
+
+**Q39. No stored enum value reaches a screen untranslated.** *Patient detail showed `MALE` and
+`ACTIVE` in the middle of an Arabic record.* Guarded by a sweep whose field list is derived from
+`schema.prisma` rather than written down — which found a second occurrence nobody had reported, the
+doctor's clinical panel rendering `{summary.gender}` raw.
+
 **Q36. The settings screens Q28's fields had no interface for.** Admin gets «إعدادات العيادة» — name,
 address, phones, and the logo with preview, replace and remove. Admin *and the doctor themselves* get
 the doctor's print fields — printed name, title, syndicate number, signature and stamp. Nav items for

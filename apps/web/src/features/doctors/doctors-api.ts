@@ -37,6 +37,11 @@ export interface Doctor {
   /** `YYYY-MM-DD`, or null when nobody has recorded it. A calendar day, never an instant. */
   licenseExpiry: string | null;
   roomNumber: string | null;
+  /** What a printed sheet says about this doctor — Q28's fields, on the doctor's record since Q38. */
+  printedName: string | null;
+  syndicateNumber: string | null;
+  hasSignature: boolean;
+  hasStamp: boolean;
   isActive: boolean;
   futureAppointmentCount: number;
 }
@@ -127,6 +132,8 @@ export async function updateDoctor(
     licenseNumber?: string;
     licenseExpiry?: string | null;
     roomNumber?: string | null;
+    printedName?: string | null;
+    syndicateNumber?: string | null;
   },
 ): Promise<WriteResult> {
   const response = await authFetch(`/api/doctors/${id}`, {

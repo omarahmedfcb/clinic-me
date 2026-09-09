@@ -164,29 +164,22 @@ const NILE_FAMILY: ClinicBlueprint = {
       role: "OWNER",
     },
     /**
-     * **The owner's second membership — the single-doctor clinic, made testable.**
+     * **One person holds one role per clinic — ruled 2026-09-09, superseding 2026-09-06.**
      *
-     * The same human as `owner` above: same name, same phone, same email, so `upsertStaffUser`
-     * finds the existing user and this creates a second *membership* rather than a second person.
+     * There used to be a second membership here: the same human as `owner` above, with a
+     * RECEPTIONIST role in the same clinic, so a working owner could switch into the desk after the
+     * ruling that took queue actions away from OWNER.
      *
-     * It exists because of the 2026-09-06 ruling that took queue actions, transfers, booking,
-     * patient writes and payment recording away from OWNER. In a single-doctor Egyptian clinic the
-     * owner genuinely is the doctor and often the desk, and the escape hatch is that they hold a
-     * second membership and switch to it — which `memberships` refused until the unique constraint
-     * on (user_id, tenant_id) was dropped the same day.
+     * That is withdrawn. The admin app is generic: the owner is not assumed to practise or to work
+     * the desk, and setup is normally done by the vendor's onboarding team on the clinic's behalf.
+     * A seeded account offering to become the receptionist of the clinic you own was manufacturing
+     * a person the product no longer assumes exists, and the clinic switcher grew a role suffix to
+     * tell the two buttons apart.
      *
-     * **RECEPTIONIST rather than DOCTOR, by ruling.** A clinic owner who is also the doctor already
-     * has a doctor account in that shape; what the seed needs to prove is *the switch itself*, and
-     * reception is the membership that makes the queue testable — it holds
-     * `appointments.queueActions`, which is exactly what the owner no longer does.
+     * **The schema is unchanged.** `memberships` still permits several per person per clinic,
+     * because a doctor working in two clinics is the case the unique constraint was lifted for —
+     * `doctor-shared` below is exactly that, and it still holds two memberships in two clinics.
      */
-    {
-      key: "owner-reception",
-      fullName: "أحمد عبد الرحمن الشناوي",
-      phoneE164: "+201005551001",
-      email: "owner@nile-family.example",
-      role: "RECEPTIONIST",
-    },
     {
       key: "admin",
       fullName: "منى سيد فهمي",

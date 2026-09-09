@@ -326,23 +326,33 @@ enum AttachmentCategory {
 // ============================================================================
 
 model Tenant {
-  id             String       @id @db.Uuid
-  name           String
-  slug           String       @unique
-  phone          String
+  id                       String       @id @db.Uuid
+  name                     String
+  slug                     String       @unique
+  phone                    String
   /// A second clinic number for the letterhead. PHASE-4.md Q28.
-  secondaryPhone String?      @map("secondary_phone")
-  address        String
+  secondaryPhone           String?      @map("secondary_phone")
+  /// The rest of the letterhead (PHASE-4.md Q37). All nullable: a clinic with no commercial register
+  /// must be able to say so by leaving it empty, and the sheet prints what is filled.
+  taxRegistrationNumber    String?      @map("tax_registration_number")
+  commercialRegisterNumber String?      @map("commercial_register_number")
+  email                    String?
+  whatsappPhone            String?      @map("whatsapp_phone")
+  /// Free text, not a schedule: a letterhead carries a phrase like the clinic's opening days, which
+  /// columns cannot hold without inventing a second calendar beside `schedule_templates`.
+  printedWorkingHours      String?      @map("printed_working_hours")
+  tagline                  String?
+  address                  String
   /// Storage key, never a URL: `StorageProvider` has no `url()`, and a column named `_url` invites
   /// a caller to hand the object to a browser and make the capability gate decoration.
-  logoStorageKey String?      @map("logo_storage_key")
-  timezone       String       @default("Africa/Cairo")
-  locale         LocaleCode
-  currency       String // ISO 4217, e.g. "EGP" — §18b
-  status         TenantStatus
-  settings       Json
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  logoStorageKey           String?      @map("logo_storage_key")
+  timezone                 String       @default("Africa/Cairo")
+  locale                   LocaleCode
+  currency                 String // ISO 4217, e.g. "EGP" — §18b
+  status                   TenantStatus
+  settings                 Json
+  createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // Scheduling policy (PHASE-2.md §6). Real columns rather than keys inside `settings`, which is
   // Json and has never had a defined shape: putting them there would be a loose type defended by
