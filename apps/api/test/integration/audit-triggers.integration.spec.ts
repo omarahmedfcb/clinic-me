@@ -292,7 +292,8 @@ describe("audit triggers", () => {
     // once ended up with a gap.
     // 38 as of 2026-09-08: visit_procedures joined (PR 4). A price snapshot that changed, and who
     // changed it, is exactly what an invoice dispute asks for.
-    // 40 as of 2026-09-09: insurance_companies joins (Phase 5 PR 1).
-    expect(Number(counted[0]?.n)).toBe(40);
+    // 43 as of 2026-09-09: insurance_companies (PR 1), then visit_charges, visit_charge_lines
+    // and chargeable_materials (PR 3).
+    expect(Number(counted[0]?.n)).toBe(43);
   });
 });
