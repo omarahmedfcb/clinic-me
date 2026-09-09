@@ -323,18 +323,23 @@ enum AttachmentCategory {
 // ============================================================================
 
 model Tenant {
-  id        String       @id @db.Uuid
-  name      String
-  slug      String       @unique
-  phone     String
-  address   String
-  timezone  String       @default("Africa/Cairo")
-  locale    LocaleCode
-  currency  String // ISO 4217, e.g. "EGP" — §18b
-  status    TenantStatus
-  settings  Json
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String       @id @db.Uuid
+  name           String
+  slug           String       @unique
+  phone          String
+  /// A second clinic number for the letterhead. PHASE-4.md Q28.
+  secondaryPhone String?      @map("secondary_phone")
+  address        String
+  /// Storage key, never a URL: `StorageProvider` has no `url()`, and a column named `_url` invites
+  /// a caller to hand the object to a browser and make the capability gate decoration.
+  logoStorageKey String?      @map("logo_storage_key")
+  timezone       String       @default("Africa/Cairo")
+  locale         LocaleCode
+  currency       String // ISO 4217, e.g. "EGP" — §18b
+  status         TenantStatus
+  settings       Json
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // Scheduling policy (PHASE-2.md §6). Real columns rather than keys inside `settings`, which is
   // Json and has never had a defined shape: putting them there would be a loose type defended by
@@ -422,15 +427,15 @@ model User {
   appointmentEventsActed  AppointmentEvent[]
   visitRevisionsActed     VisitRevision[]
   visitsCreated           Visit[]
-  appointmentsCreated     Appointment[]            @relation("AppointmentCreatedBy")
-  appointmentsUpdated     Appointment[]            @relation("AppointmentUpdatedBy")
-  paymentsCollected       Payment[]                @relation("PaymentCollectedBy")
-  paymentsConfirmed       Payment[]                @relation("PaymentConfirmedBy")
+  appointmentsCreated     Appointment[]                 @relation("AppointmentCreatedBy")
+  appointmentsUpdated     Appointment[]                 @relation("AppointmentUpdatedBy")
+  paymentsCollected       Payment[]                     @relation("PaymentCollectedBy")
+  paymentsConfirmed       Payment[]                     @relation("PaymentConfirmedBy")
   paymentAdjustmentsActed PaymentAdjustment[]
   auditLogsActed          AuditLog[]
   consentsCaptured        Consent[]
-  accessGrantsReceived    AccessGrant[]            @relation("AccessGrantGrantedTo")
-  accessGrantsApproved    AccessGrant[]            @relation("AccessGrantApprovedBy")
+  accessGrantsReceived    AccessGrant[]                 @relation("AccessGrantGrantedTo")
+  accessGrantsApproved    AccessGrant[]                 @relation("AccessGrantApprovedBy")
   conversationsAssigned   Conversation[]
   attachmentsUploaded     Attachment[]
   notifications           Notification[]
@@ -474,21 +479,25 @@ model Membership {
 // ============================================================================
 
 model Doctor {
-  id            String    @id @db.Uuid
-  tenantId      String    @map("tenant_id") @db.Uuid
-  membershipId  String    @unique @map("membership_id") @db.Uuid
-  specialty     String
-  licenseNumber String    @map("license_number")
+  id                  String    @id @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  membershipId        String    @unique @map("membership_id") @db.Uuid
+  specialty           String
+  licenseNumber       String    @map("license_number")
   /// When the practising licence lapses. Nullable and unconstrained -- an expired licence must be
   /// recordable, or the one case worth surfacing is the one that cannot be stored.
-  licenseExpiry DateTime? @map("license_expiry") @db.Date
-  title         String
+  licenseExpiry       DateTime? @map("license_expiry") @db.Date
+  title               String
   /// Free text: rooms are called "2", "2أ" and "الأشعة". A numeric column would refuse most of them.
-  roomNumber    String?   @map("room_number")
-  signatureUrl  String?   @map("signature_url")
-  isActive      Boolean   @default(true) @map("is_active")
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  roomNumber          String?   @map("room_number")
+  /// The print fields Q28 pulled forward from Phase 5. Storage keys, never URLs — see `Tenant`.
+  printedName         String?   @map("printed_name")
+  syndicateNumber     String?   @map("syndicate_number")
+  signatureStorageKey String?   @map("signature_storage_key")
+  stampStorageKey     String?   @map("stamp_storage_key")
+  isActive            Boolean   @default(true) @map("is_active")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant             Tenant              @relation(fields: [tenantId], references: [id])
   membership         Membership          @relation(fields: [membershipId], references: [id])
@@ -662,27 +671,27 @@ model Patient {
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant            Tenant                  @relation(fields: [tenantId], references: [id])
-  contact           Contact?                @relation(fields: [contactId], references: [id])
-  mergedInto        Patient?                @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
-  mergedFrom        Patient[]               @relation("PatientMerge")
-  appointments      Appointment[]
-  visits            Visit[]
-  transfers         PatientTransfer[]
-  prescriptions     Prescription[]
-  payments          Payment[]
-  consents          Consent[]
-  treatmentPlans    TreatmentPlan[]
-  followupTasks     FollowupTask[]
-  attachments       Attachment[]
-  notifications     Notification[]
-  allergies         PatientAllergy[]
+  tenant                 Tenant                        @relation(fields: [tenantId], references: [id])
+  contact                Contact?                      @relation(fields: [contactId], references: [id])
+  mergedInto             Patient?                      @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
+  mergedFrom             Patient[]                     @relation("PatientMerge")
+  appointments           Appointment[]
+  visits                 Visit[]
+  transfers              PatientTransfer[]
+  prescriptions          Prescription[]
+  payments               Payment[]
+  consents               Consent[]
+  treatmentPlans         TreatmentPlan[]
+  followupTasks          FollowupTask[]
+  attachments            Attachment[]
+  notifications          Notification[]
+  allergies              PatientAllergy[]
   clinicalProfileEntries PatientClinicalProfileEntry[]
-  relationsFrom     PatientRelation[]       @relation("PatientRelationFrom")
-  relationsTo       PatientRelation[]       @relation("PatientRelationTo")
+  relationsFrom          PatientRelation[]             @relation("PatientRelationFrom")
+  relationsTo            PatientRelation[]             @relation("PatientRelationTo")
   /// Coverage is per patient, never inferred from the household contact: a live-in grandparent on
   /// their own government scheme is the ordinary case. See prisma/sql/21-patient-insurance.sql.
-  insuranceCoverage PatientInsurance[]
+  insuranceCoverage      PatientInsurance[]
 
   /// When a clinician last confirmed the allergy list. NULL means nobody has asked, which the
   /// safety summary must show differently from "no known allergies" — an empty list alone is

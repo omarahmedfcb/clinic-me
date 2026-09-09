@@ -87,11 +87,28 @@ describe("every capability has a consumer, or an admission that it has none", ()
     }
   });
 
-  test("prescriptions.write is still unbuilt, and says what check it will need", () => {
-    // Named individually because it is the reason this file exists. If it gains a route, the test
-    // above turns red and this comment is what the author should read.
-    expect(consumed.has("prescriptions.write")).toBe(false);
-    expect(NO_CONSUMER["prescriptions.write"]).toContain("hasCareRelationship");
+  /**
+   * `prescriptions.write` was the entry this file was written around, and PR 7e is when it fired.
+   *
+   * Its registry entry said the ownership question is answered where the clinical record attaches to
+   * a patient, and told the next author to reuse the existing relationship rule rather than invent a
+   * second one. The prescription and investigation routes do: `visit-orders.ts` resolves access
+   * through `resolveAccess` — which carries the transfer grant — and then asks
+   * `isPresentWithDoctor` patient-first, because the appointment in the path may be finished (D32).
+   * The entry is removed in the same change that asserts the check, which is what it was there for.
+   */
+  test("prescriptions.write is consumed, and its ownership check exists", () => {
+    expect(consumed.has("prescriptions.write")).toBe(true);
+    expect(NO_CONSUMER["prescriptions.write"]).toBeUndefined();
+
+    const orders = readFileSync(
+      path.join(API_ROOT, "src", "modules", "clinical", "visit-orders.ts"),
+      "utf8",
+    );
+    // Not a spelling check: a route consuming this capability admits any doctor in the clinic, so
+    // without the relationship check one of them could write a prescription onto any patient.
+    expect(orders).toContain("resolveAccess");
+    expect(orders).toContain("isPresentWithDoctor");
   });
 
   /**

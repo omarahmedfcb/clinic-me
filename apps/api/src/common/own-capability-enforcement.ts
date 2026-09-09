@@ -77,18 +77,10 @@ export const NO_CONSUMER: Record<string, string> = {
   "appointments.overrideSlotConflict":
     "No override path exists. DOCTOR holds `own` here precisely so a doctor cannot force a booking " +
     "into a colleague's diary; narrow the caller before it ships.",
-  "prescriptions.write":
-    "No prescription-write endpoint. A prescription hangs off a visit, so the ownership question is " +
-    "answered once, where the clinical record attaches to a patient. `visits.write` has now been " +
-    "through exactly this and the answer is in modules/attachments/attachments.service.ts " +
-    "(hasCareRelationship) -- reuse that rule rather than inventing a second one, and prove the " +
-    "refusal with a doctor who has no relationship to the patient.",
   "patients.merge":
     "No merge endpoint -- ARCHITECTURE.md §18 makes merging a manual DB task for the pilot.",
   "auditLog.read":
     "No audit-viewing UI or endpoint (ARCHITECTURE.md §18: 'No audit viewing UI').",
-  "clinicSettings.manage":
-    "No settings endpoint -- ARCHITECTURE.md §18 ships a settings JSON edited by the operator.",
   "payments.record":
     "No payments endpoints yet; payments are Phase 4. Money is integer minor units and a payment " +
     "is never edited in place -- adjustments are rows (D2).",
@@ -99,9 +91,6 @@ export const NO_CONSUMER: Record<string, string> = {
     "No prescription endpoints yet; Phase 4. Reception may learn that a prescription exists but " +
     "never its items, so this and prescriptions.readItems must stay SEPARATE endpoints with " +
     "separate DTOs (CLAUDE.md), never one response filtered by role.",
-  "prescriptions.readItems":
-    "No prescription endpoints yet; Phase 4. Doctor-only content -- see prescriptions.readExistence " +
-    "for why the two levels cannot share a response object.",
   "followup.readDueDate":
     "No follow-up endpoints; Phase 8 per ARCHITECTURE.md §13.",
 };

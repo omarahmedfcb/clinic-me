@@ -68,6 +68,9 @@ export interface UpdateDoctorInput {
    */
   licenseExpiry?: string | null;
   roomNumber?: string | null;
+  /** Q28's print fields. Same null-clears-it reading as the two above. */
+  printedName?: string | null;
+  syndicateNumber?: string | null;
 }
 
 export type CreateDoctorResult =

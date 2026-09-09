@@ -1921,3 +1921,33 @@ door — Q18's rule is unchanged, current care or an active grant, never authors
 right after finishing a visit its author cannot reach the amendment path at all. Q6 already names the
 possible fix — *"a short grace window after COMPLETE during which edits are still edits"* — and calls
 itself the ruling most wanting a sanity check. It is the founder's call, not mine.
+
+---
+
+## D33 — Branding images are storage keys, and their key shape is its own allow-list
+
+**Ruled 2026-09-09 with Q28**, which pulls clinic identity and the doctor's print fields forward from
+Phase 5 because printing needs them.
+
+**Columns hold storage keys, never URLs.** `StorageProvider` has no `url()` by design (Q11), and a
+column named `_url` invites a caller to hand a doctor's signature to a browser, which makes the
+capability gate decoration. `doctors.signature_url` — present since Phase 1 and never written — was
+renamed rather than left beside its replacement.
+
+**A second key shape, and a second validator.** `isSafeBrandingKey` is separate from
+`isSafeStorageKey` rather than a widening of it: they guard different reads, and the day a third
+shape arrives, one loose validator would be deciding for all of them. The provider's path check
+accepts either, which is the last-resort check underneath both. The extension set is `ACCEPTED` minus
+`pdf`, derived rather than spelled again — a letterhead logo is an image, and a lab report is not a
+logo.
+
+**Rejected: reusing the attachment key shape with the tenant id in the patient slot.** It reads as a
+patient record that is not one, and it would put branding under a validator whose job is patient
+attachments. Rejected also: deleting the previous image on replace, which `StorageProvider` cannot do
+and should not learn to — a fresh key per upload means replacing a logo cannot destroy the one a
+printed sheet was made with.
+
+**Clinic phone numbers are normalised when they parse and kept as typed when they do not.** Landlines
+parse; the five-digit hotlines and extensions a letterhead also carries do not, and refusing those
+would make one of the numbers a clinic actually prints the one number that cannot be stored. The same
+fallback `auth.controller.ts` already makes at the login boundary.
