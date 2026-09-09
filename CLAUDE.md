@@ -53,6 +53,20 @@ Built by a solo non-developer founder with ~10–15 hours a week, working with C
 - Commits: `feat(appointments): add slot generation`. Small and logical. Never one giant commit.
 - Branches: `main` ← `develop` ← `feature/*`
 
+**The admin app is generic, and the OWNER is never assumed to practise.** Setup is normally done by
+the vendor's onboarding or sales team on the clinic's behalf, not by a doctor-proprietor sitting at
+the screen. Copy, defaults and navigation must not assume otherwise: no "your clinic" written as
+though the reader owns it and treats patients, no default that only makes sense for a
+single-doctor practice, and no screen that a person configuring a clinic they do not work in cannot
+finish.
+
+Ruled 2026-09-09. The seed had manufactured the opposite: a second RECEPTIONIST membership for the
+owner of عيادة النيل, so that a working owner could switch into the desk. That was a real escape
+hatch for a real shape of clinic, and it was also the product quietly deciding that the owner is a
+practitioner. **One person now holds one role per clinic**, and the clinic switcher lists clinics
+rather than memberships. The schema is unchanged — `memberships` still permits several per person
+per clinic, because a doctor working in two clinics is the case that constraint was lifted for.
+
 **Never edit a file containing Arabic text with `sed`, `perl -i`, or any shell substitution — use the
 editor.** Ruled 2026-09-07, after a `sed` rewriting `fireEvent` calls in a spec whose matchers held
 Arabic produced `فireEvent`, three times, silently. This codebase is Arabic-first: a one-liner is

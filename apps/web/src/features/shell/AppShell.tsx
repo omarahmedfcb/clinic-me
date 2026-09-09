@@ -14,7 +14,7 @@ import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
 import { ServicesPage } from "../services/ServicesPage.tsx";
 import { ClinicSettingsPage } from "../settings/ClinicSettingsPage.tsx";
-import { DoctorProfilePage } from "../settings/DoctorProfilePage.tsx";
+import { MyDetailsPage } from "../settings/MyDetailsPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
 import { roleLabel } from "../memberships/role-label.ts";
@@ -80,27 +80,29 @@ export function AppShell() {
 
   const items = visibleNavItems(me.permissions);
   const current = me.memberships.find((m) => m.membershipId === me.membershipId);
-  const others = me.memberships.filter((m) => m.membershipId !== me.membershipId);
 
   /**
-   * **A membership switcher, not a tenant switcher — 2026-09-06.**
+   * **A clinic switcher, and it lists clinics — ruled 2026-09-09, superseding 2026-09-06.**
    *
-   * A person may now hold two memberships in one clinic: the ruling that took desk and clinical
-   * work away from OWNER gives a working owner a second RECEPTIONIST membership to switch into.
-   * Labelling a button with `tenantName` alone would then render **the same clinic name twice**,
-   * with no way to tell which one you were about to become.
+   * One person holds one role per clinic. The August arrangement gave a working owner a second
+   * RECEPTIONIST membership in the same clinic to switch into, and the switcher grew a role suffix
+   * so the two buttons could be told apart. That arrangement is withdrawn: the admin app is generic,
+   * the owner is not assumed to practise, and setup is normally done by the vendor's onboarding team
+   * on the clinic's behalf — so a button offering to become the receptionist of the clinic you own
+   * describes a person the product no longer assumes exists.
    *
-   * So the label carries the role whenever it has to. It carries it only when it has to: a person
-   * with one membership per clinic — which is everyone else — keeps the plain clinic name, because
-   * "عيادة النيل — مالك" on a button for the only membership you hold in that clinic is noise
-   * dressed as precision.
+   * The schema is unchanged. `memberships` still permits several per person per clinic, because a
+   * **doctor working in two clinics** is the case that constraint was lifted for and that case is
+   * real. What changed is that the seed no longer manufactures a second role in one clinic, and this
+   * list is keyed by clinic rather than by membership.
    */
-  const labelFor = (membership: { membershipId: string; tenantId: string; tenantName: string; role: string }): string => {
-    const sameClinic = me.memberships.filter((m) => m.tenantId === membership.tenantId);
-    return sameClinic.length > 1
-      ? `${membership.tenantName} — ${roleLabel(membership.role, t)}`
-      : membership.tenantName;
-  };
+  const others = me.memberships
+    .filter((m) => m.tenantId !== current?.tenantId)
+    // Distinct clinics: if a person somehow holds two roles in one other clinic, offering both
+    // buttons would ask them a question the product has no answer for. The first is the switch.
+    .filter((m, index, all) => all.findIndex((other) => other.tenantId === m.tenantId) === index);
+
+  const labelFor = (membership: { tenantName: string }): string => membership.tenantName;
 
   async function onSwitch(membershipId: string): Promise<void> {
     if (switching) return;
@@ -166,13 +168,30 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
           <div className="min-w-0">
-            {/* The clinic name is the thing that must visibly change when the membership switches
-                — and when two memberships share a clinic, the name alone stops being the thing
-                that changed, so the role beneath it is doing that work. */}
+            {/* The clinic name is what must visibly change when the clinic switches. The role
+                beneath it says who you are here, which is one role per clinic since 2026-09-09. */}
             <p className="truncate text-sm font-semibold">{current?.tenantName ?? "—"}</p>
-            <p className="truncate text-xs text-ink-muted">
-              {me.user.fullName} · {roleLabel(me.role, t)}
-            </p>
+            {/*
+              The account menu. It exists for one item today — «بياناتي», a doctor editing their own
+              printed identity — and that item is why the name became a control rather than a label:
+              a person's own record is not a section of the clinic, so it does not belong in the
+              sidebar beside Services and Doctors.
+            */}
+            {me.permissions["doctorProfile.manage"] === "own" ? (
+              <button
+                type="button"
+                data-testid="account-menu"
+                aria-label={t("shell.accountMenu")}
+                onClick={() => navigate("/me")}
+                className="truncate text-xs text-ink-muted underline decoration-border-strong underline-offset-2 hover:decoration-ink"
+              >
+                {me.user.fullName} · {roleLabel(me.role, t)} · {t("shell.myProfile")}
+              </button>
+            ) : (
+              <p className="truncate text-xs text-ink-muted">
+                {me.user.fullName} · {roleLabel(me.role, t)}
+              </p>
+            )}
           </div>
 
           <div className="ms-auto flex items-center gap-2">
@@ -230,12 +249,8 @@ export function AppShell() {
             <ServicesPage />
           ) : path === "/doctors" ? (
             <DoctorsPage />
-          ) : path === "/settings/doctor" ? (
-            <DoctorProfilePage
-              authFetch={authFetch}
-              membershipId={me.membershipId}
-              scope={me.permissions["doctorProfile.manage"] ?? "none"}
-            />
+          ) : path === "/me" ? (
+            <MyDetailsPage authFetch={authFetch} membershipId={me.membershipId} />
           ) : path === "/settings" ? (
             <ClinicSettingsPage authFetch={authFetch} />
           ) : path === "/patients" ? (

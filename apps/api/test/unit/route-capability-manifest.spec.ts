@@ -156,12 +156,9 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   "/schedules": "schedules",
   "/services": "services",
   "/doctors": "doctors",
-  // Both settings screens live in one feature directory, so `capabilitiesCalledBy` sees the union
-  // of what the two of them call. That is still the right question for each link: the gate has to
-  // be a capability something in that directory genuinely requires, and each screen's own routes
-  // are refused independently by the server.
+  // Q38 left one settings screen in the sidebar. `/me` is reached from the account menu rather
+  // than from a nav item, so it has no entry here — this map answers a question about links.
   "/settings": "settings",
-  "/settings/doctor": "settings",
 };
 
 describe("a nav item is gated on a capability its own screen actually needs", () => {

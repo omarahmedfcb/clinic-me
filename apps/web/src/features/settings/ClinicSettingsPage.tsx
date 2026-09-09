@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput, Textarea } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
 import { ImageField } from "./ImageField.tsx";
 import {
   loadClinicIdentity,
@@ -18,6 +19,20 @@ import {
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
+/** Q37's fields, in the order they appear on the sheet. Driven from one list so none is forgotten. */
+const EXTRA_FIELDS = [
+  "tagline",
+  "email",
+  "whatsappPhone",
+  "printedWorkingHours",
+  "taxRegistrationNumber",
+  "commercialRegisterNumber",
+] as const;
+
+type ExtraField = (typeof EXTRA_FIELDS)[number];
+
+const EMPTY_EXTRA = Object.fromEntries(EXTRA_FIELDS.map((f) => [f, ""])) as Record<ExtraField, string>;
+
 export function ClinicSettingsPage({ authFetch }: { authFetch: AuthFetch }) {
   const { t } = useLocale();
   const [identity, setIdentity] = useState<ClinicIdentity | null>(null);
@@ -25,6 +40,9 @@ export function ClinicSettingsPage({ authFetch }: { authFetch: AuthFetch }) {
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [secondaryPhone, setSecondaryPhone] = useState("");
+  // Q37. Held as one record rather than six pieces of state: they are all optional free text and
+  // they are all saved together, so six setters would be five chances to forget one.
+  const [extra, setExtra] = useState<Record<ExtraField, string>>(EMPTY_EXTRA);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -36,6 +54,7 @@ export function ClinicSettingsPage({ authFetch }: { authFetch: AuthFetch }) {
     setAddress(value.address);
     setPhone(value.phone);
     setSecondaryPhone(value.secondaryPhone ?? "");
+    setExtra(Object.fromEntries(EXTRA_FIELDS.map((f) => [f, value[f] ?? ""])) as Record<ExtraField, string>);
   }, [authFetch]);
 
   useEffect(() => {
@@ -50,12 +69,16 @@ export function ClinicSettingsPage({ authFetch }: { authFetch: AuthFetch }) {
       phone,
       // Empty clears it, and `null` is what the API reads as "clear" rather than as "leave alone".
       secondaryPhone: secondaryPhone.trim() === "" ? null : secondaryPhone,
+      ...Object.fromEntries(
+        EXTRA_FIELDS.map((f) => [f, extra[f].trim() === "" ? null : extra[f]]),
+      ),
     });
     setSaving(false);
     if (value === null) return;
     setIdentity(value);
     setPhone(value.phone);
     setSecondaryPhone(value.secondaryPhone ?? "");
+    setExtra(Object.fromEntries(EXTRA_FIELDS.map((f) => [f, value[f] ?? ""])) as Record<ExtraField, string>);
     setSaved(true);
   }
 
@@ -103,6 +126,19 @@ export function ClinicSettingsPage({ authFetch }: { authFetch: AuthFetch }) {
               setSaved(false);
             }}
           />
+
+          {EXTRA_FIELDS.map((field) => (
+            <TextInput
+              key={field}
+              label={t(`settings.clinic.${field}` as TranslationKey)}
+              numeric={field === "whatsappPhone" || field.endsWith("Number")}
+              value={extra[field]}
+              onChange={(event) => {
+                setExtra((previous) => ({ ...previous, [field]: event.target.value }));
+                setSaved(false);
+              }}
+            />
+          ))}
 
           <div className="flex items-center gap-3">
             <Button data-testid="save-clinic" loading={saving} onClick={() => void save()}>

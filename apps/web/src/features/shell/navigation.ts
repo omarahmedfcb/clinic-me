@@ -65,9 +65,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // The قريبًا badge came off when the screen shipped (PR 7h). It comes off for work that lands,
   // and stays on for work that is deferred — the founder's distinction, ruled 2026-09-03.
   { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings" },
-  // `doctorProfile.manage` is `own` for a doctor and `full` for admin, so both see this link and
-  // each sees what the matrix says they may edit. The capability of the thing you go there to see.
-  { key: "shell.nav.doctorProfile", capability: "doctorProfile.manage", path: "/settings/doctor" },
+  // Q38 removed «بيانات الطبيب المطبوعة» from the sidebar. Its fields are on the doctor's own
+  // record in the Doctors screen, where the rest of that record already lives; a doctor edits their
+  // own from the account menu, which is where a person's own details belong rather than in a list
+  // of sections about the clinic.
 ];
 
 /** Which sections this permission summary makes visible. `none` hides; `own` and `full` show. */

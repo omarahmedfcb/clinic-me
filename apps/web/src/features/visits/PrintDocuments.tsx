@@ -95,9 +95,32 @@ function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; logo: str
     <header id="print-letterhead" className="print-letterhead flex items-start justify-between gap-4 border-b pb-3">
       <div>
         <p className="text-lg font-bold">{clinic?.name ?? t("print.clinicUnnamed")}</p>
+        {/* Q37: every line is omitted when its field is empty. A letterhead with "السجل التجاري: —"
+            on it is worse than one without the line, and a clinic that has none must be printable. */}
+        {clinic?.tagline != null && <p className="text-xs italic">{clinic.tagline}</p>}
         <p className="text-xs">{clinic?.address ?? ""}</p>
         <p className="text-xs" dir="ltr">
-          {[clinic?.phone, clinic?.secondaryPhone].filter((value) => value != null).join(" · ")}
+          {[clinic?.phone, clinic?.secondaryPhone, clinic?.whatsappPhone]
+            .filter((value) => value != null)
+            .join(" · ")}
+        </p>
+        {clinic?.email != null && (
+          <p className="text-xs" dir="ltr">
+            {clinic.email}
+          </p>
+        )}
+        {clinic?.printedWorkingHours != null && <p className="text-xs">{clinic.printedWorkingHours}</p>}
+        <p className="text-xs">
+          {[
+            clinic?.taxRegistrationNumber == null
+              ? null
+              : t("print.taxNumber").replace("{value}", clinic.taxRegistrationNumber),
+            clinic?.commercialRegisterNumber == null
+              ? null
+              : t("print.commercialRegister").replace("{value}", clinic.commercialRegisterNumber),
+          ]
+            .filter((value) => value !== null)
+            .join(" · ")}
         </p>
       </div>
       {logo !== null && <img src={logo} alt="" className="h-16 w-auto" />}

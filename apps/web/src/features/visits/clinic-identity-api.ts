@@ -8,6 +8,13 @@ export interface ClinicIdentity {
   address: string;
   phone: string;
   secondaryPhone: string | null;
+  /** Q37. All nullable: the sheet prints what is filled and omits what is not. */
+  taxRegistrationNumber: string | null;
+  commercialRegisterNumber: string | null;
+  email: string | null;
+  whatsappPhone: string | null;
+  printedWorkingHours: string | null;
+  tagline: string | null;
   hasLogo: boolean;
 }
 

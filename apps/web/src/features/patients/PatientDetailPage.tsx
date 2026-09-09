@@ -109,7 +109,11 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
       },
       { key: "doctor", header: t("patients.detail.doctor"), render: (row) => row.doctorName ?? "—" },
       { key: "service", header: t("patients.detail.service"), render: (row) => row.serviceName ?? "—" },
-      { key: "status", header: t("patients.detail.status"), render: (row) => row.status },
+      {
+        key: "status",
+        header: t("patients.detail.status"),
+        render: (row) => t(`appointment.status.${row.status}` as TranslationKey),
+      },
     ],
     [t, dateFormat],
   );
@@ -190,9 +194,17 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
             })()}
             numeric={ageInYears(patient.dateOfBirth, new Date()) !== null}
           />
-          {patient.gender !== null && <Row label={t("patients.detail.gender")} value={patient.gender} />}
+          {patient.gender !== null && (
+            <Row
+              label={t("patients.detail.gender")}
+              value={t(`intake.gender.${patient.gender}` as TranslationKey)}
+            />
+          )}
           {patient.address !== null && <Row label={t("patients.detail.address")} value={patient.address} />}
-          <Row label={t("patients.detail.status")} value={patient.status} />
+          <Row
+            label={t("patients.detail.status")}
+            value={t(`patient.status.${patient.status}` as TranslationKey)}
+          />
         </dl>
       </Card>
 

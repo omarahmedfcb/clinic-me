@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { VisitDetailView } from "../visits/VisitDetailView.tsx";
 import { loadHistory, type ClinicalHistory, type ClinicalSummary } from "./detail-api.ts";
@@ -113,7 +114,11 @@ export function ClinicalSection({
             {t("detail.age")} <span className="numeric text-ink">{age}</span>
           </span>
         )}
-        {summary.gender !== null && <span className="text-ink-muted">{summary.gender}</span>}
+        {summary.gender !== null && (
+          <span className="text-ink-muted">
+            {t(`intake.gender.${summary.gender}` as TranslationKey)}
+          </span>
+        )}
       </div>
 
       {/* Allergies first, and visually loudest. It is the reason this section is not gated. */}
