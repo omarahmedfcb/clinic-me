@@ -7,7 +7,12 @@ import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
-import { isPresentWithDoctor, resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
+import {
+  isPresentWithDoctor,
+  resolveAccess,
+  withinAmendmentGrace,
+  type ClinicalRefusal,
+} from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
 
 export type ProcedureRefusal =
@@ -131,8 +136,16 @@ export async function getProcedures(
     const resolved = await resolveAccess(tx, caller, appointmentId, now);
     if (!resolved.ok) return { ok: false as const, refusal: resolved.refusal };
     const { access } = resolved;
+    const visit = await tx.visit.findFirst({
+      where: { id: visitId, appointmentId, ...visitScope(caller) },
+      select: { id: true, doctorId: true, completedAt: true },
+    });
+    // Q6's window applies to reading a finished visit's lines too: the screen keeps showing them
+    // for as long as the doctor who finished it may still correct it (D35).
     if (
+      visit !== null &&
       !access.mayReadFullHistory &&
+      !withinAmendmentGrace(access.callerDoctorId, visit, now) &&
       !(
         access.callerDoctorId !== null &&
         (await isPresentWithDoctor(tx, access.patientId, access.callerDoctorId))
@@ -140,10 +153,6 @@ export async function getProcedures(
     ) {
       return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
     }
-    const visit = await tx.visit.findFirst({
-      where: { id: visitId, appointmentId, ...visitScope(caller) },
-      select: { id: true },
-    });
     if (visit === null) {
       return { ok: false as const, refusal: { code: "NOT_FOUND" as const, params: { resource: "visit" as const } } };
     }

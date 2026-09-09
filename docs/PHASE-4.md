@@ -299,6 +299,13 @@ here; it is a question about how he actually works.** If it turns out wrong, the
 grace window after `COMPLETE` during which edits are still edits, which is a small change and does
 not alter the schema.
 
+**Resolved 2026-09-09, and it did turn out to need the window.** The founder's ruling: *"the doctor
+who completed a visit may file an amendment for 24 hours after completion without the patient being
+present. It is still an amendment — reason required, `visit_revisions` row written; only the presence
+condition is relaxed, and only for the completing doctor. After 24h, Q18's rule applies unchanged."*
+Recorded as `SCHEMA-DECISIONS.md` D35, with the guard he attached to it: a second doctor is still
+refused inside the window.
+
 ### Q7. Can the same visit be edited from two places at once? — **RULED by me: compare-and-set, never last-write-wins, never a lock.**
 
 With Q2's author-private drafts the realistic case is not two doctors — it is **one doctor on two
