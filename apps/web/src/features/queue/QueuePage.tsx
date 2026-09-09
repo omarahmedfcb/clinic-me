@@ -137,6 +137,31 @@ function clockOf(iso: string): string {
  * ordinary case, and a board where every second row shouts in green trains people to stop reading
  * the rows that do not.
  */
+/**
+ * Q14, and the status is all of it: never a complaint, a preview or a character count.
+ *
+ * Absent renders nothing, for the reason `CoverageBadge` below spells out at length — a frontend
+ * deployed ahead of its API is an ordinary state during a rollout, and reception's all-day screen
+ * must not stop because one badge is missing.
+ */
+function VisitStatusBadge({ visitStatus }: { visitStatus: "DRAFT" | "COMPLETED" | null | undefined }) {
+  const { t } = useLocale();
+  if (visitStatus === undefined || visitStatus === null) return null;
+  return (
+    <span
+      data-testid="visit-status-badge"
+      data-visit-status={visitStatus}
+      className={
+        visitStatus === "DRAFT"
+          ? "rounded-full bg-primary-soft px-2 py-0.5 text-xs text-primary"
+          : "rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted"
+      }
+    >
+      {t(visitStatus === "DRAFT" ? "queue.visit.inProgress" : "queue.visit.done")}
+    </span>
+  );
+}
+
 function CoverageBadge({ coverage }: { coverage: QueueCoverage | undefined }) {
   const { t } = useLocale();
 
@@ -650,6 +675,7 @@ export function QueuePage() {
                           answered next to who the person is.
                         */}
                         <CoverageBadge coverage={entry.coverage} />
+                        <VisitStatusBadge visitStatus={entry.visitStatus} />
                         {/*
                           Q16: the patient stays in the ORIGINAL doctor's queue while a request is
                           open. A badge on this row, never a second list and never a move -- exactly

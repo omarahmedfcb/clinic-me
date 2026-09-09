@@ -85,6 +85,15 @@ export interface QueueEntry {
   /** Milliseconds since arrival, or null if not yet arrived. Computed against the passed `now`. */
   waitedMs: number | null;
   isWalkIn: boolean;
+  /**
+   * DRAFT while the doctor is writing, COMPLETED once finished, null when no visit exists yet — Q14.
+   *
+   * The status of the visit belonging to **the appointment's own doctor**, and nothing else. Adding
+   * a second visit field here is not a small change: `PHASE-4.md` Q14 draws the line at authorship
+   * — a field may be added only if its value can be computed without reading a clinician-authored
+   * column — and `queue-dto-allow-list.spec.ts` fails the build rather than letting one through.
+   */
+  visitStatus: "DRAFT" | "COMPLETED" | null;
 }
 
 export interface QueueQuery {
