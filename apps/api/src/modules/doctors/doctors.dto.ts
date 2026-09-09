@@ -52,4 +52,11 @@ export class UpdateDoctorDto {
   /** Free text: rooms are called "2", "2أ" and "الأشعة". `null` clears it. */
   @IsOptional() @IsString() @MaxLength(40)
   roomNumber?: string | null;
+
+  /** The name as it should appear on a prescription, when that differs from the login name. Q28. */
+  @IsOptional() @IsString() @MaxLength(120)
+  printedName?: string | null;
+
+  @IsOptional() @IsString() @MaxLength(60)
+  syndicateNumber?: string | null;
 }
