@@ -304,7 +304,7 @@ export class ClinicalController {
 
   /** The prescription this visit produced — Q24's structured lines, and Q8's free text per line. */
   @Get("visit/:visitId/prescription")
-  @RequirePermission("visits.readContent")
+  @RequirePermission("prescriptions.readItems")
   async prescription(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) appointmentId: string,
@@ -317,7 +317,7 @@ export class ClinicalController {
 
   /** Replaced whole: the doctor edits a list, and a per-line protocol would make them reconcile two. */
   @Put("visit/:visitId/prescription")
-  @RequirePermission("visits.write")
+  @RequirePermission("prescriptions.write")
   async writePrescription(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) appointmentId: string,
