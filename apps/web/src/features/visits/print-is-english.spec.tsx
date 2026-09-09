@@ -20,6 +20,7 @@ import { translatorFor } from "../../i18n/strings.ts";
 const VISIT: PrintableVisit = {
   patient: {
     patientId: "0192f2c3-4a5b-7c8d-9e0f-112233445566",
+    fileNumber: 42,
     fullNameAr: "مريم حسن",
     fullNameEn: "Maryam Hassan",
     nameSearchLatin: "maryam hassan",

@@ -461,6 +461,8 @@ export async function createPatient(ctx: CallerContext, input: CreatePatientInpu
         })
       ).id;
 
+    // The file number is allocated by a BEFORE INSERT trigger, not here: eighteen places insert a
+    // patient and an allocation in one of them is one the other seventeen skip (Phase 5 PR 2).
     await tx.patient.create({
       data: injected({
         id,

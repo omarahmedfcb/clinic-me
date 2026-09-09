@@ -145,6 +145,8 @@ export async function addProfileEntry(
 
 export interface PatientHeader {
   patientId: string;
+  /** Per clinic and sequential (Phase 5 PR 2) — what the printed patient block carries. */
+  fileNumber: number;
   fullNameAr: string;
   fullNameEn: string | null;
   /** Q45: the transliteration search maintains (D19), used when there is no English name. */

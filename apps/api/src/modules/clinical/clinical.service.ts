@@ -61,6 +61,7 @@ export async function getClinicalSummary(
       where: { id: access.patientId },
       select: {
         id: true,
+        fileNumber: true,
         fullNameAr: true,
         fullNameEn: true,
         // Q45: the printed sheet is English, and a patient with no English name prints the
@@ -142,6 +143,8 @@ export async function getClinicalSummary(
       ok: true as const,
       value: {
         patientId: patient.id,
+        // Q45 printed a reference derived from the UUID because no file number existed. It does now.
+        fileNumber: patient.fileNumber,
         fullNameAr: patient.fullNameAr,
         fullNameEn: patient.fullNameEn,
         nameSearchLatin: patient.nameSearchLatin,

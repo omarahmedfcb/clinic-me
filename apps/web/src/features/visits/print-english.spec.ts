@@ -90,12 +90,18 @@ describe("the sick-leave period", () => {
 });
 
 describe("the rest of the patient block", () => {
-  test("the file reference is stable, short, and derived from the id", () => {
-    // There is no file-number column in this schema; this is a stable reference so the block has
-    // no hole in it, and a real per-clinic number is the founder's decision.
+  test("the clinic's own file number is what prints", () => {
+    // Phase 5 PR 2: per clinic and sequential, which is what a receptionist reads down a phone.
     const id = "0192f2c3-4a5b-7c8d-9e0f-112233445566";
-    expect(fileReference(id)).toBe("33445566");
-    expect(fileReference(id)).toBe(fileReference(id));
+    expect(fileReference({ patientId: id, fileNumber: 137 })).toBe("137");
+  });
+
+  test("a payload without one falls back to a stable reference rather than a blank", () => {
+    // An API older than the column would otherwise leave a hole where the patient's identifier
+    // belongs, and a sheet that cannot identify its patient is not a document.
+    const id = "0192f2c3-4a5b-7c8d-9e0f-112233445566";
+    expect(fileReference({ patientId: id })).toBe("33445566");
+    expect(fileReference({ patientId: id, fileNumber: null })).toBe("33445566");
   });
 
   test("sex is a word, never the stored enum", () => {
