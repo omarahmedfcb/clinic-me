@@ -57,16 +57,7 @@ export function OpenVisitTabs({
   authFetch: AuthFetch;
   currentAppointmentId: string;
 }) {
-  const { t } = useLocale();
   const [visits, setVisits] = useState<OpenVisit[]>([]);
-
-  // Subscribed rather than polled: a save state changes on a keystroke's debounce, and a tab strip
-  // that lagged behind the indicator two centimetres above it would be worse than no strip at all.
-  const version = useSyncExternalStore(
-    subscribeToSaveStates,
-    () => savesVersion,
-    () => savesVersion,
-  );
 
   useEffect(() => {
     let cancelled = false;
@@ -78,8 +69,30 @@ export function OpenVisitTabs({
     };
   }, [authFetch, currentAppointmentId]);
 
-  // One open visit is not a set of tabs, it is the screen you are on.
+  // One open visit is not a set of tabs, it is the screen you are on. The consultations screen
+  // renders the same list with this rule off, because there it is the content rather than a strip.
   if (visits.length < 2) return null;
+
+  return <OpenVisitTabList visits={visits} currentAppointmentId={currentAppointmentId} />;
+}
+
+/** The strip itself. Shared so the tab bar and the consultations screen cannot drift apart. */
+export function OpenVisitTabList({
+  visits,
+  currentAppointmentId,
+}: {
+  visits: OpenVisit[];
+  currentAppointmentId: string | null;
+}) {
+  const { t } = useLocale();
+
+  // Subscribed rather than polled: a save state changes on a keystroke's debounce, and a tab strip
+  // that lagged behind the indicator two centimetres above it would be worse than no strip at all.
+  const version = useSyncExternalStore(
+    subscribeToSaveStates,
+    () => savesVersion,
+    () => savesVersion,
+  );
 
   return (
     <nav

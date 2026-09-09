@@ -5,6 +5,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { waitForHealth } from "./wait-for-health.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const API = path.join(ROOT, "apps", "api");
@@ -30,6 +31,11 @@ const prNumber = prFlag === -1 ? null : process.argv[prFlag + 1];
 if (prFlag !== -1 && (prNumber === undefined || !/^\d+$/.test(prNumber))) {
   refuse("--pr needs a pull request number", "For example: npm run preview -- --pr 72");
 }
+
+// `--reseed` drops the review database so the seed runs again. Without it the script seeds only an
+// empty database, which is how a build of today's code was once reviewed against last week's data:
+// PR 7i stopped seeding a dual membership and the review database went on holding one.
+const reseed = process.argv.includes("--reseed");
 
 // --- gates -------------------------------------------------------------------------------------
 // Checked before the checkout, not after: `gh pr checkout` on a dirty tree can carry uncommitted
@@ -106,7 +112,23 @@ const exists = pgEval(
   REVIEW_DB,
 );
 if (exists.startsWith("ERR:")) refuse("could not reach Postgres", exists.slice(4));
-if (exists === "no") {
+
+if (reseed && exists === "yes") {
+  console.log(`  --reseed: dropping ${REVIEW_DB}.\n`);
+  // Existing sessions are terminated first: a previous review stack holds connections, and
+  // PostgreSQL refuses to drop a database anything is still attached to.
+  pgEval(
+    `const {Client}=require("pg");const c=new Client({connectionString:process.argv[1]});` +
+      `c.connect()` +
+      `.then(()=>c.query("select pg_terminate_backend(pid) from pg_stat_activity where datname=$1",[process.argv[2]]))` +
+      `.then(()=>c.query('DROP DATABASE IF EXISTS "'+process.argv[2]+'"'))` +
+      `.then(()=>c.end())`,
+    adminUrl,
+    REVIEW_DB,
+  );
+}
+
+if (reseed || exists === "no") {
   console.log(`  Creating ${REVIEW_DB}.\n`);
   pgEval(
     `const {Client}=require("pg");const c=new Client({connectionString:process.argv[1]});` +
@@ -201,7 +223,23 @@ const shutdown = () => {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-setTimeout(() => {
+// Waited for, never assumed. This was a fixed 2.5s timer until 2026-09-09, and a cold API takes
+// longer, so READY printed over a stack that answered every request with a connection refused.
+const unhealthy = await waitForHealth({
+  url: `http://localhost:${PORT_API}/health`,
+  isAlive: () => api.exitCode === null && api.signalCode === null,
+});
+if (unhealthy !== null) {
+  api.kill();
+  web.kill();
+  refuse(
+    "the API never became healthy",
+    `${unhealthy}\n\nThe web build is fine; nothing behind it is answering. The API's own output is\n` +
+      "above this line -- a failed migration or a bad APP_DATABASE_URL is the usual cause.",
+  );
+}
+
+{
   const rule = "─".repeat(72);
   console.log(
     `\n${rule}\n  REVIEW BUILD READY\n\n      http://localhost:${PORT_WEB}\n\n` +
@@ -211,4 +249,4 @@ setTimeout(() => {
       `  looking at a cached page -- hard-reload before giving feedback.\n\n` +
       `  Ctrl+C to stop.\n${rule}\n`,
   );
-}, 2500);
+}

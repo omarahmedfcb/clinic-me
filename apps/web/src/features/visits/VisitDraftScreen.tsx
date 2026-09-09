@@ -20,6 +20,7 @@ import { ClinicalProfileSection } from "./ClinicalProfileSection.tsx";
 import { PatientHeader } from "./PatientHeader.tsx";
 import { InvestigationsSection, PrescriptionSection } from "./OrdersSection.tsx";
 import { ProceduresSection } from "./ProceduresSection.tsx";
+import { AttachmentsSection } from "./AttachmentsSection.tsx";
 import { EndVisitSection } from "./EndVisitSection.tsx";
 import { PrintSection } from "./PrintSection.tsx";
 import type { Vitals } from "../../domain/vitals.ts";
@@ -230,6 +231,8 @@ export function VisitDraftScreen({
           visitId={draft.id}
           currency={currency}
         />
+        {/* PR 9, pulled forward: the backend has existed since Q10 with nothing calling it. */}
+        <AttachmentsSection authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} />
       </div>
 
       {/* Kept mounted after completion: it carries the sentence saying whether the follow-up was

@@ -85,10 +85,11 @@ export function AddDoctorDialog({ open, onOpenChange, onCreated }: Props) {
   /**
    * **The role is in the label because the name is no longer unique.**
    *
-   * One person can hold two memberships in one clinic since 2026-09-06 — that is what lets an owner
-   * also work the desk — so the seeded owner appears here twice, and with only a name and a phone
-   * the two rows are character-for-character identical. An admin choosing between them would be
-   * choosing blind, and the wrong choice attaches the doctor record to the wrong membership.
+   * The schema still permits one person to hold two memberships in one clinic, even though the
+   * product no longer creates them (CLAUDE.md, 2026-09-09), so two rows can still be
+   * character-for-character identical on name and phone alone. An admin choosing between them
+   * would be choosing blind, and the wrong choice attaches the doctor record to the wrong
+   * membership.
    *
    * Shown for every row rather than only for the ambiguous ones, which is the opposite of what the
    * clinic switcher does — and deliberately. There the role is noise on a list of clinics you

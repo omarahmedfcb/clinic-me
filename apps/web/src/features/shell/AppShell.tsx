@@ -10,6 +10,7 @@ import { QueuePage } from "../queue/QueuePage.tsx";
 import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
 import { PatientsPage } from "../patients/PatientsPage.tsx";
 import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
+import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
 import { ServicesPage } from "../services/ServicesPage.tsx";
@@ -255,6 +256,8 @@ export function AppShell() {
             <ClinicSettingsPage authFetch={authFetch} />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
+          ) : path === "/visits" ? (
+            <ConsultationsPage authFetch={authFetch} onGoToQueue={() => navigate("/queue")} />
           ) : visitAppointmentId !== null ? (
             <VisitDraftScreen
               authFetch={authFetch}
