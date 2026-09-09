@@ -93,11 +93,12 @@ describe("sidebar sections follow the permission matrix", () => {
     const unbuilt = NAV_ITEMS.filter((item) => item.path === undefined).map((item) => item.key);
     expect(unbuilt).toEqual([
       "shell.nav.appointments", // deferred: week/month calendar, scoped into Phase 5
-      "shell.nav.visits", // deferred: Phase 4, the visit detail screen
       "shell.nav.payments", // deferred: Phase 5, with charges and settlement
       "shell.nav.users", // cut from the pilot; awaiting the founder's word
       // `shell.nav.settings` left this list on 2026-09-09: PR 7h built the screen, so the badge came
       // off. That is the rule working in the direction it is usually not seen working in.
+      // `shell.nav.visits` left it the same day, for the same reason: `/visits` is the doctor's open
+      // consultations, so the badge came off work that landed rather than work that was cancelled.
     ]);
   });
 
