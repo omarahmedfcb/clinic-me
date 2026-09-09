@@ -72,7 +72,7 @@ describe("attachments on the visit screen", () => {
   });
 
   test("uploads as multipart, and does not set content-type itself", async () => {
-    const authFetch = renderSection(async (path, init) => {
+    const authFetch = renderSection(async (_path, init) => {
       if (init?.method === "POST") return json({ ...ATTACHMENT, id: "new" }, 201);
       return json([]);
     });
