@@ -28,6 +28,9 @@ export interface ClinicIdentity {
   whatsappPhone: string | null;
   printedWorkingHours: string | null;
   tagline: string | null;
+  /** Q45: the English letterhead. Null falls back to the Arabic value at print time. */
+  nameEn: string | null;
+  addressEn: string | null;
   /** Whether a logo is stored. The bytes come from the route, never a URL — see `branding-key.ts`. */
   hasLogo: boolean;
 }
@@ -35,6 +38,8 @@ export interface ClinicIdentity {
 export interface DoctorPrintIdentity {
   doctorId: string;
   printedName: string | null;
+  /** Q45: what the English sheet prints under the signature. */
+  printedNameEn: string | null;
   title: string;
   syndicateNumber: string | null;
   licenseNumber: string;
@@ -69,6 +74,8 @@ export async function getClinicIdentity(caller: CallerContext): Promise<ClinicId
         whatsappPhone: true,
         printedWorkingHours: true,
         tagline: true,
+        nameEn: true,
+        addressEn: true,
         logoStorageKey: true,
       },
     });
@@ -88,6 +95,8 @@ export interface ClinicIdentityPatch {
   whatsappPhone?: string | null;
   printedWorkingHours?: string | null;
   tagline?: string | null;
+  nameEn?: string | null;
+  addressEn?: string | null;
 }
 
 /** The Q37 fields, which are stored exactly as typed. Only the phones are parsed. */
@@ -97,6 +106,8 @@ const VERBATIM = [
   "email",
   "printedWorkingHours",
   "tagline",
+  "nameEn",
+  "addressEn",
 ] as const;
 
 /**
@@ -171,6 +182,7 @@ async function resolveOwnDoctor(
 
 export interface DoctorPrintPatch {
   printedName?: string | null;
+  printedNameEn?: string | null;
   title?: string;
   syndicateNumber?: string | null;
 }
@@ -190,6 +202,7 @@ export async function saveDoctorPrintFields(
       where: { id: doctor.id },
       data: {
         ...(patch.printedName === undefined ? {} : { printedName: patch.printedName }),
+        ...(patch.printedNameEn === undefined ? {} : { printedNameEn: patch.printedNameEn }),
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.syndicateNumber === undefined ? {} : { syndicateNumber: patch.syndicateNumber }),
       },
@@ -243,6 +256,7 @@ export async function getDoctorPrintIdentity(
       select: {
         id: true,
         printedName: true,
+        printedNameEn: true,
         title: true,
         syndicateNumber: true,
         licenseNumber: true,
@@ -254,6 +268,7 @@ export async function getDoctorPrintIdentity(
     return {
       doctorId: doctor.id,
       printedName: doctor.printedName,
+      printedNameEn: doctor.printedNameEn,
       title: doctor.title,
       syndicateNumber: doctor.syndicateNumber,
       licenseNumber: doctor.licenseNumber,

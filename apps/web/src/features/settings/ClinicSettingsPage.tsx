@@ -21,6 +21,10 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 /** Q37's fields, in the order they appear on the sheet. Driven from one list so none is forgotten. */
 const EXTRA_FIELDS = [
+  // Q45: printed documents are English whatever the interface language is, so these two are what
+  // the letterhead actually uses. First in the list because they are the first thing on the sheet.
+  "nameEn",
+  "addressEn",
   "tagline",
   "email",
   "whatsappPhone",

@@ -147,6 +147,8 @@ export interface PatientHeader {
   patientId: string;
   fullNameAr: string;
   fullNameEn: string | null;
+  /** Q45: the transliteration search maintains (D19), used when there is no English name. */
+  nameSearchLatin: string | null;
   dateOfBirth: string | null;
   gender: string | null;
   phoneE164: string;
@@ -168,6 +170,10 @@ export async function loadPatientHeader(
 
 export interface PrescriptionLine {
   medicationName: string;
+  /** Q45. Null on every line written before the split, which prints as an empty cell. */
+  strength: string | null;
+  form: string | null;
+  quantity: string | null;
   dose: string;
   frequency: string;
   duration: string;

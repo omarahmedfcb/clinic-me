@@ -79,9 +79,11 @@ export async function seedStaff(
     data: {
       id: uuidv7(),
       name: clinic.name,
+      nameEn: clinic.nameEn,
       slug: clinic.slug,
       phone: clinic.phone,
       address: clinic.address,
+      addressEn: clinic.addressEn,
       timezone: clinic.timezone,
       locale: clinic.locale,
       currency: clinic.currency,
@@ -129,6 +131,7 @@ export async function seedStaff(
           specialty: member.doctor.specialty,
           licenseNumber: member.doctor.licenseNumber,
           title: member.doctor.title,
+          printedNameEn: member.doctor.printedNameEn,
           isActive: true,
         }),
       });

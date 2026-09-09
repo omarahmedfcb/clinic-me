@@ -63,6 +63,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
   const [licenseExpiry, setLicenseExpiry] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
   const [printedName, setPrintedName] = useState("");
+  const [printedNameEn, setPrintedNameEn] = useState("");
   const [syndicateNumber, setSyndicateNumber] = useState("");
 
   const [busy, setBusy] = useState(false);
@@ -79,6 +80,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
     setLicenseExpiry(doctor.licenseExpiry ?? "");
     setRoomNumber(doctor.roomNumber ?? "");
     setPrintedName(doctor.printedName ?? "");
+    setPrintedNameEn(doctor.printedNameEn ?? "");
     setSyndicateNumber(doctor.syndicateNumber ?? "");
     setError(null);
     setSaved(false);
@@ -106,6 +108,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
       if (room !== doctor.roomNumber) patch.roomNumber = room;
       const printed = printedName.trim() === "" ? null : printedName.trim();
       if (printed !== doctor.printedName) patch.printedName = printed;
+      const printedEn = printedNameEn.trim() === "" ? null : printedNameEn.trim();
+      if (printedEn !== doctor.printedNameEn) patch.printedNameEn = printedEn;
       const syndicate = syndicateNumber.trim() === "" ? null : syndicateNumber.trim();
       if (syndicate !== doctor.syndicateNumber) patch.syndicateNumber = syndicate;
 
@@ -237,6 +241,13 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
             disabled={!canManage}
             value={printedName}
             onChange={(event) => setPrintedName(event.target.value)}
+          />
+          <TextInput
+            label={t("settings.doctor.printedNameEn")}
+            hint={t("doctors.field.printedNameEnHint")}
+            disabled={!canManage}
+            value={printedNameEn}
+            onChange={(event) => setPrintedNameEn(event.target.value)}
           />
           <TextInput
             label={t("settings.doctor.syndicateNumber")}

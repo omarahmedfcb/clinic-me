@@ -15,12 +15,16 @@ export interface ClinicIdentity {
   whatsappPhone: string | null;
   printedWorkingHours: string | null;
   tagline: string | null;
+  /** Q45: the English letterhead; the sheet falls back to the Arabic value when null. */
+  nameEn: string | null;
+  addressEn: string | null;
   hasLogo: boolean;
 }
 
 export interface DoctorPrintIdentity {
   doctorId: string;
   printedName: string | null;
+  printedNameEn: string | null;
   title: string;
   syndicateNumber: string | null;
   licenseNumber: string;

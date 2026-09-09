@@ -6,10 +6,15 @@ import {
   ArrayMaxSize,
   IsArray,
   IsEnum,
+  IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 
@@ -32,6 +37,11 @@ export class AddProfileEntryDto {
 
 export class PrescriptionItemDto {
   @IsString() @MinLength(1) @MaxLength(LINE_MAX) medicationName!: string;
+  // Q45 split the line the way an Egyptian prescription is written. Optional, because every
+  // prescription already stored has none of them and must keep saving without a rewrite.
+  @IsOptional() @IsString() @MaxLength(LINE_MAX) strength?: string;
+  @IsOptional() @IsString() @MaxLength(LINE_MAX) form?: string;
+  @IsOptional() @IsString() @MaxLength(LINE_MAX) quantity?: string;
   @IsString() @MaxLength(LINE_MAX) dose!: string;
   @IsString() @MaxLength(LINE_MAX) frequency!: string;
   @IsString() @MaxLength(LINE_MAX) duration!: string;
@@ -66,4 +76,26 @@ export class SaveInvestigationsDto {
 
 export class MedicationQueryDto {
   @IsString() @MinLength(1) @MaxLength(LINE_MAX) q!: string;
+}
+
+/**
+ * Sick leave — Q46.
+ *
+ * `days: null` clears the certificate; the database refuses a half-written one, so the fields move
+ * together. The 365-day ceiling is a typo guard, not a policy: a year of sick leave from an
+ * outpatient visit is a slipped keystroke, and the constraint that matters (> 0) is in SQL.
+ */
+export class SaveSickLeaveDto {
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  days!: number | null;
+
+  @ValidateIf((_, value) => value !== null)
+  @IsISO8601({ strict: true })
+  from!: string | null;
+
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(FIELD_MAX)
+  note?: string | null;
 }

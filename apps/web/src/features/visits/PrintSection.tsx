@@ -15,6 +15,8 @@ import {
   type VisitPrescription,
 } from "./draft-api.ts";
 import { PrintDocuments } from "./PrintDocuments.tsx";
+import { printedPatientName } from "./print-english.ts";
+import { recordSickLeavePrinted, type SickLeave } from "./sick-leave-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -26,6 +28,8 @@ interface Props {
   /** What is on the screen right now, so the sheet matches what the doctor is looking at. */
   text: Partial<Record<DraftField, string>>;
   followUpDate: string | null;
+  /** Lifted from the sick-leave section, so the sheets need no second fetch of it. */
+  sickLeave: SickLeave;
 }
 
 const EMPTY_PRESCRIPTION: VisitPrescription = {
@@ -42,6 +46,7 @@ export function PrintSection({
   doctorId,
   text,
   followUpDate,
+  sickLeave,
 }: Props) {
   const { t } = useLocale();
   const [patient, setPatient] = useState<PatientHeader | null>(null);
@@ -74,6 +79,11 @@ export function PrintSection({
     // not observable: a browser reports nothing about whether paper came out. Q9 asks for a count of
     // sheets produced, and "the doctor pressed print" is the honest thing this can know.
     await recordPrescriptionPrinted(authFetch, appointmentId, visitId);
+    // Q46: the certificate goes out in the same job, so it is counted in the same press. The route
+    // refuses when no certificate exists, which is why this is unconditional and harmless.
+    if (sickLeave.days !== null) {
+      await recordSickLeavePrinted(authFetch, appointmentId, visitId);
+    }
 
     // Q43: the document name and the patient, because "save as PDF" uses the document title as the
     // filename and every sheet this clinic produced would otherwise be called "Clinic OS". Restored
@@ -89,12 +99,26 @@ export function PrintSection({
 
   if (patient === null) return null;
 
+  const printedName = printedPatientName(patient);
+
   return (
     <>
       <div className="mt-4">
         <Button data-testid="print-button" variant="secondary" onClick={() => void print()}>
           {t("print.button")}
         </Button>
+        {/* Q45: the sheet is English, so the doctor is told which name will appear on it *before*
+            the dialog opens. A transliteration is a guess, and the doctor is the only person who
+            can catch a wrong one — after printing is too late. */}
+        <p className="mt-2 text-xs text-ink-muted" data-testid="printed-name-preview">
+          <span dir="ltr">{printedName.name}</span>
+          {printedName.source === "transliteration" && (
+            <span className="ms-2 text-warning">{t("print.nameTransliterated")}</span>
+          )}
+          {printedName.source === "arabic" && (
+            <span className="ms-2 text-warning">{t("print.nameArabicFallback")}</span>
+          )}
+        </p>
       </div>
 
       <PrintDocuments
@@ -109,6 +133,7 @@ export function PrintSection({
           prescription,
           investigations,
           followUpDate,
+          sickLeave,
         }}
       />
     </>

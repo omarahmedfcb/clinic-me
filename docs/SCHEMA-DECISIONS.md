@@ -2180,3 +2180,53 @@ accumulates them. A tab bar without a date grows for the life of the practice.
 The day is the clinic's own, from `clinicDayBounds` — the same function the queue uses, because
 PHASE-3.md Q12 rules that "which day is this appointment on" has one implementation, and a clinic
 running past midnight has patients whose day is yesterday's date.
+
+---
+
+## D45 — The printed sheet does not go through the translator
+
+**Ruled 2026-09-09 as Q45.** Printed documents are English whatever the interface language is.
+
+The implementation follows from where the bug would otherwise hide. The sheets could have kept
+calling `t()` with English strings added to the catalogue — but the catalogue answers in the
+*reader's* language, so a sheet built that way follows the screen, and in an Arabic-first project
+run by Arabic-reading staff nobody would see it happen. `print-english.ts` holds the labels as
+plain constants instead, and the guard asserts the contrast: the interface catalogue is Arabic, the
+same words are English on the sheet, and the Arabic ones are absent from it.
+
+**Rejected: a `printLocale` setting.** It makes the paper's language a per-clinic preference, which
+is one more thing to get wrong and re-support later; the ruling is that the paper is English, and a
+setting would be a way of not deciding.
+
+**The English columns are nullable and the sheet falls back to the Arabic value.** A clinic that has
+not been through the settings screen still prints. Refusing would make a settings box a precondition
+for handing a patient a prescription, which is a worse failure than an Arabic name on an English
+form.
+
+**Dates are formatted here rather than by `Intl`.** `toLocaleDateString("en-GB", { month: "short" })`
+returns "Sept" on Node's ICU and "Sep" in some browsers. A visit that prints differently depending
+on which engine rendered the page is not acceptable on a document a patient carries to an employer.
+
+## D46 — Sick leave lives on the visit, and its three fields move together
+
+**Ruled 2026-09-09 as Q46.** One visit issues at most one certificate, and every field is about that
+visit, so `visits` carries `sick_leave_days`, `sick_leave_from`, `sick_leave_note` and
+`sick_leave_printed_count` rather than a table of certificates.
+
+**Rejected: a `sick_leave_certificates` table.** It buys a history of certificates per visit, which
+is not a thing an Egyptian outpatient clinic issues, and costs a join on every print.
+
+Three CHECK constraints, in SQL rather than only in the DTO, because the database is the layer that
+cannot be bypassed: days is positive; days and the start date are both present or both absent; and a
+note cannot exist without leave. The middle one is the load-bearing one — half a certificate cannot
+be printed and would sit in the record looking like a decision. Verified by trying all five
+refusals and the acceptance against the database.
+
+`sick_leave_printed_count` mirrors `prescriptions.printed_count` so both answer the same question
+the same way (Q9: a count of sheets produced, recorded before the modal dialog opens because a
+browser reports nothing about whether paper came out).
+
+**The certificate is the one sheet that is dropped when empty.** The other three print their
+letterhead and say "nothing prescribed", because a doctor choosing what to hand over should not
+discover a missing document at the counter. An unissued sick note is different in kind: an empty
+prescription is a statement, an empty certificate is not a document.

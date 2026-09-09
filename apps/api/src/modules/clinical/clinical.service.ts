@@ -63,6 +63,9 @@ export async function getClinicalSummary(
         id: true,
         fullNameAr: true,
         fullNameEn: true,
+        // Q45: the printed sheet is English, and a patient with no English name prints the
+        // transliteration search already maintains (D19) rather than Arabic on an English form.
+        nameSearchLatin: true,
         dateOfBirth: true,
         gender: true,
         phoneE164: true,
@@ -141,6 +144,7 @@ export async function getClinicalSummary(
         patientId: patient.id,
         fullNameAr: patient.fullNameAr,
         fullNameEn: patient.fullNameEn,
+        nameSearchLatin: patient.nameSearchLatin,
         dateOfBirth: patient.dateOfBirth,
         gender: patient.gender,
         phoneE164: patient.phoneE164,
