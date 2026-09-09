@@ -22,6 +22,8 @@ export type DraftResult<T> = { ok: true; value: T } | { ok: false; refusal: Draf
 export interface VisitDraft {
   id: string;
   appointmentId: string;
+  /** Whose visit this is. The print sheets need it to name the doctor who signs them (Q28). */
+  doctorId: string;
   revision: number;
   /** Whatever the client last saved. Shape is the client's (domain/vitals.ts), not the schema's. */
   vitals: unknown;
@@ -45,6 +47,7 @@ export interface VisitDraft {
 const DRAFT_COLUMNS = {
   id: true,
   appointmentId: true,
+  doctorId: true,
   revision: true,
   complaint: true,
   medicalHistory: true,

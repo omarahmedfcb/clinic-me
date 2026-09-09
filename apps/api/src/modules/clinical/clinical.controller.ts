@@ -38,6 +38,7 @@ import {
 import {
   getInvestigations,
   getPrescription,
+  recordPrescriptionPrinted,
   saveInvestigations,
   savePrescription,
   suggestMedications,
@@ -329,6 +330,27 @@ export class ClinicalController {
       appointmentId,
       visitId,
       { notes: body.notes ?? null, items: body.items.map((item) => ({ ...item, instructions: item.instructions ?? null })) },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /**
+   * Records that the prescription was printed — Q9's `printed_count`, and the only trace printing
+   * leaves. A finished visit prints, so this deliberately does not require a draft.
+   */
+  @Post("visit/:visitId/prescription/printed")
+  @RequirePermission("prescriptions.write")
+  async recordPrinted(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+  ) {
+    const result = await recordPrescriptionPrinted(
+      this.caller(request),
+      appointmentId,
+      visitId,
       new Date(),
     );
     if (result.ok) return result.value;

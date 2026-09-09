@@ -6,6 +6,8 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 export interface VisitDraft {
   id: string;
   appointmentId: string;
+  /** Whose visit this is. The print sheets need it to name the doctor who signs them (Q28). */
+  doctorId: string;
   revision: number;
   complaint: string | null;
   medicalHistory: string | null;

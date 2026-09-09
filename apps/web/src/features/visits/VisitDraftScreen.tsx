@@ -20,6 +20,7 @@ import { PatientHeader } from "./PatientHeader.tsx";
 import { InvestigationsSection, PrescriptionSection } from "./OrdersSection.tsx";
 import { ProceduresSection } from "./ProceduresSection.tsx";
 import { EndVisitSection } from "./EndVisitSection.tsx";
+import { PrintSection } from "./PrintSection.tsx";
 import type { Vitals } from "../../domain/vitals.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -76,6 +77,7 @@ export function VisitDraftScreen({
   const [recovered, setRecovered] = useState(false);
   const [vitals, setVitals] = useState<Vitals>({});
   const [completed, setCompleted] = useState(false);
+  const [followUpDate, setFollowUpDate] = useState<string | null>(null);
 
   const revision = useRef(0);
   /** Text fields plus, since PR 7b, the whole vitals object — sent as one patch. */
@@ -261,7 +263,20 @@ export function VisitDraftScreen({
         visitId={draft.id}
         revision={() => revision.current}
         flush={flush}
-        onCompleted={() => setCompleted(true)}
+        onCompleted={(finished) => {
+          setCompleted(true);
+          setFollowUpDate(finished.followUpDate);
+        }}
+      />
+
+      {/* Q9: printing is the delivery mechanism, and the sheets carry what is on the screen now. */}
+      <PrintSection
+        authFetch={authFetch}
+        appointmentId={appointmentId}
+        visitId={draft.id}
+        doctorId={draft.doctorId}
+        text={text}
+        followUpDate={followUpDate}
       />
     </main>
   );

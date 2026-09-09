@@ -285,6 +285,48 @@ describe("the visit's orders and its patient profile", () => {
     expect((await folded.json()) as string[]).toContain("Augmentin");
   });
 
+  test("printing counts, and a finished visit is exactly what gets printed (Q9)", async () => {
+    const printed = await call("POST", `/appointments/${appointmentId}/visit/${visitId}/prescription/printed`);
+    expect(printed.status).toBe(201);
+    expect(((await printed.json()) as { printedCount: number }).printedCount).toBe(1);
+
+    const again = await call("POST", `/appointments/${appointmentId}/visit/${visitId}/prescription/printed`);
+    expect(((await again.json()) as { printedCount: number }).printedCount).toBe(2);
+
+    // The write paths refuse a completed visit; this one must not, or the sheet a patient is handed
+    // is the one document the system cannot record having produced.
+    const ownAppointment = await liveAppointment();
+    const opened = await call("POST", `/appointments/${ownAppointment}/visit/draft`);
+    const own = (await opened.json()) as { id: string; revision: number };
+    await call("PUT", `/appointments/${ownAppointment}/visit/${own.id}/prescription`, {
+      items: [{ medicationName: "أموكسيسيلين", dose: "500mg", frequency: "3x", duration: "7 days" }],
+    });
+    await call("POST", `/appointments/${ownAppointment}/visit/${own.id}/complete`, {
+      expectedRevision: own.revision,
+    });
+    await liveAppointment();
+
+    const afterCompletion = await call(
+      "POST",
+      `/appointments/${ownAppointment}/visit/${own.id}/prescription/printed`,
+    );
+    expect(afterCompletion.status).toBe(201);
+    expect(((await afterCompletion.json()) as { printedCount: number }).printedCount).toBe(1);
+  });
+
+  test("a visit with no prescription reports that there is nothing to print", async () => {
+    const ownAppointment = await liveAppointment();
+    const opened = await call("POST", `/appointments/${ownAppointment}/visit/draft`);
+    const own = (await opened.json()) as { id: string };
+
+    const printed = await call(
+      "POST",
+      `/appointments/${ownAppointment}/visit/${own.id}/prescription/printed`,
+    );
+    // Better than reporting a successful print of a sheet with no lines on it.
+    expect(printed.status).toBe(404);
+  });
+
   test("a finished visit refuses a new prescription, and points at the amendment path", async () => {
     const ownAppointment = await liveAppointment();
     const opened = await call("POST", `/appointments/${ownAppointment}/visit/draft`);

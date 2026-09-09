@@ -188,6 +188,35 @@ export async function savePrescription(
   });
 }
 
+/**
+ * Count one printing of this visit's prescription — Q9.
+ *
+ * A counter, not a log: Q9 rules that printing is the delivery mechanism and that nothing
+ * patient-facing is built for it, so what is worth knowing is that a sheet exists in the world.
+ * There is no draft requirement — a finished visit is exactly what gets printed.
+ */
+export async function recordPrescriptionPrinted(
+  caller: CallerContext,
+  appointmentId: string,
+  visitId: string,
+  now: Date,
+): Promise<OrdersResult<VisitPrescription>> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const reached = await reach(tx, caller, appointmentId, visitId, now, false);
+    if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
+
+    const updated = await tx.prescription.updateMany({
+      where: { visitId },
+      data: { printedCount: { increment: 1 } },
+    });
+    if (updated.count === 0) {
+      // Nothing to print. Saying so beats reporting a successful print of a sheet with no lines.
+      return { ok: false as const, refusal: { code: "NOT_FOUND" as const, params: { resource: "visit" as const } } };
+    }
+    return { ok: true as const, value: await readPrescription(tx, visitId) };
+  });
+}
+
 async function readInvestigations(
   tx: TransactionClient,
   caller: CallerContext,

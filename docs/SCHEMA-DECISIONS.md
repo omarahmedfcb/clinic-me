@@ -1951,3 +1951,20 @@ printed sheet was made with.
 parse; the five-digit hotlines and extensions a letterhead also carries do not, and refusing those
 would make one of the numbers a clinic actually prints the one number that cannot be stored. The same
 fallback `auth.controller.ts` already makes at the login boundary.
+
+---
+
+## D34 — The print stylesheet hides the application by allow-list
+
+**Ruled 2026-09-09 with Q9 and Q29.** One rule — `body > *:not(#print-root) { display: none }` —
+hides everything the application renders and shows only the sheet, so a panel added to the visit
+screen later is hidden by default.
+
+**Rejected: a list of selectors to hide.** It is a deny-list that has to be updated every time a
+panel is added, and what escapes when somebody forgets is a patient's diagnosis printed on a
+prescription handed across a counter. Rejected also: rendering the sheets into a separate window,
+which loses the application's fonts and RTL setup and adds a popup blocker to the failure modes.
+
+**The sheets are kept off-screen rather than `display: none`.** An undisplayed subtree is not laid
+out, and the print dialog opens before the browser measures it — which shows up as the first print
+of a session coming out unstyled.
