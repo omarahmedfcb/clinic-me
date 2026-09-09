@@ -17,13 +17,15 @@ module.exports = {
       displayName: "unit",
       rootDir: __dirname,
       testEnvironment: "node",
-      transform: { "^.+\\.(ts|js)$": ["@swc/jest", swcJestConfig] },
+      // `.mjs` so the unit project can reach the repo's own build tooling under `scripts/`, whose
+      // behaviour is otherwise only ever observed by running a review build.
+      transform: { "^.+\\.(ts|js|mjs)$": ["@swc/jest", swcJestConfig] },
       // jose ships ESM-only (no CJS build, as of v6) -- node_modules is excluded from
       // transformation by default, so Jest's own CJS-based module loader chokes on its `export`
       // syntax even though plain Node handles it fine via native require(esm) interop. This isn't
       // a production concern (the compiled build never goes through Jest), just a test-tooling one.
       transformIgnorePatterns: ["node_modules/(?!(jose)/)"],
-      moduleFileExtensions: ["ts", "js", "json"],
+      moduleFileExtensions: ["ts", "js", "mjs", "json"],
       // `test/unit` holds specs that are not about a single source file -- repo-wide conventions
       // that need a guardrail but have no ESLint rule available (see PHASE-1.md on TypeScript 7).
       testMatch: ["<rootDir>/src/**/*.spec.ts", "<rootDir>/test/unit/**/*.spec.ts"],

@@ -416,9 +416,10 @@ npm run preview        # from the REPOSITORY ROOT, not apps/web
 tree is clean and `develop` is current, installs both apps from their lockfiles, migrates and seeds
 `clinic_os_review`, builds the API and the frontend, serves both, and prints the URL.
 
-It **refuses** rather than warns, in two cases: a dirty working tree (the build would correspond to
-no commit, so feedback on it cannot be traced to code anyone else can check out) and a `develop`
-behind `origin` (the stale-build trap this command exists to prevent).
+It **refuses** rather than warns, in three cases: a dirty working tree (the build would correspond to
+no commit, so feedback on it cannot be traced to code anyone else can check out), a `develop`
+behind `origin` (the stale-build trap this command exists to prevent), and an API that never answers
+`/health` — READY is printed after that answer arrives, never on a timer.
 
 **To review a pull request before it merges:**
 
@@ -459,6 +460,18 @@ on a port you are not looking at is how you review the wrong tab.
 
 `npm run preview` handles this — it creates, migrates and seeds `clinic_os_review` itself, and points
 the API and the frontend at it. There is nothing to run by hand and no ports to remember.
+
+It seeds only a database that is **empty**, so the data outlives the code that made it:
+
+```bash
+npm run preview -- --reseed      # drop clinic_os_review, recreate, migrate, seed
+```
+
+Use it whenever a change alters what the seed produces. On 2026-09-09 it was not there and it was
+needed: PR 7i stopped seeding a membership, the review database went on holding one, and a review
+build of current code presented data from before the change — the stale-build trap moved from
+`dist/` to the rows. Migrations always run, so a schema change alone does not need this; a change to
+the *seed* does.
 
 This section previously gave a two-terminal recipe with connection strings and `VITE_API_TARGET` set
 manually. It is gone for the reason the aliases above are gone: a recipe that must be typed correctly
