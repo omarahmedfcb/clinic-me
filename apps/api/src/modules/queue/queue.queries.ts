@@ -6,6 +6,7 @@ import { orderQueue, type QueueOrdering } from "./domain/ordering.ts";
 import { clinicDayBounds } from "./queue.day.ts";
 import { doctorFreeAt } from "./queue.readiness.ts";
 import { standingOf } from "../insurance/domain/policy-window.ts";
+import { appointmentDoctorScope } from "../clinical/visit-scope.ts";
 import {
   ON_QUEUE,
   type NoShowCandidate,
@@ -24,6 +25,28 @@ import {
 interface PolicyRow {
   patientId: string;
   policy: { insurerName: string; validFrom: Date; validTo: Date | null };
+}
+
+/**
+ * One status per appointment-and-its-own-doctor — Q14.
+ *
+ * **COMPLETED wins over DRAFT.** Q15 permits several drafts per appointment and exactly one
+ * completed visit, and the same doctor can hold both: a draft they abandoned and the visit they
+ * finished. "Finished" is the fact reception acts on, so a finished visit is never reported as still
+ * in progress.
+ */
+function visitStatusByAppointment(
+  visits: readonly { appointmentId: string; status: "DRAFT" | "COMPLETED" }[],
+): Map<string, "DRAFT" | "COMPLETED"> {
+  const byAppointment = new Map<string, "DRAFT" | "COMPLETED">();
+  for (const visit of visits) {
+    // Which doctor's visit this is has already been decided by `appointmentDoctorScope`. Deciding
+    // it again here would leave that scope doing nothing while looking like it did.
+    if (visit.status === "COMPLETED" || !byAppointment.has(visit.appointmentId)) {
+      byAppointment.set(visit.appointmentId, visit.status);
+    }
+  }
+  return byAppointment;
 }
 
 /**
@@ -154,7 +177,7 @@ export async function describeQueue(
   caller: CallerContext,
   query: QueueQuery,
 ): Promise<{ date: string; entries: QueueEntry[] }> {
-  const { rows, coverage } = await withTenant(caller.tenantId, caller.actor, async (tx) => {
+  const { rows, coverage, visitStatus } = await withTenant(caller.tenantId, caller.actor, async (tx) => {
     const appointments = await tx.appointment.findMany({
       where: {
         scheduledStart: { gte: query.dayStart, lt: query.dayEnd },
@@ -198,7 +221,26 @@ export async function describeQueue(
             },
           });
 
-    return { rows: appointments, coverage: coverageByPatient(policies, query.date) };
+    // The queue's one visit read, batched like the coverage read above and for the same reason:
+    // the board polls every five seconds and a per-row lookup would multiply that by the number of
+    // patients waiting, permanently, for one label.
+    const visits =
+      appointments.length === 0
+        ? []
+        : await tx.visit.findMany({
+            where: appointmentDoctorScope(
+              appointments.map((row) => ({ appointmentId: row.id, doctorId: row.doctorId })),
+            ),
+            // Status only. Selecting anything a clinician typed would be a leak, and the DTO
+            // allow-list is what stops the next field arriving quietly.
+            select: { appointmentId: true, status: true },
+          });
+
+    return {
+      rows: appointments,
+      coverage: coverageByPatient(policies, query.date),
+      visitStatus: visitStatusByAppointment(visits),
+    };
   });
 
   const entries: QueueEntry[] = rows.map((r) => ({
@@ -216,6 +258,7 @@ export async function describeQueue(
     consultationStartedAt: r.consultationStartedAt,
     waitedMs: r.arrivedAt === null ? null : query.now.getTime() - r.arrivedAt.getTime(),
     isWalkIn: r.source === "WALK_IN",
+    visitStatus: visitStatus.get(r.id) ?? null,
   }));
 
   return { date: query.date, entries: orderQueue(entries, query.ordering) };

@@ -48,6 +48,14 @@ export interface QueueEntry {
   /** Milliseconds since arrival, computed by the server against its own clock. */
   waitedMs: number | null;
   isWalkIn: boolean;
+  /**
+   * DRAFT while the doctor is writing, COMPLETED once finished, null when no visit exists — Q14.
+   *
+   * The status, and nothing about its content. Reception needs it because a patient whose visit is
+   * in progress must not be checked in again, and the board has to be able to say why someone is
+   * neither waiting nor finished.
+   */
+  visitStatus: "DRAFT" | "COMPLETED" | null;
 }
 
 export interface NoShowCandidate {

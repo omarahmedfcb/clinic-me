@@ -570,6 +570,9 @@ const AR = {
   "queue.cover.covered": "مؤمَّن",
   "queue.cover.lapsed": "انتهت التغطية",
   "queue.cover.none": "بدون تأمين",
+  // Q14: the status of the visit, and nothing about what is written in it.
+  "queue.visit.inProgress": "الكشف جارٍ",
+  "queue.visit.done": "انتهى الكشف",
   "queue.scheduledAt": "الموعد {time}",
   "queue.noDoctor": "بدون طبيب محدد",
 
@@ -1166,6 +1169,8 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "queue.cover.covered": "Covered",
   "queue.cover.lapsed": "Cover lapsed",
   "queue.cover.none": "No insurance",
+  "queue.visit.inProgress": "Consultation in progress",
+  "queue.visit.done": "Consultation finished",
   "queue.scheduledAt": "Appointment {time}",
   "queue.noDoctor": "No doctor assigned",
 
