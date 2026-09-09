@@ -62,7 +62,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // match. A link that opens a screen whose every control is refused is worse than no link.
   { key: "shell.nav.doctors", capability: "users.manage", path: "/doctors" },
   { key: "shell.nav.users", capability: "users.manage" },
-  { key: "shell.nav.settings", capability: "clinicSettings.manage" },
+  // The قريبًا badge came off when the screen shipped (PR 7h). It comes off for work that lands,
+  // and stays on for work that is deferred — the founder's distinction, ruled 2026-09-03.
+  { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings" },
+  // `doctorProfile.manage` is `own` for a doctor and `full` for admin, so both see this link and
+  // each sees what the matrix says they may edit. The capability of the thing you go there to see.
+  { key: "shell.nav.doctorProfile", capability: "doctorProfile.manage", path: "/settings/doctor" },
 ];
 
 /** Which sections this permission summary makes visible. `none` hides; `own` and `full` show. */

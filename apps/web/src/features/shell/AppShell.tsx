@@ -13,6 +13,8 @@ import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
 import { ServicesPage } from "../services/ServicesPage.tsx";
+import { ClinicSettingsPage } from "../settings/ClinicSettingsPage.tsx";
+import { DoctorProfilePage } from "../settings/DoctorProfilePage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { visibleNavItems } from "./navigation.ts";
 import { roleLabel } from "../memberships/role-label.ts";
@@ -228,6 +230,14 @@ export function AppShell() {
             <ServicesPage />
           ) : path === "/doctors" ? (
             <DoctorsPage />
+          ) : path === "/settings/doctor" ? (
+            <DoctorProfilePage
+              authFetch={authFetch}
+              membershipId={me.membershipId}
+              scope={me.permissions["doctorProfile.manage"] ?? "none"}
+            />
+          ) : path === "/settings" ? (
+            <ClinicSettingsPage authFetch={authFetch} />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
           ) : visitAppointmentId !== null ? (

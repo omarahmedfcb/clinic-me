@@ -37,6 +37,7 @@ export const CAPABILITIES = [
   "clinicSettings.manage",
   "users.manage",
   "doctorSchedules.manage",
+  "doctorProfile.manage",
   "services.manage",
   "patients.read",
   "patients.write",
@@ -73,6 +74,19 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "clinicSettings.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "users.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "doctorSchedules.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  /**
+   * The doctor's printed identity — Q28's print fields, and Q36's screen for them.
+   *
+   * **New 2026-09-09, and the shape is the ruling.** The founder asked for the doctor profile to be
+   * editable by "admin and the doctor themselves", which no existing capability expresses:
+   * `users.manage` is NONE for DOCTOR, so a doctor is refused at the guard before any own-scoping
+   * could run, and `doctorSchedules.manage` has exactly the right shape under a name about
+   * something else.
+   *
+   * `own` for DOCTOR is enforced the way `doctorSchedules.manage` already is: the scope is applied
+   * to the lookup, so another doctor's row is "no such thing" rather than a refused authorisation.
+   */
+  "doctorProfile.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "services.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   /**
    * Reading **one patient** — the profile, their appointment history, their balance, their

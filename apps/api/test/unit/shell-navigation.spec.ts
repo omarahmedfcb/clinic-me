@@ -60,6 +60,16 @@ describe("sidebar sections follow the permission matrix", () => {
       expect(keys).not.toContain("shell.nav.settings");
       expect(keys).not.toContain("shell.nav.users");
     }
+    // Q36: the doctor's own print details are the one settings screen a doctor reaches, because
+    // `doctorProfile.manage` is `own` for them and `full` for the two admin roles.
+    for (const role of ["OWNER", "ADMIN", "DOCTOR"] as const) {
+      const keys = visibleNavItems(permissionSummary(role)).map((item) => item.key);
+      expect(keys).toContain("shell.nav.doctorProfile");
+    }
+    {
+      const keys = visibleNavItems(permissionSummary("RECEPTIONIST")).map((item) => item.key);
+      expect(keys).not.toContain("shell.nav.doctorProfile");
+    }
   });
 
   test("the patient book is reception's and admin's, and not the doctor's", () => {
@@ -89,7 +99,8 @@ describe("sidebar sections follow the permission matrix", () => {
       "shell.nav.visits", // deferred: Phase 4, the visit detail screen
       "shell.nav.payments", // deferred: Phase 5, with charges and settlement
       "shell.nav.users", // cut from the pilot; awaiting the founder's word
-      "shell.nav.settings", // cut from the pilot; awaiting the founder's word
+      // `shell.nav.settings` left this list on 2026-09-09: PR 7h built the screen, so the badge came
+      // off. That is the rule working in the direction it is usually not seen working in.
     ]);
   });
 

@@ -393,6 +393,21 @@ describe("auth endpoints", () => {
        * decides the result, was tested and **disproved** — see
        * throttle-isolation.integration.spec.ts. The cause is still unknown, and the next red run
        * is where it gets found.
+       *
+       * **It reddened a second time on 2026-09-09**, in a full `test:integration:no-dotenv` run on
+       * the PR 7h branch, and then passed alone and on four consecutive full runs. Two things are
+       * worth recording rather than the shrug this would otherwise get.
+       *
+       * The evidence object printed by the assertion below was **not captured**, because the run's
+       * output was filtered at the shell to the lines that usually matter. That is a lesson about
+       * how to watch for this, not about the test: the next person to see it red must keep the
+       * whole output, since the three fields are the only thing that separates a pre-consumed
+       * bucket from an unexpected status from a request that never completed.
+       *
+       * The change it appeared under touched permissions, a settings screen and two controllers,
+       * and added four HTTP requests to an unrelated spec — nothing that reaches auth or the
+       * throttler. So it stays an unexplained intermittent rather than a regression, and it is
+       * still not written off: two occurrences in roughly forty full runs, cause unknown.
        */
       expect({
         refusals: statuses.filter((s) => s === 429).length,

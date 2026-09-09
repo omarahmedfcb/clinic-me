@@ -970,6 +970,14 @@ queue shows it distinctly to reception; "resume" returns it to IN_CONSULTATION. 
 appointment state machine with its own `legalFrom`. D36. *Guards: reception can neither pause nor
 resume; a paused draft is still refused to a second doctor.*
 
+**Q36. The settings screens Q28's fields had no interface for.** Admin gets «إعدادات العيادة» — name,
+address, phones, and the logo with preview, replace and remove. Admin *and the doctor themselves* get
+the doctor's print fields — printed name, title, syndicate number, signature and stamp. Nav items for
+both, gated like the routes. *7f shipped the API without a screen, so every printed sheet came out
+with no logo, no signature and no stamp, and the fields were reachable only with a token and curl.*
+`SCHEMA-DECISIONS.md` D38. *Guards: the print sheet renders an uploaded logo and signature as
+rendered output; the route↔capability manifest covers the new routes.*
+
 **Q35. The visit screen carries a tab bar** listing the doctor's IN_CONSULTATION and PAUSED visits,
 each tab showing the patient's name and **that draft's own save state**. Switching tabs never flushes
 or blocks the other draft's autosave (Q17). D37. *Guard: two drafts open, one save failing, the other

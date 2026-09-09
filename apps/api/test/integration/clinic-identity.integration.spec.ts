@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -44,6 +45,9 @@ describe("the clinic's printed identity", () => {
   let other: ClinicFixture;
   let adminToken = "";
   let doctorToken = "";
+  let receptionToken = "";
+  /** A second doctor in the SAME clinic — the only fixture that can prove `own` scoping. */
+  let colleagueDoctorId = "";
 
   const call = async (
     method: string,
@@ -94,6 +98,44 @@ describe("the clinic's printed identity", () => {
       membershipId: clinic.membershipId,
       tenantId: clinic.tenantId,
       role: "DOCTOR",
+    });
+
+    const receptionUserId = await createTestUser();
+    let receptionMembershipId = "";
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      receptionMembershipId = randomUUID();
+      await tx.membership.create({
+        data: injected({
+          id: receptionMembershipId,
+          userId: receptionUserId,
+          role: "RECEPTIONIST",
+          status: "ACTIVE",
+        }),
+      });
+    });
+    receptionToken = await issueAccessToken({
+      sub: receptionUserId,
+      membershipId: receptionMembershipId,
+      tenantId: clinic.tenantId,
+      role: "RECEPTIONIST",
+    });
+
+    const colleagueUserId = await createTestUser();
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const membershipId = randomUUID();
+      await tx.membership.create({
+        data: injected({ id: membershipId, userId: colleagueUserId, role: "DOCTOR", status: "ACTIVE" }),
+      });
+      colleagueDoctorId = randomUUID();
+      await tx.doctor.create({
+        data: injected({
+          id: colleagueDoctorId,
+          membershipId,
+          specialty: "General",
+          licenseNumber: `LIC-${colleagueDoctorId.slice(0, 8)}`,
+          title: "Dr.",
+        }),
+      });
     });
 
     @Module({
@@ -200,6 +242,75 @@ describe("the clinic's printed identity", () => {
       const doctor = await tx.doctor.findFirstOrThrow({ where: { id: other.doctorId } });
       expect(doctor.signatureStorageKey).toBeNull();
     });
+  });
+
+  test("a doctor edits their own print fields, and cannot touch a colleague's (Q36)", async () => {
+    // `doctorProfile.manage` is `own` for DOCTOR. The scope is applied to the lookup, so a
+    // colleague's row is "no such thing" — a 404 that cannot be read as confirming it exists.
+    const mine = await call("PUT", `/clinic-identity/doctors/${clinic.doctorId}`, doctorToken, {
+      printedName: "د. سارة منصور",
+      syndicateNumber: "12345",
+    });
+    expect(mine.status).toBe(200);
+    expect(((await mine.json()) as { printedName: string }).printedName).toBe("د. سارة منصور");
+
+    // A colleague in the SAME clinic: tenant isolation cannot hide this one, so only
+    // `doctorProfile.manage` being `own` can refuse it.
+    const theirs = await call("PUT", `/clinic-identity/doctors/${colleagueDoctorId}`, doctorToken, {
+      printedName: "not mine to write",
+    });
+    expect(theirs.status).toBe(404);
+
+    // And the upload path is scoped the same way, or the fields would be safe while the signature
+    // filed onto a colleague's record was not.
+    const theirSignature = await upload(
+      `/clinic-identity/doctors/${colleagueDoctorId}/signature`,
+      doctorToken,
+      PNG,
+    );
+    expect(theirSignature.status).toBe(404);
+
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const doctor = await tx.doctor.findFirstOrThrow({ where: { id: colleagueDoctorId } });
+      expect(doctor.printedName).toBeNull();
+      expect(doctor.signatureStorageKey).toBeNull();
+    });
+  });
+
+  test("an admin edits any doctor's print fields", async () => {
+    const response = await call("PUT", `/clinic-identity/doctors/${clinic.doctorId}`, adminToken, {
+      title: "استشاري",
+    });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { title: string }).title).toBe("استشاري");
+  });
+
+  test("removing an image clears the pointer and leaves the stored file alone", async () => {
+    expect((await upload("/clinic-identity/logo", adminToken, PNG)).status).toBe(201);
+    const stored = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+      (await tx.tenant.findUniqueOrThrow({ where: { id: clinic.tenantId } })).logoStorageKey,
+    );
+    expect(stored).not.toBeNull();
+
+    const removed = await call("DELETE", "/clinic-identity/logo", adminToken);
+    expect(removed.status).toBe(200);
+
+    const identity = (await (await call("GET", "/clinic-identity", doctorToken)).json()) as {
+      hasLogo: boolean;
+    };
+    expect(identity.hasLogo).toBe(false);
+
+    // The object is still on disk: `StorageProvider` has no `delete()` by design, and a sheet
+    // printed last week was made with that file.
+    expect(existsSync(path.join(storageRoot, stored as string))).toBe(true);
+  });
+
+  test("reception can neither read nor write the letterhead's images", async () => {
+    expect((await call("DELETE", "/clinic-identity/logo", receptionToken)).status).toBe(403);
+    expect(
+      (await call("PUT", `/clinic-identity/doctors/${clinic.doctorId}`, receptionToken, { title: "x" }))
+        .status,
+    ).toBe(403);
   });
 
   test("the printed name and syndicate number are saved through the doctor's own PATCH", async () => {
