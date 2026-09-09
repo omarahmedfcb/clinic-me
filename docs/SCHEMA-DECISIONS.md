@@ -2137,3 +2137,46 @@ diagnosis, examination, the profile and the allergy list live in their own table
 until someone adds a column. So the guard asserts it from the outside: a receptionist naming a
 clinical field on the patient PATCH is **refused by the whitelist**, not quietly ignored — and the
 quiet ignore is the dangerous half, since the request succeeds, nothing lands, and nobody is told.
+
+---
+
+## D43 — The print sheet is portalled to `body`, because the stylesheet's allow-list says so
+
+**Found 2026-09-09 by the founder: printing produced blank pages.** Every element the layout guard
+checked was present in the DOM, and the paper was empty.
+
+`print-styles.ts` hides the application with `body > *:not(#print-root)`. `index.html` mounts React
+into `<div id="root">`, so the sheet was a **descendant** of `#root` rather than a child of `body`:
+the rule hid `#root`, and the sheet inside it. `display: none` on an ancestor removes the whole
+subtree, and no `!important` on a descendant can bring it back — which is why the existing guard,
+which asserted the markup and the selectors separately, stayed green.
+
+The fix is a **portal to `document.body`**, and the host element *is* `#print-root` — a wrapper
+around it would put the sheet one level too deep and reproduce the bug exactly one generation down.
+That happened while writing the fix and the new structural guard caught it.
+
+**Rejected: widening the selector to name `#root` as well.** It makes the stylesheet depend on the
+shape of the host page, so the next person to wrap the app in a provider div breaks printing again
+with nothing failing. Making the markup match the selector puts the invariant in one place.
+
+**The guard asserts the two halves agree** — the stylesheet says "direct child of body", and
+`#print-root`'s parent is `document.body` — and that exactly one print root exists, since two would
+both satisfy the allow-list and print everything twice.
+
+---
+
+## D44 — An open consultation is not a lasting fact, so the tab bar asks about today
+
+**Ruled 2026-09-09 as Q44**, after the founder found a doctor with three tabs.
+
+`listOpenVisits` had no date filter. The cause was reproduced before it was fixed, and it was both
+halves of the question: the query was wrong, **and** the data held several — the review database had
+three `IN_CONSULTATION` rows for one doctor spanning fifteen days.
+
+The data half is not a seeding artefact. **An `IN_CONSULTATION` row that nobody completes stays open
+forever**, so a consultation interrupted last Tuesday is still open on Friday, and any real clinic
+accumulates them. A tab bar without a date grows for the life of the practice.
+
+The day is the clinic's own, from `clinicDayBounds` — the same function the queue uses, because
+PHASE-3.md Q12 rules that "which day is this appointment on" has one implementation, and a clinic
+running past midnight has patients whose day is yesterday's date.

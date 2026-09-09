@@ -1021,7 +1021,34 @@ each tab showing the patient's name and **that draft's own save state**. Switchi
 or blocks the other draft's autosave (Q17). D37. *Guard: two drafts open, one save failing, the other
 still reports saved.*
 
----
+**Q43. Printing was blank, and the fix is where the sheet is mounted — not what the stylesheet
+matches.** `print-styles.ts` hides the application with `body > *:not(#print-root)`, and the sheet
+rendered inside `<div id="root">`, so the rule hid its ancestor and took the sheet with it. *A
+descendant of a `display: none` element cannot be brought back by any `!important` of its own, which
+is why the existing guard — asserting the markup and the selectors separately — stayed green.* The
+sheet is now portalled to `document.body`. `SCHEMA-DECISIONS.md` D43. *Guard: the print root's parent
+is `document.body`, the stylesheet still says direct-child, and exactly one print root exists.*
+
+**Q43b. The print dialog's document title is the document's name and the patient's**, restored
+afterwards. *"Save as PDF" uses the title as the filename, so every sheet a clinic saved would
+otherwise be called "Clinic OS"; restoring it keeps a patient's name out of the browser tab.*
+
+**Q44. The open-visit tabs show only today's consultations for this doctor.** *Reproduced before it
+was fixed, and the answer was both halves the founder asked between: the query had no date filter at
+all, **and** the data held several — three IN_CONSULTATION rows for one doctor spanning fifteen days.
+The data half is not a seeding artefact: a consultation nobody completes stays open forever, so any
+real clinic accumulates them, and a tab bar without a date grows for the life of the practice.* The
+day is the clinic's own, from the same `clinicDayBounds` the queue uses. D44.
+
+**A real print-media test needs a browser, and is proposed rather than added.** Nothing in jsdom
+applies `@media print`: it parses the stylesheet but never evaluates the query, so the one assertion
+that would have caught this bug — *what is actually visible on paper* — cannot be written in the
+current suite, and the structural guard above is a proxy for it. A real check needs Playwright, whose
+`page.emulateMedia({ media: "print" })` makes the print cascade apply to a live layout, at which
+point asserting the sheet is visible and the application is not is the literal statement of the
+requirement. The cost is a new dependency, browser binaries in CI, and a third runner beside Jest and
+Vitest — which is why this is a proposal and not a commit. It would pay for itself beyond printing,
+being also the only way this project could assert that an RTL layout renders correctly.
 
 ---
 ## 5. Schema changes

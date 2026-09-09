@@ -74,7 +74,17 @@ export function PrintSection({
     // not observable: a browser reports nothing about whether paper came out. Q9 asks for a count of
     // sheets produced, and "the doctor pressed print" is the honest thing this can know.
     await recordPrescriptionPrinted(authFetch, appointmentId, visitId);
-    window.print();
+
+    // Q43: the document name and the patient, because "save as PDF" uses the document title as the
+    // filename and every sheet this clinic produced would otherwise be called "Clinic OS". Restored
+    // afterwards so the tab does not keep a patient's name in it.
+    const previous = document.title;
+    document.title = `${t("print.prescription")} — ${patient?.fullNameAr ?? ""}`.trim();
+    try {
+      window.print();
+    } finally {
+      document.title = previous;
+    }
   }
 
   if (patient === null) return null;

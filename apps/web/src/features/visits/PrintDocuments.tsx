@@ -1,7 +1,8 @@
 // The three documents a visit produces, on the clinic's letterhead — Q9, Q29.
 // Browser print by ruling: no PDF service, no new dependency, and "save as PDF" is the browser's.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
@@ -193,8 +194,27 @@ export function PrintDocuments({ authFetch, visit }: Props) {
     </article>
   );
 
-  return (
-    <div id="print-root" data-testid="print-root">
+  /**
+   * **A portal to `document.body`, and this is the whole of the blank-print bug.**
+   *
+   * The stylesheet hides the application with `body > *:not(#print-root)`. `index.html` mounts React
+   * into `<div id="root">`, so this subtree was a *descendant* of `#root` rather than a child of
+   * `body` — the rule therefore hid `#root`, and `#print-root` inside it. `display: none` on an
+   * ancestor removes the whole subtree, and no `!important` on a descendant can bring it back, which
+   * is why the sheet came out blank while every element it names was present in the DOM.
+   *
+   * The alternative was a selector matching `#root` too. Rejected: it makes the stylesheet depend on
+   * the shape of the host page, and the next person to wrap the app in a provider div breaks printing
+   * again with nothing failing. A portal makes the markup match the selector instead.
+   */
+  const host = usePrintHost();
+  if (host === null) return null;
+
+  // Rendered *into* the host, which is itself `#print-root`. A wrapper div here would make the
+  // sheet a grandchild of body, and `body > *:not(#print-root)` would hide the wrapper and the
+  // sheet with it — the same bug one level down. Caught by the structural guard, not by review.
+  return createPortal(
+    <>
       <style>{PRINT_STYLESHEET}</style>
 
       {sheet(
@@ -261,6 +281,36 @@ export function PrintDocuments({ authFetch, visit }: Props) {
           </>
         ),
       )}
-    </div>
+    </>,
+    host,
   );
+}
+
+/**
+ * A `div` appended to `document.body` for the life of the component.
+ *
+ * Created in an effect rather than at module scope so that nothing is appended to a document that
+ * may not exist yet, and removed on unmount so a screen opened twice does not leave two print roots
+ * behind — two would both match the allow-list and print everything twice.
+ */
+function usePrintHost(): HTMLElement | null {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const created = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const element = document.createElement("div");
+    // The host **is** the print root: the stylesheet's allow-list names a direct child of body.
+    element.id = "print-root";
+    element.setAttribute("data-testid", "print-root");
+    document.body.appendChild(element);
+    created.current = element;
+    setHost(element);
+    return () => {
+      element.remove();
+      created.current = null;
+      setHost(null);
+    };
+  }, []);
+
+  return host;
 }

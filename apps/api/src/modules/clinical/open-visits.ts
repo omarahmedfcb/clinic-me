@@ -4,6 +4,8 @@
 import { withTenant } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { doctorIdForMembership } from "./clinical.access.ts";
+import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
+import { clinicDayBounds } from "../queue/queue.day.ts";
 import { appointmentDoctorScope } from "./visit-scope.ts";
 
 export interface OpenVisit {
@@ -26,14 +28,40 @@ export interface OpenVisit {
  * A doctor with no doctor row gets an empty list rather than a refusal: the tab bar is decoration on
  * a screen whose own gate has already run, and a 403 there would replace a working screen with an
  * error over a strip of tabs.
+ *
+ * ## Today, and why the filter is not optional
+ *
+ * The first version had no date filter, and the founder's review found a doctor with three tabs open.
+ * The reason is not the seed: **an `IN_CONSULTATION` row that nobody completes stays open forever**,
+ * so a consultation interrupted last Tuesday is still open on Friday, and a tab bar without a date
+ * accumulates them for the life of the clinic. The review database showed exactly that — three rows
+ * for one doctor spanning fifteen days.
+ *
+ * The day is the **clinic's own**, resolved by `clinicDayBounds` — the same function the queue uses,
+ * because "which day is this appointment on" is a question PHASE-3.md Q12 rules must have one
+ * implementation. A clinic running past midnight has patients whose day is yesterday's date.
  */
-export async function listOpenVisits(caller: CallerContext): Promise<OpenVisit[]> {
+export async function listOpenVisits(caller: CallerContext, now: Date): Promise<OpenVisit[]> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const callerDoctorId = await doctorIdForMembership(tx, caller.membershipId);
     if (callerDoctorId === null) return [];
 
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: caller.tenantId },
+      select: { timezone: true },
+    });
+    const { dayStart, dayEnd } = await clinicDayBounds(
+      tx,
+      calendarDayIn(now, tenant.timezone),
+      tenant.timezone,
+    );
+
     const appointments = await tx.appointment.findMany({
-      where: { doctorId: callerDoctorId, status: { in: ["IN_CONSULTATION", "PAUSED"] } },
+      where: {
+        doctorId: callerDoctorId,
+        status: { in: ["IN_CONSULTATION", "PAUSED"] },
+        scheduledStart: { gte: dayStart, lt: dayEnd },
+      },
       select: {
         id: true,
         patientId: true,
