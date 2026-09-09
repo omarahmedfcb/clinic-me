@@ -6,7 +6,12 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
-import { isPresentWithDoctor, resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
+import {
+  isPresentWithDoctor,
+  resolveAccess,
+  withinAmendmentGrace,
+  type ClinicalRefusal,
+} from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
 
 export type OrdersRefusal =
@@ -56,20 +61,24 @@ async function reach(
   if (access.callerDoctorId === null) {
     return { ok: false, refusal: { code: "NOT_A_DOCTOR", params: {} } };
   }
-  // Patient-first: the appointment in the path may be finished, and its status then answers the
-  // wrong question. The rule is still Q18's — current care or an active grant, never authorship.
+
+  const visit = await tx.visit.findFirst({
+    where: { id: visitId, appointmentId, ...visitScope(caller) },
+    select: { status: true, doctorId: true, completedAt: true },
+  });
+  if (visit === null) return { ok: false, refusal: { code: "NOT_FOUND", params: { resource: "visit" } } };
+
+  // Patient-first, because the appointment in the path may be finished and its status then answers
+  // the wrong question — plus Q6's 24-hour window for the doctor who finished it (D35), which is
+  // what lets a prescription be printed in the minute after the visit ends.
   if (
     !access.mayReadFullHistory &&
+    !withinAmendmentGrace(access.callerDoctorId, visit, now) &&
     !(await isPresentWithDoctor(tx, access.patientId, access.callerDoctorId))
   ) {
     return { ok: false, refusal: { code: "NOT_PRESENT", params: {} } };
   }
 
-  const visit = await tx.visit.findFirst({
-    where: { id: visitId, appointmentId, ...visitScope(caller) },
-    select: { status: true },
-  });
-  if (visit === null) return { ok: false, refusal: { code: "NOT_FOUND", params: { resource: "visit" } } };
   if (needDraft && visit.status === "COMPLETED") {
     return { ok: false, refusal: { code: "ALREADY_COMPLETED", params: {} } };
   }

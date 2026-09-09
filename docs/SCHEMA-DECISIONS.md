@@ -1968,3 +1968,29 @@ which loses the application's fonts and RTL setup and adds a popup blocker to th
 **The sheets are kept off-screen rather than `display: none`.** An undisplayed subtree is not laid
 out, and the print dialog opens before the browser measures it — which shows up as the first print
 of a session coming out unstyled.
+
+---
+
+## D35 — Q6's amendment grace window: twenty-four hours, the completing doctor only
+
+**Ruled by the founder on 2026-09-09**, closing the uncertainty Q6 flagged about itself when it was
+written and which D32 raised again on delivery.
+
+Completion ends the appointment, so under Q18's rule the doctor who has just finished writing a visit
+loses access to it — and "I forgot a sentence" is exactly the minute after. For **24 hours from
+`completed_at`**, the doctor who completed the visit may amend it without the patient being present.
+
+**It relaxes presence and nothing else.** A reason is still required, a `visit_revisions` row is still
+written, and the original is still preserved. **A second doctor is refused inside the window exactly
+as outside it**, which is the guard the ruling came with: the thing being avoided is permanent access
+accumulated on the strength of having once written a note, and that is Q18's whole point.
+
+The window is a pure function taking `now` as a parameter, so its boundary is testable without moving
+the clock. It also applies to *reading* a finished visit's orders and procedures, which is what lets a
+prescription be printed in the minute after the visit ends — the same situation, and splitting it
+would have left printing broken for the doctor who just prescribed.
+
+**Rejected: an authored-by-me exception with no expiry.** That is the design the founder rejected on
+2026-09-05, and a window is the difference — access that ends on its own, rather than a fact about the
+past that never expires. Rejected also: relaxing it for any doctor in the clinic, which would make the
+window a second door into Level 2 rather than a delay on closing the first.

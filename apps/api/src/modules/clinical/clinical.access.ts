@@ -35,6 +35,34 @@ import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
  * resource is loaded". This is that check, and it needs no new capability.
  */
 
+/**
+ * Q6's grace window, ruled by the founder on 2026-09-09: **24 hours, the completing doctor only.**
+ *
+ * Completion ends the appointment, so under Q18's rule the doctor who has just finished writing a
+ * visit loses access to it — and the "I forgot a sentence" case is exactly the minute after. Q6 named
+ * this fix when it was written and flagged itself as the ruling most wanting a sanity check.
+ *
+ * It relaxes **presence and nothing else**. An amendment is still an amendment: a reason is still
+ * required and a `visit_revisions` row is still written. A second doctor is refused inside the
+ * window exactly as they are outside it, because the thing being avoided is permanent access
+ * accumulated on the strength of having once written a note.
+ */
+export const AMENDMENT_GRACE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Pure, and `now` is a parameter: a window is only testable at its own boundary if the boundary can
+ * be moved without moving the clock (CLAUDE.md).
+ */
+export function withinAmendmentGrace(
+  callerDoctorId: string | null,
+  visit: { doctorId: string; completedAt: Date | null },
+  now: Date,
+): boolean {
+  if (callerDoctorId === null || callerDoctorId !== visit.doctorId) return false;
+  if (visit.completedAt === null) return false;
+  return now.getTime() - visit.completedAt.getTime() <= AMENDMENT_GRACE_MS;
+}
+
 /** The statuses that mean the patient is actually in front of the doctor. */
 const PRESENT: readonly AppointmentStatus[] = ["ARRIVED", "WAITING", "IN_CONSULTATION"];
 

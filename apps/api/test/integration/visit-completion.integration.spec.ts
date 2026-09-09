@@ -10,7 +10,13 @@ import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { calendarDayIn } from "../../src/modules/appointments/domain/zoned-time.ts";
-import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import {
+  actorFor,
+  createTestUser,
+  seedClinic,
+  teardownClinic,
+  type ClinicFixture,
+} from "./fixtures.ts";
 
 /**
  * Finishing a visit, correcting a finished one, and the procedures a visit carries — `PHASE-4.md`
@@ -490,26 +496,6 @@ describe("correcting a finished visit", () => {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
-  /** The patient is back with this doctor, which is what Q18's rule asks about — never authorship. */
-  const patientReturns = async (): Promise<void> => {
-    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
-      const start = nextFixtureSlot();
-      await tx.appointment.create({
-        data: injected({
-          patientId: clinic.patientId,
-          doctorId: clinic.doctorId,
-          serviceId: clinic.serviceId,
-          scheduledStart: start,
-          scheduledEnd: new Date(start.getTime() + 30 * 60_000),
-          status: "IN_CONSULTATION",
-          source: "RECEPTION",
-          createdBy: clinic.userId,
-          updatedBy: clinic.userId,
-        }),
-      });
-    });
-  };
-
   const completedVisit = async (): Promise<{ appointmentId: string; visitId: string }> => {
     const appointmentId = randomUUID();
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
@@ -545,10 +531,9 @@ describe("correcting a finished visit", () => {
       expectedRevision: draft.revision + 1,
     });
     expect(finished.status).toBe(201);
-    // Completion ends the appointment, so the doctor's access to what they just wrote ends with it
-    // (Q18: current care or an active grant, never authorship). The amendment tests below are about
-    // the correction path, so they put the patient back in the room first.
-    await patientReturns();
+    // Nothing is put back in the room. Completion ends the appointment, and what carries the
+    // amendment tests below is Q6's 24-hour grace window for the doctor who finished it (D35) —
+    // which is the case the ruling exists for: remembering a sentence a minute after ending a visit.
     return { appointmentId, visitId: draft.id };
   };
 
@@ -613,47 +598,76 @@ describe("correcting a finished visit", () => {
     });
   });
 
-  test("without the patient in the room the correction path is closed, by Q18's rule", async () => {
-    const appointmentId = randomUUID();
-    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
-      const start = nextFixtureSlot();
-      await tx.appointment.create({
-        data: injected({
-          id: appointmentId,
-          patientId: clinic.patientId,
-          doctorId: clinic.doctorId,
-          serviceId: clinic.serviceId,
-          scheduledStart: start,
-          scheduledEnd: new Date(start.getTime() + 30 * 60_000),
-          status: "IN_CONSULTATION",
-          source: "RECEPTION",
-          createdBy: clinic.userId,
-          updatedBy: clinic.userId,
-        }),
-      });
-    });
-    const draft = (await (
-      await call("POST", `/appointments/${appointmentId}/visit/draft`)
-    ).json()) as { id: string; revision: number };
-    await call("POST", `/appointments/${appointmentId}/visit/${draft.id}/complete`, {
-      expectedRevision: draft.revision,
-    });
+  test("the window closes after twenty-four hours, and Q18's rule applies again", async () => {
+    const { appointmentId, visitId } = await completedVisit();
 
-    // Every other live appointment for this patient belongs to another test's fixture and has been
-    // completed, so nothing here says the patient is present.
+    // Nothing says the patient is present: every other live appointment in this fixture belongs to
+    // a sibling test and is closed here, so the only thing that could admit the caller is the window.
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       await tx.appointment.updateMany({
         where: { patientId: clinic.patientId, status: { in: ["ARRIVED", "WAITING", "IN_CONSULTATION"] } },
         data: { status: "COMPLETED" },
       });
+      // Aged past the window rather than waiting a day for it: the boundary is measured from
+      // `completed_at`, so moving that is the same experiment as moving the clock.
+      await tx.visit.update({
+        where: { id: visitId },
+        data: { completedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+      });
     });
 
-    const response = await call("POST", `/appointments/${appointmentId}/visit/${draft.id}/amend`, {
-      reason: "remembered a sentence",
+    const response = await call("POST", `/appointments/${appointmentId}/visit/${visitId}/amend`, {
+      reason: "remembered a sentence, a day late",
       doctorNotes: "x",
     });
     expect(response.status).toBe(409);
     expect(((await response.json()) as { code: string }).code).toBe("NOT_PRESENT");
+  });
+
+  test("a second doctor is refused inside the window", async () => {
+    // The guard the founder asked for with the ruling: the window relaxes presence, and does not
+    // widen who may reach the record. That is the permanent-access accumulation Q18 rejected.
+    const { appointmentId, visitId } = await completedVisit();
+
+    const colleagueUserId = await createTestUser();
+    let colleagueToken = "";
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const membershipId = randomUUID();
+      await tx.membership.create({
+        data: injected({ id: membershipId, userId: colleagueUserId, role: "DOCTOR", status: "ACTIVE" }),
+      });
+      await tx.doctor.create({
+        data: injected({
+          id: randomUUID(),
+          membershipId,
+          specialty: "General",
+          licenseNumber: `LIC-${membershipId.slice(0, 8)}`,
+          title: "Dr.",
+        }),
+      });
+      colleagueToken = await issueAccessToken({
+        sub: colleagueUserId,
+        membershipId,
+        tenantId: clinic.tenantId,
+        role: "DOCTOR",
+      });
+    });
+
+    const response = await fetch(
+      `${baseUrl}/appointments/${appointmentId}/visit/${visitId}/amend`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${colleagueToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ reason: "not mine to correct", doctorNotes: "x" }),
+      },
+    );
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { code: string }).code).toBe("NOT_PRESENT");
+
+    // And the record is untouched — a refusal that wrote would be the worst of both.
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      expect(await tx.visitRevision.count({ where: { visitId } })).toBe(0);
+    });
   });
 
   test("a draft is written into, not amended", async () => {

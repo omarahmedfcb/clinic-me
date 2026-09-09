@@ -12,7 +12,12 @@ import { generateSlots } from "../appointments/domain/generate-slots.ts";
 import { addDays, calendarDayIn } from "../appointments/domain/zoned-time.ts";
 import { completeAppointmentInTx } from "../queue/queue.moves.ts";
 import { recordNotification } from "../notifications/notifications.service.ts";
-import { isPresentWithDoctor, resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
+import {
+  isPresentWithDoctor,
+  resolveAccess,
+  withinAmendmentGrace,
+  type ClinicalRefusal,
+} from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
 
 export type CompletionRefusal =
@@ -276,9 +281,13 @@ async function bookFollowUp(
 async function mayCorrectRecord(
   tx: TransactionClient,
   access: { callerDoctorId: string | null; patientId: string; mayReadFullHistory: boolean },
+  visit: { doctorId: string; completedAt: Date | null },
+  now: Date,
 ): Promise<boolean> {
   if (access.mayReadFullHistory) return true;
   if (access.callerDoctorId === null) return false;
+  // Q6's 24-hour window, and only for the doctor who completed it (D35).
+  if (withinAmendmentGrace(access.callerDoctorId, visit, now)) return true;
   return isPresentWithDoctor(tx, access.patientId, access.callerDoctorId);
 }
 
@@ -318,18 +327,16 @@ export async function amendVisit(
     if (resolved.access.callerDoctorId === null) {
       return { ok: false as const, refusal: { code: "NOT_A_DOCTOR" as const, params: {} } };
     }
-    if (!(await mayCorrectRecord(tx, resolved.access))) {
-      return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
-    }
-    if (input.reason.trim() === "") {
-      return { ok: false as const, refusal: { code: "REASON_REQUIRED" as const, params: {} } };
-    }
 
+    // Loaded before the access decision, because the grace window is a fact about *this visit* —
+    // who finished it and when — and cannot be answered from the appointment alone.
     const visit = await tx.visit.findFirst({
       where: { id: visitId, appointmentId, ...visitScope(caller) },
       select: {
         status: true,
         revision: true,
+        doctorId: true,
+        completedAt: true,
         complaint: true,
         medicalHistory: true,
         examination: true,
@@ -343,6 +350,12 @@ export async function amendVisit(
         ok: false as const,
         refusal: { code: "NOT_FOUND" as const, params: { resource: "visit" as const } },
       };
+    }
+    if (!(await mayCorrectRecord(tx, resolved.access, visit, now))) {
+      return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
+    }
+    if (input.reason.trim() === "") {
+      return { ok: false as const, refusal: { code: "REASON_REQUIRED" as const, params: {} } };
     }
     if (visit.status !== "COMPLETED") {
       return { ok: false as const, refusal: { code: "NOT_COMPLETED" as const, params: {} } };
