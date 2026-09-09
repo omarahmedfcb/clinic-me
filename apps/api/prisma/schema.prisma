@@ -418,6 +418,7 @@ model Tenant {
   patientAllergies         PatientAllergy[]
   clinicalProfileEntries   PatientClinicalProfileEntry[]
   patientRelations         PatientRelation[]
+  insuranceCompanies       InsuranceCompany[]
 
   @@map("tenants")
 }
@@ -750,10 +751,59 @@ model Patient {
 /// **No money here.** No coverage percentage, ceiling or co-payment; those belong with the payer
 /// split on `payments`. A percentage here invites a service to multiply by it and store the result,
 /// which is the derived-money drift D7 exists to prevent. Claims are Phase 5.
+/// The clinic's insurance companies -- PHASE-5-PLAN.md PR 1.
+///
+/// No coverage percentage and no copay: PHASE-5-DESIGN.md 4.2 makes the payer split manual because
+/// no coverage rate exists, and columns here would make it look automatable.
+model InsuranceCompany {
+  id                    String                 @id @db.Uuid
+  tenantId              String                 @map("tenant_id") @db.Uuid
+  name                  String
+  type                  InsuranceCompanyType
+  contractNumber        String?                @map("contract_number")
+  contractStart         DateTime?              @map("contract_start") @db.Date
+  contractEnd           DateTime?              @map("contract_end") @db.Date
+  contactPerson         String?                @map("contact_person")
+  phone                 String?
+  email                 String?
+  claimSubmissionMethod ClaimSubmissionMethod? @map("claim_submission_method")
+  paymentTermsDays      Int?                   @map("payment_terms_days")
+  priorApprovalRequired Boolean                @default(false) @map("prior_approval_required")
+  isActive              Boolean                @default(true) @map("is_active")
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id])
+  policies InsurancePolicy[]
+
+  /// A UNIQUE INDEX on (tenant_id, lower(name)) exists and is not expressible here -- @@unique has
+  /// no expression support. It lives in 20260909180000_insurance_companies.
+  @@index([tenantId, isActive])
+  @@map("insurance_companies")
+}
+
+enum InsuranceCompanyType {
+  INSURER
+  TPA
+  CORPORATE
+  GOVERNMENT
+}
+
+enum ClaimSubmissionMethod {
+  PORTAL
+  EMAIL
+  PAPER
+  OTHER
+}
+
 model InsurancePolicy {
   id               String    @id @db.Uuid
   tenantId         String    @map("tenant_id") @db.Uuid
   contactId        String    @map("contact_id") @db.Uuid
+  /// The registry row this policy names, when it has one. Nullable beside the free-text name: rows
+  /// written before the registry existed keep their text, and both are readable.
+  companyId        String?   @map("company_id") @db.Uuid
+  planName         String?   @map("plan_name")
   /// Free text, not an enum: there is no registry to validate against, and a closed list the desk
   /// cannot extend is always worked around by picking a wrong value from it.
   insurerName      String    @map("insurer_name")
@@ -768,6 +818,7 @@ model InsurancePolicy {
 
   tenant           Tenant             @relation(fields: [tenantId], references: [id])
   contact          Contact            @relation(fields: [contactId], references: [id])
+  company          InsuranceCompany?  @relation(fields: [companyId], references: [id])
   patientInsurance PatientInsurance[]
 
   @@unique([tenantId, insurerName, policyNumber])
@@ -793,6 +844,9 @@ model PatientInsurance {
   /// already answers a question of exactly this shape, and a second enum saying SPOUSE in different
   /// letters would be one more thing to keep in step for no gain.
   relationshipToPolicyholder PatientRelationship @map("relationship_to_policyholder")
+  /// Which policy applies first when a patient holds several. A partial unique index enforces at
+  /// most one primary per patient; it lives in 20260909180000_insurance_companies.
+  isPrimary                  Boolean             @default(false) @map("is_primary")
   createdAt                  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 

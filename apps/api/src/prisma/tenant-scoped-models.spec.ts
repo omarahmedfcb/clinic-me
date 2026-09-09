@@ -18,9 +18,8 @@ describe("tenant-scoped-models registry", () => {
     // 40 as of 2026-09-02: InsurancePolicy and PatientInsurance joined (PHASE-3.md Q18).
     // 41 as of 2026-09-08: PatientClinicalProfile joined (PR 7b).
     // 43 as of 2026-09-08: VisitProcedure joined (PR 4, PHASE-4.md Q25).
-    // 44 as of 2026-09-08: PatientClinicalProfileEntry replaces PatientClinicalProfile, and
-    // VisitInvestigation joins (PR 7e).
-    expect(allModelNames).toHaveLength(44);
+    // 45 as of 2026-09-09: InsuranceCompany joins (Phase 5 PR 1 -- the registry a policy names).
+    expect(allModelNames).toHaveLength(45);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none"]).toContain(tenantPolicyOf(name));
     }
@@ -59,7 +58,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 39 scoped, 2 nullable, and 3 none models (39 + 2 + 3 = 44)", () => {
+  test("has exactly 40 scoped, 2 nullable, and 3 none models (40 + 2 + 3 = 45)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -72,6 +71,6 @@ describe("tenant-scoped-models registry", () => {
     // 36 as of 2026-09-08: patient_clinical_profiles joined (PR 7b). Its own table rather than
     // columns on `patients`, which reception reads on every screen it has.
     // 38 as of 2026-09-08: visit_procedures joined (prisma/sql/26, PHASE-4.md Q25).
-    expect(counts).toEqual({ scoped: 39, nullable: 2, none: 3 });
+    expect(counts).toEqual({ scoped: 40, nullable: 2, none: 3 });
   });
 });

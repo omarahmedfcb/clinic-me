@@ -182,6 +182,16 @@ jobs:
       # going green while nothing ran a browser, which is the failure shape this project has found
       # in its own tooling five times. `--with-deps` installs the system libraries Chromium needs on
       # a bare ubuntu runner; without it the browser is present and cannot launch.
+      #
+      # The runner image ships Google's Chrome apt source, and `--with-deps` runs `apt-get update`,
+      # which fails the whole step when that third-party index is inconsistent — as it was on
+      # 2026-09-09, twice, with `Hash Sum mismatch` on `dl.google.com`. Playwright downloads its own
+      # Chromium and needs only Ubuntu's own libraries, so the source is removed first. This is not
+      # a `|| true` in disguise: every failure that is actually about installing a browser still
+      # fails the step and stops the job.
+      # Any extension: the runner image has used both `google-chrome.list` and, since the deb822
+      # change, `google-chrome.sources`. Removing only the first left the step failing identically.
+      - run: sudo rm -f /etc/apt/sources.list.d/*google*
       - run: npx playwright install --with-deps chromium
 
       # **The layer nothing had: the built bundle, executed in a real browser.**
