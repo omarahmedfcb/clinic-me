@@ -153,8 +153,10 @@ describe("status colours are measurably distinct, pairwise", () => {
     // Guards the guard. Every assertion below is vacuously true against an empty map, and a
     // renamed constant or a moved file is exactly how this would silently stop checking.
     expect(tokens().size).toBeGreaterThan(10);
-    expect(toneMap(BADGE_FILE, "STATUS_TONES").size).toBe(8);
-    expect(toneMap(TIMELINE_FILE, "TIMELINE_TONES").size).toBe(8);
+    // 9 since Q34 added PAUSED. The number is the point: a status added without a colour would
+    // otherwise render as an unstyled chip nobody notices until it is on the board.
+    expect(toneMap(BADGE_FILE, "STATUS_TONES").size).toBe(9);
+    expect(toneMap(TIMELINE_FILE, "TIMELINE_TONES").size).toBe(9);
   });
 
   it("every deliberate exclusion carries a reason", () => {

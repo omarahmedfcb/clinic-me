@@ -1994,3 +1994,48 @@ would have left printing broken for the doctor who just prescribed.
 2026-09-05, and a window is the difference — access that ends on its own, rather than a fact about the
 past that never expires. Rejected also: relaxing it for any doctor in the clinic, which would make the
 window a second door into Level 2 rather than a delay on closing the first.
+
+---
+
+## D36 — PAUSED is a status on the state machine, not a flag beside it
+
+**Ruled by the founder on 2026-09-09 as Q34.** A patient who steps out for imaging is neither waiting
+nor finished, and before this the board had no way to say so.
+
+It is an `AppointmentStatus` with its own edges — `PAUSE` from IN_CONSULTATION, `RESUME` back to it —
+rather than a boolean column. The state machine already owns "which moves are legal from here", every
+screen already asks it, and a flag beside the status would have been a second thing deciding the same
+question. `COMPLETE` is legal from PAUSED as well: the patient came back, the doctor read the film and
+finished, and requiring RESUME first would be a click that records nothing.
+
+**PAUSED counts as present for that doctor** (`clinical.access.ts`), which is what stops the record
+closing underneath its author mid-consultation. It does **not** widen presence for anyone else, and a
+test asserts a colleague is still refused — a status that relaxes an access rule is exactly the shape
+that relaxes it too far.
+
+**The reason is optional and lands on `appointment_events`, never on the queue row.** Q14's line is
+authorship: a pause reason is written by a clinician, so it is content, and reception sees the status
+alone. The colour is blue rather than a grey or a green — `status-colour-separation.spec.ts` measured
+the first attempt at deltaE 0.0 against IN_CONSULTATION and refused it.
+
+**Rejected: a boolean `is_paused` column.** Two sources for one question, and the state machine would
+not know about it. Rejected also: leaving the patient IN_CONSULTATION and showing a note, which is
+what reception already cannot see.
+
+## D37 — One autosaver per draft, outside React
+
+**Ruled by the founder on 2026-09-09 as Q35**, and the shape follows from the guard he attached to it:
+two drafts open, one save failing, the other still reporting saved.
+
+The screen used to own the debounce timer and the save state, so unmounting it — which is what
+switching tabs does — cleared the timer and the queued text went nowhere. `draft-autosave.ts` keys a
+saver by visit id in module state: two drafts have two timers, two pending patches and two states.
+Q17 had already said this about the local copy — per draft, never a single slot — and this is the same
+rule applied to the thing that actually sends.
+
+**A shared indicator could not have failed this test**, because with one state there was no wrong
+answer to give. Making the wrong answer expressible is what made the guard possible.
+
+**Rejected: flushing the other draft on a tab switch.** It turns navigation into a write, and a save
+that fails then does so while the doctor is looking at a different patient. Rejected also: React
+context, which dies with the tree it is mounted in and would have kept the original bug.

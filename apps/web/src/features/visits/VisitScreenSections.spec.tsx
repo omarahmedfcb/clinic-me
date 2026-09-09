@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { translate } from "../../i18n/strings.ts";
 import { VisitDraftScreen } from "./VisitDraftScreen.tsx";
+import { resetSavers } from "./draft-autosave.ts";
 
 /**
  * The sections Q21–Q27 added, driven through the real screen.
@@ -64,6 +65,7 @@ function fetcher(complete: () => Response) {
   return vi.fn(async (path: string, init?: RequestInit) => {
     if (path.includes("/visit/visit-1/complete")) return complete();
     if (path.endsWith("/visit/draft") && init?.method === "POST") return jsonResponse(DRAFT, 201);
+    if (path.includes("/visits/open")) return jsonResponse([]);
     if (path.includes("/clinical-summary")) return jsonResponse(HEADER);
     if (path.includes("/clinical-profile")) return jsonResponse(PROFILE);
     if (path.includes("/prescription")) {
@@ -87,6 +89,9 @@ function renderScreen(authFetch: (path: string, init?: RequestInit) => Promise<R
 
 beforeEach(() => {
   window.localStorage.clear();
+  // The savers are module state and outlive a component on purpose (Q35), so one test's draft
+  // would otherwise arrive in the next carrying its save state.
+  resetSavers();
 });
 
 afterEach(cleanup);

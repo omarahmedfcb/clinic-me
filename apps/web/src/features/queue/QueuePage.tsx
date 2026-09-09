@@ -66,6 +66,8 @@ import {
 const MOVE_LABEL: Record<QueueMove, TranslationKey> = {
   "check-in": "queue.action.checkIn",
   start: "queue.action.start",
+  pause: "queue.action.pause",
+  resume: "queue.action.resume",
   complete: "queue.action.complete",
   "no-show": "queue.action.noShow",
 };
@@ -93,6 +95,7 @@ function nextMove(
   status: AppointmentStatus,
   canComplete: boolean,
   canQueueActions: boolean,
+  canPauseResume: boolean,
 ): QueueMove | null {
   switch (status) {
     case "BOOKED":
@@ -103,6 +106,10 @@ function nextMove(
       return canQueueActions ? "start" : null;
     case "IN_CONSULTATION":
       return canComplete ? "complete" : null;
+    // Q34: resuming is the doctor's own act, gated on `visits.write`, so reception is offered
+    // nothing here — the API refuses them either way, and this stops the board offering it.
+    case "PAUSED":
+      return canPauseResume ? "resume" : null;
     default:
       return null;
   }
@@ -335,6 +342,9 @@ export function QueuePage() {
    * the absence of a button.
    */
   const canQueueActions = me.permissions["appointments.queueActions"] !== "none";
+  // Q34: pausing and resuming are the doctor's, gated on `visits.write`. Reception is offered
+  // nothing on a paused row, which is honest — the next move genuinely belongs to somebody else.
+  const canPauseResume = me.permissions["visits.write"] !== "none";
 
   /**
    * **Transfers left the owner on 2026-09-06, and this screen had to follow.**
@@ -643,7 +653,7 @@ export function QueuePage() {
           <Card key={doctorId} title={doctorName(doctorId)}>
             <ul className="flex flex-col">
               {group.map((entry) => {
-                const move = nextMove(entry.status, canCompleteVisit, canQueueActions);
+                const move = nextMove(entry.status, canCompleteVisit, canQueueActions, canPauseResume);
                 const busy = busyId === entry.appointmentId;
                 return (
                   <li

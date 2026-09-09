@@ -1,6 +1,6 @@
 /**
  * The appointment state machine's states, mirroring the `AppointmentStatus` enum in
- * `apps/api/prisma/schema.prisma` exactly -- all eight, same order.
+ * `apps/api/prisma/schema.prisma` exactly -- all nine, same order. PAUSED joined with Q34.
  *
  * This is domain vocabulary, not interface text, which is why it no longer lives under `i18n/`.
  * Its Arabic labels are ordinary catalogue entries keyed `appointment.status.*`, and
@@ -13,6 +13,7 @@ export const ALL_APPOINTMENT_STATUSES = [
   "ARRIVED",
   "WAITING",
   "IN_CONSULTATION",
+  "PAUSED",
   "COMPLETED",
   "CANCELLED",
   "NO_SHOW",

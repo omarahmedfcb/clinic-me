@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -25,6 +26,8 @@ import {
   completeConsultation,
   describeQueueForDate,
   markNoShow,
+  pauseConsultation,
+  resumeConsultation,
   pendingNoShowsForDate,
   startConsultation,
   type QueueMoveResult,
@@ -86,6 +89,11 @@ export class QueueController {
           movedBy: result.movedBy,
         });
 
+      case "NOT_PERMITTED":
+        // Q34. Not a conflict with the row's state — the caller may not do this at all, and the
+        // appointment's existence is not being hidden: it is on the board in front of them.
+        throw new ForbiddenException(body);
+
       case "REASON_REQUIRED":
         // The request is malformed rather than out of date: it is missing something the caller
         // can supply and retry with.
@@ -136,6 +144,41 @@ export class QueueController {
     @Body() body: QueueMoveDto,
   ) {
     const result = await startConsultation(this.caller(request), {
+      appointmentId: id,
+      expectedStatus: body.expectedStatus,
+      now: new Date(),
+    });
+    return result.ok ? result : this.refuse(result);
+  }
+
+  /**
+   * Q34. `visits.write` is DOCTOR-only, which is the guard the ruling asked for: reception can move
+   * a patient around the board but cannot pause or resume a consultation they are not in.
+   */
+  @Patch("queue/:id/pause")
+  @RequirePermission("visits.write")
+  async pause(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: QueueMoveDto,
+  ) {
+    const result = await pauseConsultation(this.caller(request), {
+      appointmentId: id,
+      expectedStatus: body.expectedStatus,
+      now: new Date(),
+      ...(body.reason === undefined ? {} : { reason: body.reason }),
+    });
+    return result.ok ? result : this.refuse(result);
+  }
+
+  @Patch("queue/:id/resume")
+  @RequirePermission("visits.write")
+  async resume(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: QueueMoveDto,
+  ) {
+    const result = await resumeConsultation(this.caller(request), {
       appointmentId: id,
       expectedStatus: body.expectedStatus,
       now: new Date(),

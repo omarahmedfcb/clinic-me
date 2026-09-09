@@ -38,6 +38,7 @@ export function Card({ title, subtitle, actions, children, padded = true }: Card
  * CONFIRMED        green, lightest   * ARRIVED          green, mid        > one hue darkening as the patient nears the door
  * WAITING          green, darkest   /
  * IN_CONSULTATION  active grey      the one happening now: different, not darkest
+ * PAUSED           blue             stepped out for imaging or a lab (Q34)
  * COMPLETED        no fill          outline and neutral text only
  * CANCELLED        red + struck through
  * NO_SHOW          red
@@ -75,6 +76,11 @@ const STATUS_TONES: Record<AppointmentStatus, string> = {
   ARRIVED: "bg-green-mid text-green-ink border-green-strong/40",
   WAITING: "bg-green-strong text-white border-green-strong",
   IN_CONSULTATION: "bg-active-grey text-white border-active-grey",
+  // Q34, and blue rather than a grey or a green. The greens are the ramp towards the door and this
+  // patient has gone the other way; grey is the consultation happening now, which this is not. It
+  // must also survive as a bar, where fill is the only channel — `status-colour-separation.spec.ts`
+  // measured the first attempt at deltaE 0.0 against IN_CONSULTATION and refused it.
+  PAUSED: "bg-info-soft text-info border-info/30",
   // "No colour" is a fill decision, not an absence of styling: it still needs a border to read as
   // a badge rather than as stray text next to seven that do.
   COMPLETED: "bg-transparent text-ink-muted border-border-strong",

@@ -22,7 +22,7 @@ import {
 describe("the panel's legal actions match the state machine", () => {
   it("compares something", () => {
     // Guards the guard: both assertions below are vacuous against an empty list.
-    expect(ALL_APPOINTMENT_STATUSES.length).toBe(8);
+    expect(ALL_APPOINTMENT_STATUSES.length).toBe(9);
     expect(CANCELLABLE_FROM.length).toBeGreaterThan(0);
   });
 

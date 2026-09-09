@@ -127,6 +127,9 @@ enum AppointmentStatus {
   ARRIVED
   WAITING
   IN_CONSULTATION
+  /// The patient stepped out for imaging or a lab (PHASE-4.md Q34). Still present for their own
+  /// doctor, still occupying the slot, and distinct on the queue so reception knows why.
+  PAUSED
   COMPLETED
   CANCELLED
   NO_SHOW

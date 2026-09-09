@@ -67,7 +67,7 @@ export interface NoShowCandidate {
   eligibleSince: string;
 }
 
-export type QueueMove = "check-in" | "start" | "complete" | "no-show";
+export type QueueMove = "check-in" | "start" | "pause" | "resume" | "complete" | "no-show";
 
 /**
  * A refusal, already reduced to what the screen needs to say something human.
