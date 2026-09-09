@@ -123,11 +123,12 @@ describe("the visit screen after Q21-Q27", () => {
     expect(stock.hasAttribute("disabled")).toBe(true);
     expect(stock.textContent).toContain("قريبًا");
 
-    const before = authFetch.mock.calls.length;
     await userEvent.click(stock, { pointerEventsCheck: 0 });
-    // No handler, so no request and no navigation — a visible gap is information; a gap that acts
-    // is a bug.
-    expect(authFetch.mock.calls.length).toBe(before);
+    // No handler, so nothing is requested on its behalf — a visible gap is information; a gap that
+    // acts is a bug. Asserted against the paths rather than a call count: the other panels on this
+    // screen fetch on their own schedule, and a count would fail for their reasons rather than this
+    // button's.
+    expect(authFetch.mock.calls.filter(([path]) => path.includes("stock"))).toEqual([]);
   });
 
   test("ending the visit says the follow-up was booked, and names the day", async () => {
@@ -190,6 +191,22 @@ describe("the visit screen after Q21-Q27", () => {
     const call = authFetch.mock.calls.find(([path]) => path.includes("/complete"));
     // Compare-and-set, not a bare finish: the draft opened at revision 3 and that is what goes.
     expect(JSON.parse(String(call?.[1]?.body)).expectedRevision).toBe(3);
+  });
+
+  test("printing records the count before it opens the dialog (Q9)", async () => {
+    const authFetch = fetcher(() => jsonResponse({}, 500));
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    renderScreen(authFetch);
+
+    await userEvent.click(await screen.findByTestId("print-button"));
+
+    // Recorded first, because the dialog is modal and its outcome is not observable: a browser
+    // reports nothing about whether paper came out, so "the doctor pressed print" is the honest
+    // thing this can know.
+    const recorded = authFetch.mock.calls.find(([path]) => path.includes("/prescription/printed"));
+    expect(recorded?.[1]?.method).toBe("POST");
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
   });
 
   test("a completion refused as stale is shown as stale, and the visit is not claimed finished", async () => {

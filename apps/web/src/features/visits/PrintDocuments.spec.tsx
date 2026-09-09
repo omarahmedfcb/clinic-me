@@ -1,0 +1,181 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { LocaleProvider } from "../../i18n/locale-context.tsx";
+import { PrintDocuments, type PrintableVisit } from "./PrintDocuments.tsx";
+import { PRINT_MARKERS, PRINT_STYLESHEET } from "./print-styles.ts";
+
+/**
+ * The printed sheet, asserted as rendered output rather than eyeballed — `PHASE-4-PLAN.md` PR 8.
+ *
+ * The screen still needs the founder's eyes. **A layout regression does not**, and that is what this
+ * file is for: a CSS change that stops hiding the application, or an element the stylesheet targets
+ * that the markup no longer emits, fails here instead of on paper handed across a counter.
+ *
+ * The pairing is the point. Asserting the DOM alone would pass while the stylesheet named selectors
+ * nothing emits; asserting the stylesheet alone would pass while the markup dropped them.
+ */
+
+const VISIT: PrintableVisit = {
+  patient: {
+    patientId: "patient-1",
+    fullNameAr: "مريم حسن",
+    fullNameEn: null,
+    dateOfBirth: "1990-04-02",
+    gender: "FEMALE",
+    phoneE164: "+201000000000",
+    allergies: [],
+    allergiesReviewedAt: null,
+    coverage: { standing: "NONE" },
+    visitCount: 3,
+    lastVisitAt: null,
+  },
+  doctorId: "doctor-1",
+  visitDate: "2026-09-09T09:00:00.000Z",
+  complaint: "صداع منذ أسبوع",
+  diagnosis: "التهاب الجيوب الأنفية",
+  treatmentPlan: "راحة ومضاد حيوي",
+  prescription: {
+    notes: null,
+    items: [
+      {
+        medicationName: "أموكسيسيلين",
+        dose: "500mg",
+        frequency: "3x",
+        duration: "7 days",
+        instructions: "بعد الأكل",
+      },
+    ],
+  },
+  investigations: { freeText: "صائم من 12 ساعة", items: [{ name: "صورة دم كاملة", notes: null }] },
+  followUpDate: "2026-09-23",
+};
+
+const IDENTITY = {
+  name: "عيادة النيل",
+  address: "١٢ شارع الجمهورية، القاهرة",
+  phone: "+201001234567",
+  secondaryPhone: "+20227351234",
+  hasLogo: false,
+};
+
+const DOCTOR = {
+  doctorId: "doctor-1",
+  printedName: "د. سارة منصور",
+  title: "استشاري",
+  syndicateNumber: "12345",
+  licenseNumber: "LIC-1",
+  hasSignature: false,
+  hasStamp: false,
+};
+
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function renderSheets() {
+  const authFetch = vi.fn(async (path: string) => {
+    if (path.includes("/clinic-identity/doctors/")) return jsonResponse(DOCTOR);
+    if (path.includes("/clinic-identity")) return jsonResponse(IDENTITY);
+    return jsonResponse({});
+  });
+  render(
+    <LocaleProvider>
+      <PrintDocuments authFetch={authFetch} visit={VISIT} />
+    </LocaleProvider>,
+  );
+  return authFetch;
+}
+
+afterEach(cleanup);
+
+describe("the printed sheets", () => {
+  test("three documents print, and each carries the letterhead and a signature block (Q29)", async () => {
+    renderSheets();
+    await screen.findAllByText("عيادة النيل");
+
+    const sheets = document.querySelectorAll(".print-sheet");
+    // Prescription, medical report, investigations request. Q29 names three, so three print.
+    expect(sheets).toHaveLength(3);
+    for (const sheet of sheets) {
+      expect(sheet.querySelector(".print-letterhead")).not.toBeNull();
+      expect(sheet.querySelector(".print-signature")).not.toBeNull();
+    }
+  });
+
+  test("a prescription line carries the drug, the dose, the frequency and the duration", async () => {
+    renderSheets();
+    const line = await screen.findByText("أموكسيسيلين");
+    const row = line.closest(".print-line");
+    expect(row).not.toBeNull();
+    // A dose that reached the paper without its frequency is a dispensing error, not a layout nit.
+    expect(row?.textContent).toContain("500mg");
+    expect(row?.textContent).toContain("3x");
+    expect(row?.textContent).toContain("7 days");
+    expect(row?.textContent).toContain("بعد الأكل");
+  });
+
+  test("the patient, the clinic and the doctor are named on the sheet", async () => {
+    renderSheets();
+    await screen.findAllByText("عيادة النيل");
+    const root = screen.getByTestId("print-root");
+    expect(root.textContent).toContain("مريم حسن");
+    expect(root.textContent).toContain("+201000000000");
+    expect(root.textContent).toContain("د. سارة منصور");
+    expect(root.textContent).toContain("12345");
+    // Both clinic numbers, because a letterhead with one of them is missing the other.
+    expect(root.textContent).toContain("+201001234567");
+    expect(root.textContent).toContain("+20227351234");
+  });
+
+  test("every element the stylesheet targets is actually emitted, and the reverse", async () => {
+    renderSheets();
+    await screen.findAllByText("عيادة النيل");
+
+    // The pairing: a selector the markup stopped emitting, or markup the stylesheet stopped naming,
+    // is the silent half of a print regression. Neither assertion catches it alone.
+    for (const marker of PRINT_MARKERS) {
+      expect(PRINT_STYLESHEET).toContain(marker);
+      expect(document.querySelector(`#${marker}, .${marker}`)).not.toBeNull();
+    }
+  });
+
+  test("the stylesheet hides the application by allow-list, not by naming panels", async () => {
+    renderSheets();
+    // A deny-list of panels to hide has to be updated whenever a panel is added, and what escapes
+    // when somebody forgets is a diagnosis on a sheet handed across a counter.
+    expect(PRINT_STYLESHEET).toContain("body > *:not(#print-root)");
+    expect(PRINT_STYLESHEET).toContain("display: none !important");
+    // One document per sheet, and rows that do not split across a page break.
+    expect(PRINT_STYLESHEET).toContain("page-break-after: always");
+    expect(PRINT_STYLESHEET).toContain("page-break-inside: avoid");
+  });
+
+  test("a visit with nothing prescribed still prints a prescription sheet that says so", async () => {
+    const authFetch = vi.fn(async (path: string) => {
+      if (path.includes("/clinic-identity/doctors/")) return jsonResponse(DOCTOR);
+      if (path.includes("/clinic-identity")) return jsonResponse(IDENTITY);
+      return jsonResponse({});
+    });
+    render(
+      <LocaleProvider>
+        <PrintDocuments
+          authFetch={authFetch}
+          visit={{
+            ...VISIT,
+            prescription: { notes: null, items: [] },
+            investigations: { freeText: null, items: [] },
+          }}
+        />
+      </LocaleProvider>,
+    );
+    await screen.findAllByText("عيادة النيل");
+
+    // Dropped sheets are discovered missing at the counter. An empty one says what happened.
+    expect(document.querySelectorAll(".print-sheet")).toHaveLength(3);
+    expect(screen.getByText("لم تُوصف أدوية في هذه الزيارة")).toBeTruthy();
+    expect(screen.getByText("لم تُطلب فحوصات في هذه الزيارة")).toBeTruthy();
+  });
+});
