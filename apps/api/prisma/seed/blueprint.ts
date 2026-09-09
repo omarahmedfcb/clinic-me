@@ -359,11 +359,5 @@ export const CLINICS: readonly ClinicBlueprint[] = [NILE_FAMILY, SHIFA_DERM];
 /** The user who holds a membership in both clinics, identified the way the seed links them. */
 export const SHARED_STAFF_PHONE = SHARED_DOCTOR_PHONE;
 
-/**
- * The user who holds two memberships in the SAME clinic -- the single-doctor clinic's owner, who
- * is also its receptionist. A different case from `SHARED_STAFF_PHONE`, and the one that was
- * unrepresentable before the unique index on `(user_id, tenant_id)` was dropped on 2026-09-06.
- * Named here so the seed's closing message can point at it rather than leaving the reader to
- * notice that two entries share a phone number.
- */
-export const DUAL_ROLE_STAFF_PHONE = "+201005551001";
+// Removed 2026-09-09 with the membership it named: one person holds one role per clinic, so the
+// seed no longer creates an owner who is also the receptionist. The schema still permits several.

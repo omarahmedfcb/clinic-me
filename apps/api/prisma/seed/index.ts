@@ -3,7 +3,6 @@ import { systemActor } from "../../src/modules/audit/system-actor.ts";
 import { listActiveMemberships } from "../../src/modules/auth/user-lookup.ts";
 import {
   CLINICS,
-  DUAL_ROLE_STAFF_PHONE,
   resolveReferenceDate,
   SEED_PASSWORD,
   SHARED_STAFF_PHONE,
@@ -99,9 +98,8 @@ async function main(): Promise<void> {
     const seconds = ((Date.now() - clinicStartedAt) / 1000).toFixed(1);
     console.log(`${clinic.name}  (${clinic.slug})`);
     console.log(summarise("tenant id", staff.tenantId));
-    // "memberships", not "accounts": since 2026-09-06 one person can hold two of them in one
-    // clinic, and this clinic seeds exactly that -- the owner is also the receptionist. Counting
-    // five accounts where there are four people is the kind of figure nobody re-measures.
+    // "memberships", not "accounts": the shared doctor holds one in each clinic, so the totals
+    // across clinics count her twice while there is one of her.
     console.log(summarise("staff memberships", clinic.staff.length));
     console.log(summarise("doctors", staff.doctorKeys.length));
     console.log(summarise("services", staff.serviceIds.length));
@@ -120,20 +118,15 @@ async function main(): Promise<void> {
     SHARED_STAFF_PHONE,
     "one person, two clinics -- the switcher moves between tenants",
   );
-  await describeSwitcherAccount(
-    DUAL_ROLE_STAFF_PHONE,
-    "one person, two roles in ONE clinic -- the switcher moves between memberships",
-  );
   console.log(`\nDone in ${((Date.now() - startedAt) / 1000).toFixed(1)}s.`);
 }
 
 /**
  * Prints the memberships behind one seeded phone number, with the role on every line.
  *
- * The role is not decoration. Two seeded accounts exercise the membership switcher and they
- * exercise different halves of it: the shared doctor holds one membership in each of two clinics,
- * while the single-doctor clinic's owner holds two memberships in the *same* clinic. Without the
- * role printed, the second reads as a duplicated line rather than as the case it exists to prove.
+ * The role is not decoration: it is what the switcher shows beside each clinic. One person holds
+ * one role per clinic (CLAUDE.md, 2026-09-09), so the seeded case is the shared doctor, who holds
+ * one membership in each of two clinics.
  *
  * Read through list_active_memberships_for_user(), not a nested `memberships` include.
  * `memberships` is RLS-protected (D15) and this runs outside any tenant context, so a nested
