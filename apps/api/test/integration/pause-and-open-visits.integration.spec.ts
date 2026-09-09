@@ -278,6 +278,31 @@ describe("a paused consultation", () => {
     expect(open[0]?.patientName).not.toBe("");
   });
 
+  test("a consultation left open on another day is not a tab today (Q44)", async () => {
+    // Reproduced before it was fixed: the review database held three IN_CONSULTATION rows for one
+    // doctor spanning fifteen days, because **an open consultation that nobody completes stays open
+    // forever**. The seed only ever makes one per doctor per reference day; the accumulation is a
+    // property of the status, not of the fixture, and a real clinic will do the same.
+    const stale = await appointmentFor(clinic.doctorId);
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const start = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
+      await tx.appointment.update({
+        where: { id: stale },
+        data: { scheduledStart: start, scheduledEnd: new Date(start.getTime() + 30 * 60_000) },
+      });
+    });
+
+    const today = await appointmentFor(clinic.doctorId);
+
+    const open = (await (await call("GET", "/visits/open", doctorToken)).json()) as {
+      appointmentId: string;
+    }[];
+    const ids = open.map((visit) => visit.appointmentId);
+    expect(ids).toContain(today);
+    // Six days ago, still IN_CONSULTATION, and not a tab.
+    expect(ids).not.toContain(stale);
+  });
+
   test("reception has no open-visit list at all", async () => {
     // `visits.write` again: the list is about a doctor's own unfinished work, and reception has none.
     expect((await call("GET", "/visits/open", receptionToken)).status).toBe(403);

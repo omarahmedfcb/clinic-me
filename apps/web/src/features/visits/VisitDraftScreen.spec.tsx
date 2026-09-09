@@ -102,9 +102,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the autosave indicator", () => {
-  test("says unsaved while typing, then saved once the server confirms", async () => {
+  test("never says saved before the server confirms, and says it once it does", async () => {
+    // The save is **held open**, so "before the server has answered" is a state this test controls
+    // rather than a window it races. It used to assert "unsaved" immediately after typing, which
+    // holds only if nine keystrokes fit inside the 50ms debounce — and on a loaded parallel run
+    // they do not. That failed once in a full run on 2026-09-09 and passed alone; forcing the gap
+    // with `{ delay: 60 }` reproduced it on demand: `expected 'saved' to be 'unsaved'`.
+    //
+    // A save landing mid-typing is correct behaviour, so the timing was never the invariant. Q4's
+    // invariant is that nothing claims "saved" while the text has only reached this device.
+    let confirmSave = (): void => {};
+    const serverAnswered = new Promise<void>((resolve) => {
+      confirmSave = resolve;
+    });
     const authFetch = vi.fn(async (_path: string, init?: RequestInit) => {
       if (init?.method === "POST") return jsonResponse(DRAFT, 201);
+      await serverAnswered;
       return jsonResponse({ ...DRAFT, revision: 1, diagnosis: "sinusitis" });
     });
 
@@ -114,8 +127,15 @@ describe("the autosave indicator", () => {
     // Typed key by key, which is what the debounce actually sees. A single change event would not
     // exercise the timer being reset on every keystroke.
     await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "sinusitis");
-    expect(stateOf()).toBe("unsaved");
 
+    // Waited for, not sampled: the request is in flight and the server has not answered, which is
+    // the only moment where a wrong indicator would actually deceive anyone. Sampling straight
+    // after typing proved too weak to catch it — announcing "saved" at the *start* of the save
+    // passed, because the debounce had not fired yet when the assertion ran.
+    await waitFor(() => expect(stateOf()).toBe("saving"));
+    expect(stateOf()).not.toBe("saved");
+
+    confirmSave();
     await waitFor(() => expect(stateOf()).toBe("saved"));
   });
 

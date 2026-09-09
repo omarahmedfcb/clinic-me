@@ -23,6 +23,6 @@ export class OpenVisitsController {
       role: request.authClaims.role,
       membershipId: request.authClaims.membershipId,
     };
-    return listOpenVisits(caller);
+    return listOpenVisits(caller, new Date());
   }
 }

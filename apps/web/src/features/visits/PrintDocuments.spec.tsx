@@ -142,6 +142,41 @@ describe("the printed sheets", () => {
     }
   });
 
+  /**
+   * **The blank-print bug, as a structural assertion.**
+   *
+   * The stylesheet hides everything that is not a direct child of `body`. The sheet used to render
+   * inside `#root`, where React mounts, so the rule hid `#root` and the sheet inside it — and no
+   * `!important` on a descendant can survive a `display: none` ancestor. Every element the guard
+   * checked was present in the DOM, and the paper came out blank.
+   *
+   * So this asserts the two halves **agree**: the selector says "direct child of body", and the
+   * markup is one. Either half changing alone fails here rather than at a printer.
+   */
+  test("the print root is a direct child of body, which is what the stylesheet requires", async () => {
+    renderSheets();
+    await screen.findAllByText("عيادة النيل");
+
+    const root = document.getElementById("print-root");
+    expect(root).not.toBeNull();
+    // The selector's own shape, read out of the stylesheet rather than restated here.
+    expect(PRINT_STYLESHEET).toContain("body > *:not(#print-root)");
+    expect(root?.parentElement).toBe(document.body);
+    // And nothing between it and body that a `display: none` could hide it behind.
+    expect(root?.closest("#root")).toBeNull();
+  });
+
+  test("exactly one print root exists, so nothing prints twice", async () => {
+    // Two hosts would both satisfy the allow-list and print every sheet twice. The host is created
+    // in an effect and removed on unmount for this reason.
+    renderSheets();
+    await screen.findAllByText("عيادة النيل");
+    expect(document.querySelectorAll("#print-root")).toHaveLength(1);
+    cleanup();
+    expect(document.querySelectorAll("#print-root")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-testid=print-root]")).toHaveLength(0);
+  });
+
   test("the stylesheet hides the application by allow-list, not by naming panels", async () => {
     renderSheets();
     // A deny-list of panels to hide has to be updated whenever a panel is added, and what escapes
