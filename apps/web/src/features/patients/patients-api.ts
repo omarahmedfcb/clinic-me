@@ -333,6 +333,10 @@ export async function updatePatient(
 
 export interface NewCoverage {
   insurerName: string;
+  /** The registry row this policy names, when the clinic has one (Phase 5 PR 1). */
+  companyId?: string | null;
+  planName?: string | null;
+  isPrimary?: boolean;
   policyNumber: string;
   policyholderName: string;
   validFrom: string;
@@ -352,4 +356,14 @@ export async function addCoverage(
     body: JSON.stringify(coverage),
   });
   return response.ok;
+}
+
+/** The active companies reception may attach a policy to — names only, and active only. */
+export async function loadSelectableInsurers(
+  authFetch: AuthFetch,
+): Promise<{ id: string; name: string }[]> {
+  const response = await authFetch("/api/insurance-companies/selectable");
+  if (!response.ok) return [];
+  const body: unknown = await response.json();
+  return Array.isArray(body) ? (body as { id: string; name: string }[]) : [];
 }

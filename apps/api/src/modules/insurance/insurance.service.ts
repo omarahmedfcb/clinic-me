@@ -163,6 +163,10 @@ export async function getPatientCoverage(
 
 export interface RecordCoverageInput {
   insurerName: string;
+  /** The registry row this policy names, when the clinic has one (Phase 5 PR 1). */
+  companyId?: string | null;
+  planName?: string | null;
+  isPrimary?: boolean;
   policyNumber: string;
   policyholderName: string;
   validFrom: CalendarDay;
@@ -222,6 +226,24 @@ export async function recordCoverage(
       };
     }
 
+    // **A named company must belong to this clinic, and this lookup is what enforces it.** The
+    // foreign key is not tenant-scoped -- it accepts any companies row -- so without this a
+    // receptionist could attach another clinic's insurer by id. Read through the tenant extension,
+    // so another tenant's company is indistinguishable from a missing one: 404, never 403.
+    if (input.companyId != null) {
+      const company = await tx.insuranceCompany.findFirst({
+        where: { id: input.companyId },
+        select: { id: true },
+      });
+      if (company === null) {
+        return {
+          ok: false as const,
+          code: "NOT_FOUND" as const,
+          params: { resource: "insuranceCompany" } as const,
+        };
+      }
+    }
+
     const existing = await tx.insurancePolicy.findFirst({
       where: { insurerName: input.insurerName, policyNumber: input.policyNumber },
       select: { id: true, contactId: true },
@@ -235,6 +257,8 @@ export async function recordCoverage(
           id: policyId,
           contactId: patient.contactId,
           insurerName: input.insurerName,
+          companyId: input.companyId ?? null,
+          planName: input.planName ?? null,
           policyNumber: input.policyNumber,
           policyholderName: input.policyholderName,
           validFrom: new Date(`${input.validFrom}T00:00:00Z`),
@@ -264,6 +288,9 @@ export async function recordCoverage(
         patientId,
         policyId,
         relationshipToPolicyholder: input.relationshipToPolicyholder,
+        // Default false: the partial unique index allows one primary per patient, and silently
+        // promoting a second policy would demote the first without anyone asking for it.
+        isPrimary: input.isPrimary ?? false,
       }),
     });
 

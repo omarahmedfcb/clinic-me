@@ -1,12 +1,12 @@
 // Reception attaching a policy — Q42. `POST /patients/:id/insurance` has existed since Phase 3 Q18
 // and nothing in the client called it, so cover could be read and never recorded.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
-import { addCoverage } from "./patients-api.ts";
+import { addCoverage, loadSelectableInsurers } from "./patients-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -25,6 +25,10 @@ export function AddCoverageForm({
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [insurerName, setInsurerName] = useState("");
+  const [companyId, setCompanyId] = useState("");
+  const [planName, setPlanName] = useState("");
+  const [isPrimary, setIsPrimary] = useState(false);
+  const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
   const [policyNumber, setPolicyNumber] = useState("");
   const [policyholderName, setPolicyholderName] = useState("");
   const [validFrom, setValidFrom] = useState("");
@@ -32,6 +36,18 @@ export function AddCoverageForm({
   const [relationship, setRelationship] = useState<string>("SELF");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+
+  // Phase 5 PR 1: the registry reception picks from. A clinic that has not filled it still records
+  // cover by typing the insurer name, which is why the select does not replace the text field.
+  useEffect(() => {
+    let cancelled = false;
+    void loadSelectableInsurers(authFetch).then((value) => {
+      if (!cancelled) setCompanies(value);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authFetch]);
 
   const ready =
     insurerName.trim() !== "" &&
@@ -44,6 +60,9 @@ export function AddCoverageForm({
     setFailed(false);
     const ok = await addCoverage(authFetch, patientId, {
       insurerName,
+      companyId: companyId === "" ? null : companyId,
+      planName: planName.trim() === "" ? null : planName.trim(),
+      isPrimary,
       policyNumber,
       policyholderName,
       validFrom,
@@ -84,11 +103,41 @@ export function AddCoverageForm({
           {t("patients.insurance.addFailed")}
         </p>
       )}
+      {companies.length > 0 && (
+        <Select
+          label={t("patients.insurance.company")}
+          value={companyId}
+          placeholder={t("patients.insurance.companyNone")}
+          options={companies.map((company) => ({ value: company.id, label: company.name }))}
+          onChange={(event) => {
+            const id = event.target.value;
+            setCompanyId(id);
+            // The typed name follows the registry choice, so the policy row and the registry agree
+            // rather than carrying two spellings of one insurer.
+            const picked = companies.find((company) => company.id === id);
+            if (picked !== undefined) setInsurerName(picked.name);
+          }}
+        />
+      )}
       <TextInput
         label={t("patients.insurance.insurer")}
         value={insurerName}
         onChange={(event) => setInsurerName(event.target.value)}
       />
+      <TextInput
+        label={t("patients.insurance.plan")}
+        value={planName}
+        onChange={(event) => setPlanName(event.target.value)}
+      />
+      <label className="flex items-center gap-2 text-sm text-ink">
+        <input
+          type="checkbox"
+          data-testid="coverage-primary"
+          checked={isPrimary}
+          onChange={(event) => setIsPrimary(event.target.checked)}
+        />
+        {t("patients.insurance.primary")}
+      </label>
       <TextInput
         label={t("patients.insurance.policyNumber")}
         value={policyNumber}

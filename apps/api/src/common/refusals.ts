@@ -50,6 +50,8 @@ export interface RefusalParams {
   detected?: string;
   /** The revision a row now carries, so a client that lost a compare-and-set can refetch once. */
   revision?: number;
+  /** A name a uniqueness refusal is about -- the client quotes it back so the clash is obvious. */
+  name?: string;
   /** ISO weekday, for a schedule refusal that names a day. */
   weekday?: number;
   /**
@@ -70,6 +72,7 @@ export const RESOURCE_NAMES = [
   "coverage",
   "doctor",
   "exception",
+  "insuranceCompany",
   "membership",
   "patient",
   "policy",
@@ -147,6 +150,7 @@ export const REFUSAL_CODES = [
   "OVERLAPPING_TEMPLATE",
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",
+  "DUPLICATE_COMPANY",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

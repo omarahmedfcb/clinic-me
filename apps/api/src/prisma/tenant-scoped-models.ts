@@ -63,6 +63,8 @@ const TENANT_POLICY = {
   PatientAllergy: "scoped",
   PatientClinicalProfileEntry: "scoped",
   PatientRelation: "scoped",
+  // The clinic's own list of insurers -- one clinic's contracts are not another's.
+  InsuranceCompany: "scoped",
   InsurancePolicy: "scoped",
   PatientInsurance: "scoped",
   PatientTransfer: "scoped",
