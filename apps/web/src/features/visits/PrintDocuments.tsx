@@ -1,10 +1,8 @@
-// The three documents a visit produces, on the clinic's letterhead — Q9, Q29.
+// The documents a visit produces, on the clinic's letterhead — Q9, Q29, Q45, Q46.
 // Browser print by ruling: no PDF service, no new dependency, and "save as PDF" is the browser's.
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useLocale } from "../../i18n/locale-context.tsx";
-import type { TranslationKey } from "../../i18n/strings.ts";
 import {
   loadClinicIdentity,
   loadDoctorPrintIdentity,
@@ -14,6 +12,8 @@ import {
   type ClinicIdentity,
   type DoctorPrintIdentity,
 } from "./clinic-identity-api.ts";
+import { Letterhead, PatientBlock, PrintFooter, SignatureBlock, VisitBlock } from "./print-blocks.tsx";
+import { EN, printedDate, sickLeaveEnd } from "./print-english.ts";
 import { PRINT_STYLESHEET } from "./print-styles.ts";
 import type { InvestigationLine, PatientHeader, PrescriptionLine } from "./draft-api.ts";
 
@@ -29,6 +29,8 @@ export interface PrintableVisit {
   prescription: { notes: string | null; items: PrescriptionLine[] };
   investigations: { freeText: string | null; items: InvestigationLine[] };
   followUpDate: string | null;
+  /** Q46. Null days means no certificate, and that sheet is then not printed at all. */
+  sickLeave: { days: number | null; from: string | null; note: string | null };
 }
 
 interface Props {
@@ -69,9 +71,9 @@ function useBranding(authFetch: AuthFetch, doctorId: string): Branding {
         loadDoctorPrintIdentity(authFetch, doctorId),
       ]);
       const [logo, signature, stamp] = await Promise.all([
-        clinic?.hasLogo === true ? loadLogo(authFetch) : null,
-        doctor?.hasSignature === true ? loadSignature(authFetch, doctorId) : null,
-        doctor?.hasStamp === true ? loadStamp(authFetch, doctorId) : null,
+        clinic?.hasLogo === true ? loadLogo(authFetch) : Promise.resolve(null),
+        doctor?.hasSignature === true ? loadSignature(authFetch, doctorId) : Promise.resolve(null),
+        doctor?.hasStamp === true ? loadStamp(authFetch, doctorId) : Promise.resolve(null),
       ]);
       for (const url of [logo, signature, stamp]) if (url !== null) urls.push(url);
       if (cancelled) {
@@ -90,107 +92,63 @@ function useBranding(authFetch: AuthFetch, doctorId: string): Branding {
   return branding;
 }
 
-function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; logo: string | null }) {
-  const { t } = useLocale();
+/** The prescription as a table — Q45 names its seven columns. */
+function PrescriptionTable({ items }: { items: PrescriptionLine[] }) {
   return (
-    <header id="print-letterhead" className="print-letterhead flex items-start justify-between gap-4 border-b pb-3">
-      <div>
-        <p className="text-lg font-bold">{clinic?.name ?? t("print.clinicUnnamed")}</p>
-        {/* Q37: every line is omitted when its field is empty. A letterhead with "السجل التجاري: —"
-            on it is worse than one without the line, and a clinic that has none must be printable. */}
-        {clinic?.tagline != null && <p className="text-xs italic">{clinic.tagline}</p>}
-        <p className="text-xs">{clinic?.address ?? ""}</p>
-        <p className="text-xs" dir="ltr">
-          {[clinic?.phone, clinic?.secondaryPhone, clinic?.whatsappPhone]
-            .filter((value) => value != null)
-            .join(" · ")}
-        </p>
-        {clinic?.email != null && (
-          <p className="text-xs" dir="ltr">
-            {clinic.email}
-          </p>
-        )}
-        {clinic?.printedWorkingHours != null && <p className="text-xs">{clinic.printedWorkingHours}</p>}
-        <p className="text-xs">
-          {[
-            clinic?.taxRegistrationNumber == null
-              ? null
-              : t("print.taxNumber").replace("{value}", clinic.taxRegistrationNumber),
-            clinic?.commercialRegisterNumber == null
-              ? null
-              : t("print.commercialRegister").replace("{value}", clinic.commercialRegisterNumber),
-          ]
-            .filter((value) => value !== null)
-            .join(" · ")}
-        </p>
-      </div>
-      {logo !== null && <img src={logo} alt="" className="h-16 w-auto" />}
-    </header>
-  );
-}
-
-function SignatureBlock({
-  doctor,
-  signature,
-  stamp,
-}: {
-  doctor: DoctorPrintIdentity | null;
-  signature: string | null;
-  stamp: string | null;
-}) {
-  const { t } = useLocale();
-  return (
-    <footer id="print-signature" className="print-signature mt-6 flex items-end justify-between gap-6">
-      <div>
-        <p className="text-sm font-semibold">
-          {doctor?.printedName ?? doctor?.title ?? ""}
-        </p>
-        {doctor?.syndicateNumber != null && (
-          <p className="text-xs">
-            {t("print.syndicate").replace("{number}", doctor.syndicateNumber)}
-          </p>
-        )}
-      </div>
-      <div className="flex items-end gap-4">
-        {signature !== null && <img src={signature} alt="" className="h-12 w-auto" />}
-        {stamp !== null && <img src={stamp} alt="" className="h-16 w-auto" />}
-      </div>
-    </footer>
-  );
-}
-
-function PatientLine({ patient, visitDate }: { patient: PatientHeader; visitDate: string }) {
-  const { t } = useLocale();
-  return (
-    <p className="mt-3 text-sm">
-      {patient.fullNameAr}
-      {" · "}
-      <span dir="ltr">{patient.phoneE164}</span>
-      {" · "}
-      {t("print.date").replace("{date}", new Date(visitDate).toLocaleDateString())}
-    </p>
+    <table className="mt-3 w-full border-collapse text-sm">
+      <thead>
+        <tr className="border-y border-black text-start text-[10px] uppercase tracking-wide">
+          <th className="w-8 py-1 pe-2">{EN.no}</th>
+          <th className="py-1 pe-2">{EN.medication}</th>
+          <th className="py-1 pe-2">{EN.strength}</th>
+          <th className="py-1 pe-2">{EN.form}</th>
+          <th className="py-1 pe-2">{EN.dosage}</th>
+          <th className="py-1 pe-2">{EN.duration}</th>
+          <th className="py-1">{EN.quantity}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item, index) => (
+          <tr key={index} className="print-line border-b border-neutral-300 align-top">
+            <td className="py-1 pe-2">{index + 1}</td>
+            <td className="py-1 pe-2 font-semibold">{item.medicationName}</td>
+            <td className="py-1 pe-2">{item.strength ?? ""}</td>
+            <td className="py-1 pe-2">{item.form ?? ""}</td>
+            <td className="py-1 pe-2">
+              {[item.dose, item.frequency].filter((part) => part !== "").join(" · ")}
+              {item.instructions != null && item.instructions !== "" && (
+                <span className="block text-xs">{item.instructions}</span>
+              )}
+            </td>
+            <td className="py-1 pe-2">{item.duration}</td>
+            <td className="py-1">{item.quantity ?? ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
 /**
- * Three sheets, always rendered — Q29 names them: the prescription, the visit summary, and the
- * investigations request.
+ * The sheets, always rendered — Q29 names three and Q46 adds a fourth.
  *
  * A sheet with nothing to say still prints its letterhead and says so, rather than being dropped:
  * the doctor chooses what to hand over, and a document that silently disappears is one they discover
- * is missing at the counter.
+ * is missing at the counter. The sick-leave certificate is the exception, and deliberately: an
+ * unissued certificate is not an empty document, it is not a document.
  */
 export function PrintDocuments({ authFetch, visit }: Props) {
-  const { t } = useLocale();
   const branding = useBranding(authFetch, visit.doctorId);
 
-  const sheet = (title: TranslationKey, body: React.ReactNode) => (
-    <article className="print-sheet mb-8 bg-white p-6 text-black">
+  const sheet = (title: string, body: React.ReactNode) => (
+    <article className="print-sheet mb-8 bg-white p-6 text-black" dir="ltr" lang="en">
       <Letterhead clinic={branding.clinic} logo={branding.logo} />
-      <h1 className="mt-4 text-base font-bold">{t(title)}</h1>
-      <PatientLine patient={visit.patient} visitDate={visit.visitDate} />
+      <h2 className="mt-4 text-center text-base font-bold tracking-wide">{title}</h2>
+      <PatientBlock patient={visit.patient} />
+      <VisitBlock visitDate={visit.visitDate} doctor={branding.doctor} />
       {body}
       <SignatureBlock doctor={branding.doctor} signature={branding.signature} stamp={branding.stamp} />
+      <PrintFooter clinic={branding.clinic} />
     </article>
   );
 
@@ -210,6 +168,8 @@ export function PrintDocuments({ authFetch, visit }: Props) {
   const host = usePrintHost();
   if (host === null) return null;
 
+  const leave = visit.sickLeave;
+
   // Rendered *into* the host, which is itself `#print-root`. A wrapper div here would make the
   // sheet a grandchild of body, and `body > *:not(#print-root)` would hide the wrapper and the
   // sheet with it — the same bug one level down. Caught by the structural guard, not by review.
@@ -218,53 +178,56 @@ export function PrintDocuments({ authFetch, visit }: Props) {
       <style>{PRINT_STYLESHEET}</style>
 
       {sheet(
-        "print.prescription",
-        visit.prescription.items.length === 0 ? (
-          <p className="mt-3 text-sm">{t("print.nothingPrescribed")}</p>
-        ) : (
-          <ol className="mt-3 grid gap-2">
-            {visit.prescription.items.map((item, index) => (
-              <li key={index} className="print-line text-sm">
-                <span className="font-semibold">{item.medicationName}</span>
-                {" — "}
-                {[item.dose, item.frequency, item.duration].filter((part) => part !== "").join(" · ")}
-                {item.instructions != null && item.instructions !== "" && (
-                  <span className="block text-xs">{item.instructions}</span>
-                )}
-              </li>
-            ))}
-          </ol>
-        ),
+        EN.prescription,
+        <>
+          {visit.prescription.items.length === 0 ? (
+            <p className="mt-3 text-sm">{EN.nothingPrescribed}</p>
+          ) : (
+            <PrescriptionTable items={visit.prescription.items} />
+          )}
+          {visit.followUpDate !== null && (
+            <p className="mt-4 text-sm">
+              <span className="font-semibold">{`${EN.followUp}: `}</span>
+              {printedDate(visit.followUpDate)}
+            </p>
+          )}
+          {visit.prescription.notes != null && visit.prescription.notes !== "" && (
+            <p className="mt-2 whitespace-pre-wrap text-sm">
+              <span className="font-semibold">{`${EN.notes}: `}</span>
+              {visit.prescription.notes}
+            </p>
+          )}
+        </>,
       )}
 
       {sheet(
-        "print.report",
+        EN.report,
         <dl className="mt-3 grid gap-2 text-sm">
           {(
             [
-              ["print.complaint", visit.complaint],
-              ["print.diagnosis", visit.diagnosis],
-              ["print.plan", visit.treatmentPlan],
-            ] as [TranslationKey, string | null][]
+              [EN.complaint, visit.complaint],
+              [EN.diagnosis, visit.diagnosis],
+              [EN.plan, visit.treatmentPlan],
+            ] as [string, string | null][]
           ).map(([label, value]) => (
             <div key={label} className="print-line">
-              <dt className="text-xs font-semibold">{t(label)}</dt>
-              <dd className="whitespace-pre-wrap">{value ?? t("print.notRecorded")}</dd>
+              <dt className="text-[10px] uppercase tracking-wide text-neutral-600">{label}</dt>
+              <dd className="whitespace-pre-wrap">{value ?? EN.notRecorded}</dd>
             </div>
           ))}
           {visit.followUpDate !== null && (
             <div className="print-line">
-              <dt className="text-xs font-semibold">{t("print.followUp")}</dt>
-              <dd>{visit.followUpDate}</dd>
+              <dt className="text-[10px] uppercase tracking-wide text-neutral-600">{EN.followUp}</dt>
+              <dd>{printedDate(visit.followUpDate)}</dd>
             </div>
           )}
         </dl>,
       )}
 
       {sheet(
-        "print.investigations",
+        EN.investigations,
         visit.investigations.items.length === 0 && visit.investigations.freeText === null ? (
-          <p className="mt-3 text-sm">{t("print.nothingRequested")}</p>
+          <p className="mt-3 text-sm">{EN.nothingRequested}</p>
         ) : (
           <>
             <ol className="mt-3 grid gap-2">
@@ -281,6 +244,38 @@ export function PrintDocuments({ authFetch, visit }: Props) {
           </>
         ),
       )}
+
+      {leave.days !== null &&
+        leave.from !== null &&
+        sheet(
+          EN.sickLeave,
+          <>
+            <p className="mt-4 text-sm">{EN.sickLeaveSentence}</p>
+            <div className="mt-4 grid grid-cols-3 gap-x-6 border border-neutral-400 p-3 text-sm">
+              <div>
+                <span className="block text-[10px] uppercase tracking-wide text-neutral-600">
+                  {EN.sickLeaveDays}
+                </span>
+                <span>{leave.days}</span>
+              </div>
+              <div>
+                <span className="block text-[10px] uppercase tracking-wide text-neutral-600">
+                  {EN.sickLeaveFrom}
+                </span>
+                <span>{printedDate(leave.from)}</span>
+              </div>
+              <div>
+                <span className="block text-[10px] uppercase tracking-wide text-neutral-600">
+                  {EN.sickLeaveTo}
+                </span>
+                <span>{sickLeaveEnd(leave.from, leave.days)}</span>
+              </div>
+            </div>
+            {leave.note != null && leave.note !== "" && (
+              <p className="mt-3 whitespace-pre-wrap text-sm">{leave.note}</p>
+            )}
+          </>,
+        )}
     </>,
     host,
   );

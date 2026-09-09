@@ -23,6 +23,10 @@ export type OrdersResult<T> = { ok: true; value: T } | { ok: false; refusal: Ord
 
 export interface PrescriptionLine {
   medicationName: string;
+  /** Q45: strength and form identify the product; quantity is what the pharmacist dispenses. */
+  strength: string | null;
+  form: string | null;
+  quantity: string | null;
   dose: string;
   frequency: string;
   duration: string;
@@ -47,7 +51,12 @@ export interface VisitInvestigations {
 }
 
 /** Access for a visit's orders: the doctor, and the patient with them now or under a grant. */
-async function reach(
+/**
+ * The access rules every order on a visit shares: a doctor, reachable patient, and a draft when
+ * the caller intends to write. Exported for `sick-leave.ts`, which is the same kind of thing --
+ * duplicating these rules would be a second copy of Q6 and Q18 to keep in step.
+ */
+export async function reachVisitForOrders(
   tx: TransactionClient,
   caller: CallerContext,
   appointmentId: string,
@@ -98,6 +107,9 @@ async function readPrescription(
       items: {
         select: {
           medicationName: true,
+          strength: true,
+          form: true,
+          quantity: true,
           dose: true,
           frequency: true,
           duration: true,
@@ -122,7 +134,7 @@ export async function getPrescription(
   now: Date,
 ): Promise<OrdersResult<VisitPrescription>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const reached = await reach(tx, caller, appointmentId, visitId, now, false);
+    const reached = await reachVisitForOrders(tx, caller, appointmentId, visitId, now, false);
     if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
     return { ok: true as const, value: await readPrescription(tx, visitId) };
   });
@@ -143,7 +155,7 @@ export async function savePrescription(
   now: Date,
 ): Promise<OrdersResult<VisitPrescription>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const reached = await reach(tx, caller, appointmentId, visitId, now, true);
+    const reached = await reachVisitForOrders(tx, caller, appointmentId, visitId, now, true);
     if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
 
     const visit = await tx.visit.findFirst({
@@ -184,6 +196,9 @@ export async function savePrescription(
           id: uuidv7(),
           prescriptionId,
           medicationName: item.medicationName,
+          strength: item.strength ?? null,
+          form: item.form ?? null,
+          quantity: item.quantity ?? null,
           dose: item.dose,
           frequency: item.frequency,
           duration: item.duration,
@@ -211,7 +226,7 @@ export async function recordPrescriptionPrinted(
   now: Date,
 ): Promise<OrdersResult<VisitPrescription>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const reached = await reach(tx, caller, appointmentId, visitId, now, false);
+    const reached = await reachVisitForOrders(tx, caller, appointmentId, visitId, now, false);
     if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
 
     const updated = await tx.prescription.updateMany({
@@ -252,7 +267,7 @@ export async function getInvestigations(
   now: Date,
 ): Promise<OrdersResult<VisitInvestigations>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const reached = await reach(tx, caller, appointmentId, visitId, now, false);
+    const reached = await reachVisitForOrders(tx, caller, appointmentId, visitId, now, false);
     if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
     return { ok: true as const, value: await readInvestigations(tx, caller, visitId) };
   });
@@ -266,7 +281,7 @@ export async function saveInvestigations(
   now: Date,
 ): Promise<OrdersResult<VisitInvestigations>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const reached = await reach(tx, caller, appointmentId, visitId, now, true);
+    const reached = await reachVisitForOrders(tx, caller, appointmentId, visitId, now, true);
     if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
 
     await tx.visit.updateMany({

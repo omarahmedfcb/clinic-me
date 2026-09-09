@@ -30,6 +30,7 @@ export function MyDetailsPage({
   const { t } = useLocale();
   const [doctor, setDoctor] = useState<Doctor | null>(null);
   const [printedName, setPrintedName] = useState("");
+  const [printedNameEn, setPrintedNameEn] = useState("");
   const [title, setTitle] = useState("");
   const [syndicateNumber, setSyndicateNumber] = useState("");
   const [saving, setSaving] = useState(false);
@@ -49,6 +50,7 @@ export function MyDetailsPage({
     if (mine === undefined) return;
     setDoctor(mine);
     setPrintedName(mine.printedName ?? "");
+    setPrintedNameEn(mine.printedNameEn ?? "");
     setTitle(mine.title);
     setSyndicateNumber(mine.syndicateNumber ?? "");
   }, [authFetch, membershipId]);
@@ -62,6 +64,7 @@ export function MyDetailsPage({
     setSaving(true);
     const value = await saveDoctorPrintIdentity(authFetch, doctor.id, {
       printedName: printedName.trim() === "" ? null : printedName,
+      printedNameEn: printedNameEn.trim() === "" ? null : printedNameEn,
       title,
       syndicateNumber: syndicateNumber.trim() === "" ? null : syndicateNumber,
     });
@@ -94,6 +97,15 @@ export function MyDetailsPage({
             value={printedName}
             onChange={(event) => {
               setPrintedName(event.target.value);
+              setSaved(false);
+            }}
+          />
+          <TextInput
+            label={t("settings.doctor.printedNameEn")}
+            hint={t("doctors.field.printedNameEnHint")}
+            value={printedNameEn}
+            onChange={(event) => {
+              setPrintedNameEn(event.target.value);
               setSaved(false);
             }}
           />

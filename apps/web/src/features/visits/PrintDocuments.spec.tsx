@@ -20,6 +20,7 @@ const VISIT: PrintableVisit = {
     patientId: "patient-1",
     fullNameAr: "مريم حسن",
     fullNameEn: null,
+    nameSearchLatin: "maryam hassan",
     dateOfBirth: "1990-04-02",
     gender: "FEMALE",
     phoneE164: "+201000000000",
@@ -38,8 +39,11 @@ const VISIT: PrintableVisit = {
     notes: null,
     items: [
       {
-        medicationName: "أموكسيسيلين",
-        dose: "500mg",
+        medicationName: "Amoxicillin",
+        strength: "500 mg",
+        form: "F.C. tablet",
+        quantity: "21",
+        dose: "1 tab",
         frequency: "3x",
         duration: "7 days",
         instructions: "بعد الأكل",
@@ -48,6 +52,7 @@ const VISIT: PrintableVisit = {
   },
   investigations: { freeText: "صائم من 12 ساعة", items: [{ name: "صورة دم كاملة", notes: null }] },
   followUpDate: "2026-09-23",
+  sickLeave: { days: null, from: null, note: null },
 };
 
 const IDENTITY = {
@@ -105,23 +110,25 @@ describe("the printed sheets", () => {
     }
   });
 
-  test("a prescription line carries the drug, the dose, the frequency and the duration", async () => {
+  test("a prescription row carries every column Q45 names", async () => {
     renderSheets();
-    const line = await screen.findByText("أموكسيسيلين");
+    const line = await screen.findByText("Amoxicillin");
     const row = line.closest(".print-line");
     expect(row).not.toBeNull();
-    // A dose that reached the paper without its frequency is a dispensing error, not a layout nit.
-    expect(row?.textContent).toContain("500mg");
-    expect(row?.textContent).toContain("3x");
-    expect(row?.textContent).toContain("7 days");
-    expect(row?.textContent).toContain("بعد الأكل");
+    // A dose that reached the paper without its frequency is a dispensing error, not a layout nit,
+    // and strength and quantity are what the pharmacist reads to dispense the right box.
+    for (const cell of ["500 mg", "F.C. tablet", "1 tab", "3x", "7 days", "21", "بعد الأكل"]) {
+      expect({ cell, present: row?.textContent?.includes(cell) }).toEqual({ cell, present: true });
+    }
   });
 
   test("the patient, the clinic and the doctor are named on the sheet", async () => {
     renderSheets();
     await screen.findAllByText("عيادة النيل");
     const root = screen.getByTestId("print-root");
-    expect(root.textContent).toContain("مريم حسن");
+    // Q45: the patient has no English name, so the sheet prints the transliteration search already
+    // maintains -- upper-cased, because it is a search key rather than a display name.
+    expect(root.textContent).toContain("MARYAM HASSAN");
     expect(root.textContent).toContain("+201000000000");
     expect(root.textContent).toContain("د. سارة منصور");
     expect(root.textContent).toContain("12345");
@@ -257,7 +264,7 @@ describe("the printed sheets", () => {
 
     // Dropped sheets are discovered missing at the counter. An empty one says what happened.
     expect(document.querySelectorAll(".print-sheet")).toHaveLength(3);
-    expect(screen.getByText("لم تُوصف أدوية في هذه الزيارة")).toBeTruthy();
-    expect(screen.getByText("لم تُطلب فحوصات في هذه الزيارة")).toBeTruthy();
+    expect(screen.getByText("No medication prescribed.")).toBeTruthy();
+    expect(screen.getByText("No investigations requested.")).toBeTruthy();
   });
 });

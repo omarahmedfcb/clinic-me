@@ -39,6 +39,14 @@ export class SaveClinicIdentityDto {
 
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(200)
   tagline?: string | null;
+
+  // Q45: printed documents are English whatever the interface language is. Nullable, because a
+  // clinic that has not filled these still prints -- the sheet falls back to the Arabic value.
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(200)
+  nameEn?: string | null;
+
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(500)
+  addressEn?: string | null;
 }
 
 /** The doctor's printed identity. `null` clears a field; omitting it leaves the stored value. */
@@ -57,4 +65,8 @@ export class SaveDoctorPrintFieldsDto {
   @IsString()
   @MaxLength(60)
   syndicateNumber?: string | null;
+
+  /** Q45: what the English sheet prints under the signature. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(120)
+  printedNameEn?: string | null;
 }

@@ -334,6 +334,10 @@ model Tenant {
   secondaryPhone           String?      @map("secondary_phone")
   /// The rest of the letterhead (PHASE-4.md Q37). All nullable: a clinic with no commercial register
   /// must be able to say so by leaving it empty, and the sheet prints what is filled.
+  /// Q45: the letterhead prints English. Nullable — a clinic that has not filled these still
+  /// prints, falling back to the Arabic name and address rather than refusing the sheet.
+  nameEn                   String?      @map("name_en")
+  addressEn                String?      @map("address_en")
   taxRegistrationNumber    String?      @map("tax_registration_number")
   commercialRegisterNumber String?      @map("commercial_register_number")
   email                    String?
@@ -505,6 +509,8 @@ model Doctor {
   roomNumber          String?   @map("room_number")
   /// The print fields Q28 pulled forward from Phase 5. Storage keys, never URLs — see `Tenant`.
   printedName         String?   @map("printed_name")
+  /// Q45: what the English sheet prints under the signature.
+  printedNameEn       String?   @map("printed_name_en")
   syndicateNumber     String?   @map("syndicate_number")
   signatureStorageKey String?   @map("signature_storage_key")
   stampStorageKey     String?   @map("stamp_storage_key")
@@ -881,33 +887,38 @@ model AppointmentEvent {
 // ============================================================================
 
 model Visit {
-  id                   String      @id @db.Uuid
-  tenantId             String      @map("tenant_id") @db.Uuid
-  patientId            String      @map("patient_id") @db.Uuid
-  doctorId             String      @map("doctor_id") @db.Uuid
-  appointmentId        String      @map("appointment_id") @db.Uuid
-  complaint            String?
-  medicalHistory       String?     @map("medical_history")
-  examination          String?
-  diagnosis            String?
-  treatmentPlan        String?     @map("treatment_plan")
-  doctorNotes          String?     @map("doctor_notes")
+  id                    String      @id @db.Uuid
+  tenantId              String      @map("tenant_id") @db.Uuid
+  patientId             String      @map("patient_id") @db.Uuid
+  doctorId              String      @map("doctor_id") @db.Uuid
+  appointmentId         String      @map("appointment_id") @db.Uuid
+  complaint             String?
+  medicalHistory        String?     @map("medical_history")
+  examination           String?
+  diagnosis             String?
+  treatmentPlan         String?     @map("treatment_plan")
+  doctorNotes           String?     @map("doctor_notes")
   /// Investigations requested, as a sentence. The structured lines are `visit_investigations`;
   /// a request is often both, which is what Q24 rules.
-  investigations       String?
-  followUpDate         DateTime?   @map("follow_up_date") @db.Date
-  followUpIntervalDays Int?        @map("follow_up_interval_days")
-  status               VisitStatus
+  investigations        String?
+  followUpDate          DateTime?   @map("follow_up_date") @db.Date
+  followUpIntervalDays  Int?        @map("follow_up_interval_days")
+  status                VisitStatus
   /// Compare-and-set counter for concurrent edits (`PHASE-4.md` Q7). Incremented by the visit
   /// write path; a save carrying a stale value is refused rather than overwriting. Never a
   /// timestamp: two saves in one millisecond are indistinguishable by `updated_at`, and a clock
   /// can move backwards.
-  revision             Int         @default(0)
-  completedAt          DateTime?   @map("completed_at") @db.Timestamptz(6)
-  vitals               Json?
-  createdBy            String      @map("created_by") @db.Uuid
-  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  revision              Int         @default(0)
+  completedAt           DateTime?   @map("completed_at") @db.Timestamptz(6)
+  vitals                Json?
+  /// Q46. Constrained in SQL: days positive, days and start present together, note only with leave.
+  sickLeaveDays         Int?        @map("sick_leave_days")
+  sickLeaveFrom         DateTime?   @map("sick_leave_from") @db.Date
+  sickLeaveNote         String?     @map("sick_leave_note")
+  sickLeavePrintedCount Int         @default(0) @map("sick_leave_printed_count")
+  createdBy             String      @map("created_by") @db.Uuid
+  createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant                Tenant                 @relation(fields: [tenantId], references: [id])
   patient               Patient                @relation(fields: [patientId], references: [id])
@@ -987,6 +998,11 @@ model PrescriptionItem {
   tenantId       String   @map("tenant_id") @db.Uuid
   prescriptionId String   @map("prescription_id") @db.Uuid
   medicationName String   @map("medication_name")
+  /// Q45 split the line as an Egyptian prescription is written: strength and form identify the
+  /// product, dose and frequency are the instructions, quantity is what the pharmacist dispenses.
+  strength       String?
+  form           String?
+  quantity       String?
   dose           String
   frequency      String
   duration       String

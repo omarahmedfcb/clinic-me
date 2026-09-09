@@ -39,6 +39,8 @@ export interface Doctor {
   roomNumber: string | null;
   /** What a printed sheet says about this doctor — Q28's fields, on the doctor's record since Q38. */
   printedName: string | null;
+  /** Q45: what the English sheet prints under the signature. */
+  printedNameEn: string | null;
   syndicateNumber: string | null;
   hasSignature: boolean;
   hasStamp: boolean;
@@ -133,6 +135,7 @@ export async function updateDoctor(
     licenseExpiry?: string | null;
     roomNumber?: string | null;
     printedName?: string | null;
+    printedNameEn?: string | null;
     syndicateNumber?: string | null;
   },
 ): Promise<WriteResult> {

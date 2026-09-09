@@ -34,6 +34,7 @@ import {
   MedicationQueryDto,
   SaveInvestigationsDto,
   SavePrescriptionDto,
+  SaveSickLeaveDto,
 } from "./visit-orders.dto.ts";
 import {
   getInvestigations,
@@ -43,6 +44,7 @@ import {
   savePrescription,
   suggestMedications,
 } from "./visit-orders.ts";
+import { getSickLeave, recordSickLeavePrinted, saveSickLeave } from "./sick-leave.ts";
 import { AddProcedureDto, AmendVisitDto, CompleteVisitDto } from "./visit-completion.dto.ts";
 import { amendVisit, completeVisit, type CompletionRefusal } from "./visit-completion.ts";
 import { addProcedure, getProcedures, removeProcedure } from "./visit-procedures.ts";
@@ -329,7 +331,18 @@ export class ClinicalController {
       this.caller(request),
       appointmentId,
       visitId,
-      { notes: body.notes ?? null, items: body.items.map((item) => ({ ...item, instructions: item.instructions ?? null })) },
+      {
+        notes: body.notes ?? null,
+        // Absent and empty are the same thing on a prescription line: the DTO's optional fields
+        // become explicit nulls here, so the service never has to ask which kind of missing it is.
+        items: body.items.map((item) => ({
+          ...item,
+          strength: item.strength ?? null,
+          form: item.form ?? null,
+          quantity: item.quantity ?? null,
+          instructions: item.instructions ?? null,
+        })),
+      },
       new Date(),
     );
     if (result.ok) return result.value;
@@ -348,6 +361,59 @@ export class ClinicalController {
     @Param("visitId", ParseUUIDPipe) visitId: string,
   ) {
     const result = await recordPrescriptionPrinted(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /**
+   * Sick leave — Q46. `visits.readContent` to read and `visits.write` to record, which is where it
+   * belongs: the certificate is a fact about the visit, not a prescription.
+   */
+  @Get("visit/:visitId/sick-leave")
+  @RequirePermission("visits.readContent")
+  async sickLeave(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+  ) {
+    const result = await getSickLeave(this.caller(request), appointmentId, visitId, new Date());
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  @Put("visit/:visitId/sick-leave")
+  @RequirePermission("visits.write")
+  async saveSickLeaveRoute(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: SaveSickLeaveDto,
+  ) {
+    const result = await saveSickLeave(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      { days: body.days, from: body.from, note: body.note ?? null },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  /** Like the prescription's count: a finished visit still prints, so no draft is required. */
+  @Post("visit/:visitId/sick-leave/printed")
+  @RequirePermission("visits.write")
+  async recordSickLeavePrintedRoute(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+  ) {
+    const result = await recordSickLeavePrinted(
       this.caller(request),
       appointmentId,
       visitId,

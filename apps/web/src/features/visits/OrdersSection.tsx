@@ -26,6 +26,9 @@ interface Props {
 const EMPTY_INVESTIGATION: InvestigationLine = { name: "", notes: null };
 const EMPTY_MEDICATION: PrescriptionLine = {
   medicationName: "",
+  strength: null,
+  form: null,
+  quantity: null,
   dose: "",
   frequency: "",
   duration: "",
@@ -157,7 +160,7 @@ export function PrescriptionSection({ authFetch, appointmentId, visitId }: Props
       {items.length === 0 && <p className="text-xs text-ink-subtle">{t("prescription.empty")}</p>}
 
       {items.map((item, index) => (
-        <div key={index} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end">
+        <div key={index} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr_auto] sm:items-end">
           <TextInput
             label={t("prescription.medication")}
             list="medication-suggestions"
@@ -166,6 +169,18 @@ export function PrescriptionSection({ authFetch, appointmentId, visitId }: Props
               setLine(index, { medicationName: event.target.value });
               void suggestMedications(authFetch, appointmentId, event.target.value).then(setSuggestions);
             }}
+          />
+          {/* Q45: strength and form identify the product, quantity is what the pharmacist
+              dispenses. Null rather than "" when blank, so an untouched field stays absent. */}
+          <TextInput
+            label={t("prescription.strength")}
+            value={item.strength ?? ""}
+            onChange={(event) => setLine(index, { strength: event.target.value === "" ? null : event.target.value })}
+          />
+          <TextInput
+            label={t("prescription.form")}
+            value={item.form ?? ""}
+            onChange={(event) => setLine(index, { form: event.target.value === "" ? null : event.target.value })}
           />
           <TextInput
             label={t("prescription.dose")}
@@ -181,6 +196,11 @@ export function PrescriptionSection({ authFetch, appointmentId, visitId }: Props
             label={t("prescription.duration")}
             value={item.duration}
             onChange={(event) => setLine(index, { duration: event.target.value })}
+          />
+          <TextInput
+            label={t("prescription.quantity")}
+            value={item.quantity ?? ""}
+            onChange={(event) => setLine(index, { quantity: event.target.value === "" ? null : event.target.value })}
           />
           <Button size="sm" variant="ghost" onClick={() => setItems(items.filter((_, at) => at !== index))}>
             {t("prescription.remove")}

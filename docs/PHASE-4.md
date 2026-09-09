@@ -1050,6 +1050,50 @@ requirement. The cost is a new dependency, browser binaries in CI, and a third r
 Vitest — which is why this is a proposal and not a commit. It would pay for itself beyond printing,
 being also the only way this project could assert that an RTL layout renders correctly.
 
+
+**Q45. Printed documents are English, whatever language the interface is in.** A patient carries a
+prescription to a pharmacy that reads Latin trade names, to an employer, and sometimes abroad; the
+screen's language is the reader's preference and the paper's is not. *So the sheets do not go
+through `t()` at all — a translated label would make the paper follow the screen, and the bug would
+be invisible to anyone working in English.* The layout is a clinical form: a large letterhead (logo,
+clinic name, tagline, address, phones, email), a patient block (name, date of birth, age, sex, file
+number, phone), a visit block (date, time, doctor, licence number), the prescription as a table (#,
+medication, strength, form, dosage & instructions, duration, quantity), follow-up, notes, signature
+and stamp, footer. `SCHEMA-DECISIONS.md` D45. *Guard: the interface catalogue is Arabic and the same
+words are English on the sheet, with the Arabic ones absent.*
+
+**Q45a. New fields: clinic name and address in English, and the doctor's printed name in English.**
+All three nullable, and the sheet falls back to the Arabic value rather than refusing to print — a
+settings box cannot become a precondition for handing a patient a prescription.
+
+**Q45b. A patient with no English name prints the transliteration.** `name_search_latin`, which the
+patient search already maintains (D19) — not a second transliterator, so the sheet and the search
+agree on how a name is spelled in Latin. **Shown to the doctor before the dialog opens**, because a
+transliteration is a guess and the doctor is the only person who can catch a wrong one.
+
+**Q45c. Dates on paper are written out, not left to `Intl`.** *Found while building this:
+`toLocaleDateString("en-GB", { month: "short" })` returns "Sept" on Node's ICU and "Sep" in some
+browsers, so the same visit would print differently depending on where the page ran.* One string,
+decided in `print-english.ts`.
+
+**Q46. Sick leave is recorded on the visit and printed as its own page.** Days, a start date and an
+optional note, in the same print job as the prescription, in English, on the letterhead, with the
+signature and stamp; the print count is kept like the prescription's. *The three fields move
+together — the database refuses a half-written certificate — and an unissued one is not printed at
+all, which is the one place a sheet is dropped rather than printed empty: an empty prescription is a
+statement that nothing was prescribed, while an empty sick note is not a document.* D46.
+
+**Q47. A medication reference, global rather than tenant-scoped — inspection first, and the
+inspection is reported below.** Trade name EN, trade name AR, composition, manufacturer, class,
+route; no prices; case-folded exact matching stays; free text remains allowed and is flagged "not in
+the reference" on the screen and on the stored line. **Nothing is built until the founder confirms**,
+and three findings from the inspection are for him rather than for the code:
+its licence is a README badge with **no LICENSE file** and GitHub detects none; the only provenance
+in the repository is a commit message reading *"Refresh prices from Drug Eye"*, which is a
+commercial product rather than the EDA register; and the reference's trade names embed strength,
+form and pack size in one string (`LEXOPAM 1.5MG 30 TAB.`), so autocompleting on them does not yield
+the clean trade name Q45's new `strength` and `form` columns expect.
+
 ---
 ## 5. Schema changes
 

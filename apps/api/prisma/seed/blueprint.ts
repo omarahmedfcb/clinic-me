@@ -85,6 +85,8 @@ export interface StaffBlueprint {
     specialty: string;
     licenseNumber: string;
     title: string;
+    /** Q45: what the English sheet prints under the signature. */
+    printedNameEn: string;
     /** Local wall-clock working hours, applied on every working weekday. */
     shift: { startHour: number; startMinute: number; endHour: number; endMinute: number };
     break: { startHour: number; startMinute: number; endHour: number; endMinute: number; label: string };
@@ -103,8 +105,11 @@ export interface ServiceBlueprint {
 export interface ClinicBlueprint {
   slug: string;
   name: string;
+  /** Q45: printed documents are English, and the letterhead uses these. */
+  nameEn: string;
   phone: string;
   address: string;
+  addressEn: string;
   timezone: string;
   locale: LocaleCode;
   currency: string;
@@ -148,8 +153,10 @@ const SHARED_DOCTOR_PHONE = "+201001234567";
 const NILE_FAMILY: ClinicBlueprint = {
   slug: "nile-family-clinic",
   name: "عيادة النيل لطب الأسرة",
+  nameEn: "Nile Family Medicine Clinic",
   phone: "+20223456789",
   address: "١٢ شارع النصر، المعادي، القاهرة",
+  addressEn: "12 El-Nasr St, Maadi, Cairo",
   timezone: "Africa/Cairo",
   locale: "ar",
   currency: "EGP",
@@ -204,6 +211,7 @@ const NILE_FAMILY: ClinicBlueprint = {
         specialty: "طب الأسرة",
         licenseNumber: "EG-FM-10482",
         title: "استشاري",
+        printedNameEn: "Dr Hisham Mahmoud El-Deeb",
         shift: { startHour: 9, startMinute: 0, endHour: 14, endMinute: 0 },
         break: { startHour: 11, startMinute: 30, endHour: 12, endMinute: 0, label: "استراحة" },
       },
@@ -217,6 +225,7 @@ const NILE_FAMILY: ClinicBlueprint = {
       doctor: {
         specialty: "طب الأطفال",
         licenseNumber: "EG-PD-20117",
+        printedNameEn: "Dr Nour Adel Shafik",
         title: "أخصائي",
         shift: { startHour: 16, startMinute: 0, endHour: 20, endMinute: 0 },
         break: { startHour: 18, startMinute: 0, endHour: 18, endMinute: 30, label: "استراحة" },
@@ -288,8 +297,10 @@ const NILE_FAMILY: ClinicBlueprint = {
 const SHIFA_DERM: ClinicBlueprint = {
   slug: "shifa-derm-center",
   name: "مركز الشفاء للجلدية والتجميل",
+  nameEn: "Al-Shifa Dermatology & Aesthetics Centre",
   phone: "+20342345678",
   address: "٤٥ شارع فوزي معاذ، سموحة، الإسكندرية",
+  addressEn: "45 Fawzy Moaz St, Smouha, Alexandria",
   timezone: "Africa/Cairo",
   locale: "ar",
   currency: "EGP",
@@ -319,6 +330,7 @@ const SHIFA_DERM: ClinicBlueprint = {
       doctor: {
         specialty: "الأمراض الجلدية",
         licenseNumber: "EG-DM-30455",
+        printedNameEn: "Dr Dina Karim El-Kady",
         title: "أخصائي",
         shift: { startHour: 10, startMinute: 0, endHour: 15, endMinute: 0 },
         break: { startHour: 12, startMinute: 30, endHour: 13, endMinute: 0, label: "استراحة" },

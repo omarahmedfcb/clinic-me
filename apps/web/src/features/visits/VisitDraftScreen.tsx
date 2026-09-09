@@ -21,6 +21,8 @@ import { PatientHeader } from "./PatientHeader.tsx";
 import { InvestigationsSection, PrescriptionSection } from "./OrdersSection.tsx";
 import { ProceduresSection } from "./ProceduresSection.tsx";
 import { AttachmentsSection } from "./AttachmentsSection.tsx";
+import { SickLeaveSection } from "./SickLeaveSection.tsx";
+import { NO_SICK_LEAVE, type SickLeave } from "./sick-leave-api.ts";
 import { EndVisitSection } from "./EndVisitSection.tsx";
 import { PrintSection } from "./PrintSection.tsx";
 import type { Vitals } from "../../domain/vitals.ts";
@@ -75,6 +77,8 @@ export function VisitDraftScreen({
   const [vitals, setVitals] = useState<Vitals>({});
   const [completed, setCompleted] = useState(false);
   const [followUpDate, setFollowUpDate] = useState<string | null>(null);
+  // Lifted so the print sheets carry the certificate without fetching it a second time (Q46).
+  const [sickLeave, setSickLeave] = useState<SickLeave>(NO_SICK_LEAVE);
 
   /**
    * The saver, not a timer of our own. It lives in `draft-autosave.ts` and outlives this component,
@@ -231,6 +235,13 @@ export function VisitDraftScreen({
           visitId={draft.id}
           currency={currency}
         />
+        {/* Q46: recorded on the visit, printed as its own page in the prescription's print job. */}
+        <SickLeaveSection
+          authFetch={authFetch}
+          appointmentId={appointmentId}
+          visitId={draft.id}
+          onChange={setSickLeave}
+        />
         {/* PR 9, pulled forward: the backend has existed since Q10 with nothing calling it. */}
         <AttachmentsSection authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} />
       </div>
@@ -260,6 +271,7 @@ export function VisitDraftScreen({
         doctorId={draft.doctorId}
         text={text}
         followUpDate={followUpDate}
+        sickLeave={sickLeave}
       />
     </main>
   );

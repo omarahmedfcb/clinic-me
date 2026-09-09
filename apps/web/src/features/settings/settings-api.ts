@@ -15,12 +15,16 @@ export interface ClinicIdentity {
   whatsappPhone: string | null;
   printedWorkingHours: string | null;
   tagline: string | null;
+  /** Q45: the English letterhead, which is what printed documents actually use. */
+  nameEn: string | null;
+  addressEn: string | null;
   hasLogo: boolean;
 }
 
 export interface DoctorPrintIdentity {
   doctorId: string;
   printedName: string | null;
+  printedNameEn: string | null;
   title: string;
   syndicateNumber: string | null;
   licenseNumber: string;
@@ -56,7 +60,12 @@ export async function loadDoctorPrintIdentity(
 export async function saveDoctorPrintIdentity(
   authFetch: AuthFetch,
   doctorId: string,
-  patch: { printedName?: string | null; title?: string; syndicateNumber?: string | null },
+  patch: {
+    printedName?: string | null;
+    printedNameEn?: string | null;
+    title?: string;
+    syndicateNumber?: string | null;
+  },
 ): Promise<DoctorPrintIdentity | null> {
   const response = await authFetch(`/api/clinic-identity/doctors/${doctorId}`, {
     method: "PUT",
