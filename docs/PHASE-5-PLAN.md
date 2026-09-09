@@ -10,8 +10,8 @@ these pull requests, deliberately — a tick is the one thing here that would go
 
 **The rulings are not reopened.** `PHASE-5-DESIGN.md` §7 carries seven decisions, all ruled by the
 founder on 2026-09-03. This document decides only the order they are built in and what proves each
-one done. Where this plan disagrees with the design it says so out loud and leaves the decision to
-the founder; there is one such place, in §2.
+one done. Where this plan disagreed with the design it said so out loud and left the decision to the
+founder; there was one such place, §2, and he ruled it on 2026-09-09.
 
 ---
 
@@ -31,8 +31,8 @@ against any document.
 
 **First: Phase 4 built B.** `PHASE-5-DESIGN.md` §6.1 argued that procedures must *not* be built in
 Phase 4, because "procedures are written into a table that nothing reads" — and Phase 4 built them
-anyway, in PR 4. That argument was not wrong; it was overtaken. The consequence is concrete and it is
-the first thing this phase must settle, in §2.
+anyway, in PR 4. That argument was not wrong; it was overtaken. The consequence is concrete and §2
+records how it was settled.
 
 **Second: `payments` is simultaneously an invoice and a receipt.** It carries `service_price_minor`
 and `discount_amount_minor` beside `method`, `paid_at` and `collected_by_user_id`. One such row
@@ -41,13 +41,13 @@ it is the largest change in this phase and everything downstream waits on it.
 
 ---
 
-## 2. The one place this plan does not simply execute the design
+## 2. The overlap between procedures and charge lines — RULED 2026-09-09
 
 **`visit_procedures` already exists, and `visit_charge_lines` is specified to hold the same
 information.** The design wrote both because it assumed neither existed yet. Now one does, carrying
 live seeded data, a partial unique index and a Phase 4 D-entry.
 
-Three ways forward, and **this is the founder's call, not mine:**
+Three ways forward were put to the founder:
 
 1. **Charge lines are derived from procedures at completion** — `visit_procedures` stays the doctor's
    record of what was done; completion snapshots each row into `visit_charge_lines` with its name and
@@ -59,9 +59,10 @@ Three ways forward, and **this is the founder's call, not mine:**
    record and the clinic's billing record are one row, which is the mistake `payments` is currently
    an example of.
 
-**This plan is written assuming (1)**, because it is the only one of the three that is reversible and
-because it matches how this project already snapshots money. If the founder rules otherwise, PR 2 and
-PR 3 change shape and nothing after them does.
+**The founder ruled option (1) on 2026-09-09**, which is what PR 4 now builds: `visit_procedures`
+stays the doctor's record and completion snapshots each row into `visit_charge_lines`. Options 2 and
+3 are closed. They are left written down because the next session to propose merging the two tables
+will need to know the question was asked and answered.
 
 ---
 
@@ -93,18 +94,26 @@ recorded the same caveat about the same kind of figure — *"they measure build-
 ruled design, not the review time that is the actual constraint."* A screen-carrying pull request
 below may take 40 minutes to build and wait days to be looked at. **These numbers are not a schedule.**
 
-A second exclusion worth naming: every figure above is for work whose design was already ruled. §2 is
-not ruled. If it goes to option (2), PR 2 carries a data migration over live rows and none of these
-numbers apply to it.
+A second exclusion worth naming: every figure above is for work whose design was already ruled. §2
+is now ruled too, and it went to the option that carries no data migration, so these figures apply
+to it.
 
 ---
 
 ## 5. The order
 
-**1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10.**
+**1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12.** Amended 2026-09-09 by the founder: the patient
+file number moves to PR 2 and everything after it shifts; staff accounts and the audit log viewer
+join the phase after the desk.
+
+**A note on the numbering, because the amendment crossed it.** The instruction referred to receipts
+belonging in "PR 4" and "PR 8" — the numbers those pull requests carried *before* the file number
+moved. The changes have been applied by identity rather than by number: receipts belong to the pull
+request that turns `payments` into a receipt (now **PR 5**) and to the desk screens (now **PR 9**).
+The numbering below is the one this document now uses throughout.
 
 Schema before service before screens, as `CLAUDE.md` requires, with the insurance registry first
-because the founder placed it there and because PR 6 needs it.
+because the founder placed it there and because the payer split needs it.
 
 ---
 
@@ -132,14 +141,36 @@ automatable while nothing computes it.
 403.** Proven by pointing a policy at a company in a second seeded clinic and watching the tenant
 extension refuse it — then removing the scope and watching the test fail.
 
-**Why first:** PR 6's payer split has no list to split against without it, and it is the one pull
+**Why first:** PR 7's payer split has no list to split against without it, and it is the one pull
 request in this phase that touches no money.
 
 ---
 
-### PR 2 — the charge tables, and the balance view
+### PR 2 — the patient file number
 
-**Delivers** the schema C rests on. **~40 min**, and the estimate assumes §2 resolves to option (1).
+**Delivers** the item Phase 4 §4d carried into this phase. **Moved here by the founder 2026-09-09.**
+**~30 min.**
+
+Sequential per clinic. It is a numbering policy before it is a migration: where the sequence starts,
+whether a number is ever reused, and whether it is printed on a card the patient keeps. Q45's
+printed patient block currently prints a stable reference derived from the patient's UUID, which is
+honest and is not what a receptionist reads down a phone.
+
+**Why it moved to second.** It was ninth because receipts are where the number becomes load-bearing.
+The reason for moving it ahead of the money work is stronger: **every charge, receipt and screen
+built after this point would otherwise be built against the UUID-derived reference and changed
+later.** A numbering scheme is cheapest to introduce before anything prints it.
+
+**Guard: two patients registered concurrently in one clinic never receive the same number, and
+numbers do not collide across clinics.** Proven with a concurrent insert, which is the only way this
+particular bug appears — a sequential number generated by reading the maximum and adding one passes
+every single-threaded test ever written.
+
+---
+
+### PR 3 — the charge tables, and the balance view
+
+**Delivers** the schema C rests on. **~40 min.**
 
 - `visit_charges` — total, discount, payer split, status. One per completed visit.
 - `visit_charge_lines` — snapshot name, unit price, quantity, `source` (`CATALOGUE | AD_HOC | MATERIAL`),
@@ -157,22 +188,27 @@ attempting an update against the view and watching Postgres refuse, and by inser
 directly and watching the balance move with no application code involved. The contrast to record is
 the one D7 exists for: application-side summation is what this forbids.
 
-**Why second:** PR 3 and everything after write into these tables.
-
 ---
 
-### PR 3 — completion writes the charge
+### PR 4 — completion writes the charge
 
 **Delivers** B joined to C: completing a visit produces a charge with its lines. **~35 min.**
 
-Each `visit_procedures` row is snapshotted into a charge line — name and unit price frozen at
-completion, never re-joined to `services.price_minor` afterwards. That is the same rule
-`appointments.quoted_price_minor` already follows, and the reason is the same: the moment an admin
-edits a price, every prior charge would otherwise become retroactively wrong and unrecoverably so.
+**Ruled 2026-09-09, closing §2: charge lines are snapshotted from `visit_procedures` at completion.**
+`visit_procedures` remains the doctor's record of what was done; completion copies each row into
+`visit_charge_lines` with its name and unit price frozen. The two other options — replacing
+`visit_procedures`, or adding charge columns to it — are closed. The reason the ruling went this way
+is that a snapshot is reversible and matches what the project already does with
+`appointments.quoted_price_minor`, while merging the tables would put the doctor's clinical record
+and the clinic's billing record in one row, which is precisely what `payments` is currently an
+example of.
+
+A line is never re-joined to `services.price_minor` afterwards. The moment an admin edits a price,
+every prior charge would otherwise become retroactively wrong and unrecoverably so.
 
 A doctor-priced ad-hoc line carries `needs_review` and **the invoice proceeds and settles anyway**
-(ruling 2). The founder's reason is recorded and worth keeping in view while building it: *"pushing
-the price to reception moves the guess to someone who wasn't in the room."*
+(ruling 2). The founder's reason is worth keeping in view while building it: *"pushing the price to
+reception moves the guess to someone who wasn't in the room."*
 
 **Guard: a completed visit's charge line never changes when the service's price changes.** Proven by
 completing a visit, editing the service price, re-reading the charge, and watching the line hold —
@@ -180,9 +216,10 @@ then re-joining the line to `services` and watching the test fail.
 
 ---
 
-### PR 4 — `payments` becomes a receipt
+### PR 5 — `payments` becomes a receipt, with a receipt number
 
-**Delivers** the split the design calls the largest change in the phase. **~60 min.**
+**Delivers** the split the design calls the largest change in the phase, plus receipt structure.
+**~75 min.**
 
 `service_price_minor`, `discount_amount_minor` and the amount-due concepts leave `payments` for
 `visit_charges`; what stays is a money movement — patient, appointment, amount, method, status,
@@ -191,10 +228,33 @@ collector, timestamp, confirmation fields. Settlement attaches payments to charg
 **This is what makes `PHASE-4.md` Q19 expressible**: a payment can arrive before the invoice exists.
 A receipt can precede a charge; an invoice row pretending to be a receipt cannot.
 
-**Guard: a payment taken before the visit is completed settles against the charge when it appears,
-and is never orphaned.** Proven by taking a payment against an appointment with no visit, completing
-the visit, and asserting the balance — then breaking the attachment and watching an unsettled payment
-show up as a discrepancy rather than as silence.
+**Receipts — added by the founder 2026-09-09. Structure only.** Sequential and **gapless** numbering
+per clinic, a receipt date, and the clinic's tax registration number printed on the document.
+**No e-receipt integration yet** — the Egyptian Tax Authority's e-receipt system is not being
+integrated in this phase, and nothing here should be shaped as though it were about to be.
+
+*Gapless is a materially harder guarantee than unique, and it is the reason this pull request grew.*
+A sequence is unique and **not** gapless: a rolled-back transaction consumes a value and leaves a
+hole, which is exactly what a tax authority asks about. So the number is allocated inside the
+transaction that writes the receipt, from a per-clinic counter row taken under a row lock — not from
+a Postgres `SEQUENCE`.
+
+**Migration rule, ruled by the founder:** **every existing `payments` row survives as a receipt**,
+carrying its amount, its date and its method. **Nothing is dropped.** The rows that exist today were
+written by a real clinic taking real money, and a migration that "cleans them up" is a migration that
+loses them.
+
+**Guards:**
+
+- **Two concurrent receipts never share a number, and a failed transaction never burns one.** Proven
+  twice over, because these are two different failures: concurrently, by issuing receipts from two
+  connections and asserting the set of numbers has no duplicate; and for gaplessness, by forcing a
+  transaction to roll back after allocation and asserting the next receipt takes the number the
+  failed one would have had. A `SEQUENCE`-based implementation passes the first and fails the second,
+  which is the contrast to record.
+- **A pre-migration payment row is readable as a receipt after the migration**, with its amount, date
+  and method intact. Proven by writing a row in the old shape, running the migration, and reading it
+  back through the new path — not by counting rows, which would pass while every amount was zeroed.
 
 **The `remaining_minor` generated column on `payments` is removed here**, and the D7 amendment is
 what permits it. Removing it in the same pull request that moves the concept keeps the reason and the
@@ -202,7 +262,7 @@ change in one diff.
 
 ---
 
-### PR 5 — discounts, with the ceiling as a constraint
+### PR 6 — discounts, with the ceiling as a constraint
 
 **Delivers** ruling 4. **~30 min.**
 
@@ -222,7 +282,7 @@ client and watching Postgres reject it.
 
 ---
 
-### PR 6 — the payer split, manual
+### PR 7 — the payer split, manual
 
 **Delivers** §4.2. **~35 min.**
 
@@ -237,12 +297,11 @@ writing a split that does not and watching it refused.
 
 ---
 
-### PR 7 — the admin review queue
+### PR 8 — the admin review queue
 
-**Delivers** the other half of ruling 2. **~25 min.**
+**Delivers** the other half of ruling 2. **~25 min.** *Carries a screen.*
 
-Every `needs_review` line, listed for admin, with the visit and the doctor who priced it. Backend
-plus one screen.
+Every `needs_review` line, listed for admin, with the visit and the doctor who priced it.
 
 **Guard: a line leaves the queue only when a decision is recorded against it, never by being edited
 out.** Medical and financial records are never hard-deleted (`CLAUDE.md`) — a resolved line keeps its
@@ -250,69 +309,92 @@ history.
 
 ---
 
-### PR 8 — the desk
+### PR 9 — the desk
 
 **Delivers** the screens reception actually works in: a visit's charge, settlement, part-payments,
-receipts. **~60 min, and this one waits for the founder's eyes.**
+and the printed receipt. **~70 min. Waits for the founder's eyes.**
+
+The receipt screen prints what PR 5 stores: the receipt number, the receipt date and the clinic's tax
+registration number, on the letterhead. Printed documents are English (Q45), so this sheet follows
+the same rules as the prescription and uses the same blocks.
 
 Excluded from any standing merge authorization, like every screen-carrying pull request: opened, CI
 green, handed over as `npm run preview -- --pr <n>`.
 
 **Guard: reception can settle a charge and can see no clinical content while doing it.** The existing
-`clinical-leak-guard.integration.spec.ts` sweep is extended to cover the new charge endpoints — a
-charge line's snapshot name is a service name, not a diagnosis, and the sweep is what keeps that true
-as the payload grows.
+`clinical-leak-guard.integration.spec.ts` sweep is extended to cover the new charge and receipt
+endpoints — a charge line's snapshot name is a service name, not a diagnosis, and the sweep is what
+keeps that true as the payload grows.
 
 ---
 
-### PR 9 — the patient file number
+### PR 10 — staff accounts
 
-**Delivers** the item Phase 4 §4d carried into this phase. **~30 min.**
+**Delivers** the «المستخدمون» tab, which has carried a قريبًا badge since Phase 1. **~45 min.**
+*Carries a screen.* Added to this phase by the founder 2026-09-09.
 
-Sequential per clinic, and it is a numbering policy before it is a migration: where the sequence
-starts, whether it is ever reused, and whether it is printed on a card the patient keeps. Q45's
-printed patient block currently prints a stable reference derived from the patient's UUID, which is
-honest and is not what a receptionist reads down a phone.
+Create a staff account, assign **one role per clinic** (CLAUDE.md, 2026-09-09 — the schema still
+permits several, and this screen does not offer them), deactivate an account, reset a password.
+**Admin only.** The badge comes off, which is the rule working in the direction it is rarely seen
+working in: it comes off for work that lands, never for work that is merely deferred.
 
-**Why here rather than earlier:** receipts are the first document where the number is load-bearing,
-and PR 4 and PR 8 are what produce receipts.
-
-**Guard: two patients registered concurrently in one clinic never receive the same number, and
-numbers do not collide across clinics.** Proven with a concurrent insert, which is the only way this
-particular bug appears.
+**Guard: a deactivated account cannot authenticate, and deactivation is not deletion.** Proven by
+deactivating and then attempting a login, and by asserting the membership row survives — a deleted
+staff account takes its audit trail's foreign key with it.
 
 ---
 
-### PR 10 — clinic credit
+### PR 11 — the audit log viewer
+
+**Delivers** a read-only view of who did what, when. **~40 min.** *Carries a screen.* Added to this
+phase by the founder 2026-09-09.
+
+Admin only, read-only, filterable by person, by date and by record. `audit_logs` already exists and
+is append-only with a bound actor (D16); this builds nothing new underneath it.
+
+**Guard: the viewer cannot write, and cannot read another tenant's rows.** Proven by attempting a
+write through the same path and watching the append-only trigger refuse it, and by querying with a
+second tenant's id and getting nothing rather than a 403.
+
+---
+
+### PR 12 — clinic credit
 
 **Delivers** ruling 5. **~40 min.**
 
-An abandoned pre-payment becomes clinic credit by default, refundable on request, never forfeit. The
-founder's reason for the default: forfeit is *"the kind of rule that ends up being overridden manually
-every time — which means it isn't the rule."*
+An abandoned pre-payment becomes clinic credit by default, refundable on request, never forfeited.
+**Confirmed by the founder 2026-09-09**, so the check with the pilot doctor that ruling 5 carried is
+closed. His reason for the default stands: forfeit is *"the kind of rule that ends up being overridden
+manually every time — which means it isn't the rule."*
 
-**One design question is genuinely open and belongs here rather than to PR 4**, as the design records:
+**One design question is genuinely open and belongs here rather than to PR 5**, as the design records:
 credit is a patient-level balance that outlives the appointment it came from, so it is either a
 `patient_credits` ledger or an unallocated `payments` row that later attaches to a charge. That
 choice should be made before this is built.
-
-**Ruling 5 also carries a question for the pilot doctor**, and it is still open: whether clinic credit
-is what an Egyptian outpatient clinic actually does at the desk. The ruling is what gets built, so
-nothing is blocked — but the answer is worth having before the code sets.
 
 ---
 
 ## 6. What this phase deliberately does not contain
 
-**Full inventory.** `PHASE-5-DESIGN.md` §5.2 prices it at roughly seven tenant-scoped tables, each
-with RLS policies, audit triggers and seed data. What C needs from it is a description and a price,
-which is the `MATERIAL` line in PR 2. The `source` discriminator is what lets a future inventory
-module subscribe to completion and read material lines without data archaeology across live history.
+**Full inventory — and it is now its own phase after this one**, ruled 2026-09-09.
+`PHASE-5-DESIGN.md` §5.2 prices it at roughly seven tenant-scoped tables, each with RLS policies,
+audit triggers and seed data. What C needs from it is a description and a price, which is the
+`MATERIAL` line in PR 3. The `source` discriminator is what lets that future phase subscribe to
+completion and read material lines without data archaeology across live history.
+
+**HR — attendance and payroll — stays Phase 7**, ruled 2026-09-09. PR 10 builds staff *accounts*,
+which is access control and not employment: a login, a role and a deactivation switch. Nothing in it
+records a shift worked or a salary paid, and the distinction is worth holding because the same screen
+is where someone will later be tempted to put both.
+
+**E-receipt integration.** PR 5 builds receipt *structure* — numbering, date, tax registration
+number. Integration with the Egyptian Tax Authority is not in this phase and the structure should not
+be shaped as though it were imminent.
 
 **Claims.** Egyptian insurers offer a portal each plus paper; modelling a claim now builds an
 integration nobody can use.
 
-**Automatic coverage splitting.** See PR 6.
+**Automatic coverage splitting.** See PR 7.
 
 **Anything from the Egyptian drug dataset.** `PHASE-4.md` §4d: blocked on licensing, removed rather
 than deferred.
