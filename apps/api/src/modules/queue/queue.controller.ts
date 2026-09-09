@@ -135,9 +135,16 @@ export class QueueController {
     return result.ok ? result : this.refuse(result);
   }
 
-  /** `START_CONSULTATION`. No exclusivity check — Q7 allows a doctor two open at once. */
+  /**
+   * `START_CONSULTATION`. No exclusivity check — Q7 allows a doctor two open at once.
+   *
+   * **Q40, ruled 2026-09-09: the appointment's own doctor's act.** `visits.write` is DOCTOR-only, so
+   * reception is refused at the guard; `moveOwn` then refuses a colleague. Reception keeps check-in,
+   * transfer and no-show, which are desk facts — who is here, who has gone, who is being handed on.
+   * Which patient a doctor starts seeing is not one of those.
+   */
   @Patch("queue/:id/start")
-  @RequirePermission("appointments.queueActions")
+  @RequirePermission("visits.write")
   async start(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
@@ -188,6 +195,7 @@ export class QueueController {
 
   @Patch("queue/:id/complete")
   @RequirePermission("appointments.completeVisit")
+  // Q40: and the appointment's own doctor, not any doctor — `moveOwn` inside.
   async complete(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,

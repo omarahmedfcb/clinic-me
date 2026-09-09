@@ -103,7 +103,10 @@ function nextMove(
       return canQueueActions ? "check-in" : null;
     case "ARRIVED":
     case "WAITING":
-      return canQueueActions ? "start" : null;
+      // Q40: starting a consultation is the appointment's doctor's, not the desk's. Reception is
+      // offered nothing here, which is honest — the next move belongs to somebody else, and the
+      // API refuses them either way.
+      return canPauseResume ? "start" : null;
     case "IN_CONSULTATION":
       return canComplete ? "complete" : null;
     // Q34: resuming is the doctor's own act, gated on `visits.write`, so reception is offered

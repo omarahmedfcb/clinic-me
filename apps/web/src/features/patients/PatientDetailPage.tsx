@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { FamilyLinks } from "./FamilyLinks.tsx";
+import { AddCoverageForm } from "./AddCoverageForm.tsx";
+import { EditPatientCard } from "./EditPatientCard.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { ageInYears } from "../../domain/age.ts";
@@ -62,6 +64,9 @@ interface DetailData {
 export function PatientDetailPage({ patientId, onBack }: { patientId: string; onBack: () => void }) {
   const { t, locale } = useLocale();
   const { me, authFetch } = useSession();
+  // Q42: reception edits what it already reads. `patients.write` is the capability the API uses.
+  const canWrite = me.permissions["patients.write"] !== "none";
+  const [editing, setEditing] = useState(false);
 
   const [data, setData] = useState<DetailData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -155,6 +160,27 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
 
   const { patient, balance, appointments, visits, insurance } = data;
 
+  if (editing) {
+    return (
+      <div className="mx-auto flex max-w-5xl flex-col gap-4">
+        <div>
+          <Button variant="secondary" onClick={() => setEditing(false)}>
+            {t("patients.detail.back")}
+          </Button>
+        </div>
+        <EditPatientCard
+          authFetch={authFetch}
+          patient={patient}
+          onSaved={() => {
+            setEditing(false);
+            void load();
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <div>
@@ -166,7 +192,23 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
       <Card
         title={patient.fullNameAr}
         subtitle={patient.fullNameEn ?? undefined}
+        actions={
+          canWrite ? (
+            <Button size="sm" variant="secondary" data-testid="edit-patient-button" onClick={() => setEditing(true)}>
+              {t("patients.detail.editButton")}
+            </Button>
+          ) : undefined
+        }
       >
+        {/* Derived server-side from what is stored (D26), so completing the record clears it. */}
+        {patient.missingIntakeFields.length > 0 && (
+          <p
+            data-testid="incomplete-badge"
+            className="mb-3 inline-flex w-fit rounded-full bg-warning-soft px-2 py-0.5 text-[11px] text-warning"
+          >
+            {t("patients.incomplete")}
+          </p>
+        )}
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
           <Row label={t("patients.detail.phone")} value={patient.phoneE164} numeric />
           {patient.secondaryPhone !== null && (
@@ -228,6 +270,11 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
               <CoverageGroup label={t("patients.insurance.FUTURE")} rows={insurance.future} tone="info" />
               <CoverageGroup label={t("patients.insurance.LAPSED")} rows={insurance.lapsed} tone="muted" />
             </div>
+          )}
+          {/* Q42. The route has existed since Phase 3 Q18 and nothing called it, so cover could be
+              read and never recorded — reception had to ask someone with database access. */}
+          {canWrite && (
+            <AddCoverageForm authFetch={authFetch} patientId={patient.id} onAdded={() => void load()} />
           )}
         </Card>
       )}

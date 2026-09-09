@@ -143,11 +143,16 @@ describe("the queue over HTTP", () => {
       role: "RECEPTIONIST",
     });
 
-    // Completing a visit is DOCTOR-only as of 2026-09-03 (Q13 revisited), so the happy path for
-    // IN_CONSULTATION -> COMPLETED needs a doctor. Reception keeps check-in, start and no-show.
+    // Completing a visit is DOCTOR-only as of 2026-09-03 (Q13 revisited), and **starting one joined
+    // it on 2026-09-09 (Q40)**. Reception keeps check-in, transfer and no-show.
+    //
+    // The membership is `clinicA.membershipId` and not a fresh id: both moves now go through
+    // `moveOwn`, which resolves the caller's doctor row from their membership and compares it with
+    // the appointment's. A token carrying a membership that does not exist is not a doctor at all,
+    // and would fail these tests for the wrong reason.
     doctorToken = await issueAccessToken({
       sub: clinicA.userId,
-      membershipId: randomUUID(),
+      membershipId: clinicA.membershipId,
       tenantId: clinicA.tenantId,
       role: "DOCTOR",
     });
@@ -195,7 +200,7 @@ describe("the queue over HTTP", () => {
       expect(checkedIn.status).toBe(200);
       expect(checkedIn.body["status"]).toBe("WAITING");
 
-      const started = await patch(`/queue/${id}/start`, receptionToken, {
+      const started = await patch(`/queue/${id}/start`, doctorToken, {
         expectedStatus: "WAITING",
       });
       expect(started.status).toBe(200);
@@ -211,11 +216,11 @@ describe("the queue over HTTP", () => {
     it("an illegal transition is 409, not 400 — asking is well-formed, the row's state refuses", async () => {
       const id = await book(callerA, clinicA);
       await patch(`/queue/${id}/check-in`, receptionToken, { expectedStatus: "BOOKED" });
-      await patch(`/queue/${id}/start`, receptionToken, { expectedStatus: "WAITING" });
+      await patch(`/queue/${id}/start`, doctorToken, { expectedStatus: "WAITING" });
       await patch(`/queue/${id}/complete`, doctorToken, { expectedStatus: "IN_CONSULTATION" });
 
       // COMPLETED is terminal (Q15): transition() refuses every event out of it.
-      const again = await patch(`/queue/${id}/start`, receptionToken, {
+      const again = await patch(`/queue/${id}/start`, doctorToken, {
         expectedStatus: "COMPLETED",
       });
       expect(again.status).toBe(409);
@@ -233,7 +238,7 @@ describe("the queue over HTTP", () => {
       );
       expect(listed).toContain(id);
 
-      await patch(`/queue/${id}/start`, receptionToken, { expectedStatus: "WAITING" });
+      await patch(`/queue/${id}/start`, doctorToken, { expectedStatus: "WAITING" });
       await patch(`/queue/${id}/complete`, doctorToken, { expectedStatus: "IN_CONSULTATION" });
 
       const after = await get(`/queue/today?date=${DATE}`, receptionToken);
@@ -417,13 +422,26 @@ describe("the queue over HTTP", () => {
      * forgotten sentence costs a `visit_revisions` row with a reason. A receptionist tidying the
      * board could do that to a doctor who is still typing.
      */
-    it("reception cannot complete a consultation, and the other three moves are still theirs", async () => {
+    it("reception cannot start or complete a consultation, and check-in is still theirs", async () => {
       const id = await book(callerA, clinicA);
 
-      // The three that stay with reception, asserted first so the refusal below cannot be mistaken
-      // for reception having lost the queue altogether.
+      // Check-in first, so the refusals below cannot be mistaken for reception having lost the
+      // queue altogether. Q40 left them check-in, transfer and no-show — the desk facts.
       expect((await patch(`/queue/${id}/check-in`, receptionToken, { expectedStatus: "BOOKED" })).status).toBe(200);
-      expect((await patch(`/queue/${id}/start`, receptionToken, { expectedStatus: "WAITING" })).status).toBe(200);
+
+      // Q40, ruled 2026-09-09: which patient a doctor starts seeing is not a desk fact.
+      const refusedStart = await patch(`/queue/${id}/start`, receptionToken, {
+        expectedStatus: "WAITING",
+      });
+      expect(refusedStart.status).toBe(403);
+
+      // Still WAITING, so the refusal did not move the patient on its way to refusing.
+      const afterStart = await get(`/queue/today?date=${DATE}`, receptionToken);
+      const waiting = ((afterStart.body["entries"] ?? []) as { appointmentId: string; status: string }[])
+        .find((entry) => entry.appointmentId === id);
+      expect(waiting?.status).toBe("WAITING");
+
+      expect((await patch(`/queue/${id}/start`, doctorToken, { expectedStatus: "WAITING" })).status).toBe(200);
 
       const refused = await patch(`/queue/${id}/complete`, receptionToken, {
         expectedStatus: "IN_CONSULTATION",
@@ -536,12 +554,14 @@ describe("the queue over HTTP", () => {
 
       const donePatient = await book(callerA, clinicA);
       await patch(`/queue/${donePatient}/check-in`, receptionToken, { expectedStatus: "BOOKED" });
-      await patch(`/queue/${donePatient}/start`, receptionToken, { expectedStatus: "WAITING" });
+      await patch(`/queue/${donePatient}/start`, doctorToken, { expectedStatus: "WAITING" });
       await patch(`/queue/${donePatient}/complete`, doctorToken, {
         expectedStatus: "IN_CONSULTATION",
       });
-      // Correct expectation, genuinely illegal move: COMPLETED is terminal (Q15).
-      const illegal = await patch(`/queue/${donePatient}/start`, receptionToken, {
+      // Correct expectation, genuinely illegal move: COMPLETED is terminal (Q15). Asked as the
+      // doctor since Q40, or the 403 at the gate would arrive before the state machine was reached
+      // and the test would be comparing a permission refusal with a staleness one.
+      const illegal = await patch(`/queue/${donePatient}/start`, doctorToken, {
         expectedStatus: "COMPLETED",
       });
 

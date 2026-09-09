@@ -224,7 +224,8 @@ export async function startConsultation(
   caller: CallerContext,
   input: QueueMoveInput,
 ): Promise<QueueMoveResult> {
-  return moveOne(caller, input, "START_CONSULTATION");
+  // Q40: starting a consultation is the appointment's own doctor's act, like pausing and finishing.
+  return moveOwn(caller, input, "START_CONSULTATION");
 }
 
 /**
@@ -282,7 +283,7 @@ export async function completeConsultation(
   caller: CallerContext,
   input: QueueMoveInput,
 ): Promise<QueueMoveResult> {
-  return moveOne(caller, input, "COMPLETE");
+  return moveOwn(caller, input, "COMPLETE");
 }
 
 /**

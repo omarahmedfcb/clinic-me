@@ -55,9 +55,29 @@ describe("booking with no matching patient", () => {
     await waitFor(() => expect(intakeButton()).not.toBeNull());
   });
 
-  test("does not offer before a search has run", () => {
+  test("offers before a search has run too, since Q41", () => {
+    // This asserted the opposite until 2026-09-09, and the reasoning it carried was real: an
+    // untouched dialog inviting you to register someone nobody has looked for produces duplicates.
+    //
+    // The founder's ruling overrides it on a fact the old placement ignored — a receptionist with a
+    // walk-in in front of them already knows the patient is new, and making them search for someone
+    // they know is absent, in order to be shown the button, is a step that existed only because the
+    // button lived inside the empty state.
     renderDialog();
-    expect(intakeButton()).toBeNull();
+    expect(intakeButton()).not.toBeNull();
+  });
+
+  test("the search still comes first, which is what keeps duplicates down", () => {
+    // The duplicate risk did not go away; what changed is what mitigates it. The search box and its
+    // button are both before the intake button in DOM order, so the cheap thing is still the first
+    // thing — and the intake dialog itself refuses a second patient on a known household phone (D28).
+    renderDialog();
+    const search = screen.getByRole("button", { name: /^بحث$|^Search$/ });
+    const intake = intakeButton();
+    expect(intake).not.toBeNull();
+    expect(search.compareDocumentPosition(intake as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });
 
