@@ -1,19 +1,20 @@
 // The visit screen: one screen, free text, autosave under compare-and-set, and the act that ends it.
 // Q1, Q3, Q4, Q5, Q7, Q17, restructured by Q21-Q27.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Textarea } from "../../design-system/fields.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import { DRAFT_FIELDS, openDraft, type DraftField, type VisitDraft } from "./draft-api.ts";
 import {
-  DRAFT_FIELDS,
-  openDraft,
-  saveDraft,
-  type DraftField,
-  type VisitDraft,
-} from "./draft-api.ts";
-import { forget, recall, recoverable, remember, type DraftText } from "./draft-store.ts";
+  releaseSaver,
+  saverFor,
+  subscribeToSaveStates,
+  type SaveState,
+} from "./draft-autosave.ts";
+import { OpenVisitTabs } from "./OpenVisitTabs.tsx";
+import { recall, recoverable, remember, type DraftText } from "./draft-store.ts";
 import { VitalsSection } from "./VitalsSection.tsx";
 import { ClinicalProfileSection } from "./ClinicalProfileSection.tsx";
 import { PatientHeader } from "./PatientHeader.tsx";
@@ -28,13 +29,9 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 /** Q5 states the guarantee modestly on purpose: everything older than about two seconds. */
 export const AUTOSAVE_DELAY_MS = 2000;
 
-export type SaveState =
-  | { kind: "idle" }
-  | { kind: "unsaved" }
-  | { kind: "saving" }
-  | { kind: "saved"; at: Date }
-  | { kind: "failed" }
-  | { kind: "stale" };
+const IDLE: SaveState = { kind: "idle" };
+
+export type { SaveState };
 
 /** The indicator's words. Never says "saved" unless the server confirmed this text. */
 export function saveStateKey(state: SaveState): TranslationKey {
@@ -73,16 +70,23 @@ export function VisitDraftScreen({
   const [draft, setDraft] = useState<VisitDraft | null>(null);
   const [openError, setOpenError] = useState<TranslationKey | null>(null);
   const [text, setText] = useState<DraftText>({});
-  const [state, setState] = useState<SaveState>({ kind: "idle" });
   const [recovered, setRecovered] = useState(false);
   const [vitals, setVitals] = useState<Vitals>({});
   const [completed, setCompleted] = useState(false);
   const [followUpDate, setFollowUpDate] = useState<string | null>(null);
 
-  const revision = useRef(0);
-  /** Text fields plus, since PR 7b, the whole vitals object — sent as one patch. */
-  const pending = useRef<DraftText & { vitals?: Vitals }>({});
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * The saver, not a timer of our own. It lives in `draft-autosave.ts` and outlives this component,
+   * which is what makes switching tabs safe: an unmount used to clear the debounce and swallow the
+   * queued text (Q35, and Q17's "per draft, never a single slot").
+   */
+  const saver = draft === null ? null : saverFor(draft.id, { authFetch, appointmentId, delayMs });
+
+  const state = useSyncExternalStore(
+    subscribeToSaveStates,
+    () => saver?.state ?? IDLE,
+    () => saver?.state ?? IDLE,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -102,12 +106,15 @@ export function VisitDraftScreen({
       const server: DraftText = {};
       for (const field of DRAFT_FIELDS) server[field] = result.draft[field] ?? "";
       const restored = recoverable(recall(result.draft.id), result.draft.revision, server);
-      revision.current = result.draft.revision;
+      saverFor(result.draft.id, { authFetch, appointmentId, delayMs }).revision = result.draft.revision;
       setDraft(result.draft);
       setText(restored.text);
       setVitals((result.draft.vitals ?? {}) as Vitals);
       setRecovered(restored.recovered);
-      if (restored.recovered) setState({ kind: "unsaved" });
+      // Recovered text has not reached the server, so it is queued rather than merely announced.
+      if (restored.recovered) {
+        saverFor(result.draft.id, { authFetch, appointmentId, delayMs }).queue(restored.text);
+      }
     })();
     return () => {
       cancelled = true;
@@ -115,46 +122,18 @@ export function VisitDraftScreen({
   }, [authFetch, appointmentId]);
 
   const flush = useCallback(async () => {
-    const current = draft;
-    if (current === null) return;
-    if (timer.current !== null) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-    const patch = pending.current;
-    if (Object.keys(patch).length === 0) return;
-    pending.current = {};
-    setState({ kind: "saving" });
-
-    const result = await saveDraft(authFetch, appointmentId, current.id, revision.current, patch);
-    if (result.ok) {
-      revision.current = result.draft.revision;
-      // Only now is the local copy redundant. Clearing it earlier would lose text on a failed save.
-      forget(current.id);
-      setState({ kind: "saved", at: new Date() });
-      return;
-    }
-    // Put the text back so a later save still carries it, and never claim it was saved.
-    pending.current = { ...patch, ...pending.current };
-    setState(result.reason === "STALE" ? { kind: "stale" } : { kind: "failed" });
-  }, [authFetch, appointmentId, draft]);
+    await saver?.flush();
+  }, [saver]);
 
   const edit = (field: DraftField, value: string) => {
+    if (saver === null) return;
     setText((previous) => {
       const next = { ...previous, [field]: value };
-      if (draft !== null) remember(draft.id, revision.current, next, new Date());
+      remember(saver.visitId, saver.revision, next, new Date());
       return next;
     });
-    pending.current = { ...pending.current, [field]: value };
-    setState((previous) => (previous.kind === "stale" ? previous : { kind: "unsaved" }));
-
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flush(), delayMs);
+    saver.queue({ [field]: value });
   };
-
-  useEffect(() => () => {
-    if (timer.current !== null) clearTimeout(timer.current);
-  }, []);
 
   if (openError !== null) {
     return (
@@ -174,6 +153,7 @@ export function VisitDraftScreen({
 
   return (
     <main className="mx-auto max-w-3xl p-6">
+      <OpenVisitTabs authFetch={authFetch} currentAppointmentId={appointmentId} />
       <PatientHeader authFetch={authFetch} appointmentId={appointmentId} />
 
       <div className="mb-4 flex items-baseline justify-between gap-3">
@@ -213,10 +193,7 @@ export function VisitDraftScreen({
           patientDateOfBirth={draft.patientDateOfBirth ?? null}
           onChange={(next) => {
             setVitals(next);
-            pending.current = { ...pending.current, vitals: next };
-            setState((previous) => (previous.kind === "stale" ? previous : { kind: "unsaved" }));
-            if (timer.current !== null) clearTimeout(timer.current);
-            timer.current = setTimeout(() => void flush(), delayMs);
+            saver?.queue({ vitals: next });
           }}
         />
       </div>
@@ -261,11 +238,14 @@ export function VisitDraftScreen({
         authFetch={authFetch}
         appointmentId={appointmentId}
         visitId={draft.id}
-        revision={() => revision.current}
+        revision={() => saver?.revision ?? 0}
         flush={flush}
         onCompleted={(finished) => {
           setCompleted(true);
           setFollowUpDate(finished.followUpDate);
+          // A finished visit has nothing left to autosave, and a saver left in the map would keep
+          // the tab bar reporting a draft that no longer exists.
+          releaseSaver(finished.visitId);
         }}
       />
 

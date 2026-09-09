@@ -35,6 +35,7 @@ export type AppointmentStatus =
   | "ARRIVED"
   | "WAITING"
   | "IN_CONSULTATION"
+  | "PAUSED"
   | "COMPLETED"
   | "CANCELLED"
   | "NO_SHOW";
@@ -44,6 +45,8 @@ export type AppointmentEvent =
   | "ARRIVE"
   | "MARK_WAITING"
   | "START_CONSULTATION"
+  | "PAUSE"
+  | "RESUME"
   | "COMPLETE"
   | "CANCEL"
   | "MARK_NO_SHOW";
@@ -98,7 +101,13 @@ const EDGES: Readonly<Record<AppointmentEvent, ReadonlyArray<AppointmentStatus>>
   ARRIVE: ["BOOKED", "CONFIRMED"],
   MARK_WAITING: ["ARRIVED"],
   START_CONSULTATION: ["WAITING"],
-  COMPLETE: ["IN_CONSULTATION"],
+  // Q34. PAUSE and RESUME are a pair and nothing else reaches PAUSED, so a paused appointment can
+  // only have got there from a consultation this doctor was in the middle of.
+  PAUSE: ["IN_CONSULTATION"],
+  RESUME: ["PAUSED"],
+  // A paused visit can be ended without resuming first: the patient came back, the doctor read the
+  // film and finished. Requiring RESUME before COMPLETE would be a click that records nothing.
+  COMPLETE: ["IN_CONSULTATION", "PAUSED"],
   CANCEL: ["BOOKED", "CONFIRMED", "ARRIVED", "WAITING"],
   MARK_NO_SHOW: ["BOOKED", "CONFIRMED"],
 };
@@ -144,6 +153,8 @@ const TARGET: Readonly<Record<AppointmentEvent, AppointmentStatus>> = {
   ARRIVE: "ARRIVED",
   MARK_WAITING: "WAITING",
   START_CONSULTATION: "IN_CONSULTATION",
+  PAUSE: "PAUSED",
+  RESUME: "IN_CONSULTATION",
   COMPLETE: "COMPLETED",
   CANCEL: "CANCELLED",
   MARK_NO_SHOW: "NO_SHOW",
@@ -217,6 +228,7 @@ export const ALL_STATUSES: ReadonlyArray<AppointmentStatus> = [
   "ARRIVED",
   "WAITING",
   "IN_CONSULTATION",
+  "PAUSED",
   "COMPLETED",
   "CANCELLED",
   "NO_SHOW",
@@ -243,6 +255,8 @@ export const ALL_EVENTS: ReadonlyArray<AppointmentEvent> = [
   "ARRIVE",
   "MARK_WAITING",
   "START_CONSULTATION",
+  "PAUSE",
+  "RESUME",
   "COMPLETE",
   "CANCEL",
   "MARK_NO_SHOW",

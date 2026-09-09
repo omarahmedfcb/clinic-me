@@ -51,6 +51,8 @@ export {
   completeConsultation,
   markNoShow,
   markWaiting,
+  pauseConsultation,
+  resumeConsultation,
   startConsultation,
 } from "./queue.moves.ts";
 

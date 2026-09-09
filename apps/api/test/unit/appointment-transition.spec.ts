@@ -35,6 +35,11 @@ const LEGAL: ReadonlyArray<[AppointmentStatus, AppointmentEvent, AppointmentStat
   ["WAITING", "START_CONSULTATION", "IN_CONSULTATION"],
   ["WAITING", "CANCEL", "CANCELLED"],
   ["IN_CONSULTATION", "COMPLETE", "COMPLETED"],
+  // Q34, ruled 2026-09-09. PAUSE and RESUME are a pair, and a paused visit can be ended without
+  // resuming first — the patient came back, the doctor read the film and finished.
+  ["IN_CONSULTATION", "PAUSE", "PAUSED"],
+  ["PAUSED", "RESUME", "IN_CONSULTATION"],
+  ["PAUSED", "COMPLETE", "COMPLETED"],
 ];
 
 const isLegal = (from: AppointmentStatus, event: AppointmentEvent): AppointmentStatus | null =>
@@ -54,7 +59,9 @@ describe("appointment state machine", () => {
   );
 
   it("covers every cell of the matrix", () => {
-    expect(cells).toHaveLength(8 * 7);
+    // 9 statuses and 9 events since Q34 added PAUSED, PAUSE and RESUME. The number is the point:
+    // it fails when a status or an event is added and this transcription is not extended.
+    expect(cells).toHaveLength(9 * 9);
   });
 
   it.each(cells)("%s + %s", (status: AppointmentStatus, event: AppointmentEvent) => {

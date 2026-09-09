@@ -5,6 +5,7 @@ import type { CallerContext } from "../appointments/appointments.service.ts";
 import { lapseOpenRequests } from "../transfers/transfers.service.ts";
 import { transition, type AppointmentEvent } from "../appointments/domain/transition.ts";
 import { graceReferenceInstant } from "./domain/no-show.ts";
+import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 import { doctorFreeAt } from "./queue.readiness.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import type { QueueMoveInput, QueueMoveResult, QueueRefusalReason } from "./queue.types.ts";
@@ -224,6 +225,57 @@ export async function startConsultation(
   input: QueueMoveInput,
 ): Promise<QueueMoveResult> {
   return moveOne(caller, input, "START_CONSULTATION");
+}
+
+/**
+ * Pause and resume a consultation — Q34. The patient stepped out for imaging or a lab.
+ *
+ * **The doctor's own act about their own consultation.** `visits.write` is DOCTOR-only, which keeps
+ * reception out; this second check keeps a colleague out, because "the patient stepped out" is a
+ * fact only the doctor they stepped out on can state. The draft is untouched — it stays open and
+ * stays private to its author (Q2), and PAUSED counts as present for that doctor
+ * (`clinical.access.ts`), which is what stops the record closing underneath them.
+ *
+ * The reason is optional and lands on the `appointment_events` row, not on the queue: it is written
+ * by a clinician, and Q14's line puts anything clinician-authored off reception's board.
+ */
+export async function pauseConsultation(
+  caller: CallerContext,
+  input: QueueMoveInput,
+): Promise<QueueMoveResult> {
+  return moveOwn(caller, input, "PAUSE");
+}
+
+export async function resumeConsultation(
+  caller: CallerContext,
+  input: QueueMoveInput,
+): Promise<QueueMoveResult> {
+  return moveOwn(caller, input, "RESUME");
+}
+
+/** `moveOne`, plus the appointment being the caller's own. */
+async function moveOwn(
+  caller: CallerContext,
+  input: QueueMoveInput,
+  event: AppointmentEvent,
+): Promise<QueueMoveResult> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const claimed = await claimRow(tx, input);
+    if (!claimed.ok) return claimed.refusal;
+
+    const callerDoctorId = await doctorIdForMembership(tx, caller.membershipId);
+    if (callerDoctorId === null || callerDoctorId !== claimed.row.doctorId) {
+      return { ok: false as const, code: "NOT_PERMITTED" as const, params: {} };
+    }
+
+    const applied = await applyEvent(tx, caller, claimed.row, event, {
+      now: input.now,
+      reason: input.reason ?? null,
+    });
+    if (!applied.ok) return applied.refusal;
+
+    return { ok: true as const, appointmentId: claimed.row.id, status: applied.status };
+  });
 }
 
 export async function completeConsultation(

@@ -953,6 +953,30 @@ so a UUID matched nothing and the selection was silently null.*
 module as a new phase with a design document first, and only then Phase 4's remaining items** — the
 attachments UI and the iPhone check. *The visit cycle has to be usable end to end before anything
 else earns time.*
+
+## 4c. Rulings from the run of 2026-09-09
+
+Three, taken while PRs 4 through 8 were merging. Q6's is a resolution of an existing flag rather than
+a new question; Q34 and Q35 are new.
+
+**Q6 (resolved). The doctor who completed a visit may amend it for 24 hours without the patient being
+present.** Still an amendment — reason required, `visit_revisions` row written; only the presence
+condition is relaxed, and only for the completing doctor. After 24h Q18 applies unchanged.
+`SCHEMA-DECISIONS.md` D35. *Guard the founder attached: a second doctor is refused inside the window.*
+
+**Q34. A consultation can be PAUSED** — the patient stepped out for imaging or a lab — with an
+optional reason. The draft stays open and private; PAUSED counts as present for the same doctor; the
+queue shows it distinctly to reception; "resume" returns it to IN_CONSULTATION. It goes through the
+appointment state machine with its own `legalFrom`. D36. *Guards: reception can neither pause nor
+resume; a paused draft is still refused to a second doctor.*
+
+**Q35. The visit screen carries a tab bar** listing the doctor's IN_CONSULTATION and PAUSED visits,
+each tab showing the patient's name and **that draft's own save state**. Switching tabs never flushes
+or blocks the other draft's autosave (Q17). D37. *Guard: two drafts open, one save failing, the other
+still reports saved.*
+
+---
+
 ---
 ## 5. Schema changes
 

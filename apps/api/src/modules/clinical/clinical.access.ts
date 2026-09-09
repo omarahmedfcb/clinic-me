@@ -64,7 +64,9 @@ export function withinAmendmentGrace(
 }
 
 /** The statuses that mean the patient is actually in front of the doctor. */
-const PRESENT: readonly AppointmentStatus[] = ["ARRIVED", "WAITING", "IN_CONSULTATION"];
+// PAUSED joined 2026-09-09 (Q34): the patient stepped out for imaging and is still this doctor's,
+// so the draft they were mid-way through must not close underneath them.
+const PRESENT: readonly AppointmentStatus[] = ["ARRIVED", "WAITING", "IN_CONSULTATION", "PAUSED"];
 
 export type ClinicalRefusal =
   | { code: "NOT_FOUND"; params: RefusalParams }

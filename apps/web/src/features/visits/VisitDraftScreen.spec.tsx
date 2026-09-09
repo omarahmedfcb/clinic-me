@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { VisitDraftScreen } from "./VisitDraftScreen.tsx";
+import { resetSavers } from "./draft-autosave.ts";
 import { recall } from "./draft-store.ts";
 
 /**
@@ -67,6 +68,7 @@ function withPanels(
   inner: (path: string, init?: RequestInit) => Promise<Response>,
 ): (path: string, init?: RequestInit) => Promise<Response> {
   return async (path, init) => {
+    if (path.includes("/visits/open")) return jsonResponse([]);
     if (path.includes("/clinical-summary")) return jsonResponse(HEADER);
     if (path.includes("/clinical-profile")) return jsonResponse(PROFILE);
     if (path.includes("/prescription")) {
@@ -92,6 +94,9 @@ const stateOf = () => screen.getByTestId("save-state").getAttribute("data-state"
 
 beforeEach(() => {
   window.localStorage.clear();
+  // The savers are module state and outlive a component on purpose (Q35), so one test's draft
+  // would otherwise arrive in the next carrying its save state.
+  resetSavers();
 });
 
 afterEach(cleanup);

@@ -12,6 +12,8 @@ import type { QueueOrdering } from "./domain/ordering.ts";
 
 export type QueueRefusalReason =
   | "NOT_FOUND"
+  // Q34: pausing is the doctor's own act about their own consultation, never a colleague's.
+  | "NOT_PERMITTED"
   | "QUEUE_MOVED_ON"
   | "ILLEGAL_TRANSITION"
   | "TERMINAL_STATUS"
@@ -125,4 +127,7 @@ export const ON_QUEUE: readonly AppointmentStatus[] = [
   "ARRIVED",
   "WAITING",
   "IN_CONSULTATION",
+  // Q34: a paused patient has not left, and the board is how reception knows why they are neither
+  // waiting nor finished.
+  "PAUSED",
 ];
