@@ -421,6 +421,9 @@ model Tenant {
   clinicalProfileEntries   PatientClinicalProfileEntry[]
   patientRelations         PatientRelation[]
   insuranceCompanies       InsuranceCompany[]
+  visitCharges             VisitCharge[]
+  visitChargeLines         VisitChargeLine[]
+  chargeableMaterials      ChargeableMaterial[]
 
   @@map("tenants")
 }
@@ -555,9 +558,10 @@ model Service {
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant          Tenant           @relation(fields: [tenantId], references: [id])
-  appointments    Appointment[]
-  visitProcedures VisitProcedure[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
+  appointments     Appointment[]
+  visitProcedures  VisitProcedure[]
+  visitChargeLines VisitChargeLine[]
 
   @@index([tenantId])
   @@map("services")
@@ -721,8 +725,9 @@ model Patient {
   /// When a clinician last confirmed the allergy list. NULL means nobody has asked, which the
   /// safety summary must show differently from "no known allergies" — an empty list alone is
   /// ambiguous, and a blank box reads as reassurance it has not earned.
-  allergiesReviewedAt DateTime? @map("allergies_reviewed_at") @db.Timestamptz(6)
-  allergiesReviewedBy String?   @map("allergies_reviewed_by") @db.Uuid
+  allergiesReviewedAt DateTime?     @map("allergies_reviewed_at") @db.Timestamptz(6)
+  allergiesReviewedBy String?       @map("allergies_reviewed_by") @db.Uuid
+  visitCharges        VisitCharge[]
 
   // dateOfBirth, gender, emergencyContact made nullable per founder instruction (21 Aug 2026) — a walk-in
   // registration will not have a date of birth, and a required field here means staff invent one.
@@ -993,6 +998,7 @@ model Visit {
   attachments           Attachment[]
   procedures            VisitProcedure[]
   investigationLines    VisitInvestigation[]
+  visitCharge           VisitCharge?
 
   // A PARTIAL UNIQUE INDEX on (appointment_id) WHERE status = 'COMPLETED' exists on this table and
   // is not expressible here -- `@@unique` has no WHERE clause. It lives in
@@ -1820,4 +1826,88 @@ model PatientTransfer {
   @@index([tenantId, toDoctorId, patientId, status])
   @@index([tenantId, appointmentId])
   @@map("patient_transfers")
+}
+
+/// What a completed visit costs -- PHASE-5-DESIGN.md 4.1. Not `Invoice`: that name is taken by
+/// SaaS subscription billing, and two unrelated things one word apart is a query waiting to go wrong.
+model VisitCharge {
+  id              String       @id @db.Uuid
+  tenantId        String       @map("tenant_id") @db.Uuid
+  visitId         String       @unique @map("visit_id") @db.Uuid
+  patientId       String       @map("patient_id") @db.Uuid
+  status          ChargeStatus @default(OPEN)
+  subtotalMinor   Int          @default(0) @map("subtotal_minor")
+  discountMinor   Int          @default(0) @map("discount_minor")
+  discountReason  String?      @map("discount_reason")
+  /// What an insurer or employer is expected to pay. Set by hand: no coverage rate exists (4.2).
+  payerShareMinor Int          @default(0) @map("payer_share_minor")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id])
+  visit   Visit             @relation(fields: [visitId], references: [id])
+  patient Patient           @relation(fields: [patientId], references: [id])
+  lines   VisitChargeLine[]
+
+  /// The patient's share and the balance are NOT columns: they are computed by the
+  /// `visit_charge_balances` view (D7 as amended -- database-computed, not necessarily GENERATED).
+  @@index([tenantId, status])
+  @@map("visit_charges")
+}
+
+/// One procedure or material on a charge, with its name and price frozen at completion.
+model VisitChargeLine {
+  id             String           @id @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  chargeId       String           @map("charge_id") @db.Uuid
+  nameSnapshot   String           @map("name_snapshot")
+  unitPriceMinor Int              @map("unit_price_minor")
+  quantity       Int              @default(1)
+  source         ChargeLineSource
+  needsReview    Boolean          @default(false) @map("needs_review")
+  serviceId      String?          @map("service_id") @db.Uuid
+  materialId     String?          @map("material_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant              @relation(fields: [tenantId], references: [id])
+  charge   VisitCharge         @relation(fields: [chargeId], references: [id])
+  service  Service?            @relation(fields: [serviceId], references: [id])
+  material ChargeableMaterial? @relation(fields: [materialId], references: [id])
+
+  /// A CHECK keeps `source` in step with which of the two ids is set; see the migration.
+  @@index([tenantId, chargeId])
+  @@map("visit_charge_lines")
+}
+
+/// Materials a visit can be charged for. Deliberately not rows in `services`: a material has no
+/// duration and is not bookable, and putting it there gives the slot engine rows to ignore.
+model ChargeableMaterial {
+  id         String   @id @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  nameAr     String   @map("name_ar")
+  nameEn     String?  @map("name_en")
+  unit       String
+  priceMinor Int      @map("price_minor")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant            @relation(fields: [tenantId], references: [id])
+  lines  VisitChargeLine[]
+
+  @@index([tenantId, isActive])
+  @@map("chargeable_materials")
+}
+
+enum ChargeStatus {
+  OPEN
+  SETTLED
+  VOID
+}
+
+enum ChargeLineSource {
+  CATALOGUE
+  AD_HOC
+  MATERIAL
 }
