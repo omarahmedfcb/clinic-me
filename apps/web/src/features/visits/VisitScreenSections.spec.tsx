@@ -100,7 +100,11 @@ describe("the visit screen after Q21-Q27", () => {
   test("the patient header names the patient and puts the allergy in an alert", async () => {
     renderScreen(fetcher(() => jsonResponse({}, 500)));
 
-    const header = await screen.findByTestId("patient-header");
+    // 5s rather than the 1s default. The header waits on three fetches, and under a full parallel
+    // run this timed out at 1421ms once on 2026-09-10 while passing alone -- the same shape as the
+    // autosave race fixed on 2026-09-09. Waiting longer weakens nothing: a header that never
+    // renders still fails.
+    const header = await screen.findByTestId("patient-header", {}, { timeout: 5_000 });
     expect(header.textContent).toContain("مريم حسن");
     expect(header.textContent).toContain("+201000000000");
     expect(header.textContent).toContain("مصر للتأمين");

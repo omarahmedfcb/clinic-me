@@ -65,6 +65,9 @@ export async function seedClinical(
 ): Promise<ClinicalTotals> {
   const rng = new Prng(clinic.randomSeed);
   const { tenantId, receptionUserId } = staff;
+  // The person who authorises a discount above the ceiling (ruling 4). The owner, falling back to
+  // reception only so the seed cannot fail on a clinic blueprint with no owner key.
+  const ownerUserId = staff.userIdByKey.get("owner") ?? receptionUserId;
 
   const patients = generatePatients(clinic, rng, phoneBase);
 
@@ -230,6 +233,13 @@ export async function seedClinical(
     const amountPaid = status === "PAID" ? amountDue : status === "PARTIAL" ? Math.round(amountDue / 2 / 500) * 500 : 0;
     const method = rng.weighted([["CASH", 70], ["INSTAPAY", 15], ["CARD", 10], ["MOBILE_WALLET", 5]] as const);
 
+    // Ruling 4: a discount above the clinic's ceiling needs somebody named as authorising it, and
+    // the database refuses one without. The seed deliberately produces both kinds -- most within
+    // the ceiling, some above it and authorised -- so a review build shows the real behaviour
+    // rather than only the easy path. CI caught this: a fresh database rejected the seed outright.
+    const ceiling = Math.min(Math.floor((price * 10) / 100), 5_000);
+    const authorised = discount > ceiling;
+
     const chargeId = uuidv7();
     charges.push({
       id: chargeId,
@@ -238,6 +248,7 @@ export async function seedClinical(
       subtotalMinor: price,
       discountMinor: discount,
       discountReason: discount > 0 ? "خصم متابعة" : null,
+      discountAuthorisedByUserId: authorised ? ownerUserId : null,
       status: amountPaid >= amountDue ? "SETTLED" : "OPEN",
     });
 

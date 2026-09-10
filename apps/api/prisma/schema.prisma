@@ -341,6 +341,11 @@ model Tenant {
   nextPatientFileNumber    Int          @default(1) @map("next_patient_file_number")
   /// The next receipt number. Gapless: incremented inside the transaction that writes the receipt.
   nextReceiptNumber        Int          @default(1) @map("next_receipt_number")
+  /// Ruling 4: two settings and a LEAST, not one number. Null on either means that half is unset;
+  /// null on both means this clinic has no ceiling. 5000 minor units is EGP-shaped by default and
+  /// is a value someone can change, never a constant a constraint reads.
+  discountCeilingPercent   Int?         @default(10) @map("discount_ceiling_percent")
+  discountCeilingMinor     Int?         @default(5000) @map("discount_ceiling_minor")
   addressEn                String?      @map("address_en")
   taxRegistrationNumber    String?      @map("tax_registration_number")
   commercialRegisterNumber String?      @map("commercial_register_number")
@@ -447,27 +452,28 @@ model User {
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  memberships             Membership[]
-  refreshTokens           RefreshToken[]
-  appointmentEventsActed  AppointmentEvent[]
-  visitRevisionsActed     VisitRevision[]
-  visitsCreated           Visit[]
-  appointmentsCreated     Appointment[]                 @relation("AppointmentCreatedBy")
-  appointmentsUpdated     Appointment[]                 @relation("AppointmentUpdatedBy")
-  paymentsCollected       Payment[]                     @relation("PaymentCollectedBy")
-  paymentsConfirmed       Payment[]                     @relation("PaymentConfirmedBy")
-  paymentAdjustmentsActed PaymentAdjustment[]
-  auditLogsActed          AuditLog[]
-  consentsCaptured        Consent[]
-  accessGrantsReceived    AccessGrant[]                 @relation("AccessGrantGrantedTo")
-  accessGrantsApproved    AccessGrant[]                 @relation("AccessGrantApprovedBy")
-  conversationsAssigned   Conversation[]
-  attachmentsUploaded     Attachment[]
-  notifications           Notification[]
-  allergiesRecorded       PatientAllergy[]
-  clinicalProfileEntries  PatientClinicalProfileEntry[]
-  patientRelationsCreated PatientRelation[]
-  visitProceduresRecorded VisitProcedure[]
+  memberships               Membership[]
+  refreshTokens             RefreshToken[]
+  appointmentEventsActed    AppointmentEvent[]
+  visitRevisionsActed       VisitRevision[]
+  visitsCreated             Visit[]
+  appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
+  appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
+  paymentsCollected         Payment[]                     @relation("PaymentCollectedBy")
+  chargeDiscountsAuthorised VisitCharge[]                 @relation("ChargeDiscountAuthorisedBy")
+  paymentsConfirmed         Payment[]                     @relation("PaymentConfirmedBy")
+  paymentAdjustmentsActed   PaymentAdjustment[]
+  auditLogsActed            AuditLog[]
+  consentsCaptured          Consent[]
+  accessGrantsReceived      AccessGrant[]                 @relation("AccessGrantGrantedTo")
+  accessGrantsApproved      AccessGrant[]                 @relation("AccessGrantApprovedBy")
+  conversationsAssigned     Conversation[]
+  attachmentsUploaded       Attachment[]
+  notifications             Notification[]
+  allergiesRecorded         PatientAllergy[]
+  clinicalProfileEntries    PatientClinicalProfileEntry[]
+  patientRelationsCreated   PatientRelation[]
+  visitProceduresRecorded   VisitProcedure[]
 
   @@map("users")
 }
@@ -1835,24 +1841,31 @@ model PatientTransfer {
 /// What a completed visit costs -- PHASE-5-DESIGN.md 4.1. Not `Invoice`: that name is taken by
 /// SaaS subscription billing, and two unrelated things one word apart is a query waiting to go wrong.
 model VisitCharge {
-  id              String       @id @db.Uuid
-  tenantId        String       @map("tenant_id") @db.Uuid
-  visitId         String       @unique @map("visit_id") @db.Uuid
-  patientId       String       @map("patient_id") @db.Uuid
-  status          ChargeStatus @default(OPEN)
-  subtotalMinor   Int          @default(0) @map("subtotal_minor")
-  discountMinor   Int          @default(0) @map("discount_minor")
-  discountReason  String?      @map("discount_reason")
+  id                         String       @id @db.Uuid
+  tenantId                   String       @map("tenant_id") @db.Uuid
+  visitId                    String       @unique @map("visit_id") @db.Uuid
+  patientId                  String       @map("patient_id") @db.Uuid
+  status                     ChargeStatus @default(OPEN)
+  subtotalMinor              Int          @default(0) @map("subtotal_minor")
+  discountMinor              Int          @default(0) @map("discount_minor")
+  discountReason             String?      @map("discount_reason")
   /// What an insurer or employer is expected to pay. Set by hand: no coverage rate exists (4.2).
-  payerShareMinor Int          @default(0) @map("payer_share_minor")
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  payerShareMinor            Int          @default(0) @map("payer_share_minor")
+  /// Who allowed a discount above the ceiling. Null means nobody had to (ruling 4).
+  discountAuthorisedByUserId String?      @map("discount_authorised_by_user_id") @db.Uuid
+  /// The clinic's ceiling as it stood when this charge was written. A CHECK cannot reach another
+  /// table, and raising the ceiling next year must not retroactively authorise an old discount.
+  ceilingPercentSnapshot     Int?         @map("ceiling_percent_snapshot")
+  ceilingMinorSnapshot       Int?         @map("ceiling_minor_snapshot")
+  createdAt                  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant   Tenant            @relation(fields: [tenantId], references: [id])
-  visit    Visit             @relation(fields: [visitId], references: [id])
-  patient  Patient           @relation(fields: [patientId], references: [id])
-  lines    VisitChargeLine[]
-  payments Payment[]
+  tenant               Tenant            @relation(fields: [tenantId], references: [id])
+  visit                Visit             @relation(fields: [visitId], references: [id])
+  patient              Patient           @relation(fields: [patientId], references: [id])
+  discountAuthorisedBy User?             @relation("ChargeDiscountAuthorisedBy", fields: [discountAuthorisedByUserId], references: [id])
+  lines                VisitChargeLine[]
+  payments             Payment[]
 
   /// The patient's share and the balance are NOT columns: they are computed by the
   /// `visit_charge_balances` view (D7 as amended -- database-computed, not necessarily GENERATED).
