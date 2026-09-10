@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
 import { AuthModule } from "./modules/auth/auth.module.ts";
+import { BillingModule } from "./modules/billing/billing.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
 import { AppointmentsModule } from "./modules/appointments/appointments.module.ts";
 import { AttachmentsModule } from "./modules/attachments/attachments.module.ts";
@@ -30,6 +31,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
 @Module({
   imports: [
     PrismaModule,
+    BillingModule,
     HealthModule,
     AuthModule,
     PatientsModule,

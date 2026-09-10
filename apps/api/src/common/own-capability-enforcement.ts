@@ -81,9 +81,8 @@ export const NO_CONSUMER: Record<string, string> = {
     "No merge endpoint -- ARCHITECTURE.md §18 makes merging a manual DB task for the pilot.",
   "auditLog.read":
     "No audit-viewing UI or endpoint (ARCHITECTURE.md §18: 'No audit viewing UI').",
-  "payments.record":
-    "No payments endpoints yet; payments are Phase 4. Money is integer minor units and a payment " +
-    "is never edited in place -- adjustments are rows (D2).",
+  // "payments.record" left this registry on 2026-09-10: Phase 5 PR 7 gave it a consumer, the
+  // payer split on a charge. The guard is what noticed the entry had gone stale.
   "payments.adjust":
     "No payments endpoints yet; Phase 4. An adjustment writes a payment_adjustments row rather " +
     "than mutating the payment, and that table is append-only by trigger (D5).",

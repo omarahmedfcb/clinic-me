@@ -124,6 +124,8 @@ the code.
 | `INVALID_WINDOW` | — | The end date is before the start date | 400 |
 | `DUPLICATE_POLICY` | — | This patient is already on that policy | 409 |
 | `DUPLICATE_COMPANY` | `name` | An insurance company with that name is already in this clinic’s registry | 409 |
+| `SPLIT_EXCEEDS_CHARGE` | `limit`, `actual` | The payer share is more than the charge has left after its discount | 422 |
+| `ALREADY_SETTLED` | — | The charge is void or closed, so its split cannot move | 409 |
 
 ---
 

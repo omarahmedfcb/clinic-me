@@ -151,6 +151,8 @@ export const REFUSAL_CODES = [
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",
   "DUPLICATE_COMPANY",
+  "SPLIT_EXCEEDS_CHARGE",
+  "ALREADY_SETTLED",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
