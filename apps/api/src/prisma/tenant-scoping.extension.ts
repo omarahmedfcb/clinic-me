@@ -14,7 +14,7 @@ import { isTenantScoped } from "./tenant-scoped-models.ts";
  *                          that bug instead of surfacing it.
  *   2. Id generation    -- every model's `id` is UUIDv7 with no `@default` in schema.prisma
  *                          (D6). Generate one on create when the caller didn't supply one.
- *   3. Generated-column guard -- Payment.remainingMinor (D7) and Patient.nameSearchAr (D19) are
+ *   3. Generated-column guard -- Patient.nameSearchAr (D19) is a Postgres GENERATED column;
  *                          Postgres GENERATED columns, listed in GENERATED_COLUMNS_BY_MODEL
  *                          below. Prisma has no way to mark a field read-only, so this extension
  *                          rejects any write attempt at the application boundary, ahead of
@@ -82,26 +82,16 @@ export interface GeneratedColumn {
  * those, so a new one cannot be added without registering it. Prisma's schema has no concept of a
  * generated column, so the database is the only source of truth available to check against.
  *
- * The two entries are protected to different depths, deliberately:
- *   - `Patient.nameSearchAr` is `@ignore`d in schema.prisma, so it is absent from the generated
- *     client and a write is already a compile error. This is the second layer, for paths the type
- *     checker does not see -- raw data, `createMany` over a mapped array, a future `as` cast.
- *   - `Payment.remainingMinor` is deliberately *not* `@ignore`d: D7 requires it to stay readable
- *     for the "who owes us money" query, and `@ignore` would remove it from reads too. It is
- *     therefore present in the create/update inputs and writable as far as TypeScript is
- *     concerned, which makes this check the only thing that stops it.
+ * `Patient.nameSearchAr` is `@ignore`d in schema.prisma, so it is absent from the generated client
+ * and a write is already a compile error. This map is the second layer, for paths the type checker
+ * does not see -- raw data, `createMany` over a mapped array, a future `as` cast.
+ *
+ * **`Payment.remainingMinor` left this map on 2026-09-10 with the column** (Phase 5 PR 5). The
+ * concept moved rather than disappeared: a balance is now a sum across payment rows, computed by
+ * the `visit_charge_balances` view, which is what D7 as amended permits. One entry remains, and the
+ * conformance test is what will notice if a third generated column appears without registering.
  */
 export const GENERATED_COLUMNS_BY_MODEL = new Map<Prisma.ModelName, readonly GeneratedColumn[]>([
-  [
-    "Payment",
-    [
-      {
-        field: "remainingMinor",
-        column: "remaining_minor",
-        computedFrom: "amount_due_minor - amount_paid_minor (SCHEMA-DECISIONS.md D7)",
-      },
-    ],
-  ],
   [
     "Patient",
     [

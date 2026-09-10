@@ -495,22 +495,66 @@ describe("patient detail — Q18", () => {
    * adjusted by anything that is not that code path, which is the whole of D7.
    */
   describe("outstanding balance", () => {
-    const payFor = async (appointmentId: string, due: number, paid: number): Promise<string> => {
+    /**
+     * Phase 5 PR 5 split the invoice from the receipt, so "what is owed" is now a property of the
+     * charge and not of the payment row. The fixture therefore writes what a real visit writes: a
+     * visit, its charge, and a receipt settling part of it.
+     */
+    const payFor = async (_unused: string, due: number, paid: number): Promise<string> => {
       const id = randomUUID();
-      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-        tx.payment.create({
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+        // Its own appointment: a partial unique index allows one COMPLETED visit per appointment,
+        // and the shared fixture appointment already has one.
+        const appointment = await tx.appointment.create({
+          data: injected({
+            id: randomUUID(),
+            patientId,
+            doctorId: clinic.doctorId,
+            serviceId: clinic.serviceId,
+            scheduledStart: new Date("2027-02-01T09:00:00Z"),
+            scheduledEnd: new Date("2027-02-01T09:30:00Z"),
+            status: "COMPLETED",
+            source: "RECEPTION",
+            createdBy: clinic.userId,
+            updatedBy: clinic.userId,
+            allowOverlap: true,
+          }),
+          select: { id: true },
+        });
+        const appointmentId = appointment.id;
+        const visit = await tx.visit.create({
+          data: injected({
+            id: randomUUID(),
+            patientId,
+            doctorId: clinic.doctorId,
+            appointmentId,
+            status: "COMPLETED",
+            createdBy: clinic.userId,
+          }),
+          select: { id: true },
+        });
+        const charge = await tx.visitCharge.create({
+          data: injected({
+            id: randomUUID(),
+            visitId: visit.id,
+            patientId,
+            subtotalMinor: due,
+          }),
+          select: { id: true },
+        });
+        await tx.payment.create({
           data: injected({
             id,
             patientId,
             appointmentId,
-            servicePriceMinor: due,
-            amountDueMinor: due,
-            amountPaidMinor: paid,
+            visitId: visit.id,
+            chargeId: charge.id,
+            amountMinor: paid,
             method: "CASH",
             status: paid >= due ? "PAID" : "PARTIAL",
           }),
-        }),
-      );
+        });
+      });
       return id;
     };
 
@@ -524,22 +568,22 @@ describe("patient detail — Q18", () => {
       expect(before).toEqual({ outstandingMinor: 0, paymentCount: 0 });
     });
 
-    test("it sums remaining_minor, and moves when amount_paid_minor is changed underneath it", async () => {
+    test("it sums the charge balances, and moves when a receipt is changed underneath it", async () => {
       const paymentId = await payFor(appointmentId, 30000, 10000);
 
-      // 30000 due, 10000 paid -> the generated column is 20000.
+      // 30000 charged, 10000 received -> the view computes 20000.
       expect(await balance()).toEqual({ outstandingMinor: 20000, paymentCount: 1 });
 
-      // The proof. Nothing in the API is told about this; the column recomputes itself.
+      // The proof. Nothing in the API is told about this; the view recomputes itself.
       await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-        tx.payment.update({ where: { id: paymentId }, data: { amountPaidMinor: 25000 } }),
+        tx.payment.update({ where: { id: paymentId }, data: { amountMinor: 25000 } }),
       );
 
       expect(await balance()).toEqual({ outstandingMinor: 5000, paymentCount: 1 });
 
       // And to zero, so a fully-paid patient is not left showing a stale figure.
       await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-        tx.payment.update({ where: { id: paymentId }, data: { amountPaidMinor: 30000 } }),
+        tx.payment.update({ where: { id: paymentId }, data: { amountMinor: 30000 } }),
       );
       expect(await balance()).toEqual({ outstandingMinor: 0, paymentCount: 1 });
     });

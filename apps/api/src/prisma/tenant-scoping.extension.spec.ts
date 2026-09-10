@@ -115,31 +115,31 @@ describe("tenant-scoping.extension", () => {
   });
 
   describe("generated-column guard", () => {
-    test("rejects a create that sets remainingMinor", async () => {
+    test("rejects a create that sets a generated column", async () => {
       const query = jest.fn();
       await expect(
         tenantContext.run("tenant-1", async () =>
-          allOperations({ model: "Payment", operation: "create", args: { data: { remainingMinor: 100 } }, query }),
+          allOperations({ model: "Patient", operation: "create", args: { data: { nameSearchAr: "x" } }, query }),
         ),
       ).rejects.toThrow("GENERATED column");
       expect(query).not.toHaveBeenCalled();
     });
 
-    test("rejects an update that sets remainingMinor", async () => {
+    test("rejects an update that sets a generated column", async () => {
       const query = jest.fn();
       await expect(
         tenantContext.run("tenant-1", async () =>
           allOperations({
-            model: "Payment",
+            model: "Patient",
             operation: "update",
-            args: { where: { id: "p1" }, data: { remainingMinor: 100 } },
+            args: { where: { id: "p1" }, data: { nameSearchAr: "x" } },
             query,
           }),
         ),
       ).rejects.toThrow("GENERATED column");
     });
 
-    test("does not reject a create with no remainingMinor field", async () => {
+    test("does not reject a create with no generated column", async () => {
       const query = jest.fn(async (args) => args);
       await expect(
         tenantContext.run("tenant-1", async () =>
@@ -217,9 +217,9 @@ describe("tenant-scoping.extension", () => {
       const query = jest.fn();
       await expect(
         tenantContext.run("tenant-1", async () =>
-          allOperations({ model: "Payment", operation: "create", args: { data: { remainingMinor: 1 } }, query }),
+          allOperations({ model: "Patient", operation: "create", args: { data: { nameSearchAr: "x" } }, query }),
         ),
-      ).rejects.toThrow(/remaining_minor.*amount_due_minor - amount_paid_minor/s);
+      ).rejects.toThrow(/name_search_ar.*normalize_arabic_name\(full_name_ar\)/s);
     });
   });
 

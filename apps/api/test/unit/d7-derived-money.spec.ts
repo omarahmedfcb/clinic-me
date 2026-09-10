@@ -69,11 +69,10 @@ const RECOMPUTATIONS = [
  * all** — including in a string, because a template literal is one edit away from being a query.
  */
 const PERMITTED = new Map<string, string>([
-  [
-    "prisma/tenant-scoping.extension.ts",
-    "names the expression inside the error it raises when application code tries to WRITE " +
-      "remaining_minor. That is the code enforcing D7, not code breaking it.",
-  ],
+  // Empty since 2026-09-10. `tenant-scoping.extension.ts` held the only entry -- it named the
+  // subtraction inside the error it raised when application code tried to write
+  // `remaining_minor` -- and Phase 5 PR 5 removed that column, so the mention went with it. This
+  // test caught the stale entry, which is the direction it was written for.
 ]);
 
 describe("D7 — derived money is read, not recomputed", () => {
@@ -107,10 +106,15 @@ describe("D7 — derived money is read, not recomputed", () => {
     expect(stale).toEqual([]);
   });
 
-  test("the balance query does read the generated column, so the rule is being followed rather than avoided", () => {
+  test("the balance query reads the database-computed value, so the rule is followed rather than avoided", () => {
     // Non-vacuity for the test above: a codebase that had removed the balance query entirely would
     // satisfy "nobody recomputes it" while answering nothing.
+    //
+    // This matched `sum(remaining_minor)` until Phase 5 PR 5 removed that column. The rule did not
+    // change — D7 as amended says *database-computed*, not specifically `GENERATED` — and the
+    // computation moved to the `visit_charge_balances` view, because a balance is a sum across
+    // payment rows and no generated column can express a cross-table aggregate.
     const service = readFileSync(join(SRC, "modules", "patients", "patients.service.ts"), "utf8");
-    expect(codeOnly(service)).toMatch(/sum\(remaining_minor\)/);
+    expect(codeOnly(service)).toMatch(/sum\(b\.balance_minor\)/);
   });
 });

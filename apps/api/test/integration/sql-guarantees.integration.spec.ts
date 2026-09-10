@@ -277,9 +277,7 @@ describe("SQL guarantees", () => {
         tx.payment.create({
           data: injected({
             patientId: fixture.patientId,
-            servicePriceMinor: 10000,
-            amountDueMinor: 10000,
-            amountPaidMinor: 0,
+            amountMinor: 0,
             method: "CASH",
             status: "UNPAID",
           }),
@@ -310,48 +308,28 @@ describe("SQL guarantees", () => {
     });
   });
 
-  describe("Payment.remainingMinor generated column", () => {
-    test("computes automatically, rejects direct writes, and recomputes on update", async () => {
-      const payment = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
-        tx.payment.create({
-          data: injected({
-            patientId: fixture.patientId,
-            servicePriceMinor: 10000,
-            amountDueMinor: 10000,
-            amountPaidMinor: 6000,
-            method: "CASH",
-            status: "PARTIAL",
-          }),
-        }),
+  describe("the payment balance, after Phase 5 PR 5 moved it", () => {
+    /**
+     * This replaces a test of `payments.remaining_minor`, a GENERATED column that no longer
+     * exists. The concept did not disappear -- it moved: a balance is now a sum across payment
+     * rows, which no generated column can express, and `visit_charge_balances` computes it.
+     * D7 as amended 2026-09-03 is what permits a view in a rule that said "generated column".
+     *
+     * What is asserted here is the migration itself: the column is gone, and the receipt keeps the
+     * three things the founder required it to keep -- amount, date and method.
+     */
+    test("the generated column is gone and the receipt kept its amount, date and method", async () => {
+      const columns = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
+        tx.$queryRaw<{ column_name: string }[]>`
+          SELECT column_name FROM information_schema.columns WHERE table_name = 'payments'`,
       );
-      expect(payment.remainingMinor).toBe(4000);
-
-      // Bypasses the extension's own JS-level guard on purpose, via raw SQL, to prove Postgres
-      // itself independently rejects this -- not just our application-level check. Still routed
-      // through withTenant(): payments is RLS-protected, so a raw query with no bound session
-      // variable would be rejected by RLS before Postgres ever evaluates the generated column,
-      // which would make this assert the wrong thing for the right-looking reason.
-      await expect(
-        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
-          tx.$executeRawUnsafe(
-            `INSERT INTO payments (id, tenant_id, patient_id, service_price_minor, amount_due_minor, amount_paid_minor, remaining_minor, method, status, created_at, updated_at)
-             VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 10000, 10000, 0, 9999, 'CASH', 'UNPAID', now(), now())`,
-            fixture.tenantId,
-            fixture.patientId,
-          ),
-        ),
-      ).rejects.toThrow();
-
-      await expect(
-        withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
-          tx.$executeRawUnsafe(`UPDATE payments SET remaining_minor = 1 WHERE id = $1::uuid`, payment.id),
-        ),
-      ).rejects.toThrow();
-
-      const updated = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) =>
-        tx.payment.update({ where: { id: payment.id }, data: { amountPaidMinor: 10000 } }),
-      );
-      expect(updated.remainingMinor).toBe(0);
+      const names = columns.map((column) => column.column_name);
+      for (const gone of ["remaining_minor", "service_price_minor", "amount_due_minor", "discount_amount_minor"]) {
+        expect({ gone, present: names.includes(gone) }).toEqual({ gone, present: false });
+      }
+      for (const kept of ["amount_minor", "receipt_date", "method", "receipt_number"]) {
+        expect({ kept, present: names.includes(kept) }).toEqual({ kept, present: true });
+      }
     });
   });
 

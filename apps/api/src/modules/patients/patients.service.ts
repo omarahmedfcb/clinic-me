@@ -652,8 +652,12 @@ export async function listAppointmentHistory(
 /**
  * What the patient still owes.
  *
- * The sum is done by Postgres over the generated column. Nothing here subtracts anything — see the
- * note on `OutstandingBalance` and D7.
+ * The sum is done by Postgres, over the `visit_charge_balances` view. Nothing here subtracts
+ * anything — see the note on `OutstandingBalance` and D7 as amended 2026-09-03.
+ *
+ * It read `sum(payments.remaining_minor)` until Phase 5 PR 5 removed that column: a balance is a
+ * sum across payment rows now, which a generated column cannot express. The rule is unchanged and
+ * the source of the derived number moved with it.
  */
 export async function getOutstandingBalance(
   ctx: CallerContext,
@@ -661,11 +665,13 @@ export async function getOutstandingBalance(
 ): Promise<OutstandingBalance> {
   return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
     const rows = await tx.$queryRaw<{ outstandingMinor: bigint | null; paymentCount: bigint }[]>`
-      SELECT coalesce(sum(remaining_minor), 0) AS "outstandingMinor",
-             count(*)                          AS "paymentCount"
-        FROM payments
-       WHERE tenant_id = ${ctx.tenantId}::uuid
-         AND patient_id = ${patientId}::uuid
+      SELECT coalesce(sum(b.balance_minor), 0) AS "outstandingMinor",
+             (SELECT count(*) FROM payments p
+               WHERE p.tenant_id = ${ctx.tenantId}::uuid
+                 AND p.patient_id = ${patientId}::uuid) AS "paymentCount"
+        FROM visit_charge_balances b
+       WHERE b.tenant_id = ${ctx.tenantId}::uuid
+         AND b.patient_id = ${patientId}::uuid
     `;
     const row = rows[0];
     // `sum()` and `count()` come back as bigint; Number is safe here because minor units of an
