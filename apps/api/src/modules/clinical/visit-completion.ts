@@ -19,6 +19,7 @@ import {
   type ClinicalRefusal,
 } from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
+import { writeChargeForVisit } from "../billing/charge-from-visit.ts";
 
 export type CompletionRefusal =
   | ClinicalRefusal
@@ -141,6 +142,11 @@ export async function completeVisit(
         const { code, params } = appointmentDone;
         return { ok: false as const, refusal: { code, params } as CompletionRefusal };
       }
+
+      // Phase 5 PR 4: the charge is written inside the completing transaction, so a visit that is
+      // COMPLETED always has one. Writing it afterwards would leave a window in which a completed
+      // visit has nothing to bill, and that window is exactly when reception asks for the money.
+      await writeChargeForVisit(tx, visitId, appointment.patientId);
 
       const booked =
         followUp === null
