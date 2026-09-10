@@ -339,6 +339,8 @@ model Tenant {
   nameEn                   String?      @map("name_en")
   /// The next patient file number this clinic will hand out. Incremented under a row lock.
   nextPatientFileNumber    Int          @default(1) @map("next_patient_file_number")
+  /// The next receipt number. Gapless: incremented inside the transaction that writes the receipt.
+  nextReceiptNumber        Int          @default(1) @map("next_receipt_number")
   addressEn                String?      @map("address_en")
   taxRegistrationNumber    String?      @map("tax_registration_number")
   commercialRegisterNumber String?      @map("commercial_register_number")
@@ -1142,13 +1144,14 @@ model Payment {
   patientId               String              @map("patient_id") @db.Uuid
   appointmentId           String?             @map("appointment_id") @db.Uuid
   visitId                 String?             @map("visit_id") @db.Uuid
-  servicePriceMinor       Int                 @map("service_price_minor")
-  discountAmountMinor     Int                 @default(0) @map("discount_amount_minor")
-  discountReason          String?             @map("discount_reason")
-  amountDueMinor          Int                 @map("amount_due_minor")
-  amountPaidMinor         Int                 @default(0) @map("amount_paid_minor")
-  // GENERATED ALWAYS AS (amount_due_minor - amount_paid_minor) STORED — see D7. Never write this field.
-  remainingMinor          Int?                @map("remaining_minor")
+  /// Phase 5 PR 5: a receipt, not an invoice. Price, discount and amount-due moved to
+  /// `visit_charges`; what is left is one money movement.
+  amountMinor             Int                 @default(0) @map("amount_minor")
+  /// Sequential and gapless per clinic, allocated by a trigger inside the writing transaction.
+  receiptNumber           Int                 @default(dbgenerated()) @map("receipt_number")
+  receiptDate             DateTime            @default(dbgenerated()) @map("receipt_date") @db.Date
+  /// The charge this settles. NULLABLE by ruling: a payment can arrive before the invoice (Q19).
+  chargeId                String?             @map("charge_id") @db.Uuid
   method                  PaymentMethod
   status                  PaymentStatus
   collectedByUserId       String?             @map("collected_by_user_id") @db.Uuid
@@ -1164,6 +1167,7 @@ model Payment {
 
   tenant          Tenant              @relation(fields: [tenantId], references: [id])
   patient         Patient             @relation(fields: [patientId], references: [id])
+  charge          VisitCharge?        @relation(fields: [chargeId], references: [id])
   appointment     Appointment?        @relation(fields: [appointmentId], references: [id])
   visit           Visit?              @relation(fields: [visitId], references: [id])
   collectedByUser User?               @relation("PaymentCollectedBy", fields: [collectedByUserId], references: [id])
@@ -1844,10 +1848,11 @@ model VisitCharge {
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant  Tenant            @relation(fields: [tenantId], references: [id])
-  visit   Visit             @relation(fields: [visitId], references: [id])
-  patient Patient           @relation(fields: [patientId], references: [id])
-  lines   VisitChargeLine[]
+  tenant   Tenant            @relation(fields: [tenantId], references: [id])
+  visit    Visit             @relation(fields: [visitId], references: [id])
+  patient  Patient           @relation(fields: [patientId], references: [id])
+  lines    VisitChargeLine[]
+  payments Payment[]
 
   /// The patient's share and the balance are NOT columns: they are computed by the
   /// `visit_charge_balances` view (D7 as amended -- database-computed, not necessarily GENERATED).

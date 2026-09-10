@@ -54,6 +54,7 @@ export interface AppointmentDetail {
    */
   payment: {
     status: string;
+    /** Phase 5 PR 5: the amounts come from the charge and its balance, not from the receipt row. */
     amountDueMinor: number;
     amountPaidMinor: number;
     remainingMinor: number | null;
@@ -97,16 +98,34 @@ export async function getAppointmentDetail(
     // 404, not 403 — a cross-tenant id is indistinguishable from one that never existed.
     if (appointment === null) return null;
 
-    const payment = await tx.payment.findFirst({
+    // Phase 5 PR 5 split the invoice from the receipt, so this panel reads two things: the latest
+    // receipt for its status, and the charge balance for the amounts. The balance is a view, which
+    // is why this is raw SQL -- and why it cannot drift from the rows it sums (D7 as amended).
+    const receipt = await tx.payment.findFirst({
       where: { appointmentId: appointment.id },
-      select: {
-        status: true,
-        amountDueMinor: true,
-        amountPaidMinor: true,
-        remainingMinor: true,
-      },
+      select: { status: true },
       orderBy: { createdAt: "desc" },
     });
+
+    const balances = await tx.$queryRaw<
+      { patient_share_minor: number; paid_minor: number; balance_minor: number }[]
+    >`SELECT b.patient_share_minor, b.paid_minor, b.balance_minor
+         FROM visit_charge_balances b
+         JOIN visits v ON v.id = b.visit_id
+        WHERE v.appointment_id = ${appointment.id}::uuid
+        ORDER BY b.charge_id DESC
+        LIMIT 1`;
+    const balance = balances[0];
+
+    const payment =
+      receipt === null && balance === undefined
+        ? null
+        : {
+            status: receipt?.status ?? "PENDING",
+            amountDueMinor: balance?.patient_share_minor ?? 0,
+            amountPaidMinor: balance?.paid_minor ?? 0,
+            remainingMinor: balance?.balance_minor ?? null,
+          };
 
     const doctorName = appointment.doctor
       ? `${appointment.doctor.title} ${appointment.doctor.membership.user.fullName}`.trim()

@@ -73,30 +73,21 @@ describe("withTenant end-to-end", () => {
     ).rejects.toThrow("does not match");
   });
 
-  test("rejects a write to Payment.remainingMinor before it reaches Postgres", async () => {
-    const patient = await withTenant(tenantA, actorFor(userId), async (tx) =>
-      tx.patient.create({
-        data: injected({
-          fullNameAr: "Patient For Payment",
-          phoneE164: `+2014${randomUUID().replace(/-/g, "").slice(0, 8)}`,
-          relationshipToContact: "SELF",
-          status: "ACTIVE",
-        }),
-      }),
-    );
-
+  test("rejects a write to a GENERATED column before it reaches Postgres", async () => {
+    // `Payment.remainingMinor` was this test's subject until Phase 5 PR 5 removed the column: a
+    // balance is a sum across payment rows now, which no generated column can express. The
+    // extension's guard is unchanged and still has a subject -- `Patient.nameSearchAr` (D19) --
+    // so the test points at that instead of being deleted with the column.
     await expect(
       withTenant(tenantA, actorFor(userId), async (tx) =>
-        tx.payment.create({
+        tx.patient.create({
           data: injected({
-            patientId: patient.id,
-            servicePriceMinor: 10000,
-            amountDueMinor: 10000,
-            amountPaidMinor: 0,
-            method: "CASH",
-            status: "UNPAID",
-            remainingMinor: 9999,
-          }),
+            fullNameAr: "Patient For Generated Column",
+            phoneE164: `+2014${randomUUID().replace(/-/g, "").slice(0, 8)}`,
+            relationshipToContact: "SELF",
+            status: "ACTIVE",
+            nameSearchAr: "written by hand",
+          } as never),
         }),
       ),
     ).rejects.toThrow("GENERATED column");

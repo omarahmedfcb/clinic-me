@@ -214,9 +214,15 @@ export async function seedClinical(
     });
   });
 
-  // Money is integer minor units throughout (CLAUDE.md). remainingMinor is a Postgres GENERATED
-  // column and is deliberately absent -- the tenant-scoping extension rejects any write to it.
-  const payments = visits.map((visit): Injectable<Prisma.PaymentCreateManyInput> => {
+  // Money is integer minor units throughout (CLAUDE.md).
+  //
+  // Phase 5 PR 5 split the invoice from the receipt: what the visit costs is a `visit_charges` row,
+  // and what was handed over is a `payments` row that settles it. `receipt_number` and
+  // `receipt_date` are deliberately absent -- a trigger allocates them, gaplessly, per clinic.
+  const charges: Injectable<Prisma.VisitChargeCreateManyInput>[] = [];
+  const payments: Injectable<Prisma.PaymentCreateManyInput>[] = [];
+
+  for (const visit of visits) {
     const price = visit.appointment.servicePriceMinor;
     const discount = rng.chance(0.15) ? Math.round((price * rng.int(10, 30)) / 100 / 500) * 500 : 0;
     const amountDue = price - discount;
@@ -224,22 +230,38 @@ export async function seedClinical(
     const amountPaid = status === "PAID" ? amountDue : status === "PARTIAL" ? Math.round(amountDue / 2 / 500) * 500 : 0;
     const method = rng.weighted([["CASH", 70], ["INSTAPAY", 15], ["CARD", 10], ["MOBILE_WALLET", 5]] as const);
 
-    return {
-      id: uuidv7(),
-      patientId: visit.appointment.patientId,
-      appointmentId: visit.appointment.id,
+    const chargeId = uuidv7();
+    charges.push({
+      id: chargeId,
       visitId: visit.id,
-      servicePriceMinor: price,
-      discountAmountMinor: discount,
+      patientId: visit.appointment.patientId,
+      subtotalMinor: price,
+      discountMinor: discount,
       discountReason: discount > 0 ? "خصم متابعة" : null,
-      amountDueMinor: amountDue,
-      amountPaidMinor: amountPaid,
-      method,
-      status,
-      collectedByUserId: amountPaid > 0 ? receptionUserId : null,
-      paidAt: amountPaid > 0 ? visit.appointment.scheduledEnd : null,
-      confirmationMethod: amountPaid > 0 && method === "CASH" ? ("CASH" as const) : null,
-    };
+      status: amountPaid >= amountDue ? "SETTLED" : "OPEN",
+    });
+
+    // An UNPAID visit has a charge and no receipt: nothing was handed over, and a receipt for zero
+    // would be a document saying money changed hands when it did not.
+    if (amountPaid > 0) {
+      payments.push({
+        id: uuidv7(),
+        patientId: visit.appointment.patientId,
+        appointmentId: visit.appointment.id,
+        visitId: visit.id,
+        chargeId,
+        amountMinor: amountPaid,
+        method,
+        status,
+        collectedByUserId: receptionUserId,
+        paidAt: visit.appointment.scheduledEnd,
+        confirmationMethod: method === "CASH" ? ("CASH" as const) : null,
+      });
+    }
+  }
+
+  await inChunks(charges, tenantId, actor, async (tx, batch) => {
+    await tx.visitCharge.createMany({ data: batch.map((charge) => injected(charge)) });
   });
 
   await inChunks(payments, tenantId, actor, async (tx, batch) => {
