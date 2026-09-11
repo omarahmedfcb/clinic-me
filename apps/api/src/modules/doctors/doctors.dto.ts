@@ -59,4 +59,16 @@ export class UpdateDoctorDto {
 
   @IsOptional() @IsString() @MaxLength(60)
   syndicateNumber?: string | null;
+
+  /**
+   * R1 and R2: «يُسمح له بتعديل الأسعار» and «يحصّل المدفوعات بنفسه».
+   *
+   * Set by an admin here, on the doctor's own record, because both are facts about one person
+   * rather than about the DOCTOR role — the capability matrix cannot express either.
+   */
+  @IsOptional() @IsBoolean()
+  mayAdjustPrices?: boolean;
+
+  @IsOptional() @IsBoolean()
+  collectsPayments?: boolean;
 }

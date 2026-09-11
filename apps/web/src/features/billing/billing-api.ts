@@ -1,4 +1,4 @@
-// The desk and the review queue — Phase 5 PR 8 and PR 9.
+// The desk and the «المدفوعات» screen — Phase 5 PR 8 and PR 9, amended by R1 and R2.
 // Money is integer minor units on the wire, exactly as it is in the database (CLAUDE.md).
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -6,25 +6,15 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 export const PAYMENT_METHODS = ["CASH", "CARD", "INSTAPAY", "MOBILE_WALLET", "BANK_TRANSFER"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-export interface ReviewQueueEntry {
-  lineId: string;
-  chargeId: string;
-  visitId: string;
-  patientName: string;
-  doctorName: string | null;
-  nameSnapshot: string;
-  unitPriceMinor: number;
-  quantity: number;
-  recordedAt: string;
-}
-
 export interface ChargeLine {
   id: string;
   nameSnapshot: string;
   unitPriceMinor: number;
   quantity: number;
   source: string;
-  needsReview: boolean;
+  /** Set on an ADJUSTMENT line: the doctor who moved the total, and why (R1). */
+  adjustedBy: string | null;
+  adjustmentReason: string | null;
 }
 
 export interface Receipt {
@@ -74,27 +64,6 @@ async function refusal(response: Response): Promise<Refused> {
     code: typeof shape["code"] === "string" ? (shape["code"] as string) : "INTERNAL",
     params: (shape["params"] as Record<string, unknown>) ?? {},
   };
-}
-
-/** Anything that is not an array reads as an empty queue rather than breaking the screen. */
-export async function loadReviewQueue(authFetch: AuthFetch): Promise<ReviewQueueEntry[]> {
-  const response = await authFetch("/api/charge-lines/needs-review");
-  if (!response.ok) return [];
-  const body: unknown = await response.json();
-  return Array.isArray(body) ? (body as ReviewQueueEntry[]) : [];
-}
-
-export async function reviewLine(
-  authFetch: AuthFetch,
-  lineId: string,
-  correctedPriceMinor: number | null,
-): Promise<{ ok: true } | Refused> {
-  const response = await authFetch(`/api/charge-lines/${lineId}/review`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ correctedPriceMinor }),
-  });
-  return response.ok ? { ok: true } : refusal(response);
 }
 
 export async function loadCharge(authFetch: AuthFetch, chargeId: string): Promise<DeskCharge | null> {
@@ -156,4 +125,54 @@ export async function recordPayment(
     body: JSON.stringify(input),
   });
   return response.ok ? { ok: true, receipt: (await response.json()) as Receipt } : refusal(response);
+}
+
+/** R2's screen, in one call. What each role does with it is the screen's business, not the wire's. */
+export interface PaymentsOverview {
+  day: string;
+  byMethod: { method: string; totalMinor: number }[];
+  collectedTodayMinor: number;
+  outstandingMinor: number;
+  charges: {
+    chargeId: string;
+    visitId: string;
+    patientId: string;
+    patientName: string;
+    doctorName: string;
+    status: string;
+    subtotalMinor: number;
+    discountMinor: number;
+    paidMinor: number;
+    balanceMinor: number;
+    today: boolean;
+  }[];
+  receipts: {
+    paymentId: string;
+    receiptNumber: number;
+    patientName: string;
+    amountMinor: number;
+    method: string;
+    collectedBy: string | null;
+  }[];
+  adjustments: {
+    visitId: string;
+    patientName: string;
+    doctorName: string;
+    amountMinor: number;
+    reason: string | null;
+    at: string;
+  }[];
+  aboveCeiling: {
+    chargeId: string;
+    patientName: string;
+    discountMinor: number;
+    reason: string | null;
+    authorisedBy: string | null;
+  }[];
+  mayCollect: boolean;
+}
+
+export async function loadPaymentsOverview(authFetch: AuthFetch): Promise<PaymentsOverview | null> {
+  const response = await authFetch("/api/payments/overview");
+  return response.ok ? ((await response.json()) as PaymentsOverview) : null;
 }

@@ -404,7 +404,8 @@ Role-based, with a per-membership override for edge cases.
 | Read follow-up due date | ✓ | ✓ | ✓ | ✓ |
 | Write clinical records | — | — | ✓ | — |
 | Write prescriptions | — | — | ✓ | — |
-| Record payments | **—** | ✓ | — | ✓ |
+| Read the payments screen | ✓ | ✓ | own | ✓ |
+| Record payments | — | **—** | **own** | ✓ |
 | Adjust/refund payments | ✓ | ✓ | — | — |
 | Financial reports | ✓ | ✓ | own | — |
 | Audit log | ✓ | ✓ | — | — |
@@ -458,6 +459,15 @@ to every operational act, not only to the queue.
   most: an owner taking cash under the owner role records "the owner took this". **`payments.adjust`
   deliberately stays.** Approving a refund or a discount *is* administration; standing at the desk
   taking cash is not. The two rows differ on purpose.
+- **R2, 2026-09-11 — `payments.read` is new, and `payments.record` lost ADMIN and gained DOCTOR at
+  `own`.** The «المدفوعات» screen is one screen read three ways: reception works it, a doctor sees
+  their own patients' half of it, and an admin reads the whole day and may take none of it. That is
+  a separation of duties rather than a convenience, so the screen and the act became two
+  capabilities. Two per-doctor settings decide the rest — `doctors.may_adjust_prices` (R1) and
+  `doctors.collects_payments` — because "this doctor may move a price" is a fact about one person
+  and the matrix describes roles. An owner or admin still authorises a discount above the ceiling,
+  through `PUT /charges/:id/discount/authorised` on `payments.adjust`, which is the row that has
+  always said exactly that.
 - **`patients.write` and `appointments.write` were split the same day, and that is the more
   important half of this change.** Both bundled reads with writes, and the founder's objection was
   about naming rather than about the owner: *"`patients.write` guarding six reads means every future

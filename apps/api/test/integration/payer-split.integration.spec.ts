@@ -62,7 +62,12 @@ async function charge(clinic: ClinicFixture, subtotal: number, discount = 0) {
 describe("the payer split", () => {
   let clinic: ClinicFixture;
   let other: ClinicFixture;
-  const caller = () => ({ tenantId: clinic.tenantId, actor: actorFor(clinic.userId) });
+  const caller = () => ({
+    tenantId: clinic.tenantId,
+    actor: actorFor(clinic.userId),
+    role: "RECEPTIONIST",
+    membershipId: clinic.membershipId,
+  });
 
   beforeAll(async () => {
     clinic = await seedClinic();

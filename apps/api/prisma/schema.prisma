@@ -461,7 +461,8 @@ model User {
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
   paymentsCollected         Payment[]                     @relation("PaymentCollectedBy")
   chargeDiscountsAuthorised VisitCharge[]                 @relation("ChargeDiscountAuthorisedBy")
-  chargeLinesReviewed       VisitChargeLine[]             @relation("ChargeLineReviewedBy")
+  chargeLinesAdjusted       VisitChargeLine[]             @relation("ChargeLineAdjustedBy")
+  visitPricesAdjusted       Visit[]                       @relation("VisitPriceAdjustedBy")
   paymentsConfirmed         Payment[]                     @relation("PaymentConfirmedBy")
   paymentAdjustmentsActed   PaymentAdjustment[]
   auditLogsActed            AuditLog[]
@@ -530,6 +531,10 @@ model Doctor {
   signatureStorageKey String?   @map("signature_storage_key")
   stampStorageKey     String?   @map("stamp_storage_key")
   isActive            Boolean   @default(true) @map("is_active")
+  /// R1 and R2, set by an admin on the doctor form: may this doctor move a visit total, and may
+  /// they take payment themselves. Both default false — a permission nobody granted is not held.
+  mayAdjustPrices     Boolean   @default(false) @map("may_adjust_prices")
+  collectsPayments    Boolean   @default(false) @map("collects_payments")
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -989,6 +994,12 @@ model Visit {
   sickLeaveFrom         DateTime?   @map("sick_leave_from") @db.Date
   sickLeaveNote         String?     @map("sick_leave_note")
   sickLeavePrintedCount Int         @default(0) @map("sick_leave_printed_count")
+  /// R1: the doctor's signed adjustment to the visit total, recorded before completion and copied
+  /// onto the charge as an ADJUSTMENT line. Signed: negative lowers the total. Constrained in SQL.
+  priceAdjustmentMinor  Int?        @map("price_adjustment_minor")
+  priceAdjustmentReason String?     @map("price_adjustment_reason")
+  priceAdjustedByUserId String?     @map("price_adjusted_by_user_id") @db.Uuid
+  priceAdjustedAt       DateTime?   @map("price_adjusted_at") @db.Timestamptz(6)
   createdBy             String      @map("created_by") @db.Uuid
   createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -998,6 +1009,7 @@ model Visit {
   doctor                Doctor                 @relation(fields: [doctorId], references: [id])
   appointment           Appointment            @relation(fields: [appointmentId], references: [id])
   createdByUser         User                   @relation(fields: [createdBy], references: [id])
+  priceAdjustedBy       User?                  @relation("VisitPriceAdjustedBy", fields: [priceAdjustedByUserId], references: [id])
   revisions             VisitRevision[]
   prescriptions         Prescription[]
   payments              Payment[]
@@ -1876,30 +1888,26 @@ model VisitCharge {
 
 /// One procedure or material on a charge, with its name and price frozen at completion.
 model VisitChargeLine {
-  id                     String           @id @db.Uuid
-  tenantId               String           @map("tenant_id") @db.Uuid
-  chargeId               String           @map("charge_id") @db.Uuid
-  nameSnapshot           String           @map("name_snapshot")
-  unitPriceMinor         Int              @map("unit_price_minor")
-  quantity               Int              @default(1)
-  source                 ChargeLineSource
-  needsReview            Boolean          @default(false) @map("needs_review")
-  /// Who cleared the line and when (ruling 2). A boolean loses the question anyone auditing a
-  /// corrected price actually asks; a CHECK keeps the pair whole or absent.
-  reviewedByUserId       String?          @map("reviewed_by_user_id") @db.Uuid
-  reviewedAt             DateTime?        @map("reviewed_at") @db.Timestamptz(6)
-  /// What the doctor entered, when admin corrected it. Never overwritten silently.
-  priceBeforeReviewMinor Int?             @map("price_before_review_minor")
-  serviceId              String?          @map("service_id") @db.Uuid
-  materialId             String?          @map("material_id") @db.Uuid
-  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String           @id @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  chargeId         String           @map("charge_id") @db.Uuid
+  nameSnapshot     String           @map("name_snapshot")
+  unitPriceMinor   Int              @map("unit_price_minor")
+  quantity         Int              @default(1)
+  source           ChargeLineSource
+  /// R1: set on an ADJUSTMENT line only — the doctor who moved the total. The reason and the
+  /// instant live on the visit the adjustment was made against.
+  adjustedByUserId String?          @map("adjusted_by_user_id") @db.Uuid
+  serviceId        String?          @map("service_id") @db.Uuid
+  materialId       String?          @map("material_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant     Tenant              @relation(fields: [tenantId], references: [id])
   charge     VisitCharge         @relation(fields: [chargeId], references: [id])
   service    Service?            @relation(fields: [serviceId], references: [id])
   material   ChargeableMaterial? @relation(fields: [materialId], references: [id])
-  reviewedBy User?               @relation("ChargeLineReviewedBy", fields: [reviewedByUserId], references: [id])
+  adjustedBy User?               @relation("ChargeLineAdjustedBy", fields: [adjustedByUserId], references: [id])
 
   /// A CHECK keeps `source` in step with which of the two ids is set; see the migration.
   @@index([tenantId, chargeId])
@@ -1936,4 +1944,6 @@ enum ChargeLineSource {
   CATALOGUE
   AD_HOC
   MATERIAL
+  /// R1: a signed line moving the total, written instead of editing a snapshotted one.
+  ADJUSTMENT
 }

@@ -42,6 +42,9 @@ export interface DoctorSummary {
    */
   printedName: string | null;
   syndicateNumber: string | null;
+  /** R1 and R2: whether this doctor may move a visit total, and whether they take payment. */
+  mayAdjustPrices: boolean;
+  collectsPayments: boolean;
   hasSignature: boolean;
   hasStamp: boolean;
   isActive: boolean;
@@ -80,6 +83,9 @@ export interface UpdateDoctorInput {
   /** Q28's print fields. Same null-clears-it reading as the two above. */
   printedName?: string | null;
   syndicateNumber?: string | null;
+  /** R1 and R2, set by an admin on the doctor form. Booleans, so there is nothing to clear. */
+  mayAdjustPrices?: boolean;
+  collectsPayments?: boolean;
 }
 
 export type CreateDoctorResult =
@@ -102,6 +108,8 @@ interface DoctorRow {
   roomNumber: string | null;
   printedName: string | null;
   syndicateNumber: string | null;
+  mayAdjustPrices: boolean;
+  collectsPayments: boolean;
   signatureStorageKey: string | null;
   stampStorageKey: string | null;
   isActive: boolean;
@@ -121,6 +129,8 @@ const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummar
   roomNumber: row.roomNumber,
   printedName: row.printedName,
   syndicateNumber: row.syndicateNumber,
+  mayAdjustPrices: row.mayAdjustPrices,
+  collectsPayments: row.collectsPayments,
   hasSignature: row.signatureStorageKey !== null,
   hasStamp: row.stampStorageKey !== null,
   isActive: row.isActive,

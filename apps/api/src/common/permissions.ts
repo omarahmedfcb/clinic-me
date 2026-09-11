@@ -57,6 +57,7 @@ export const CAPABILITIES = [
   "followup.readDueDate",
   "visits.write",
   "prescriptions.write",
+  "payments.read",
   "payments.record",
   "payments.adjust",
   "reports.financial",
@@ -241,10 +242,15 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
    * administration: it is the decision an owner should be making, and it is a different act from
    * standing at the desk taking cash. The two rows now differ on purpose.
    *
-   * No route reads this yet — payments are Phase 5 — so this changes nothing today and costs
-   * nothing to get right before the screens exist.
+   * **ADMIN became NONE on 2026-09-11 (R2), and DOCTOR became OWN.** An admin may see every figure
+   * on the payments screen and take none of it — a separation of duties, not a convenience — so
+   * `payments.read` carries the screen and `payments.record` carries the act. A doctor collects
+   * only for their own patients, and only when the per-doctor `collects_payments` flag is set;
+   * the flag is checked in the service, because a capability matrix describes roles and this is a
+   * fact about one person.
    */
-  "payments.record": { OWNER: NONE, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "payments.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: FULL, AI_AGENT: NONE },
+  "payments.record": { OWNER: NONE, ADMIN: NONE, DOCTOR: OWN, RECEPTIONIST: FULL, AI_AGENT: NONE },
   "payments.adjust": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "reports.financial": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "auditLog.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },

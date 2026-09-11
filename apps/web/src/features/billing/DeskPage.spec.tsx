@@ -2,12 +2,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { DeskPage } from "./DeskPage.tsx";
-import { ReviewQueuePage } from "./ReviewQueuePage.tsx";
 
 /**
- * The desk and the review queue — Phase 5 PR 8 and PR 9.
+ * The desk — Phase 5 PR 9.
  *
- * The backend guards live in `desk-and-review.integration.spec.ts`; these are about what the screen
+ * The backend guards live in `desk.integration.spec.ts`; these are about what the screen
  * does with the answer. Two of them matter more than the rest:
  *
  *   - a refusal is rendered as a **sentence with its numbers in it**, not as a code. The ceiling
@@ -37,7 +36,8 @@ const CHARGE = {
       unitPriceMinor: 100_000,
       quantity: 1,
       source: "CATALOGUE",
-      needsReview: false,
+      adjustedBy: null,
+      adjustmentReason: null,
     },
   ],
   receipts: [],
@@ -158,65 +158,5 @@ describe("the desk", () => {
     });
     expect(sheet?.textContent).toContain("Receipt No.");
     expect(sheet?.textContent).toContain("41");
-  });
-});
-
-describe("the review queue", () => {
-  const ENTRY = {
-    lineId: "l9",
-    chargeId: "c9",
-    visitId: "v9",
-    patientName: "مريم حسن",
-    doctorName: "د. هشام",
-    nameSnapshot: "خياطة جرح",
-    unitPriceMinor: 70_000,
-    quantity: 1,
-    recordedAt: "2026-09-11T08:00:00.000Z",
-  };
-
-  function renderQueue(inner: (path: string, init?: RequestInit) => Promise<Response>, onOpen = () => {}) {
-    const authFetch = vi.fn(inner);
-    render(
-      <LocaleProvider>
-        <ReviewQueuePage authFetch={authFetch} currency="EGP" onOpenCharge={onOpen} />
-      </LocaleProvider>,
-    );
-    return authFetch;
-  }
-
-  test("lists the lines a doctor priced", async () => {
-    renderQueue(async () => json([ENTRY]));
-    await screen.findByTestId("review-queue");
-    expect(screen.getByText("خياطة جرح")).toBeTruthy();
-  });
-
-  test("correcting needs a figure; approving does not", async () => {
-    renderQueue(async () => json([ENTRY]));
-    await screen.findByTestId(`review-line-${ENTRY.lineId}`);
-    // A "correct" button with no figure in the box would send `NaN` — the only honest action
-    // without one is approve.
-    expect(screen.getByTestId(`correct-${ENTRY.lineId}`)).toHaveProperty("disabled", true);
-    expect(screen.getByTestId(`approve-${ENTRY.lineId}`)).toHaveProperty("disabled", false);
-  });
-
-  test("approving posts a null correction, which is what approve means", async () => {
-    const authFetch = renderQueue(async (_path, init) => {
-      if (init?.method === "POST") return json({ lineId: "l9" });
-      return json([ENTRY]);
-    });
-    await screen.findByTestId(`approve-${ENTRY.lineId}`);
-    fireEvent.click(screen.getByTestId(`approve-${ENTRY.lineId}`));
-
-    await waitFor(() => {
-      const post = authFetch.mock.calls.find(([, init]) => init?.method === "POST");
-      expect(post).toBeDefined();
-      const body = JSON.parse((post as [string, RequestInit])[1].body as string) as Record<string, unknown>;
-      expect(body).toEqual({ correctedPriceMinor: null });
-    });
-  });
-
-  test("an empty queue says so rather than flashing it while loading", () => {
-    renderQueue(() => new Promise(() => {}));
-    expect(screen.queryByTestId("review-queue-empty")).toBeNull();
   });
 });

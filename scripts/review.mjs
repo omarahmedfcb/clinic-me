@@ -162,10 +162,22 @@ if (tenants.startsWith("ERR:")) {
 }
 if (Number(tenants) === 0) {
   console.log("\n  Review database is empty. Seeding.\n");
+  // **R3, and it is a review convenience rather than a product rule.** The seed is deterministic
+  // from a reference instant it is given (CLAUDE.md), and the pinned default puts "today's"
+  // appointments on a day in the past — which is correct for a fixture and useless for a review
+  // build, where the founder opens the queue expecting to see today. The build day is passed in
+  // explicitly here; nothing in the seed reads the clock.
+  const today = new Date().toISOString().slice(0, 10);
+  console.log(`  R3: seeding today's appointments on ${today} (seed-only).\n`);
   step("npm", ["run", "seed"], {
     cwd: API,
     shell: true,
-    env: { ...process.env, DATABASE_URL: reviewSuper, APP_DATABASE_URL: reviewApp },
+    env: {
+      ...process.env,
+      DATABASE_URL: reviewSuper,
+      APP_DATABASE_URL: reviewApp,
+      SEED_REFERENCE_DATE: today,
+    },
   });
 } else {
   console.log(`\n  Review database holds ${tenants} tenant(s). Not seeding.\n`);

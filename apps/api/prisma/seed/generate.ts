@@ -315,11 +315,19 @@ export function generateAppointments(
         }
         if (slotEnd > shiftEnd || serviceId === undefined) break;
 
-        if (rng.chance(BOOKING_RATE)) {
-          const scheduledStart = zonedWallClockToUtc(
-            year, month, date, Math.floor(minutes / 60), minutes % 60, clinic.timezone,
-          );
-          const scheduledEnd = new Date(scheduledStart.getTime() + duration * 60_000);
+        const scheduledStart = zonedWallClockToUtc(
+          year, month, date, Math.floor(minutes / 60), minutes % 60, clinic.timezone,
+        );
+        const scheduledEnd = new Date(scheduledStart.getTime() + duration * 60_000);
+        // **A consultation in progress is guaranteed, not rolled for.** The slot containing the
+        // reference instant becomes IN_CONSULTATION deterministically, so a review build always has
+        // one — a board where nobody is with a doctor is the empty state `seed-queue-states.spec.ts`
+        // exists to prevent, and leaving it to `BOOKING_RATE` makes it a property of the dice.
+        const straddlesReference = scheduledStart <= referenceDate && scheduledEnd > referenceDate;
+
+        // The draw is taken either way, so the stream — and therefore the whole dataset — stays
+        // identical whichever branch wins.
+        if (rng.chance(BOOKING_RATE) || straddlesReference) {
           const status = queueStatusFor(scheduledStart, scheduledEnd, referenceDate, rng);
           const stamps = queueStampsFor(status, scheduledStart, scheduledEnd, referenceDate);
           const patient = rng.pick(patients);

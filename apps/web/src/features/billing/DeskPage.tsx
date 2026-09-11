@@ -1,5 +1,5 @@
 // The desk — Phase 5 PR 9. The charge, its lines, the discount, the payer split, part-payments,
-// the printed receipt and the balance. Reached from the review queue and the appointment panel.
+// the printed receipt and the balance. Reached from the payments screen and the appointment panel.
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
@@ -143,8 +143,11 @@ export function DeskPage({
               <span className="text-ink">
                 {line.nameSnapshot}
                 {line.quantity > 1 && <span className="numeric ms-2 text-ink-subtle">×{line.quantity}</span>}
-                {line.needsReview && (
-                  <span className="ms-2 text-xs text-warning">{t("desk.needsReview")}</span>
+                {line.adjustedBy !== null && (
+                  <span className="ms-2 text-xs text-ink-subtle">
+                    {`${t("desk.adjustedBy")} ${line.adjustedBy}`}
+                    {line.adjustmentReason !== null && ` — ${line.adjustmentReason}`}
+                  </span>
                 )}
               </span>
               <span className="numeric text-ink">{money(line.unitPriceMinor * line.quantity)}</span>

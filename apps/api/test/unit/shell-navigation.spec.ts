@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { permissionSummary } from "../../src/common/permissions.ts";
+import { permissionLevel, permissionSummary } from "../../src/common/permissions.ts";
 import { NAV_ITEMS, visibleNavItems } from "../../../web/src/features/shell/navigation.ts";
 
 /**
@@ -43,10 +43,18 @@ describe("sidebar sections follow the permission matrix", () => {
     expect(doctor).toContain("shell.nav.visits");
   });
 
-  test("reception sees payments and the doctor does not", () => {
-    // The line runs both ways: money is reception and admin, not the doctor (§8).
-    expect(visibleNavItems(permissionSummary("RECEPTIONIST")).map((i) => i.key)).toContain("shell.nav.payments");
-    expect(visibleNavItems(permissionSummary("DOCTOR")).map((i) => i.key)).not.toContain("shell.nav.payments");
+  test("every staff role sees payments, and the screen is not the same screen twice", () => {
+    // **R2, 2026-09-11, replacing "reception sees payments and the doctor does not".** The ruling
+    // gives the screen to everyone and the act to almost nobody: reception and a flagged doctor
+    // collect, an admin reads. So the nav item follows `payments.read`, which every staff role
+    // holds, and what differs is inside the screen — `mayCollect` decides whether a desk button is
+    // offered at all, and the route refuses regardless.
+    for (const role of ["OWNER", "ADMIN", "DOCTOR", "RECEPTIONIST"] as const) {
+      expect(visibleNavItems(permissionSummary(role)).map((i) => i.key)).toContain("shell.nav.payments");
+    }
+    // The half that must still hold: an admin holds the screen and not the act.
+    expect(permissionLevel("ADMIN", "payments.read")).toBe("full");
+    expect(permissionLevel("ADMIN", "payments.record")).toBe("none");
   });
 
   test("only OWNER and ADMIN see clinic settings and users", () => {
@@ -93,12 +101,12 @@ describe("sidebar sections follow the permission matrix", () => {
     const unbuilt = NAV_ITEMS.filter((item) => item.path === undefined).map((item) => item.key);
     expect(unbuilt).toEqual([
       "shell.nav.appointments", // deferred: week/month calendar, scoped into Phase 5
-      "shell.nav.payments", // deferred: Phase 5, with charges and settlement
       "shell.nav.users", // cut from the pilot; awaiting the founder's word
       // `shell.nav.settings` left this list on 2026-09-09: PR 7h built the screen, so the badge came
       // off. That is the rule working in the direction it is usually not seen working in.
       // `shell.nav.visits` left it the same day, for the same reason: `/visits` is the doctor's open
       // consultations, so the badge came off work that landed rather than work that was cancelled.
+      // `shell.nav.payments` left it on 2026-09-11: R2 built «المدفوعات», so the badge came off.
     ]);
   });
 

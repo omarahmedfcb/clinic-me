@@ -173,8 +173,9 @@ every single-threaded test ever written.
 **Delivers** the schema C rests on. **~40 min.**
 
 - `visit_charges` — total, discount, payer split, status. One per completed visit.
-- `visit_charge_lines` — snapshot name, unit price, quantity, `source` (`CATALOGUE | AD_HOC | MATERIAL`),
-  `needs_review`.
+- `visit_charge_lines` — snapshot name, unit price, quantity, `source`
+  (`CATALOGUE | AD_HOC | MATERIAL | ADJUSTMENT`). `needs_review` was dropped by R1, which removed the
+  queue it fed; `ADJUSTMENT` replaced it, and is the only source a negative price is legal on.
 - `chargeable_materials` — name (Arabic and English), unit, `price_minor`, `is_active`. Admin-priced,
   and deliberately **not** in `services`: a material has no duration and is not bookable, and putting
   it there pollutes the booking dropdown and gives the slot engine rows it must learn to ignore.
@@ -206,9 +207,10 @@ example of.
 A line is never re-joined to `services.price_minor` afterwards. The moment an admin edits a price,
 every prior charge would otherwise become retroactively wrong and unrecoverably so.
 
-A doctor-priced ad-hoc line carries `needs_review` and **the invoice proceeds and settles anyway**
-(ruling 2). The founder's reason is worth keeping in view while building it: *"pushing the price to
-reception moves the guess to someone who wasn't in the room."*
+A procedure with no price is written at zero and **the invoice proceeds and settles anyway**. The
+founder's reason is worth keeping in view: *"pushing the price to reception moves the guess to
+someone who wasn't in the room."* Ruling 2's `needs_review` flag was withdrawn by R1 — the doctor
+moves the total directly, as a signed line, and an admin reads it afterwards.
 
 **Guard: a completed visit's charge line never changes when the service's price changes.** Proven by
 completing a visit, editing the service price, re-reading the charge, and watching the line hold —
@@ -297,22 +299,38 @@ writing a split that does not and watching it refused.
 
 ---
 
-### PR 8 — the admin review queue
+### PR 8 — doctor pricing
 
-**Delivers** the other half of ruling 2. **~25 min.** *Carries a screen.*
+**Withdrawn and replaced, 2026-09-11 (R1).** It was "the admin review queue": every `needs_review`
+line listed for an admin to approve or correct.
 
-Every `needs_review` line, listed for admin, with the visit and the doctor who priced it.
+**The queue is removed — no screen, no `needs_review`, no flow.** A doctor the clinic has allowed
+(«يُسمح له بتعديل الأسعار», set by an admin on the doctor's own record) sees the visit total before
+«إنهاء الزيارة» and may raise or lower it. The move is recorded as a **signed adjustment line on the
+charge** — amount, optional reason, doctor, time — and **never** by editing a snapshotted line,
+because a snapshot that can be edited is not a snapshot. Admin oversight is those lines appearing in
+the payments screen (PR 9), which is a record of what happened rather than a list of things waiting
+for someone.
 
-**Guard: a line leaves the queue only when a decision is recorded against it, never by being edited
-out.** Medical and financial records are never hard-deleted (`CLAUDE.md`) — a resolved line keeps its
-history.
+**Guard: a doctor without the flag gets no control and a 403 on the route.** Proven by removing the
+flag check and watching the refusal test fail — 10 passing before, 8 with the check and the doctor
+scoping removed.
 
 ---
 
-### PR 9 — the desk
+### PR 9 — «المدفوعات» and the desk
 
-**Delivers** the screens reception actually works in: a visit's charge, settlement, part-payments,
-and the printed receipt. **~70 min. Waits for the founder's eyes.**
+**Delivers** the screens reception actually works in: the day's money, a visit's charge, settlement,
+part-payments, and the printed receipt. **~70 min. Waits for the founder's eyes.**
+
+**R2, 2026-09-11 — one screen, read three ways, enforced at the route.** Reception gets the list
+(today's charges and receipts, outstanding balances) and issues and collects from it; the desk opens
+from a row. A doctor gets the same list narrowed to their own patients, and collects only when
+«يحصّل المدفوعات بنفسه» is set on their record. An admin or owner reads it — day totals by method,
+outstanding balances, doctors' adjustments, discounts above the ceiling — and **cannot collect**.
+`payments.read` carries the screen, `payments.record` carries the act, and an admin holds only the
+first. Above-ceiling authorisation (ruling 4) keeps its own route on `payments.adjust`, so an admin
+can still allow a discount nobody else can without being able to take money.
 
 The receipt screen prints what PR 5 stores: the receipt number, the receipt date and the clinic's tax
 registration number, on the letterhead. Printed documents are English (Q45), so this sheet follows

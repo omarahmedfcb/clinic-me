@@ -1,7 +1,16 @@
 // The payer split — Phase 5 PR 7, `PHASE-5-DESIGN.md` §4.2. Manual, and deliberately so.
 
 import type { RefusalParams } from "../../common/refusals.ts";
-import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
+import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
+import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+import type { DeskCaller } from "./desk.ts";
+
+/** A doctor reads and sets the split only on their own patients' charges (R2). */
+async function ownCharge(tx: TransactionClient, caller: DeskCaller, chargeId: string) {
+  if (caller.role !== "DOCTOR") return { id: chargeId };
+  const doctorId = await doctorIdForMembership(tx, caller.membershipId);
+  return { id: chargeId, visit: { doctorId: doctorId ?? "" } };
+}
 
 export type SplitRefusalReason = "NOT_FOUND" | "SPLIT_EXCEEDS_CHARGE" | "ALREADY_SETTLED";
 
@@ -33,13 +42,13 @@ export interface ChargeSplit {
  * function turns that constraint into a sentence rather than a constraint violation.
  */
 export async function setPayerShare(
-  caller: { tenantId: string; actor: ActorContext },
+  caller: DeskCaller,
   chargeId: string,
   payerShareMinor: number,
 ): Promise<SplitResult<ChargeSplit>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const charge = await tx.visitCharge.findFirst({
-      where: { id: chargeId },
+      where: await ownCharge(tx, caller, chargeId),
       select: {
         id: true,
         status: true,
@@ -78,12 +87,12 @@ export async function setPayerShare(
 }
 
 export async function getPayerSplit(
-  caller: { tenantId: string; actor: ActorContext },
+  caller: DeskCaller,
   chargeId: string,
 ): Promise<SplitResult<ChargeSplit>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const charge = await tx.visitCharge.findFirst({
-      where: { id: chargeId },
+      where: await ownCharge(tx, caller, chargeId),
       select: { id: true, patientId: true },
     });
     if (charge === null) {

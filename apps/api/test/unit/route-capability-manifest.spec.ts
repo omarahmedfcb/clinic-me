@@ -161,9 +161,9 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   "/visits": "visits",
   // Q38 left one settings screen in the sidebar. `/me` is reached from the account menu rather
   // than from a nav item, so it has no entry here — this map answers a question about links.
-  // The price review queue (Phase 5 PR 8). The desk itself is charge-scoped and reached from a
-  // queue row or the appointment panel, so it has no nav item and no entry here.
-  "/price-review": "billing",
+  // «المدفوعات» (R2). The desk itself is charge-scoped and reached from a row on this screen or
+  // from the appointment panel, so it has no nav item and no entry here.
+  "/payments": "billing",
   "/settings": "settings",
 };
 

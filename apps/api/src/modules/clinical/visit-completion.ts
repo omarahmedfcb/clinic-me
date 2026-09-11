@@ -146,7 +146,7 @@ export async function completeVisit(
       // Phase 5 PR 4: the charge is written inside the completing transaction, so a visit that is
       // COMPLETED always has one. Writing it afterwards would leave a window in which a completed
       // visit has nothing to bill, and that window is exactly when reception asks for the money.
-      await writeChargeForVisit(tx, visitId, appointment.patientId, appointmentId);
+      await writeChargeForVisit(tx, visitId, appointment.patientId, appointmentId, caller);
 
       const booked =
         followUp === null

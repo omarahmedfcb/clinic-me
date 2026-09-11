@@ -154,6 +154,10 @@ export const REFUSAL_CODES = [
   "SPLIT_EXCEEDS_CHARGE",
   "DISCOUNT_ABOVE_CEILING",
   "ALREADY_SETTLED",
+  // R1 and R2: both are per-doctor settings an admin turns on, so the next action is to ask an
+  // admin -- not the same as SCOPE_TOO_NARROW, which is about a role rather than a person.
+  "PRICE_ADJUSTMENT_NOT_ALLOWED",
+  "COLLECTION_NOT_ALLOWED",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

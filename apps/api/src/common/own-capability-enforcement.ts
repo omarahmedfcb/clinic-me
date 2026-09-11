@@ -82,10 +82,10 @@ export const NO_CONSUMER: Record<string, string> = {
   "auditLog.read":
     "No audit-viewing UI or endpoint (ARCHITECTURE.md §18: 'No audit viewing UI').",
   // "payments.record" left this registry on 2026-09-10: Phase 5 PR 7 gave it a consumer, the
-  // payer split on a charge. The guard is what noticed the entry had gone stale.
-  "payments.adjust":
-    "No payments endpoints yet; Phase 4. An adjustment writes a payment_adjustments row rather " +
-    "than mutating the payment, and that table is append-only by trigger (D5).",
+  // payer split on a charge. "payments.adjust" left it on 2026-09-11, when R2 took the desk away
+  // from an admin and `PUT /charges/:id/discount/authorised` became the route that lets an owner
+  // or admin allow a discount above the ceiling without being able to take the money. The guard
+  // noticed both entries had gone stale, which is the whole reason it exists.
   "prescriptions.readExistence":
     "No prescription endpoints yet; Phase 4. Reception may learn that a prescription exists but " +
     "never its items, so this and prescriptions.readItems must stay SEPARATE endpoints with " +
@@ -111,6 +111,16 @@ export const OWN_ENFORCEMENT: Record<string, OwnEnforcement> = {
       "No route, service or DTO reads this capability. When an override path is built, the caller " +
       "must be narrowed to their own appointments before it ships -- ARCHITECTURE.md gives DOCTOR " +
       "`own` here precisely so a doctor cannot force a booking into a colleague's diary.",
+  },
+  "payments.read": {
+    status: "enforced",
+    where: "modules/billing/payments-overview.ts getPaymentsOverview(), desk.ts readCharge()",
+    provenBy: "test/integration/payments-and-pricing.integration.spec.ts",
+  },
+  "payments.record": {
+    status: "enforced",
+    where: "modules/billing/desk.ts recordPayment()",
+    provenBy: "test/integration/payments-and-pricing.integration.spec.ts",
   },
   "reports.financial": {
     status: "no-endpoint-yet",

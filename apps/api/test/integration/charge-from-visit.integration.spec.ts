@@ -75,7 +75,7 @@ const readCharge = async (clinic: ClinicFixture, visitId: string) =>
         subtotalMinor: true,
         status: true,
         lines: {
-          select: { nameSnapshot: true, unitPriceMinor: true, quantity: true, needsReview: true, source: true },
+          select: { nameSnapshot: true, unitPriceMinor: true, quantity: true, source: true },
           orderBy: { createdAt: "asc" },
         },
       },
@@ -100,7 +100,7 @@ describe("the charge a completed visit produces", () => {
       { priceOverride: 5_000 },
     ]);
     await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-      writeChargeForVisit(tx, visitId, patientId, appointmentId),
+      writeChargeForVisit(tx, visitId, patientId, appointmentId, { actor: actorFor(clinic.userId) }),
     );
 
     const charge = await readCharge(clinic, visitId);
@@ -120,7 +120,7 @@ describe("the charge a completed visit produces", () => {
         where: { id: clinic.serviceId },
         select: { priceMinor: true },
       });
-      await writeChargeForVisit(tx, visitId, patientId, appointmentId);
+      await writeChargeForVisit(tx, visitId, patientId, appointmentId, { actor: actorFor(clinic.userId) });
       return service.priceMinor;
     });
 
@@ -150,7 +150,7 @@ describe("the charge a completed visit produces", () => {
         where: { id: clinic.serviceId },
         select: { nameAr: true },
       });
-      await writeChargeForVisit(tx, visitId, patientId, appointmentId);
+      await writeChargeForVisit(tx, visitId, patientId, appointmentId, { actor: actorFor(clinic.userId) });
       return service.nameAr;
     });
 
@@ -166,9 +166,9 @@ describe("the charge a completed visit produces", () => {
     expect((await readCharge(clinic, visitId)).lines[0]?.nameSnapshot).toBe(nameThen);
   });
 
-  test("a procedure with no price is flagged rather than refused", async () => {
-    // Ruling 2: the invoice proceeds and settles; admin reviews afterwards. A refusal here would
-    // block completion on a price the doctor may not know yet.
+  test("a procedure with no price is written at zero rather than refused", async () => {
+    // The invoice proceeds and settles. A refusal here would block completion on a price the
+    // doctor may not know yet, which is a real thing at a desk.
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       await tx.service.update({ where: { id: clinic.serviceId }, data: { priceMinor: 0 } });
     });
@@ -177,13 +177,11 @@ describe("the charge a completed visit produces", () => {
       { priceOverride: null },
     ]);
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
-      // A service price of zero is a real price; the flag is about a procedure with *no* price, so
-      // this asserts the ordinary path stays unflagged.
-      await writeChargeForVisit(tx, visitId, patientId, appointmentId);
+      await writeChargeForVisit(tx, visitId, patientId, appointmentId, { actor: actorFor(clinic.userId) });
     });
 
     const charge = await readCharge(clinic, visitId);
-    expect(charge.lines[0]?.needsReview).toBe(false);
+    expect(charge.lines[0]?.unitPriceMinor).toBe(0);
     expect(charge.status).toBe("OPEN");
   });
 
@@ -194,10 +192,10 @@ describe("the charge a completed visit produces", () => {
       { priceOverride: 7_000 },
     ]);
     const first = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-      writeChargeForVisit(tx, visitId, patientId, appointmentId),
+      writeChargeForVisit(tx, visitId, patientId, appointmentId, { actor: actorFor(clinic.userId) }),
     );
     const second = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-      writeChargeForVisit(tx, visitId, patientId, appointmentId),
+      writeChargeForVisit(tx, visitId, patientId, appointmentId, { actor: actorFor(clinic.userId) }),
     );
     expect(second).toBe(first);
 

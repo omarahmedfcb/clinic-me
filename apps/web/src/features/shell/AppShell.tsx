@@ -11,7 +11,7 @@ import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
 import { PatientsPage } from "../patients/PatientsPage.tsx";
 import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
-import { ReviewQueuePage } from "../billing/ReviewQueuePage.tsx";
+import { PaymentsPage } from "../billing/PaymentsPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
@@ -78,8 +78,8 @@ export function AppShell() {
   const patientId = /^\/patients\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   // The visit screen is appointment-scoped, like every other clinical route.
   const visitAppointmentId = /^\/visits\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
-  // The desk is charge-scoped: it is reached from a review-queue row or from the appointment panel
-  // once the visit has completed, never browsed to.
+  // The desk is charge-scoped: it is reached from a row on the payments screen or from the
+  // appointment panel once the visit has completed, never browsed to.
   const deskChargeId = /^\/charges\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
@@ -261,8 +261,8 @@ export function AppShell() {
             <ClinicSettingsPage authFetch={authFetch} />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
-          ) : path === "/price-review" ? (
-            <ReviewQueuePage
+          ) : path === "/payments" ? (
+            <PaymentsPage
               authFetch={authFetch}
               currency={me.currency}
               onOpenCharge={(chargeId) => navigate(`/charges/${chargeId}`)}

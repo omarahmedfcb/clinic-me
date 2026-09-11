@@ -35,7 +35,7 @@ describe("AI_AGENT holds no capability", () => {
     // patients.browse when the patient list was ruled into Phase 4, patients.transfer when the
     // owner was separated from desk work, and patients.read / appointments.read when the two
     // "write" capabilities were found to be deciding seventeen reads between them.
-    expect(CAPABILITIES).toHaveLength(27);
+    expect(CAPABILITIES).toHaveLength(28);
     expect(permissionLevel("RECEPTIONIST", "appointments.write")).toBe("full");
   });
 

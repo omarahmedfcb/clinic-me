@@ -132,6 +132,8 @@ export async function seedStaff(
           licenseNumber: member.doctor.licenseNumber,
           title: member.doctor.title,
           printedNameEn: member.doctor.printedNameEn,
+          mayAdjustPrices: member.doctor.mayAdjustPrices ?? false,
+          collectsPayments: member.doctor.collectsPayments ?? false,
           isActive: true,
         }),
       });

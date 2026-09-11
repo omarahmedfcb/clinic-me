@@ -70,8 +70,16 @@ export function resolveReferenceDate(env: NodeJS.ProcessEnv = process.env): Date
   return parsed;
 }
 
-/** Egypt's working week runs Sunday to Thursday. 0 = Sunday, matching JavaScript's getUTCDay(). */
-export const WORKING_WEEKDAYS = [0, 1, 2, 3, 4] as const;
+/**
+ * **SEED ONLY — a review convenience, not a product rule (R3, 2026-09-11).**
+ *
+ * Egypt's working week runs Sunday to Thursday, and the schedule engine is entirely indifferent to
+ * which days a clinic works: a real clinic's templates are whatever an admin saves. The seeded
+ * doctors cover all seven days so that a review build stood up on a Friday or Saturday still has a
+ * day to look at — a reviewer who opens the queue to an empty board on a weekend learns nothing
+ * about the queue. Nothing in `src/` reads this. 0 = Sunday, matching JavaScript's getUTCDay().
+ */
+export const WORKING_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export interface StaffBlueprint {
   /** Stable key used to wire doctors and appointment actors together while seeding. */
@@ -87,6 +95,12 @@ export interface StaffBlueprint {
     title: string;
     /** Q45: what the English sheet prints under the signature. */
     printedNameEn: string;
+    /**
+     * R1 and R2. Left off for most seeded doctors on purpose: the contrast is the thing worth
+     * seeing — one doctor with the controls, the rest without them and refused at the route.
+     */
+    mayAdjustPrices?: boolean;
+    collectsPayments?: boolean;
     /** Local wall-clock working hours, applied on every working weekday. */
     shift: { startHour: number; startMinute: number; endHour: number; endMinute: number };
     break: { startHour: number; startMinute: number; endHour: number; endMinute: number; label: string };
@@ -228,6 +242,8 @@ const NILE_FAMILY: ClinicBlueprint = {
         licenseNumber: "EG-FM-10482",
         title: "استشاري",
         printedNameEn: "Dr Hisham Mahmoud El-Deeb",
+        mayAdjustPrices: true,
+        collectsPayments: true,
         shift: { startHour: 9, startMinute: 0, endHour: 14, endMinute: 0 },
         break: { startHour: 11, startMinute: 30, endHour: 12, endMinute: 0, label: "استراحة" },
       },

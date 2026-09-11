@@ -42,6 +42,9 @@ export interface Doctor {
   /** Q45: what the English sheet prints under the signature. */
   printedNameEn: string | null;
   syndicateNumber: string | null;
+  /** R1 and R2, set by an admin on the doctor form. */
+  mayAdjustPrices: boolean;
+  collectsPayments: boolean;
   hasSignature: boolean;
   hasStamp: boolean;
   isActive: boolean;
@@ -137,6 +140,8 @@ export async function updateDoctor(
     printedName?: string | null;
     printedNameEn?: string | null;
     syndicateNumber?: string | null;
+    mayAdjustPrices?: boolean;
+    collectsPayments?: boolean;
   },
 ): Promise<WriteResult> {
   const response = await authFetch(`/api/doctors/${id}`, {

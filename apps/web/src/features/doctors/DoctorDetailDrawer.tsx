@@ -65,6 +65,9 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
   const [printedName, setPrintedName] = useState("");
   const [printedNameEn, setPrintedNameEn] = useState("");
   const [syndicateNumber, setSyndicateNumber] = useState("");
+  // R1 and R2, both set here because both are facts about this person rather than about the role.
+  const [mayAdjustPrices, setMayAdjustPrices] = useState(false);
+  const [collectsPayments, setCollectsPayments] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +85,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
     setPrintedName(doctor.printedName ?? "");
     setPrintedNameEn(doctor.printedNameEn ?? "");
     setSyndicateNumber(doctor.syndicateNumber ?? "");
+    setMayAdjustPrices(doctor.mayAdjustPrices);
+    setCollectsPayments(doctor.collectsPayments);
     setError(null);
     setSaved(false);
   }, [doctor]);
@@ -112,6 +117,9 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
       if (printedEn !== doctor.printedNameEn) patch.printedNameEn = printedEn;
       const syndicate = syndicateNumber.trim() === "" ? null : syndicateNumber.trim();
       if (syndicate !== doctor.syndicateNumber) patch.syndicateNumber = syndicate;
+      // Booleans: there is no "clear it", so the only question is whether they moved.
+      if (mayAdjustPrices !== doctor.mayAdjustPrices) patch.mayAdjustPrices = mayAdjustPrices;
+      if (collectsPayments !== doctor.collectsPayments) patch.collectsPayments = collectsPayments;
 
       if (Object.keys(patch).length === 0) {
         setSaved(true);
@@ -256,6 +264,30 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
             value={syndicateNumber}
             onChange={(event) => setSyndicateNumber(event.target.value)}
           />
+
+          {/* R1 and R2. Both default off: a permission that arrives switched on is one nobody
+              decided to grant, and both of these are about money. */}
+          <p className="mt-2 text-xs font-semibold text-ink">{t("doctors.moneySection")}</p>
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              data-testid="doctor-may-adjust-prices"
+              disabled={!canManage}
+              checked={mayAdjustPrices}
+              onChange={(event) => setMayAdjustPrices(event.target.checked)}
+            />
+            {t("doctors.field.mayAdjustPrices")}
+          </label>
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              data-testid="doctor-collects-payments"
+              disabled={!canManage}
+              checked={collectsPayments}
+              onChange={(event) => setCollectsPayments(event.target.checked)}
+            />
+            {t("doctors.field.collectsPayments")}
+          </label>
           {canManage && (
             <>
               <ImageField

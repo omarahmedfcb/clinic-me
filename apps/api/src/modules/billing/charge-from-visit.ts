@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
+import { visitScope, type VisitScopeCaller } from "../clinical/visit-scope.ts";
 
 /**
  * Writes the charge for a visit that has just completed.
@@ -14,10 +15,11 @@ import type { TransactionClient } from "../../prisma/with-tenant.ts";
  * historical charge would otherwise move, and unrecoverably so: the old price was never written
  * anywhere. `appointments.quoted_price_minor` exists for the same reason.
  *
- * **A missing price is a flagged line, not a refusal.** `visit_procedures.unit_price_minor` is
+ * **A missing price is a zero line, not a refusal.** `visit_procedures.unit_price_minor` is
  * nullable, and a procedure recorded without one is a real thing — the doctor did it and the price
- * comes later. The line is written at zero and marked `needs_review`, so the invoice proceeds and
- * settles (ruling 2) and admin sees what needs a decision.
+ * comes later. The line is written at zero so the invoice proceeds and settles.
+ *
+ * **The doctor's adjustment becomes its own signed line** (R1), never an edit to a snapshotted one.
  *
  * Idempotent: a visit that already has a charge is left alone. Completion is compare-and-set and
  * cannot run twice for one visit, but a retry that produced a second charge would be a duplicate
@@ -28,6 +30,7 @@ export async function writeChargeForVisit(
   visitId: string,
   patientId: string,
   appointmentId: string,
+  caller: VisitScopeCaller,
 ): Promise<string | null> {
   const existing = await tx.visitCharge.findFirst({ where: { visitId }, select: { id: true } });
   if (existing !== null) return existing.id;
@@ -64,18 +67,18 @@ export async function writeChargeForVisit(
       unitPriceMinor: unitPrice ?? 0,
       quantity: procedure.quantity,
       serviceId: procedure.serviceId,
-      // **Ruling 2: a price the doctor set is the one admin reviews.** A line priced from the
-      // catalogue is what the clinic already agreed to charge and needs nobody's approval.
-      //
-      // This read `unitPrice === null` until 2026-09-11, which could never be true --
-      // `services.price_minor` is NOT NULL, so the fallback always produced a number and the flag
-      // was unreachable. A column nothing can set is the "wired to nothing" shape this project
-      // keeps finding; the review queue's own test is what surfaced it.
-      needsReview: procedure.source === "DOCTOR" && procedure.unitPriceMinor !== null,
     };
   });
 
-  const subtotal = lines.reduce((total, line) => total + line.unitPriceMinor * line.quantity, 0);
+  // R1: recorded on the visit before completion, because completion is what creates the charge.
+  const visit = await tx.visit.findFirst({
+    where: { id: visitId, ...visitScope(caller) },
+    select: { priceAdjustmentMinor: true, priceAdjustedByUserId: true },
+  });
+
+  const subtotal =
+    lines.reduce((total, line) => total + line.unitPriceMinor * line.quantity, 0) +
+    (visit?.priceAdjustmentMinor ?? 0);
 
   const chargeId = randomUUID();
   await tx.visitCharge.create({
@@ -94,10 +97,25 @@ export async function writeChargeForVisit(
         quantity: line.quantity,
         source: "CATALOGUE" as const,
         serviceId: line.serviceId,
-        needsReview: line.needsReview,
       }),
     ),
   });
+
+  if (visit?.priceAdjustmentMinor != null && visit.priceAdjustedByUserId !== null) {
+    await tx.visitChargeLine.create({
+      data: injected({
+        id: randomUUID(),
+        chargeId,
+        // Arabic, like every other line: this is what the clinic reads on its own screen. The
+        // English receipt reads its own labels.
+        nameSnapshot: "تعديل الطبيب",
+        unitPriceMinor: visit.priceAdjustmentMinor,
+        quantity: 1,
+        source: "ADJUSTMENT" as const,
+        adjustedByUserId: visit.priceAdjustedByUserId,
+      }),
+    });
+  }
 
   // **Q19: money can arrive before the invoice exists.** A pre-payment taken at check-in has no
   // charge to point at, so it is written with `charge_id` NULL and waits. When the visit completes
