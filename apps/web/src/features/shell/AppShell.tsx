@@ -5,6 +5,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
+import { AppointmentBookPage } from "../appointments/AppointmentBookPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
 import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { SupportLink } from "./SupportLink.tsx";
@@ -15,7 +16,6 @@ import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
 import { StaffPage } from "../staff/StaffPage.tsx";
-import { AppointmentBookPage } from "../appointments/AppointmentBookPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
@@ -250,7 +250,9 @@ export function AppShell() {
         )}
 
         <main className="flex-1 p-6">
-          {path === "/day" ? (
+          {path === "/appointments" ? (
+            <AppointmentBookPage />
+          ) : path === "/day" ? (
             <DayViewPage />
           ) : path === "/queue" ? (
             <QueuePage />

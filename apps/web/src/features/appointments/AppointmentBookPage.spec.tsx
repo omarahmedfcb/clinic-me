@@ -45,7 +45,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 function renderBook(month: unknown = MONTH, bookings: unknown[] = [BOOKING]) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const path = String(input);
     if (path.includes("/schedule/month")) return json(month);
     if (path.includes("/schedule/day/bookings")) return json({ bookings });
