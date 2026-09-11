@@ -103,7 +103,7 @@ export class ListAppointmentsQueryDto {
  * that, not this DTO.
  */
 export class MonthViewQueryDto {
-  @Matches(/^d{4}-d{2}$/, { message: "month must be YYYY-MM" })
+  @Matches(/^\d{4}-\d{2}$/, { message: "month must be YYYY-MM" })
   month!: string;
 
   @IsOptional()
@@ -113,7 +113,7 @@ export class MonthViewQueryDto {
 
 /** One day of the book. Same optional-doctor rule as the month. */
 export class DayBookingsQueryDto {
-  @Matches(/^d{4}-d{2}-d{2}$/, { message: "date must be YYYY-MM-DD" })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "date must be YYYY-MM-DD" })
   date!: string;
 
   @IsOptional()

@@ -321,4 +321,81 @@ describe("own scoping for every doctorId reader", () => {
       expect(await forbidden.json()).toEqual(await nonexistent.json());
     });
   });
+
+  /**
+   * The book's two readers, over HTTP — which is the only layer that runs the query DTOs.
+   *
+   * `appointment-book.integration.spec.ts` calls `describeMonth()` directly, so it proved the SQL
+   * and proved nothing about the route. Both DTO patterns shipped as `/^d{4}-d{2}$/`, missing the
+   * backslashes: they match the literal string `dddd-dd`, so every real month and every real date
+   * was a 400, and the client turned that into an empty calendar. The month count below is the
+   * assertion that was missing — non-zero counts, through validation.
+   */
+  describe("the appointment book", () => {
+    const MONTH = DATE.slice(0, 7);
+
+    test("a month of seeded appointments comes back with non-zero counts", async () => {
+      const response = await get(`/schedule/month?month=${MONTH}`, receptionToken);
+      expect(response.status).toBe(200);
+
+      const body = (await response.json()) as { days: { date: string; total: number }[] };
+      const day = body.days.find((entry) => entry.date === DATE);
+      // Four: three for the caller and the colleague's one, because reception sees the clinic.
+      expect(day?.total).toBe(4);
+    });
+
+    test("a day of seeded appointments comes back with its bookings", async () => {
+      const response = await get(`/schedule/day/bookings?date=${DATE}`, receptionToken);
+      expect(response.status).toBe(200);
+
+      const body = (await response.json()) as { bookings: { patientName: string }[] };
+      expect(body.bookings).toHaveLength(4);
+      expect(body.bookings.every((booking) => booking.patientName !== "")).toBe(true);
+    });
+
+    test("a doctor's month holds their own three, never the colleague's fourth", async () => {
+      const response = await get(`/schedule/month?month=${MONTH}`, doctorToken);
+      expect(response.status).toBe(200);
+
+      const body = (await response.json()) as {
+        days: { date: string; total: number }[];
+        doctors: { id: string }[];
+        readOnly: boolean;
+      };
+      expect(body.days.find((entry) => entry.date === DATE)?.total).toBe(3);
+      expect(body.doctors.map((doctor) => doctor.id)).toEqual([fixture.doctorId]);
+      expect(body.readOnly).toBe(true);
+    });
+
+    test("a doctor naming a colleague gets 404 on the month, not the colleague's month", async () => {
+      const response = await get(`/schedule/month?month=${MONTH}&doctorId=${colleagueDoctorId}`, doctorToken);
+      expect(response.status).toBe(404);
+    });
+
+    test("a doctor naming a colleague gets 404 on the day, not the colleague's day", async () => {
+      const response = await get(`/schedule/day/bookings?date=${DATE}&doctorId=${colleagueDoctorId}`, doctorToken);
+      expect(response.status).toBe(404);
+    });
+
+    test("both 404s are indistinguishable from a doctor who does not exist", async () => {
+      const month = await get(`/schedule/month?month=${MONTH}&doctorId=${colleagueDoctorId}`, doctorToken);
+      const monthNowhere = await get(`/schedule/month?month=${MONTH}&doctorId=${NOWHERE}`, doctorToken);
+      expect(month.status).toBe(monthNowhere.status);
+      expect(await month.json()).toEqual(await monthNowhere.json());
+
+      const day = await get(`/schedule/day/bookings?date=${DATE}&doctorId=${colleagueDoctorId}`, doctorToken);
+      const dayNowhere = await get(`/schedule/day/bookings?date=${DATE}&doctorId=${NOWHERE}`, doctorToken);
+      expect(day.status).toBe(dayNowhere.status);
+      expect(await day.json()).toEqual(await dayNowhere.json());
+    });
+
+    test("reception may still narrow to any doctor — the parameter is only pinned for a doctor", async () => {
+      const response = await get(`/schedule/month?month=${MONTH}&doctorId=${colleagueDoctorId}`, receptionToken);
+      expect(response.status).toBe(200);
+
+      const body = (await response.json()) as { days: { date: string; total: number }[]; readOnly: boolean };
+      expect(body.days.find((entry) => entry.date === DATE)?.total).toBe(1);
+      expect(body.readOnly).toBe(false);
+    });
+  });
 });
