@@ -3,16 +3,18 @@ import {
   Body,
   ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Post,
   Put,
   Req,
   UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
-import { IsInt, Min } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength, ValidateIf } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -25,6 +27,31 @@ import {
   type SplitRefusalReason,
   type SplitResult,
 } from "./payer-split.ts";
+import { applyDiscount, getDeskCharge, recordPayment, type DeskRefusalReason, type DeskResult } from "./desk.ts";
+import { listReviewQueue, reviewChargeLine, type ReviewRefusalReason, type ReviewResult } from "./review-queue.ts";
+
+const METHODS = ["CASH", "CARD", "INSTAPAY", "MOBILE_WALLET", "BANK_TRANSFER"] as const;
+
+export class ApplyDiscountDto {
+  @IsInt() @Min(0) discountMinor!: number;
+  /** A discount with no reason is not a discount; the database refuses one too. */
+  @IsString() @MinLength(1) @MaxLength(500) reason!: string;
+}
+
+export class RecordPaymentDto {
+  @IsInt() @Min(1) amountMinor!: number;
+  @IsIn(METHODS) method!: (typeof METHODS)[number];
+  /** Q19: absent when the money arrives before the visit completes. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() chargeId?: string | null;
+  @IsUUID() patientId!: string;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() appointmentId?: string | null;
+}
+
+export class ReviewLineDto {
+  /** Absent approves the price as the doctor entered it; present corrects it. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(0)
+  correctedPriceMinor?: number | null;
+}
 
 export class SetPayerShareDto {
   /** Minor units, never a float and never formatted as a currency (CLAUDE.md). */
@@ -48,6 +75,36 @@ export class BillingController {
     return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
   }
 
+  /** Desk refusals. Separate from the split's so each union stays exhaustive on its own codes. */
+  private unwrapDesk<T>(result: DeskResult<T>): T {
+    if (result.ok) return result.value;
+    const code: DeskRefusalReason = result.code;
+    const body = refusal(code, result.params);
+    switch (code) {
+      case "NOT_FOUND":
+        throw new NotFoundException(body);
+      case "ALREADY_SETTLED":
+        throw new ConflictException(body);
+      case "DISCOUNT_ABOVE_CEILING":
+        // 403 rather than 422: the request is well formed and the amount is legal -- what is
+        // missing is the caller's authority to allow it, which is a fact about the person.
+        throw new ForbiddenException(body);
+      case "SPLIT_EXCEEDS_CHARGE":
+        throw new UnprocessableEntityException(body);
+      default:
+        throw new BadRequestException(body);
+    }
+  }
+
+  private unwrapReview<T>(result: ReviewResult<T>): T {
+    if (result.ok) return result.value;
+    const code: ReviewRefusalReason = result.code;
+    const body = refusal(code, result.params);
+    if (code === "NOT_FOUND") throw new NotFoundException(body);
+    // Somebody else worked through the queue first; the screen was looking at a stale list.
+    throw new ConflictException(body);
+  }
+
   private unwrap<T>(result: SplitResult<T>): T {
     if (result.ok) return result.value;
 
@@ -65,6 +122,29 @@ export class BillingController {
       default:
         throw new BadRequestException(body);
     }
+  }
+
+  /** The desk's own read: the charge, its lines, its receipts and its balance. */
+  @Get()
+  @RequirePermission("payments.record")
+  async charge(@Req() request: AuthenticatedRequest, @Param("chargeId", ParseUUIDPipe) chargeId: string) {
+    return this.unwrapDesk(await getDeskCharge(this.caller(request), chargeId));
+  }
+
+  @Put("discount")
+  @RequirePermission("payments.record")
+  async discount(
+    @Req() request: AuthenticatedRequest,
+    @Param("chargeId", ParseUUIDPipe) chargeId: string,
+    @Body() body: ApplyDiscountDto,
+  ) {
+    return this.unwrapDesk(
+      await applyDiscount(
+        { ...this.caller(request), role: request.authClaims.role },
+        chargeId,
+        body,
+      ),
+    );
   }
 
   @Get("split")

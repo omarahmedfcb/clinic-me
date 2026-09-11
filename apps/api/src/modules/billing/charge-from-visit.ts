@@ -27,13 +27,14 @@ export async function writeChargeForVisit(
   tx: TransactionClient,
   visitId: string,
   patientId: string,
+  appointmentId: string,
 ): Promise<string | null> {
   const existing = await tx.visitCharge.findFirst({ where: { visitId }, select: { id: true } });
   if (existing !== null) return existing.id;
 
   const procedures = await tx.visitProcedure.findMany({
     where: { visitId },
-    select: { quantity: true, unitPriceMinor: true, serviceId: true },
+    select: { quantity: true, unitPriceMinor: true, serviceId: true, source: true },
     orderBy: { createdAt: "asc" },
   });
 
@@ -63,7 +64,14 @@ export async function writeChargeForVisit(
       unitPriceMinor: unitPrice ?? 0,
       quantity: procedure.quantity,
       serviceId: procedure.serviceId,
-      needsReview: unitPrice === null,
+      // **Ruling 2: a price the doctor set is the one admin reviews.** A line priced from the
+      // catalogue is what the clinic already agreed to charge and needs nobody's approval.
+      //
+      // This read `unitPrice === null` until 2026-09-11, which could never be true --
+      // `services.price_minor` is NOT NULL, so the fallback always produced a number and the flag
+      // was unreachable. A column nothing can set is the "wired to nothing" shape this project
+      // keeps finding; the review queue's own test is what surfaced it.
+      needsReview: procedure.source === "DOCTOR" && procedure.unitPriceMinor !== null,
     };
   });
 
@@ -89,6 +97,22 @@ export async function writeChargeForVisit(
         needsReview: line.needsReview,
       }),
     ),
+  });
+
+  // **Q19: money can arrive before the invoice exists.** A pre-payment taken at check-in has no
+  // charge to point at, so it is written with `charge_id` NULL and waits. When the visit completes
+  // and this charge appears, those payments attach to it and the balance moves by itself -- the
+  // view is a sum across payment rows, so nothing recalculates anything.
+  //
+  // Matched on the appointment rather than the patient: a patient who pre-paid for Tuesday and
+  // walks in on Thursday has not paid for Thursday, and quietly settling Thursday's charge with
+  // Tuesday's money would be this system deciding something nobody asked it to decide.
+  // The appointment is passed in rather than read back off the visit: every reader of `visits`
+  // goes through the shared scope filter (the draft-privacy guard enforces it), and the caller
+  // completing the visit already holds the id.
+  await tx.payment.updateMany({
+    where: { appointmentId, chargeId: null },
+    data: { chargeId, visitId },
   });
 
   return chargeId;

@@ -56,7 +56,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // The قريبًا badge came off when the screen shipped — for work that lands, never for work that
   // is merely deferred (the founder's distinction, ruled 2026-09-03).
   { key: "shell.nav.visits", capability: "visits.readContent", path: "/visits" },
+  // The desk is reached from a charge, so the nav item is the review queue and the payments
+  // section keeps its badge until a payments *list* exists to link to (Phase 5 has a screen per
+  // charge, not a ledger). The badge is honest for deferred work -- the founder's 2026-09-03 rule.
   { key: "shell.nav.payments", capability: "payments.record" },
+  { key: "shell.nav.review", capability: "clinicSettings.manage", path: "/price-review" },
   { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules" },
   { key: "shell.nav.services", capability: "services.manage", path: "/services" },
   // `users.manage` rather than `appointments.write`: the list is readable by anyone who can book,

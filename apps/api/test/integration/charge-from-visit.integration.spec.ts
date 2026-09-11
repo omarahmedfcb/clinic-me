@@ -63,7 +63,7 @@ async function completedVisitWithProcedures(
       });
     }
 
-    return { visitId: visit.id, patientId: appointment.patientId };
+    return { visitId: visit.id, patientId: appointment.patientId, appointmentId: appointment.id };
   });
 }
 
@@ -95,12 +95,12 @@ describe("the charge a completed visit produces", () => {
   });
 
   test("each procedure becomes a line, and the subtotal is their sum", async () => {
-    const { visitId, patientId } = await completedVisitWithProcedures(clinic, [
+    const { visitId, patientId, appointmentId } = await completedVisitWithProcedures(clinic, [
       { priceOverride: 20_000 },
       { priceOverride: 5_000 },
     ]);
     await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-      writeChargeForVisit(tx, visitId, patientId),
+      writeChargeForVisit(tx, visitId, patientId, appointmentId),
     );
 
     const charge = await readCharge(clinic, visitId);
@@ -112,7 +112,7 @@ describe("the charge a completed visit produces", () => {
   test("the line does not move when the service's price changes", async () => {
     // **The guard.** Written as a before-and-after rather than a single assertion, so a failure
     // says which of the two halves broke.
-    const { visitId, patientId } = await completedVisitWithProcedures(clinic, [
+    const { visitId, patientId, appointmentId } = await completedVisitWithProcedures(clinic, [
       { priceOverride: null },
     ]);
     const priceThen = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
@@ -120,7 +120,7 @@ describe("the charge a completed visit produces", () => {
         where: { id: clinic.serviceId },
         select: { priceMinor: true },
       });
-      await writeChargeForVisit(tx, visitId, patientId);
+      await writeChargeForVisit(tx, visitId, patientId, appointmentId);
       return service.priceMinor;
     });
 
@@ -142,7 +142,7 @@ describe("the charge a completed visit produces", () => {
   });
 
   test("the name is frozen too, not just the price", async () => {
-    const { visitId, patientId } = await completedVisitWithProcedures(clinic, [
+    const { visitId, patientId, appointmentId } = await completedVisitWithProcedures(clinic, [
       { priceOverride: 1_000 },
     ]);
     const nameThen = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
@@ -150,7 +150,7 @@ describe("the charge a completed visit produces", () => {
         where: { id: clinic.serviceId },
         select: { nameAr: true },
       });
-      await writeChargeForVisit(tx, visitId, patientId);
+      await writeChargeForVisit(tx, visitId, patientId, appointmentId);
       return service.nameAr;
     });
 
@@ -173,13 +173,13 @@ describe("the charge a completed visit produces", () => {
       await tx.service.update({ where: { id: clinic.serviceId }, data: { priceMinor: 0 } });
     });
 
-    const { visitId, patientId } = await completedVisitWithProcedures(clinic, [
+    const { visitId, patientId, appointmentId } = await completedVisitWithProcedures(clinic, [
       { priceOverride: null },
     ]);
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       // A service price of zero is a real price; the flag is about a procedure with *no* price, so
       // this asserts the ordinary path stays unflagged.
-      await writeChargeForVisit(tx, visitId, patientId);
+      await writeChargeForVisit(tx, visitId, patientId, appointmentId);
     });
 
     const charge = await readCharge(clinic, visitId);
@@ -190,14 +190,14 @@ describe("the charge a completed visit produces", () => {
   test("writing twice leaves one charge", async () => {
     // Completion is compare-and-set and cannot run twice, but a second charge would be a duplicate
     // bill — worth being certain about rather than reasoning about.
-    const { visitId, patientId } = await completedVisitWithProcedures(clinic, [
+    const { visitId, patientId, appointmentId } = await completedVisitWithProcedures(clinic, [
       { priceOverride: 7_000 },
     ]);
     const first = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-      writeChargeForVisit(tx, visitId, patientId),
+      writeChargeForVisit(tx, visitId, patientId, appointmentId),
     );
     const second = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
-      writeChargeForVisit(tx, visitId, patientId),
+      writeChargeForVisit(tx, visitId, patientId, appointmentId),
     );
     expect(second).toBe(first);
 

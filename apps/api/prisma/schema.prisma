@@ -461,6 +461,7 @@ model User {
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
   paymentsCollected         Payment[]                     @relation("PaymentCollectedBy")
   chargeDiscountsAuthorised VisitCharge[]                 @relation("ChargeDiscountAuthorisedBy")
+  chargeLinesReviewed       VisitChargeLine[]             @relation("ChargeLineReviewedBy")
   paymentsConfirmed         Payment[]                     @relation("PaymentConfirmedBy")
   paymentAdjustmentsActed   PaymentAdjustment[]
   auditLogsActed            AuditLog[]
@@ -1875,23 +1876,30 @@ model VisitCharge {
 
 /// One procedure or material on a charge, with its name and price frozen at completion.
 model VisitChargeLine {
-  id             String           @id @db.Uuid
-  tenantId       String           @map("tenant_id") @db.Uuid
-  chargeId       String           @map("charge_id") @db.Uuid
-  nameSnapshot   String           @map("name_snapshot")
-  unitPriceMinor Int              @map("unit_price_minor")
-  quantity       Int              @default(1)
-  source         ChargeLineSource
-  needsReview    Boolean          @default(false) @map("needs_review")
-  serviceId      String?          @map("service_id") @db.Uuid
-  materialId     String?          @map("material_id") @db.Uuid
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                     String           @id @db.Uuid
+  tenantId               String           @map("tenant_id") @db.Uuid
+  chargeId               String           @map("charge_id") @db.Uuid
+  nameSnapshot           String           @map("name_snapshot")
+  unitPriceMinor         Int              @map("unit_price_minor")
+  quantity               Int              @default(1)
+  source                 ChargeLineSource
+  needsReview            Boolean          @default(false) @map("needs_review")
+  /// Who cleared the line and when (ruling 2). A boolean loses the question anyone auditing a
+  /// corrected price actually asks; a CHECK keeps the pair whole or absent.
+  reviewedByUserId       String?          @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt             DateTime?        @map("reviewed_at") @db.Timestamptz(6)
+  /// What the doctor entered, when admin corrected it. Never overwritten silently.
+  priceBeforeReviewMinor Int?             @map("price_before_review_minor")
+  serviceId              String?          @map("service_id") @db.Uuid
+  materialId             String?          @map("material_id") @db.Uuid
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant   Tenant              @relation(fields: [tenantId], references: [id])
-  charge   VisitCharge         @relation(fields: [chargeId], references: [id])
-  service  Service?            @relation(fields: [serviceId], references: [id])
-  material ChargeableMaterial? @relation(fields: [materialId], references: [id])
+  tenant     Tenant              @relation(fields: [tenantId], references: [id])
+  charge     VisitCharge         @relation(fields: [chargeId], references: [id])
+  service    Service?            @relation(fields: [serviceId], references: [id])
+  material   ChargeableMaterial? @relation(fields: [materialId], references: [id])
+  reviewedBy User?               @relation("ChargeLineReviewedBy", fields: [reviewedByUserId], references: [id])
 
   /// A CHECK keeps `source` in step with which of the two ids is set; see the migration.
   @@index([tenantId, chargeId])
