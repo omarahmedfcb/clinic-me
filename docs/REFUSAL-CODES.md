@@ -129,6 +129,7 @@ the code.
 | `ALREADY_SETTLED` | — | The charge is void or closed, so its split cannot move | 409 |
 | `PRICE_ADJUSTMENT_NOT_ALLOWED` | — | This doctor is not set up to change a visit total; an admin turns it on (R1) | 403 |
 | `COLLECTION_NOT_ALLOWED` | — | This doctor is not set up to take payment; an admin turns it on (R2) | 403 |
+| `PAYMENT_EXCEEDS_BALANCE` | `limit`, `actual` | More than the patient still owes. Collect the remaining balance or less | 422 |
 
 ---
 

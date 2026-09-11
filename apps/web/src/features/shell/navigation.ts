@@ -27,7 +27,45 @@ export interface NavItem {
    * renders the disabled span and the قريبًا badge rather than a link that goes nowhere.
    */
   path?: string;
+  /**
+   * Paths under a **different** prefix that still belong to this section — `/charges/:id` is the
+   * desk, which is «المدفوعات». A nested path under `path` needs no entry: that is matched already.
+   */
+  owns?: readonly string[];
 }
+
+/**
+ * Which nav item a path belongs to, or null when it belongs to none.
+ *
+ * Prefix-matched on a path segment boundary, so `/patients` claims `/patients/<id>` and could never
+ * claim a future `/patients-archive`. The longest match wins, so a nested section can be carved out
+ * of a broader one later without the broader one swallowing it.
+ */
+export function activeNavKey(path: string): TranslationKey | null {
+  let best: { key: TranslationKey; length: number } | null = null;
+  for (const item of NAV_ITEMS) {
+    for (const owned of [item.path, ...(item.owns ?? [])]) {
+      if (owned === undefined) continue;
+      if (path !== owned && !path.startsWith(`${owned}/`)) continue;
+      if (best === null || owned.length > best.length) best = { key: item.key, length: owned.length };
+    }
+  }
+  return best?.key ?? null;
+}
+
+/**
+ * Routes the shell renders that deliberately belong to no sidebar section.
+ *
+ * Listed rather than defaulted, because "no section is highlighted" is indistinguishable from a
+ * missing `owns` entry — which is the bug this pair exists to catch. `shell-navigation.spec.ts`
+ * fails the build when a route in `AppShell` is neither owned by an item nor named here.
+ */
+export const UNMAPPED_ROUTES: readonly string[] = [
+  // The account menu, not a section of the clinic (Q38).
+  "/me",
+  // The desk is charge-scoped and opens from a payments row; it is «المدفوعات» and is listed as
+  // owned there, so it does not appear here.
+];
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.today", path: "/day" },
@@ -60,7 +98,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // the rule two items above is the one that decides it: a link is gated by the capability of what
   // you go there to see. The desk opens from a row here. The قريبًا badge came off because the
   // screen shipped, which is the only reason it ever comes off.
-  { key: "shell.nav.payments", capability: "payments.read", path: "/payments" },
+  // `/charges/:id` is the desk, which is where a payments row leads and so is the same section.
+  { key: "shell.nav.payments", capability: "payments.read", path: "/payments", owns: ["/charges"] },
   { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules" },
   { key: "shell.nav.services", capability: "services.manage", path: "/services" },
   // `users.manage` rather than `appointments.write`: the list is readable by anyone who can book,

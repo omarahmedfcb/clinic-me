@@ -86,8 +86,10 @@ describe("the payments screen", () => {
   test("a doctor's adjustments are on the screen, which is what replaced the review queue", async () => {
     renderPage(OVERVIEW);
     const list = await screen.findByTestId("payments-adjustments");
-    // Signed and rendered as a reduction, because that is what the doctor did.
-    expect(list.textContent).toContain("−");
+    // Signed and rendered as a reduction, because that is what the doctor did — and signed by
+    // `Intl`, which puts an LRM before its own minus so the sign stays inside the number's
+    // left-to-right run. A hand-written `−` sits outside it and detaches in an Arabic paragraph.
+    expect(list.textContent).toContain("‎-");
     expect(list.textContent).toContain("200");
   });
 

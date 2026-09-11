@@ -12,7 +12,8 @@ export type DeskRefusalReason =
   | "DISCOUNT_ABOVE_CEILING"
   | "SPLIT_EXCEEDS_CHARGE"
   | "ALREADY_SETTLED"
-  | "COLLECTION_NOT_ALLOWED";
+  | "COLLECTION_NOT_ALLOWED"
+  | "PAYMENT_EXCEEDS_BALANCE";
 
 /** Who is asking. `role` and `membershipId` decide `own`, and both come from the validated JWT. */
 export interface DeskCaller {
@@ -60,6 +61,10 @@ export interface DeskCharge {
   visitId: string;
   patientId: string;
   patientName: string;
+  /** Sequential per clinic. The printed invoice carries it, because that is how a file is found. */
+  patientFileNumber: number;
+  /** The day the charge was written, as a calendar day: an invoice is dated, not timestamped. */
+  issuedOn: string;
   status: string;
   subtotalMinor: number;
   discountMinor: number;
@@ -118,7 +123,8 @@ async function readCharge(
         payerShareMinor: true,
         ceilingPercentSnapshot: true,
         ceilingMinorSnapshot: true,
-        patient: { select: { fullNameAr: true } },
+        createdAt: true,
+        patient: { select: { fullNameAr: true, fileNumber: true } },
         visit: { select: { priceAdjustmentReason: true } },
         lines: {
           select: {
@@ -162,6 +168,8 @@ async function readCharge(
         visitId: charge.visitId,
         patientId: charge.patientId,
         patientName: charge.patient.fullNameAr,
+        patientFileNumber: charge.patient.fileNumber,
+        issuedOn: charge.createdAt.toISOString().slice(0, 10),
         status: charge.status,
         subtotalMinor: charge.subtotalMinor,
         discountMinor: charge.discountMinor,
@@ -311,6 +319,25 @@ export async function recordPayment(
         return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "visit" as const } };
       }
       visitId = charge.visitId;
+
+      // **More than the patient owes is refused here, not only by the button.** A clinic that takes
+      // an overpayment has to give it back, and the balance view would report a negative amount no
+      // screen has a sentence for.
+      //
+      // The charge row is locked first and the balance read after: two receptionists collecting the
+      // same charge at once would otherwise both pass a check against the same stale figure. The
+      // lock is taken on the table rather than on the view, which aggregates and cannot be locked.
+      await tx.$queryRaw`SELECT id FROM visit_charges WHERE id = ${input.chargeId}::uuid FOR UPDATE`;
+      const balances = await tx.$queryRaw<{ balance_minor: number }[]>`
+        SELECT balance_minor FROM visit_charge_balances WHERE charge_id = ${input.chargeId}::uuid`;
+      const remaining = balances[0]?.balance_minor ?? 0;
+      if (input.amountMinor > remaining) {
+        return {
+          ok: false as const,
+          code: "PAYMENT_EXCEEDS_BALANCE" as const,
+          params: { limit: remaining, actual: input.amountMinor },
+        };
+      }
     }
 
     const payment = await tx.payment.create({

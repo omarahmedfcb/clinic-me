@@ -19,7 +19,7 @@ import { ServicesPage } from "../services/ServicesPage.tsx";
 import { ClinicSettingsPage } from "../settings/ClinicSettingsPage.tsx";
 import { MyDetailsPage } from "../settings/MyDetailsPage.tsx";
 import { useSession } from "../auth/session.tsx";
-import { visibleNavItems } from "./navigation.ts";
+import { activeNavKey, visibleNavItems } from "./navigation.ts";
 import { roleLabel } from "../memberships/role-label.ts";
 
 /**
@@ -85,6 +85,10 @@ export function AppShell() {
   const [switchError, setSwitchError] = useState(false);
 
   const items = visibleNavItems(me.permissions);
+  // **Which section is current, not which link was clicked.** Comparing `path === item.path` left
+  // the sidebar blank on every nested route — a patient, a visit, the desk — which is exactly when
+  // a reader most needs it to say where they are.
+  const currentKey = activeNavKey(path);
   const current = me.memberships.find((m) => m.membershipId === me.membershipId);
 
   /**
@@ -148,7 +152,7 @@ export function AppShell() {
                 ) : (
                   <a
                     href={item.path}
-                    aria-current={path === item.path ? "page" : undefined}
+                    aria-current={currentKey === item.key ? "page" : undefined}
                     onClick={(event) => {
                       // Left-click only, and no modifier: ctrl/cmd-click must still open a tab.
                       if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -157,7 +161,7 @@ export function AppShell() {
                     }}
                     className={cx(
                       "flex items-center justify-between rounded-lg px-3 py-2 text-sm",
-                      path === item.path
+                      currentKey === item.key
                         ? "bg-surface-sunken font-medium text-ink"
                         : "text-ink-subtle hover:bg-surface-sunken",
                     )}

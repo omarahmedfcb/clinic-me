@@ -158,6 +158,8 @@ export const REFUSAL_CODES = [
   // admin -- not the same as SCOPE_TOO_NARROW, which is about a role rather than a person.
   "PRICE_ADJUSTMENT_NOT_ALLOWED",
   "COLLECTION_NOT_ALLOWED",
+  // Taking more than is owed. Different action from every other money refusal: collect less.
+  "PAYMENT_EXCEEDS_BALANCE",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

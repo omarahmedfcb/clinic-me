@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Post,
   Req,
+  UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
 import { actorContext } from "../../common/actor-context.ts";
@@ -64,6 +65,8 @@ export class BillingActionsController {
     // The doctor holds the capability and not the clinic's permission to use it: a fact about the
     // person, which is what 403 says.
     if (result.code === "COLLECTION_NOT_ALLOWED") throw new ForbiddenException(payload);
+    // Well formed and refusable on content, like the payer split: 422, not 400.
+    if (result.code === "PAYMENT_EXCEEDS_BALANCE") throw new UnprocessableEntityException(payload);
     throw new BadRequestException(payload);
   }
 }

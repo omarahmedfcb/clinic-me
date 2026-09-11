@@ -27,6 +27,7 @@ const VISIT: PrintableVisit = {
     dateOfBirth: "1990-04-02",
     gender: "FEMALE",
     phoneE164: "+201000000000",
+    missingIntakeFields: [],
     allergies: [],
     allergiesReviewedAt: null,
     coverage: { standing: "NONE" },

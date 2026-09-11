@@ -106,13 +106,13 @@ export function ReceiptSheet({
             {charge.discountMinor > 0 && (
               <tr className="border-b border-neutral-300">
                 <td className="py-1">Discount</td>
-                <td className="py-1 text-end">−{printedAmount(charge.discountMinor, currency)}</td>
+                <td className="py-1 text-end">{printedAmount(-charge.discountMinor, currency)}</td>
               </tr>
             )}
             {charge.payerShareMinor > 0 && (
               <tr className="border-b border-neutral-300">
                 <td className="py-1">Payer share</td>
-                <td className="py-1 text-end">−{printedAmount(charge.payerShareMinor, currency)}</td>
+                <td className="py-1 text-end">{printedAmount(-charge.payerShareMinor, currency)}</td>
               </tr>
             )}
             <tr className="border-b border-black font-semibold">

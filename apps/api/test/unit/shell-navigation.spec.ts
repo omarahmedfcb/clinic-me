@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { permissionLevel, permissionSummary } from "../../src/common/permissions.ts";
-import { NAV_ITEMS, visibleNavItems } from "../../../web/src/features/shell/navigation.ts";
+import {
+  activeNavKey,
+  NAV_ITEMS,
+  UNMAPPED_ROUTES,
+  visibleNavItems,
+} from "../../../web/src/features/shell/navigation.ts";
 
 /**
  * The shell's sidebar, checked against the same §8 matrix the server enforces.
@@ -190,5 +195,59 @@ describe("logout clears the cached locale through the shared helper", () => {
     // Guards the wiring rather than the helper: a logout that revokes the family server-side but
     // never calls endSession would leave the locale cached and the user still in the shell.
     expect(session).toMatch(/logout[\s\S]{0,400}endSession\(\)/);
+  });
+});
+
+describe("the sidebar says which section you are in, on every route", () => {
+  const shell = readFileSync(
+    path.join(WEB_ROOT, "src", "features", "shell", "AppShell.tsx"),
+    "utf8",
+  );
+
+  /**
+   * Every path the shell can render, read out of `AppShell` rather than listed by hand.
+   *
+   * Two shapes: the literal comparisons (`path === "/day"`) and the parameterised routes, which are
+   * matched by a regular expression against a prefix (`/^\/patients\/([0-9a-fA-F-]{36})$/`). Both
+   * are collected, because a route that highlights nothing is invisible either way.
+   */
+  const literals = [...shell.matchAll(/path === "(\/[^"]*)"/g)].map((m) => m[1] as string);
+  const parameterised = [...shell.matchAll(/\/\^\\\/([a-z-]+)\\\//g)].map(
+    (m) => `/${m[1] as string}/x`,
+  );
+  const routes = [...new Set([...literals, ...parameterised])];
+
+  test("the guard can see the routes it is guarding, so an empty pass is impossible", () => {
+    // Without this, a change to how routes are written in `AppShell` would empty the list and every
+    // assertion below would pass by having nothing to check -- the vacuity trap this project keeps
+    // finding in its own guards.
+    expect(routes.length).toBeGreaterThan(8);
+    expect(routes).toContain("/day");
+    expect(routes.some((route) => route.startsWith("/patients/"))).toBe(true);
+  });
+
+  test("every route maps to a nav section, or is explicitly listed as unmapped", () => {
+    // **The bug: the sidebar went blank on every nested route.** `path === item.path` is true only
+    // on the index, so opening a patient, a visit or the desk un-highlighted the section — the
+    // screen stopped saying where you were exactly when you had navigated somewhere.
+    const orphans = routes.filter(
+      (route) => activeNavKey(route) === null && !UNMAPPED_ROUTES.includes(route),
+    );
+    expect(orphans).toEqual([]);
+  });
+
+  test("a nested route highlights the section it belongs to, not the one it starts with", () => {
+    expect(activeNavKey("/visits/0f4d1c3e-0000-7000-8000-000000000000")).toBe("shell.nav.visits");
+    expect(activeNavKey("/patients/0f4d1c3e-0000-7000-8000-000000000000")).toBe("shell.nav.patients");
+    // The desk is reached from a payments row and is the same section, though its path differs.
+    expect(activeNavKey("/charges/0f4d1c3e-0000-7000-8000-000000000000")).toBe("shell.nav.payments");
+    expect(activeNavKey("/payments")).toBe("shell.nav.payments");
+  });
+
+  test("ownership is matched on a segment boundary, never on a bare prefix", () => {
+    // `/patients-archive` is not the patient book. A `startsWith` without the boundary would claim
+    // it, and the section would highlight on a screen it has nothing to do with.
+    expect(activeNavKey("/patients-archive")).toBeNull();
+    expect(activeNavKey("/me")).toBeNull();
   });
 });

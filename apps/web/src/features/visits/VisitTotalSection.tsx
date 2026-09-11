@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
+import { MoneyInput } from "../../design-system/MoneyInput.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadVisitPricing, saveVisitAdjustment, NO_PRICING, type VisitPricing } from "./pricing-api.ts";
@@ -23,7 +24,7 @@ export function VisitTotalSection({
 }) {
   const { t, locale } = useLocale();
   const [pricing, setPricing] = useState<VisitPricing>(NO_PRICING);
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -33,7 +34,7 @@ export function VisitTotalSection({
     void loadVisitPricing(authFetch, appointmentId, visitId).then((value) => {
       if (cancelled) return;
       setPricing(value);
-      setAmount(value.adjustmentMinor === null ? "" : String(value.adjustmentMinor));
+      setAmount(value.adjustmentMinor);
       setReason(value.adjustmentReason ?? "");
     });
     return () => {
@@ -56,12 +57,11 @@ export function VisitTotalSection({
       return;
     }
     setPricing(saved);
-    setAmount(saved.adjustmentMinor === null ? "" : String(saved.adjustmentMinor));
+    setAmount(saved.adjustmentMinor);
   }
 
-  const parsed = Number(amount);
-  // `Number("")` is 0 and zero is not an adjustment — the database refuses one, so the button does.
-  const valid = amount.trim() !== "" && Number.isInteger(parsed) && parsed !== 0;
+  // Zero is not an adjustment — the database refuses one, so the button does too.
+  const valid = amount !== null && amount !== 0;
 
   return (
     <section className="grid gap-3 rounded-lg border border-border p-3" data-testid="visit-total">
@@ -70,9 +70,11 @@ export function VisitTotalSection({
       <dl className="grid gap-1 text-sm">
         <Row label={t("visitTotal.subtotal")} value={money(pricing.subtotalMinor)} />
         {pricing.adjustmentMinor !== null && (
+          // Signed by the formatter: `Intl` puts an LRM before its own minus so the sign stays
+          // inside the number's left-to-right run, which a concatenated `−` does not.
           <Row
             label={t("visitTotal.adjustment")}
-            value={`${pricing.adjustmentMinor > 0 ? "+" : "−"}${money(Math.abs(pricing.adjustmentMinor))}`}
+            value={money(pricing.adjustmentMinor)}
             testId="visit-adjustment"
           />
         )}
@@ -83,11 +85,12 @@ export function VisitTotalSection({
         <div className="grid gap-2 border-t border-border pt-3">
           <p className="text-xs text-ink-muted">{t("visitTotal.hint")}</p>
           <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
-            <TextInput
+            <MoneyInput
               label={t("visitTotal.amount")}
-              numeric
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
+              currency={currency}
+              valueMinor={amount}
+              onChangeMinor={setAmount}
+              data-testid="adjustment-amount"
             />
             <TextInput
               label={t("visitTotal.reason")}
@@ -100,7 +103,7 @@ export function VisitTotalSection({
               loading={busy}
               disabled={!valid}
               data-testid="save-adjustment"
-              onClick={() => void persist(parsed)}
+              onClick={() => void persist(amount)}
             >
               {t("visitTotal.save")}
             </Button>

@@ -31,6 +31,10 @@ export interface DeskCharge {
   visitId: string;
   patientId: string;
   patientName: string;
+  /** Sequential per clinic; the printed invoice carries it. */
+  patientFileNumber: number;
+  /** `YYYY-MM-DD`: an invoice is dated, not timestamped. */
+  issuedOn: string;
   status: string;
   subtotalMinor: number;
   discountMinor: number;

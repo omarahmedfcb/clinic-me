@@ -178,6 +178,54 @@ describe("billing", () => {
       expect(desk.value.receipts.map((r) => r.method).sort()).toEqual(["CASH", "INSTAPAY"]);
     });
 
+    test("more than the balance is refused, and a part-payment is not", async () => {
+      // **Refused by the server, not only by the button.** A clinic that takes an overpayment has
+      // to hand it back, and the balance view would report a negative amount no screen renders.
+      const { visitId, appointmentId } = await visitReadyToComplete(clinic, 100_000);
+      const chargeId = (await complete(clinic, visitId, appointmentId)) as string;
+
+      const tooMuch = await recordPayment(
+        caller(),
+        { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 150_000, method: CASH },
+        new Date(),
+      );
+      expect(tooMuch).toEqual({
+        ok: false,
+        code: "PAYMENT_EXCEEDS_BALANCE",
+        params: { limit: 100_000, actual: 150_000 },
+      });
+
+      const part = await recordPayment(
+        caller(),
+        { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 60_000, method: CASH },
+        new Date(),
+      );
+      expect(part.ok).toBe(true);
+
+      // And the limit moves with the balance rather than staying at the original total.
+      const overTheRest = await recordPayment(
+        caller(),
+        { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 60_000, method: CASH },
+        new Date(),
+      );
+      expect(overTheRest).toEqual({
+        ok: false,
+        code: "PAYMENT_EXCEEDS_BALANCE",
+        params: { limit: 40_000, actual: 60_000 },
+      });
+    });
+
+    test("the desk carries what the printed invoice needs", async () => {
+      const { visitId, appointmentId } = await visitReadyToComplete(clinic, 100_000);
+      const chargeId = (await complete(clinic, visitId, appointmentId)) as string;
+      const desk = await getDeskCharge(caller(), chargeId);
+      expect(desk.ok).toBe(true);
+      if (!desk.ok) return;
+      // The file number is how a paper record is found again, and the date is what an invoice is.
+      expect(desk.value.patientFileNumber).toBeGreaterThan(0);
+      expect(desk.value.issuedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
     test("Q19: a payment before the visit completes settles the charge when it appears", async () => {
       // **The founder's guard.** The money arrives at check-in, with no charge to point at.
       const { visitId, appointmentId } = await visitReadyToComplete(clinic, 100_000);

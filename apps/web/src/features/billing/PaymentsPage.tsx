@@ -156,10 +156,9 @@ export function PaymentsPage({
                     <span className="ms-2 text-xs text-ink-subtle">{row.doctorName}</span>
                     {row.reason !== null && <span className="ms-2 text-xs text-ink-muted">{row.reason}</span>}
                   </span>
-                  <span className="numeric text-ink">
-                    {row.amountMinor > 0 ? "+" : "−"}
-                    {money(Math.abs(row.amountMinor))}
-                  </span>
+                  {/* Signed by the formatter, never by concatenation: a `−` glued in front sits
+                      outside the number's own bidi run and detaches from it in Arabic. */}
+                  <span className="numeric text-ink">{money(row.amountMinor)}</span>
                 </li>
               ))}
             </ul>
@@ -181,7 +180,7 @@ export function PaymentsPage({
                       <span className="ms-2 text-xs text-ink-subtle">{row.authorisedBy}</span>
                     )}
                   </span>
-                  <span className="numeric text-ink">−{money(row.discountMinor)}</span>
+                  <span className="numeric text-ink">{money(-row.discountMinor)}</span>
                 </li>
               ))}
             </ul>

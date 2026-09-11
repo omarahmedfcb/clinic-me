@@ -91,6 +91,8 @@ export class BillingController {
         throw new UnprocessableEntityException(body);
       case "COLLECTION_NOT_ALLOWED":
         throw new ForbiddenException(body);
+      case "PAYMENT_EXCEEDS_BALANCE":
+        throw new UnprocessableEntityException(body);
       default:
         throw new BadRequestException(body);
     }

@@ -332,6 +332,26 @@ outstanding balances, doctors' adjustments, discounts above the ceiling — and 
 first. Above-ceiling authorisation (ruling 4) keeps its own route on `payments.adjust`, so an admin
 can still allow a discount nobody else can without being able to take money.
 
+**The founder's review of #99, 2026-09-11.** Six findings, all on this pull request:
+
+- **Money is entered and shown in major units everywhere**, converted to minor units only on the
+  wire, through one shared `MoneyInput`. The desk's boxes previously sent their own text through as
+  minor units, so a receptionist typing `50` applied a discount of half a pound and nothing failed.
+- **A negative amount is formatted as a negative number, never signed by hand.** `Intl` emits an LRM
+  immediately before its own minus so the sign stays inside the number's left-to-right run; a `−`
+  concatenated in front sits outside that run and detaches from the figure in an Arabic paragraph.
+- The insurer share takes an amount **or** a percentage, which the screen converts; the section
+  offers nothing at all when the patient has no policy.
+- The collection box is **prefilled with the remaining balance**, editable downward, and more than
+  the balance is refused by the server as well as by the button.
+- **«طباعة الفاتورة»** prints the charge as a document — lines, discount, insurer share, paid,
+  remaining — on the English letterhead, with the charge id as the invoice number and the patient's
+  file number. Separate from the per-payment receipt, which keeps its own button and its own number.
+- A doctor may complete **date of birth, sex and phone** from the visit header when the file is
+  incomplete, through reception's own `PATCH /patients/:id`. Nothing else is reachable there.
+- The sidebar highlights the section on nested routes too (`/visits/:id`, `/charges/:id`,
+  `/patients/:id`), and every route the shell renders must map to a section or be listed as unmapped.
+
 The receipt screen prints what PR 5 stores: the receipt number, the receipt date and the clinic's tax
 registration number, on the letterhead. Printed documents are English (Q45), so this sheet follows
 the same rules as the prescription and uses the same blocks.

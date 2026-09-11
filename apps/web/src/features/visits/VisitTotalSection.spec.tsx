@@ -65,10 +65,12 @@ describe("the visit total", () => {
     await screen.findByTestId("save-adjustment");
 
     // Zero is not an adjustment — the database refuses one, so the button does too.
-    fireEvent.change(screen.getByLabelText(/قيمة التعديل|Adjustment/), { target: { value: "0" } });
+    fireEvent.change(screen.getByTestId("adjustment-amount"), { target: { value: "0" } });
     expect(screen.getByTestId("save-adjustment")).toHaveProperty("disabled", true);
 
-    fireEvent.change(screen.getByLabelText(/قيمة التعديل|Adjustment/), { target: { value: "-20000" } });
+    // **Typed in pounds, sent in minor units.** The box used to send its own text through, so a
+    // doctor writing 200 moved the total by two pounds and nothing failed.
+    fireEvent.change(screen.getByTestId("adjustment-amount"), { target: { value: "-200" } });
     fireEvent.click(screen.getByTestId("save-adjustment"));
 
     await waitFor(() => {
