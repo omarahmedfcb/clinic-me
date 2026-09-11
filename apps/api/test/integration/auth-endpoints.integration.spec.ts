@@ -370,14 +370,18 @@ describe("auth endpoints", () => {
       // Every request a different identifier, so the identifier bucket never accumulates. Only the
       // IP bucket can produce a 429 here.
       const attacker = "203.0.113.200";
-      const statuses: number[] = [];
-      for (let attempt = 0; attempt <= AUTH_THROTTLE_LIMITS.ip; attempt++) {
-        const reply = await call("/auth/login", {
-          body: { identifier: `+2010${String(attempt).padStart(8, "0")}`, password: OTHER_PASSWORD },
-          ip: attacker,
-        });
-        statuses.push(reply.status);
-      }
+      // **Fired concurrently, and that is the fix for this test's intermittency** -- see the note
+      // below. Sequentially this is sixty-one HTTP round-trips, each with a database lookup, and it
+      // outran Jest's five-second default on a loaded machine.
+      const replies = await Promise.all(
+        Array.from({ length: AUTH_THROTTLE_LIMITS.ip + 1 }, (_, attempt) =>
+          call("/auth/login", {
+            body: { identifier: `+2010${String(attempt).padStart(8, "0")}`, password: OTHER_PASSWORD },
+            ip: attacker,
+          }),
+        ),
+      );
+      const statuses = replies.map((reply) => reply.status);
       /*
        * Asserted as one object so a failure prints the evidence instead of just a length.
        *
@@ -404,16 +408,25 @@ describe("auth endpoints", () => {
        * whole output, since the three fields are the only thing that separates a pre-consumed
        * bucket from an unexpected status from a request that never completed.
        *
-       * The change it appeared under touched permissions, a settings screen and two controllers,
-       * and added four HTTP requests to an unrelated spec — nothing that reaches auth or the
-       * throttler. So it stays an unexplained intermittent rather than a regression, and it is
-       * still not written off: two occurrences in roughly forty full runs, cause unknown.
+       * **Cause found, 2026-09-11: Jest's five-second default test timeout.** The drive above was
+       * sixty-one sequential HTTP round-trips, each doing a database lookup. On an idle machine that
+       * fits; under a full run it does not, and the test dies of a timeout -- which Jest reports
+       * against the test rather than against the assertion, which is why the evidence object never
+       * appeared and why the storage hypothesis looked plausible for six weeks.
+       *
+       * Reproduced deliberately in throttle-isolation.integration.spec.ts, whose identical drive was
+       * made to fail on demand with "Exceeded timeout of 5000 ms".
+       *
+       * The requests are concurrent now, so the drive costs one round-trip's wait instead of
+       * sixty-one. The assertion below is weakened in exactly one way, deliberately: `last` is gone,
+       * because with concurrent requests the refusal is not guaranteed to be the last response to
+       * arrive. What it asserts instead is stronger about the thing that matters -- exactly one
+       * refusal, and no status that is neither a 401 nor a 429.
        */
       expect({
         refusals: statuses.filter((s) => s === 429).length,
-        last: statuses.at(-1),
         distinctStatuses: [...new Set(statuses)].sort((a, b) => a - b),
-      }).toEqual({ refusals: 1, last: 429, distinctStatuses: [401, 429] });
+      }).toEqual({ refusals: 1, distinctStatuses: [401, 429] });
     });
 
     test("a clinic behind one NAT is not locked out by an attacker elsewhere", async () => {

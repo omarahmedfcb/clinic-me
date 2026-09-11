@@ -105,6 +105,80 @@ export async function seedClinical(
     });
   });
 
+  // Phase 5 PR 1: the clinic's insurance registry, and cover for a few patients. Without these a
+  // review build shows an empty registry, reception has nothing to pick from, and the payer split
+  // has no insurer to name -- three screens that look unfinished because the data is.
+  const insurerIds = clinic.insurers.map(() => uuidv7());
+  await inChunks(clinic.insurers, tenantId, actor, async (tx, batch) => {
+    await tx.insuranceCompany.createMany({
+      data: batch.map((insurer, index) =>
+        injected({
+          id: insurerIds[index] as string,
+          name: insurer.name,
+          type: insurer.type,
+          contractNumber: insurer.contractNumber,
+          // A contract that started last year and runs to the end of next: current on any day a
+          // review build is opened, without reading the clock (SEED_REFERENCE_DATE is the instant).
+          contractStart: new Date(Date.UTC(referenceDate.getUTCFullYear() - 1, 0, 1)),
+          contractEnd: new Date(Date.UTC(referenceDate.getUTCFullYear() + 1, 11, 31)),
+          contactPerson: insurer.contactPerson,
+          phone: insurer.phone,
+          email: insurer.email,
+          claimSubmissionMethod: insurer.claimSubmissionMethod,
+          paymentTermsDays: insurer.paymentTermsDays,
+          priorApprovalRequired: insurer.priorApprovalRequired,
+        }),
+      ),
+    });
+  });
+
+  // Every eighth patient carries cover, alternating between the two companies. Enough that a
+  // reviewer opening the patient book meets one quickly, and far from everyone -- which is what an
+  // Egyptian outpatient clinic looks like.
+  const covered = patients.filter((_, index) => index % 8 === 0);
+  const policies = covered.map((patient, index) => ({
+    id: uuidv7(),
+    coverageId: uuidv7(),
+    patient,
+    insurerIndex: index % clinic.insurers.length,
+    // Numbered from the index, not from the uuid. `uuidv7` begins with a 48-bit timestamp, so the
+    // first eight hex characters of two ids minted in the same millisecond are identical -- which
+    // the (tenant, insurer_name, policy_number) unique index caught on the first fresh seed.
+    number: `POL-${String(index + 1).padStart(5, "0")}`,
+  }));
+
+  await inChunks(policies, tenantId, actor, async (tx, batch) => {
+    await tx.insurancePolicy.createMany({
+      data: batch.map((policy) =>
+        injected({
+          id: policy.id,
+          contactId: policy.patient.contactId,
+          companyId: insurerIds[policy.insurerIndex] as string,
+          insurerName: clinic.insurers[policy.insurerIndex]!.name,
+          planName: policy.insurerIndex === 0 ? "Gold" : "Standard",
+          policyNumber: policy.number,
+          policyholderName: policy.patient.fullName,
+          validFrom: new Date(Date.UTC(referenceDate.getUTCFullYear() - 1, 0, 1)),
+          validTo: new Date(Date.UTC(referenceDate.getUTCFullYear() + 1, 11, 31)),
+        }),
+      ),
+    });
+  });
+
+  await inChunks(policies, tenantId, actor, async (tx, batch) => {
+    await tx.patientInsurance.createMany({
+      data: batch.map((policy) =>
+        injected({
+          id: policy.coverageId,
+          patientId: policy.patient.id,
+          policyId: policy.id,
+          relationshipToPolicyholder: "SELF",
+          isPrimary: true,
+        }),
+      ),
+    });
+  });
+
   const appointments = generateAppointments(clinic, staff, rng, patients, referenceDate);
 
   // Every appointment booked through this system from now on carries the price reception quoted

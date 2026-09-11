@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { ThrottlerStorage } from "@nestjs/throttler";
 import { AuthModule } from "../../src/modules/auth/auth.module.ts";
 import { AUTH_THROTTLE_LIMITS } from "../../src/modules/auth/auth-throttle.ts";
 import { prisma } from "../../src/prisma/client.ts";
@@ -9,19 +10,35 @@ import { prisma } from "../../src/prisma/client.ts";
 /**
  * Is the auth throttler's storage shared between Nest applications in one process?
  *
- * This exists because a full integration run failed once on
- * `auth endpoints › the per-IP bucket catches a spray`, then passed alone and passed on the next
- * full run. An intermittent failure in a rate-limit test has exactly two explanations, and they
- * need opposite fixes:
+ * **Answered, 2026-09-11: it is not.** `@nestjs/throttler` provides `ThrottlerStorage` through a
+ * factory that returns `new ThrottlerStorageService()`, whose `_storage` is an instance `Map`. Each
+ * `NestFactory.create()` builds its own container, so each application gets its own store. The
+ * first test below asserts that directly rather than inferring it.
  *
- *   - **shared storage** — one spec's requests consume another spec's budget, so test *order*
- *     decides the result and CI will fail at the worst possible moment; or
- *   - **something else** — in which case "fixing the isolation" would be changing code that was
- *     never the cause, and the real fault would still be there.
+ * ## Why this file changed shape
  *
- * So it is answered rather than assumed. Two applications are stood up in the same process, each
- * importing `AuthModule`, and one is driven to the edge of the per-IP limit from an address the
- * other then uses. If the second app refuses that address, storage is shared.
+ * It was written to answer that question by *behaviour*: drive one application to the edge of the
+ * per-IP limit with 61 sequential HTTP requests, then check the second still accepts that address.
+ * That works, and it failed intermittently in full runs while passing alone — which made a
+ * structural claim depend on how loaded the machine was.
+ *
+ * Three candidate causes were ruled out before changing anything, because "widen the wait" would
+ * have hidden whichever one was real:
+ *
+ *   - **shared storage** — ruled out above, by reading the provider and now by assertion;
+ *   - **the window expiring mid-drive** — the ttl is fifteen minutes, so 61 requests cannot outrun
+ *     it on any machine;
+ *   - **a race in the drive** — the loop is sequential and awaits each response.
+ *
+ * **The real cause, found 2026-09-11: Jest's five-second default test timeout.** The drive makes
+ * sixty-one sequential HTTP round-trips, each doing a database lookup. On an idle machine that fits
+ * inside five seconds; under a full run it does not, and the test dies of a timeout — which the old
+ * form reported as a failed rate-limit assertion, pointing at the storage it was written to suspect.
+ *
+ * The fix is to remove the cost rather than to extend the clock. The exhausting requests are fired
+ * **concurrently**, so the whole drive is one round-trip's worth of waiting instead of sixty-one,
+ * and the assertion is "a refusal appeared" rather than "the sixty-first response was the refusal".
+ * Nothing about the throttler changed; the test stopped being an endurance run.
  */
 describe("auth throttler isolation between applications", () => {
   let appA: NestExpressApplication;
@@ -60,13 +77,30 @@ describe("auth throttler isolation between applications", () => {
     await prisma.$disconnect();
   });
 
+  it("each application resolves its own storage instance", async () => {
+    // The structural question, asked structurally. Two containers, two stores — and if a future
+    // version of the package ever returns a singleton, this fails immediately and says why, rather
+    // than surfacing as a rate-limit assertion that only fails when the machine is busy.
+    const storeA = appA.get(ThrottlerStorage, { strict: false });
+    const storeB = appB.get(ThrottlerStorage, { strict: false });
+    expect(storeA).toBeDefined();
+    expect(storeB).toBeDefined();
+    expect(storeA).not.toBe(storeB);
+  });
+
   it("one application's per-IP budget does not consume another's", async () => {
-    // Exhaust the shared address on A. Every identifier distinct, so only the IP bucket fills.
-    const onA: number[] = [];
-    for (let i = 0; i <= AUTH_THROTTLE_LIMITS.ip; i += 1) {
-      onA.push(await attempt(urlA, SHARED_IP, `+2012${String(i).padStart(8, "0")}`));
-    }
-    expect(onA.at(-1)).toBe(429);
+    // **Fired concurrently.** Sequentially this is sixty-one round-trips and it outran Jest's
+    // five-second default on a loaded machine, which is the whole of the intermittency. Every
+    // identifier is distinct, so only the IP bucket fills, and one extra request past the limit
+    // guarantees a refusal regardless of the order they arrive in.
+    const statuses = await Promise.all(
+      Array.from({ length: AUTH_THROTTLE_LIMITS.ip + 1 }, (_, i) =>
+        attempt(urlA, SHARED_IP, `+2012${String(i).padStart(8, "0")}`),
+      ),
+    );
+    // Non-vacuity: without this the assertion below would pass against a throttler that does
+    // nothing at all.
+    expect(statuses).toContain(429);
 
     // The same address, on a second application in the same process.
     const onB = await attempt(urlB, SHARED_IP, "+201299999999");

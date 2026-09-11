@@ -102,6 +102,18 @@ export interface ServiceBlueprint {
   priceMinor: number;
 }
 
+export interface InsurerBlueprint {
+  name: string;
+  type: "INSURER" | "TPA" | "CORPORATE" | "GOVERNMENT";
+  contractNumber: string;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  claimSubmissionMethod: "PORTAL" | "EMAIL" | "PAPER" | "OTHER";
+  paymentTermsDays: number;
+  priorApprovalRequired: boolean;
+}
+
 export interface ClinicBlueprint {
   slug: string;
   name: string;
@@ -118,6 +130,10 @@ export interface ClinicBlueprint {
   patientCount: number;
   staff: StaffBlueprint[];
   services: ServiceBlueprint[];
+  /** The clinic's insurance registry (Phase 5 PR 1). One insurer and one TPA, which is the pair
+   *  an Egyptian clinic actually deals with: a company that carries the risk and an administrator
+   *  that processes the claims. */
+  insurers: InsurerBlueprint[];
   /**
    * One-off schedule changes, relative to SEED_REFERENCE_DATE so they stay put across runs.
    *
@@ -232,6 +248,30 @@ const NILE_FAMILY: ClinicBlueprint = {
       },
     },
   ],
+  insurers: [
+    {
+      name: "المجموعة العربية المصرية للتأمين (gig)",
+      type: "INSURER",
+      contractNumber: "GIG-2026-114",
+      contactPerson: "هالة عبد العزيز",
+      phone: "+20227921000",
+      email: "providers@gig.example",
+      claimSubmissionMethod: "PORTAL",
+      paymentTermsDays: 45,
+      priorApprovalRequired: true,
+    },
+    {
+      name: "نكست كير لإدارة المطالبات",
+      type: "TPA",
+      contractNumber: "NC-88231",
+      contactPerson: "شريف منير",
+      phone: "+20235381200",
+      email: "claims@nextcare.example",
+      claimSubmissionMethod: "EMAIL",
+      paymentTermsDays: 30,
+      priorApprovalRequired: false,
+    },
+  ],
   services: [
     { nameAr: "كشف جديد", nameEn: "New consultation", type: "NEW", durationMinutes: 30, priceMinor: 30000 },
     // `CONSULTATION` had no seeded service until 2026-09-03, which made a live enum value look dead
@@ -335,6 +375,30 @@ const SHIFA_DERM: ClinicBlueprint = {
         shift: { startHour: 10, startMinute: 0, endHour: 15, endMinute: 0 },
         break: { startHour: 12, startMinute: 30, endHour: 13, endMinute: 0, label: "استراحة" },
       },
+    },
+  ],
+  insurers: [
+    {
+      name: "مصر للتأمين",
+      type: "INSURER",
+      contractNumber: "MISR-7741",
+      contactPerson: "منى رشدي",
+      phone: "+20334861200",
+      email: "providers@misrinsurance.example",
+      claimSubmissionMethod: "PORTAL",
+      paymentTermsDays: 60,
+      priorApprovalRequired: true,
+    },
+    {
+      name: "ميد نت مصر",
+      type: "TPA",
+      contractNumber: "MN-40219",
+      contactPerson: "أحمد لطفي",
+      phone: "+20334229100",
+      email: "claims@mednet.example",
+      claimSubmissionMethod: "PORTAL",
+      paymentTermsDays: 30,
+      priorApprovalRequired: false,
     },
   ],
   services: [
