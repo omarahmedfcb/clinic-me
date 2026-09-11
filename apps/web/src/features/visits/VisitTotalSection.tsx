@@ -7,6 +7,7 @@ import { TextInput } from "../../design-system/fields.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadVisitPricing, saveVisitAdjustment, NO_PRICING, type VisitPricing } from "./pricing-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -27,7 +28,7 @@ export function VisitTotalSection({
   const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<{ code: string; params: Record<string, unknown> } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,20 +45,33 @@ export function VisitTotalSection({
 
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 
+  /** A refusal carries `{ code, params }`; the params are what make the sentence specific. */
+  function say(code: string, params: Record<string, unknown>): string {
+    const sentence = t(`refusal.${code}` as TranslationKey);
+    return Object.entries(params).reduce(
+      (text, [key, value]) =>
+        text.replace(
+          `{${key}}`,
+          typeof value === "number" && key !== "actual" ? money(value) : String(value),
+        ),
+      sentence,
+    );
+  }
+
   async function persist(adjustmentMinor: number | null): Promise<void> {
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     const saved = await saveVisitAdjustment(authFetch, appointmentId, visitId, {
       adjustmentMinor,
       reason: reason.trim() === "" ? null : reason.trim(),
     });
     setBusy(false);
-    if (saved === null) {
-      setFailed(true);
+    if (!saved.ok) {
+      setFailure({ code: saved.code, params: saved.params });
       return;
     }
-    setPricing(saved);
-    setAmount(saved.adjustmentMinor);
+    setPricing(saved.pricing);
+    setAmount(saved.pricing.adjustmentMinor);
   }
 
   // Zero is not an adjustment — the database refuses one, so the button does too.
@@ -84,6 +98,13 @@ export function VisitTotalSection({
       {pricing.mayAdjust && (
         <div className="grid gap-2 border-t border-border pt-3">
           <p className="text-xs text-ink-muted">{t("visitTotal.hint")}</p>
+          {/* The cap named before it is hit, the way the desk names the discount ceiling: a limit
+              you only learn by being refused makes people guess. */}
+          {pricing.capMinor !== null && (
+            <p className="text-xs text-ink-subtle" data-testid="cap-hint">
+              {t("visitTotal.capHint").replace("{amount}", money(pricing.capMinor))}
+            </p>
+          )}
           <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
             <MoneyInput
               label={t("visitTotal.amount")}
@@ -123,9 +144,9 @@ export function VisitTotalSection({
         </div>
       )}
 
-      {failed && (
+      {failure !== null && (
         <p role="alert" className="text-xs text-danger" data-testid="visit-total-failed">
-          {t("visitTotal.failed")}
+          {say(failure.code, failure.params)}
         </p>
       )}
     </section>

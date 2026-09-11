@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
+import { MoneyInput } from "../../design-system/MoneyInput.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
@@ -55,7 +56,7 @@ interface Props {
 
 export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Props) {
   const { t } = useLocale();
-  const { authFetch } = useSession();
+  const { me, authFetch } = useSession();
 
   const [title, setTitle] = useState("");
   const [specialty, setSpecialty] = useState("");
@@ -68,6 +69,9 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
   // R1 and R2, both set here because both are facts about this person rather than about the role.
   const [mayAdjustPrices, setMayAdjustPrices] = useState(false);
   const [collectsPayments, setCollectsPayments] = useState(false);
+  // The cap on the pricing permission. Empty means unlimited, which is what it was before it existed.
+  const [capPercent, setCapPercent] = useState("");
+  const [capMinor, setCapMinor] = useState<number | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +91,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
     setSyndicateNumber(doctor.syndicateNumber ?? "");
     setMayAdjustPrices(doctor.mayAdjustPrices);
     setCollectsPayments(doctor.collectsPayments);
+    setCapPercent(doctor.priceAdjustmentCapPercent === null ? "" : String(doctor.priceAdjustmentCapPercent));
+    setCapMinor(doctor.priceAdjustmentCapMinor);
     setError(null);
     setSaved(false);
   }, [doctor]);
@@ -120,6 +126,10 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
       // Booleans: there is no "clear it", so the only question is whether they moved.
       if (mayAdjustPrices !== doctor.mayAdjustPrices) patch.mayAdjustPrices = mayAdjustPrices;
       if (collectsPayments !== doctor.collectsPayments) patch.collectsPayments = collectsPayments;
+      // `""` is "no cap", which is `null` on the wire — the same null-clears-it reading as above.
+      const percent = capPercent.trim() === "" ? null : Number(capPercent.trim());
+      if (percent !== doctor.priceAdjustmentCapPercent) patch.priceAdjustmentCapPercent = percent;
+      if (capMinor !== doctor.priceAdjustmentCapMinor) patch.priceAdjustmentCapMinor = capMinor;
 
       if (Object.keys(patch).length === 0) {
         setSaved(true);
@@ -278,6 +288,31 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
             />
             {t("doctors.field.mayAdjustPrices")}
           </label>
+
+          {/* The cap, offered only once the permission is on: a limit on a permission nobody holds
+              is a question with no meaning, and answering it would imply the permission. */}
+          {mayAdjustPrices && (
+            <div className="grid gap-3 ps-6 sm:grid-cols-2" data-testid="price-cap">
+              <TextInput
+                label={t("doctors.field.capPercent")}
+                hint={t("doctors.field.capHint")}
+                numeric
+                inputMode="numeric"
+                disabled={!canManage}
+                value={capPercent}
+                data-testid="cap-percent"
+                onChange={(event) => setCapPercent(event.target.value)}
+              />
+              <MoneyInput
+                label={t("doctors.field.capAmount")}
+                currency={me.currency}
+                disabled={!canManage}
+                valueMinor={capMinor}
+                onChangeMinor={setCapMinor}
+                data-testid="cap-amount"
+              />
+            </div>
+          )}
           <label className="flex items-center gap-2 text-sm text-ink">
             <input
               type="checkbox"

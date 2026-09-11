@@ -316,6 +316,18 @@ for someone.
 flag check and watching the refusal test fail — 10 passing before, 8 with the check and the doctor
 scoping removed.
 
+**Amended 2026-09-11: the permission gains an optional cap.** Percent of the visit, a flat amount, or
+both, set on the doctor form; empty means unlimited, which is what every allowed doctor had until
+now. The lower of the two binds, by the same `LEAST`-ignoring-nulls rule as the discount ceiling. The
+cap is a **distance, not a direction** — a doctor allowed to vary a bill by 10% may reduce it or add
+to it by that much.
+
+**Guard: refused at the route and at the database.** The route returns a sentence naming the limit,
+which a constraint cannot; a `BEFORE INSERT OR UPDATE` trigger on `visits` refuses the row however it
+is written, which a service check cannot — it would pass on a machine where the migration never ran,
+and never see the seed, direct SQL, or a future bulk import. A `CHECK` cannot express this: the cap
+lives on `doctors` and the base is a sum over `visit_procedures`.
+
 ---
 
 ### PR 9 — «المدفوعات» and the desk
@@ -366,19 +378,43 @@ keeps that true as the payload grows.
 
 ---
 
-### PR 10 — staff accounts
+### PR 10 — «المستخدمون», the staff list
 
-**Delivers** the «المستخدمون» tab, which has carried a قريبًا badge since Phase 1. **~45 min.**
-*Carries a screen.* Added to this phase by the founder 2026-09-09.
+**Delivers** the tab that has carried a قريبًا badge since Phase 1. **~70 min.** *Carries a screen.*
+Added to this phase by the founder 2026-09-09; **scope set by him 2026-09-11**, and it is larger
+than the one sentence that stood here before.
 
-Create a staff account, assign **one role per clinic** (CLAUDE.md, 2026-09-09 — the schema still
-permits several, and this screen does not offer them), deactivate an account, reset a password.
-**Admin only.** The badge comes off, which is the rule working in the direction it is rarely seen
-working in: it comes off for work that lands, never for work that is merely deferred.
+> **Numbering.** The founder's ruling names this "PR 11". In this document «المستخدمون» has been
+> **PR 10** since the plan was written and PR 11 is the audit log viewer. Recorded here rather than
+> renumbered: the plan has been renumbered once already, and shifting PR 11 and PR 12 to absorb a
+> number is how a reference in an older message stops meaning what it said. Nothing is blocked —
+> the scope below is his, whatever the item is called.
 
-**Guard: a deactivated account cannot authenticate, and deactivation is not deletion.** Proven by
-deactivating and then attempting a login, and by asserting the membership row survives — a deleted
-staff account takes its audit trail's foreign key with it.
+**Starts after #99 is approved**, by his instruction. Nothing here is built before that.
+
+The list shows, per staff member: **name, phone, role, status, last login.**
+
+- **Role is RECEPTIONIST or ADMIN, one per person.** Doctors are not created here — their record is
+  a `Doctor` row hanging off a membership, which the Doctors tab owns.
+- **Status is active or suspended, with suspend and reactivate. Never delete.** Medical and
+  financial records are never hard-deleted (`CLAUDE.md`), and a staff row is the actor on every
+  audit line they ever wrote.
+- **Reset password**: a temporary password, **shown once**, and a forced change at next login.
+- **Create user**: name, phone and role, producing a temporary password shown once.
+- **Doctors appear read-only**, with a link across to the Doctors tab, so the list answers "who has
+  an account here" without becoming a second place to edit a doctor.
+- **Admin only.** The badge comes off — for work that lands, never for work that is merely deferred.
+
+**Needs, and these are the reason for the estimate:** a `must_change_password` flag on `users`, a
+temporary-password path that cannot be read back after it is shown, and a login that refuses to
+proceed to the app until the change is made.
+
+**Guard: a suspended account cannot authenticate, and suspension is not deletion.** Proven by
+suspending and then attempting a login, and by asserting the membership and user rows survive — a
+deleted staff account takes its audit trail's foreign key with it.
+
+**Guard: a temporary password is single-use and unreadable afterwards.** Proven by reading the user
+row back and finding no plaintext, and by logging in twice with it — the second attempt must refuse.
 
 ---
 
@@ -409,6 +445,32 @@ manually every time — which means it isn't the rule."*
 credit is a patient-level balance that outlives the appointment it came from, so it is either a
 `patient_credits` ledger or an unallocated `payments` row that later attaches to a charge. That
 choice should be made before this is built.
+
+---
+
+## 5b. «المواعيد» — the appointment book. Scoped, not scheduled
+
+**Recorded by the founder 2026-09-11: this stays in the plan, and he is deciding whether to build
+it.** It is not a numbered pull request above and carries no estimate, because an item nobody has
+committed to does not get a slot in an ordered list — it would push every number after it for work
+that may not happen.
+
+What it is, in his words: the appointment book — **a day and a week view per doctor, booking for a
+future date, and rescheduling by dragging or through a dialog.**
+
+The قريبًا badge on the sidebar item **stays**, and that is the rule rather than an oversight: the
+badge is honest for work that is deferred and dishonest only for work that is cancelled — his own
+distinction, ruled 2026-09-03 when he reversed his removal of this very item. *"A week or month
+calendar is a real gap for reception, not a convenience. A patient calls asking 'when is my
+appointment next week' and the day view makes that a hunt."*
+
+**What already exists underneath it**, so the estimate is smaller than the description suggests when
+it is wanted: the slot engine is pure and takes its reference instant as a parameter; `/day` renders
+one day already; booking, rescheduling and the overlap override are built and guarded
+(`appointments.overrideSlotConflict` exists for exactly the drag that lands on a taken slot).
+**What does not exist:** any week-shaped view, and any drag interaction anywhere in the product —
+which is the part worth weighing, because a drag that reschedules a real appointment needs a
+confirmation step, a keyboard path, and a touch story on the iPad reception actually uses.
 
 ---
 

@@ -11,6 +11,8 @@ export interface VisitPricing {
   totalMinor: number;
   /** False hides the control entirely; the route refuses regardless. */
   mayAdjust: boolean;
+  /** How far this doctor may move the total, against this visit. Null means unlimited. */
+  capMinor: number | null;
 }
 
 export const NO_PRICING: VisitPricing = {
@@ -20,6 +22,7 @@ export const NO_PRICING: VisitPricing = {
   adjustedAt: null,
   totalMinor: 0,
   mayAdjust: false,
+  capMinor: null,
 };
 
 // The paths are written out at both call sites rather than built by a helper, so the
@@ -36,16 +39,34 @@ export async function loadVisitPricing(
   return typeof body === "object" && body !== null ? { ...NO_PRICING, ...body } : NO_PRICING;
 }
 
+/**
+ * The refusal is returned rather than flattened to null.
+ *
+ * The cap refusal carries the limit, and a screen that renders "could not save" instead has told
+ * the doctor nothing they can act on — the rule `REFUSAL-CODES.md` exists for.
+ */
+export type SaveResult =
+  | { ok: true; pricing: VisitPricing }
+  | { ok: false; code: string; params: Record<string, unknown> };
+
 export async function saveVisitAdjustment(
   authFetch: AuthFetch,
   appointmentId: string,
   visitId: string,
   input: { adjustmentMinor: number | null; reason: string | null },
-): Promise<VisitPricing | null> {
+): Promise<SaveResult> {
   const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/pricing`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
   });
-  return response.ok ? ((await response.json()) as VisitPricing) : null;
+  if (response.ok) return { ok: true, pricing: (await response.json()) as VisitPricing };
+
+  const body: unknown = await response.json().catch(() => null);
+  const shape = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  return {
+    ok: false,
+    code: typeof shape["code"] === "string" ? (shape["code"] as string) : "INTERNAL",
+    params: (shape["params"] as Record<string, unknown>) ?? {},
+  };
 }

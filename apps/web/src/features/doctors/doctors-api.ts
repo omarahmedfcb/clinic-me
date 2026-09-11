@@ -44,6 +44,9 @@ export interface Doctor {
   syndicateNumber: string | null;
   /** R1 and R2, set by an admin on the doctor form. */
   mayAdjustPrices: boolean;
+  /** The cap on that permission. Null means unlimited; the lower of the two binds. */
+  priceAdjustmentCapPercent: number | null;
+  priceAdjustmentCapMinor: number | null;
   collectsPayments: boolean;
   hasSignature: boolean;
   hasStamp: boolean;
@@ -141,6 +144,8 @@ export async function updateDoctor(
     printedNameEn?: string | null;
     syndicateNumber?: string | null;
     mayAdjustPrices?: boolean;
+    priceAdjustmentCapPercent?: number | null;
+    priceAdjustmentCapMinor?: number | null;
     collectsPayments?: boolean;
   },
 ): Promise<WriteResult> {

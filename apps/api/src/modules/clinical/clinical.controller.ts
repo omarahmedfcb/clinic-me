@@ -535,8 +535,10 @@ function clinicalRefusal(refused: DraftRefusal | CompletionRefusal | PricingRefu
   if (code === "NOT_COMPLETED") return new ConflictException(body);
   if (code === "QUEUE_MOVED_ON") return new ConflictException(body);
   if (code === "NOT_A_DOCTOR") return new ForbiddenException(body);
-  // R1's guard: the capability is held, the clinic's permission for this person is not.
+  // R1's guard: the capability is held, the clinic's permission for this person is not — or is,
+  // and is capped. Both are facts about the person, which is what 403 says.
   if (code === "PRICE_ADJUSTMENT_NOT_ALLOWED") return new ForbiddenException(body);
+  if (code === "PRICE_ADJUSTMENT_ABOVE_CAP") return new ForbiddenException(body);
   if (
     code === "ILLEGAL_TRANSITION" ||
     code === "TERMINAL_STATUS" ||

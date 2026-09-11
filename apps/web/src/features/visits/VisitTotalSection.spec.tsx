@@ -18,6 +18,7 @@ const PRICING = {
   adjustedAt: null,
   totalMinor: 100_000,
   mayAdjust: true,
+  capMinor: null,
 };
 
 function json(body: unknown): Response {
@@ -82,5 +83,49 @@ describe("the visit total", () => {
 
     // The total the doctor is about to bill moves with it, rather than only after completion.
     await waitFor(() => expect(screen.getByTestId("visit-total-amount").textContent).toContain("800"));
+  });
+});
+
+describe("the cap on the pricing permission (R1 as amended)", () => {
+  test("the limit is named before it is hit, not only when it is", async () => {
+    renderSection({ ...PRICING, capMinor: 10_000 });
+    const hint = await screen.findByTestId("cap-hint");
+    // The same courtesy the desk's ceiling hint gives reception: a limit you only learn by being
+    // refused makes people guess.
+    expect(hint.textContent).toContain("100");
+  });
+
+  test("no cap means no sentence about one", async () => {
+    renderSection(PRICING);
+    await screen.findByTestId("visit-total-amount");
+    expect(screen.queryByTestId("cap-hint")).toBeNull();
+  });
+
+  test("a refusal above the cap is rendered as a sentence carrying the limit", async () => {
+    const authFetch = vi.fn(async (_path: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        return new Response(
+          JSON.stringify({ code: "PRICE_ADJUSTMENT_ABOVE_CAP", params: { limit: 10_000, actual: 20_000 } }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        );
+      }
+      return json({ ...PRICING, capMinor: 10_000 });
+    });
+    render(
+      <LocaleProvider>
+        <VisitTotalSection authFetch={authFetch} appointmentId="a1" visitId="v1" currency="EGP" />
+      </LocaleProvider>,
+    );
+    await screen.findByTestId("save-adjustment");
+
+    fireEvent.change(screen.getByTestId("adjustment-amount"), { target: { value: "-200" } });
+    fireEvent.click(screen.getByTestId("save-adjustment"));
+
+    const alert = await screen.findByTestId("visit-total-failed");
+    // Never the bare code, and never a generic "could not save" — the limit is what the doctor
+    // needs in order to do something different.
+    expect(alert.textContent).not.toContain("PRICE_ADJUSTMENT_ABOVE_CAP");
+    expect(alert.textContent).not.toContain("{limit}");
+    expect(alert.textContent).toContain("100");
   });
 });

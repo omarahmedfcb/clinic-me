@@ -44,6 +44,9 @@ export interface DoctorSummary {
   syndicateNumber: string | null;
   /** R1 and R2: whether this doctor may move a visit total, and whether they take payment. */
   mayAdjustPrices: boolean;
+  /** How far they may move a total. Null means unlimited; the lower of the two binds. */
+  priceAdjustmentCapPercent: number | null;
+  priceAdjustmentCapMinor: number | null;
   collectsPayments: boolean;
   hasSignature: boolean;
   hasStamp: boolean;
@@ -85,6 +88,9 @@ export interface UpdateDoctorInput {
   syndicateNumber?: string | null;
   /** R1 and R2, set by an admin on the doctor form. Booleans, so there is nothing to clear. */
   mayAdjustPrices?: boolean;
+  /** `null` clears the cap, which means unlimited. Omitting leaves it alone. */
+  priceAdjustmentCapPercent?: number | null;
+  priceAdjustmentCapMinor?: number | null;
   collectsPayments?: boolean;
 }
 
@@ -109,6 +115,8 @@ interface DoctorRow {
   printedName: string | null;
   syndicateNumber: string | null;
   mayAdjustPrices: boolean;
+  priceAdjustmentCapPercent: number | null;
+  priceAdjustmentCapMinor: number | null;
   collectsPayments: boolean;
   signatureStorageKey: string | null;
   stampStorageKey: string | null;
@@ -130,6 +138,8 @@ const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummar
   printedName: row.printedName,
   syndicateNumber: row.syndicateNumber,
   mayAdjustPrices: row.mayAdjustPrices,
+  priceAdjustmentCapPercent: row.priceAdjustmentCapPercent,
+  priceAdjustmentCapMinor: row.priceAdjustmentCapMinor,
   collectsPayments: row.collectsPayments,
   hasSignature: row.signatureStorageKey !== null,
   hasStamp: row.stampStorageKey !== null,

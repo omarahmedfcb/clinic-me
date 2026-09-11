@@ -512,31 +512,35 @@ model Membership {
 // ============================================================================
 
 model Doctor {
-  id                  String    @id @db.Uuid
-  tenantId            String    @map("tenant_id") @db.Uuid
-  membershipId        String    @unique @map("membership_id") @db.Uuid
-  specialty           String
-  licenseNumber       String    @map("license_number")
+  id                        String    @id @db.Uuid
+  tenantId                  String    @map("tenant_id") @db.Uuid
+  membershipId              String    @unique @map("membership_id") @db.Uuid
+  specialty                 String
+  licenseNumber             String    @map("license_number")
   /// When the practising licence lapses. Nullable and unconstrained -- an expired licence must be
   /// recordable, or the one case worth surfacing is the one that cannot be stored.
-  licenseExpiry       DateTime? @map("license_expiry") @db.Date
-  title               String
+  licenseExpiry             DateTime? @map("license_expiry") @db.Date
+  title                     String
   /// Free text: rooms are called "2", "2أ" and "الأشعة". A numeric column would refuse most of them.
-  roomNumber          String?   @map("room_number")
+  roomNumber                String?   @map("room_number")
   /// The print fields Q28 pulled forward from Phase 5. Storage keys, never URLs — see `Tenant`.
-  printedName         String?   @map("printed_name")
+  printedName               String?   @map("printed_name")
   /// Q45: what the English sheet prints under the signature.
-  printedNameEn       String?   @map("printed_name_en")
-  syndicateNumber     String?   @map("syndicate_number")
-  signatureStorageKey String?   @map("signature_storage_key")
-  stampStorageKey     String?   @map("stamp_storage_key")
-  isActive            Boolean   @default(true) @map("is_active")
+  printedNameEn             String?   @map("printed_name_en")
+  syndicateNumber           String?   @map("syndicate_number")
+  signatureStorageKey       String?   @map("signature_storage_key")
+  stampStorageKey           String?   @map("stamp_storage_key")
+  isActive                  Boolean   @default(true) @map("is_active")
   /// R1 and R2, set by an admin on the doctor form: may this doctor move a visit total, and may
   /// they take payment themselves. Both default false — a permission nobody granted is not held.
-  mayAdjustPrices     Boolean   @default(false) @map("may_adjust_prices")
-  collectsPayments    Boolean   @default(false) @map("collects_payments")
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  mayAdjustPrices           Boolean   @default(false) @map("may_adjust_prices")
+  /// R1 as amended: how far this doctor may move a total. Both null means unlimited; the lower of
+  /// the two binds. Enforced by a trigger as well as at the route -- see the migration.
+  priceAdjustmentCapPercent Int?      @map("price_adjustment_cap_percent")
+  priceAdjustmentCapMinor   Int?      @map("price_adjustment_cap_minor")
+  collectsPayments          Boolean   @default(false) @map("collects_payments")
+  createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant             Tenant              @relation(fields: [tenantId], references: [id])
   membership         Membership          @relation(fields: [membershipId], references: [id])

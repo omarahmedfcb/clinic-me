@@ -107,6 +107,19 @@ describe("doctor pricing and the payments screen", () => {
     });
   };
 
+  /** R1 as amended: the optional cap on the pricing permission. Null on both means unlimited. */
+  const setCap = async (
+    doctorId: string,
+    cap: { percent: number | null; minor: number | null },
+  ): Promise<void> => {
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      await tx.doctor.update({
+        where: { id: doctorId },
+        data: { priceAdjustmentCapPercent: cap.percent, priceAdjustmentCapMinor: cap.minor },
+      });
+    });
+  };
+
   beforeAll(async () => {
     clinic = await seedClinic();
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
@@ -295,7 +308,77 @@ describe("doctor pricing and the payments screen", () => {
       ]);
     });
 
+    test("a cap refuses a larger adjustment at the route, and names the limit", async () => {
+      // R1 as amended. 10% of a 100,000 visit is 10,000; the flat cap is 30,000, so the percentage
+      // binds — the same LEAST-ignoring-nulls rule the discount ceiling follows.
+      await setFlags(clinic.doctorId, { mayAdjustPrices: true });
+      await setCap(clinic.doctorId, { percent: 10, minor: 30_000 });
+      const appointmentId = await liveAppointment(clinic.doctorId);
+      const visitId = await openDraft(appointmentId);
+
+      const read = await call(doctorToken, "GET", `/appointments/${appointmentId}/visit/${visitId}/pricing`);
+      // The limit is on the screen before it is hit, rather than only in the refusal.
+      expect(await read.json()).toMatchObject({ mayAdjust: true, capMinor: 10_000 });
+
+      const refused = await call(doctorToken, "PUT", `/appointments/${appointmentId}/visit/${visitId}/pricing`, {
+        adjustmentMinor: -20_000,
+        reason: "goodwill",
+      });
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({
+        code: "PRICE_ADJUSTMENT_ABOVE_CAP",
+        params: { limit: 10_000, actual: 20_000 },
+      });
+
+      // The cap is a distance, not a direction: raising by more is refused too.
+      const upward = await call(doctorToken, "PUT", `/appointments/${appointmentId}/visit/${visitId}/pricing`, {
+        adjustmentMinor: 20_000,
+      });
+      expect(upward.status).toBe(403);
+
+      // And within it is allowed, so the cap is not simply refusing everything.
+      const within = await call(doctorToken, "PUT", `/appointments/${appointmentId}/visit/${visitId}/pricing`, {
+        adjustmentMinor: -9_000,
+      });
+      expect(within.status).toBe(200);
+    });
+
+    test("the database refuses it too, whatever writes the row", async () => {
+      // **The half a route check cannot give.** A service-layer rule passes on a machine where the
+      // migration never ran, and never sees the seed, direct SQL, or a future bulk import.
+      await setFlags(clinic.doctorId, { mayAdjustPrices: true });
+      await setCap(clinic.doctorId, { percent: null, minor: 5_000 });
+      const appointmentId = await liveAppointment(clinic.doctorId);
+      const visitId = await openDraft(appointmentId);
+
+      const write = withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.visit.updateMany({
+          where: { id: visitId },
+          data: {
+            priceAdjustmentMinor: -50_000,
+            priceAdjustedByUserId: clinic.userId,
+            priceAdjustedAt: new Date(),
+          },
+        }),
+      );
+      await expect(write).rejects.toThrow(/exceeds this doctor's cap/);
+    });
+
+    test("no cap set means unlimited, which is what every doctor had before the cap existed", async () => {
+      await setFlags(clinic.doctorId, { mayAdjustPrices: true });
+      await setCap(clinic.doctorId, { percent: null, minor: null });
+      const appointmentId = await liveAppointment(clinic.doctorId);
+      const visitId = await openDraft(appointmentId);
+
+      const saved = await call(doctorToken, "PUT", `/appointments/${appointmentId}/visit/${visitId}/pricing`, {
+        adjustmentMinor: -90_000,
+      });
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({ capMinor: null, adjustmentMinor: -90_000 });
+    });
+
     test("clearing the adjustment removes it whole", async () => {
+      await setCap(clinic.doctorId, { percent: null, minor: null });
       await setFlags(clinic.doctorId, { mayAdjustPrices: true });
       const appointmentId = await liveAppointment(clinic.doctorId);
       const visitId = await openDraft(appointmentId);

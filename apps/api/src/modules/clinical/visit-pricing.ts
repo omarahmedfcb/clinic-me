@@ -10,7 +10,8 @@ import { visitScope } from "./visit-scope.ts";
 
 export type PricingRefusal =
   | OrdersRefusal
-  | { code: "PRICE_ADJUSTMENT_NOT_ALLOWED"; params: RefusalParams };
+  | { code: "PRICE_ADJUSTMENT_NOT_ALLOWED"; params: RefusalParams }
+  | { code: "PRICE_ADJUSTMENT_ABOVE_CAP"; params: RefusalParams };
 
 export type PricingResult<T> = { ok: true; value: T } | { ok: false; refusal: PricingRefusal };
 
@@ -24,6 +25,13 @@ export interface VisitPricing {
   totalMinor: number;
   /** Whether this doctor may move the total at all — the control is absent when false. */
   mayAdjust: boolean;
+  /**
+   * How far they may move it, against this visit's subtotal. Null means unlimited.
+   *
+   * Sent so the screen can say the number before the doctor tries, the way the desk names the
+   * discount ceiling: a limit you only learn by being refused makes people guess.
+   */
+  capMinor: number | null;
 }
 
 /**
@@ -55,14 +63,52 @@ export async function visitSubtotalMinor(tx: TransactionClient, visitId: string)
   );
 }
 
-async function mayAdjust(tx: TransactionClient, caller: CallerContext): Promise<boolean> {
+interface Permission {
+  allowed: boolean;
+  capPercent: number | null;
+  capMinor: number | null;
+}
+
+const NO_PERMISSION: Permission = { allowed: false, capPercent: null, capMinor: null };
+
+async function pricingPermission(
+  tx: TransactionClient,
+  caller: CallerContext,
+): Promise<Permission> {
   const doctorId = await doctorIdForMembership(tx, caller.membershipId);
-  if (doctorId === null) return false;
+  if (doctorId === null) return NO_PERMISSION;
   const doctor = await tx.doctor.findFirst({
     where: { id: doctorId },
-    select: { mayAdjustPrices: true },
+    select: {
+      mayAdjustPrices: true,
+      priceAdjustmentCapPercent: true,
+      priceAdjustmentCapMinor: true,
+    },
   });
-  return doctor?.mayAdjustPrices === true;
+  if (doctor?.mayAdjustPrices !== true) return NO_PERMISSION;
+  return {
+    allowed: true,
+    capPercent: doctor.priceAdjustmentCapPercent,
+    capMinor: doctor.priceAdjustmentCapMinor,
+  };
+}
+
+/**
+ * How far this doctor may move this visit's total, or null for unlimited.
+ *
+ * The lower of the two settings binds and either may be absent — the same `LEAST`-ignoring-nulls
+ * rule the discount ceiling follows, and the same one the database trigger applies, so the sentence
+ * the screen shows and the constraint that refuses cannot disagree.
+ */
+function capFor(permission: Permission, subtotalMinor: number): number | null {
+  const fromPercent =
+    permission.capPercent === null
+      ? null
+      : Math.floor((subtotalMinor * permission.capPercent) / 100);
+  const candidates = [fromPercent, permission.capMinor].filter(
+    (value): value is number => value !== null,
+  );
+  return candidates.length === 0 ? null : Math.min(...candidates);
 }
 
 const COLUMNS = {
@@ -76,10 +122,10 @@ async function view(
   caller: CallerContext,
   visitId: string,
 ): Promise<VisitPricing> {
-  const [subtotalMinor, visit, allowed] = await Promise.all([
+  const [subtotalMinor, visit, permission] = await Promise.all([
     visitSubtotalMinor(tx, visitId),
     tx.visit.findFirst({ where: { id: visitId, ...visitScope(caller) }, select: COLUMNS }),
-    mayAdjust(tx, caller),
+    pricingPermission(tx, caller),
   ]);
   const adjustmentMinor = visit?.priceAdjustmentMinor ?? null;
   return {
@@ -88,7 +134,8 @@ async function view(
     adjustmentReason: visit?.priceAdjustmentReason ?? null,
     adjustedAt: visit?.priceAdjustedAt?.toISOString() ?? null,
     totalMinor: subtotalMinor + (adjustmentMinor ?? 0),
-    mayAdjust: allowed,
+    mayAdjust: permission.allowed,
+    capMinor: permission.allowed ? capFor(permission, subtotalMinor) : null,
   };
 }
 
@@ -123,11 +170,27 @@ export async function saveVisitAdjustment(
     const reached = await reachVisitForOrders(tx, caller, appointmentId, visitId, now, true);
     if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
 
-    if (!(await mayAdjust(tx, caller))) {
+    const permission = await pricingPermission(tx, caller);
+    if (!permission.allowed) {
       return {
         ok: false as const,
         refusal: { code: "PRICE_ADJUSTMENT_NOT_ALLOWED" as const, params: {} },
       };
+    }
+
+    // **The cap, in either direction.** The trigger refuses this too — this exists so the doctor
+    // gets a sentence naming the limit rather than a constraint violation.
+    if (input.adjustmentMinor !== null) {
+      const cap = capFor(permission, await visitSubtotalMinor(tx, visitId));
+      if (cap !== null && Math.abs(input.adjustmentMinor) > cap) {
+        return {
+          ok: false as const,
+          refusal: {
+            code: "PRICE_ADJUSTMENT_ABOVE_CAP" as const,
+            params: { limit: cap, actual: Math.abs(input.adjustmentMinor) },
+          },
+        };
+      }
     }
 
     const clearing = input.adjustmentMinor === null;
