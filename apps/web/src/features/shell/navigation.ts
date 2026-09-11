@@ -106,7 +106,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // but the only action on the screen is deactivation, and that is what the capability has to
   // match. A link that opens a screen whose every control is refused is worse than no link.
   { key: "shell.nav.doctors", capability: "users.manage", path: "/doctors" },
-  { key: "shell.nav.users", capability: "users.manage" },
+  // The badge came off when the screen shipped (PR 10) — for work that lands, never for work that
+  // is merely deferred.
+  { key: "shell.nav.users", capability: "users.manage", path: "/users" },
   // The قريبًا badge came off when the screen shipped (PR 7h). It comes off for work that lands,
   // and stays on for work that is deferred — the founder's distinction, ruled 2026-09-03.
   { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings" },

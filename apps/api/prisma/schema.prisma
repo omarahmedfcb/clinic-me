@@ -437,20 +437,23 @@ model Tenant {
 
 // Global identity — NOT tenant-scoped.
 model User {
-  id              String      @id @db.Uuid
-  email           String?     @unique
-  phoneE164       String      @unique @map("phone_e164")
-  passwordHash    String      @map("password_hash")
-  fullName        String      @map("full_name")
+  id                 String      @id @db.Uuid
+  email              String?     @unique
+  phoneE164          String      @unique @map("phone_e164")
+  passwordHash       String      @map("password_hash")
+  fullName           String      @map("full_name")
   /// Interface-language override (SCHEMA-DECISIONS.md D20). NULL means no override -- follow the
   /// tenant default. Deliberately nullable rather than defaulted: "never chose" and "chose Arabic"
   /// are different facts, and the D20 resolution chain depends on telling them apart.
-  locale          LocaleCode?
-  isPlatformAdmin Boolean     @default(false) @map("is_platform_admin")
-  lastLoginAt     DateTime?   @map("last_login_at") @db.Timestamptz(6)
-  status          UserStatus
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  locale             LocaleCode?
+  isPlatformAdmin    Boolean     @default(false) @map("is_platform_admin")
+  /// Set when an admin issues a temporary password. Every route except the change refuses until it
+  /// is cleared, so "forced at next login" is enforced rather than asked for by a screen.
+  mustChangePassword Boolean     @default(false) @map("must_change_password")
+  lastLoginAt        DateTime?   @map("last_login_at") @db.Timestamptz(6)
+  status             UserStatus
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   memberships               Membership[]
   refreshTokens             RefreshToken[]

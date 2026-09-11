@@ -11,6 +11,8 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 export interface LoginSuccess {
   accessToken: string;
   memberships: Array<{ tenantId: string; tenantName: string; role: string }>;
+  /** PR 10: a temporary password is outstanding, so the shell is not where this session goes next. */
+  mustChangePassword?: boolean;
 }
 
 export type LoginResult =

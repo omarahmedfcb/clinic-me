@@ -4,7 +4,9 @@ import type { Request, Response } from "express";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { permissionSummary } from "../../common/permissions.ts";
 import { prisma } from "../../prisma/client.ts";
-import { LoginDto, SwitchTenantDto } from "./auth.dto.ts";
+import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
+import { ChangePasswordDto, LoginDto, SwitchTenantDto } from "./auth.dto.ts";
+import { hashPassword, verifyPasswordHash } from "./password.ts";
 import { normalisePhone } from "./phone.ts";
 import {
   MembershipNotActiveError,
@@ -12,6 +14,7 @@ import {
   RefreshTokenInvalidError,
   RefreshTokenReuseDetectedError,
   issueSession,
+  revokeAllForUser,
   revokeFamilyForToken,
   rotateRefreshToken,
   switchTenant,
@@ -100,7 +103,7 @@ export class AuthController {
     @Body() body: LoginDto,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<{ accessToken: string; memberships: unknown[] }> {
+  ): Promise<{ accessToken: string; memberships: unknown[]; mustChangePassword: boolean }> {
     // No early return. See the note on this class: falling through with the raw string keeps one
     // code path, so an unparseable identifier costs the same Argon2 verify as a real one.
     const identifier = normalisePhone(body.identifier, loginCountry()) ?? body.identifier;
@@ -117,8 +120,57 @@ export class AuthController {
     const facts = clientFacts(request);
     const pair = await issueSession(user.id, first.membershipId, facts.ip, facts.userAgent);
 
+    // Recorded here rather than on every authenticated request: "last login" is what the staff
+    // list means by it, and a column touched on every call would be a write per request.
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+
     setRefreshCookie(response, pair.refreshToken);
-    return { accessToken: pair.accessToken, memberships };
+    // The client sends the holder of a temporary password to the change screen; every other route
+    // refuses them anyway (`PasswordChangeGuard`), so this is a courtesy and not the enforcement.
+    return {
+      accessToken: pair.accessToken,
+      memberships,
+      mustChangePassword: user.mustChangePassword,
+    };
+  }
+
+  /**
+   * Replaces the caller's password and clears the forced-change flag.
+   *
+   * The only route that runs while that flag is set — see `PasswordChangeGuard`. Every session is
+   * revoked afterwards, this one included: a password change that leaves older sessions alive is
+   * one that has not changed what the password protects.
+   */
+  @Post("password")
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  @AllowsPasswordChange()
+  async changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+    @Body() body: ChangePasswordDto,
+  ): Promise<{ accessToken: string }> {
+    const { sub: userId, membershipId } = request.authClaims;
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+    if (!(await verifyPasswordHash(user.passwordHash, body.currentPassword))) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: await hashPassword(body.newPassword), mustChangePassword: false },
+    });
+    await revokeAllForUser(userId, "password-changed");
+
+    // A fresh session, so the person who just changed their password is not signed out of the act
+    // of changing it.
+    const facts = clientFacts(request);
+    const pair = await issueSession(userId, membershipId, facts.ip, facts.userAgent);
+    setRefreshCookie(response, pair.refreshToken);
+    return { accessToken: pair.accessToken };
   }
 
   /** Rotates the refresh token. Reuse of a consumed token revokes the family -- see refresh-tokens.ts. */

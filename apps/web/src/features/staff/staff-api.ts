@@ -1,0 +1,97 @@
+// «المستخدمون» — Phase 5 PR 10. Accounts and access, never employment.
+
+type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+
+export const STAFF_ROLES = ["RECEPTIONIST", "ADMIN"] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+
+export interface StaffMember {
+  membershipId: string;
+  userId: string;
+  fullName: string;
+  phoneE164: string;
+  role: string;
+  status: string;
+  /** ISO instant, or null for somebody who has never signed in. */
+  lastLoginAt: string | null;
+  mustChangePassword: boolean;
+  /** False for a doctor: their record belongs to the Doctors tab, and this row links across. */
+  editableHere: boolean;
+  doctorId: string | null;
+}
+
+type Refused = { ok: false; code: string; params: Record<string, unknown> };
+
+async function refusal(response: Response): Promise<Refused> {
+  const body: unknown = await response.json().catch(() => null);
+  const shape = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  return {
+    ok: false,
+    code: typeof shape["code"] === "string" ? (shape["code"] as string) : "INTERNAL",
+    params: (shape["params"] as Record<string, unknown>) ?? {},
+  };
+}
+
+export async function loadStaff(authFetch: AuthFetch): Promise<StaffMember[]> {
+  const response = await authFetch("/api/staff");
+  if (!response.ok) return [];
+  const body: unknown = await response.json();
+  return Array.isArray(body) ? (body as StaffMember[]) : [];
+}
+
+/**
+ * The temporary password comes back **here and nowhere else**.
+ *
+ * It is empty when the person already had an account in another clinic: they keep the password they
+ * already use, and printing a credential that does not work would be worse than saying so.
+ */
+export async function createStaff(
+  authFetch: AuthFetch,
+  input: { fullName: string; phone: string; role: StaffRole },
+): Promise<{ ok: true; member: StaffMember; temporaryPassword: string } | Refused> {
+  const response = await authFetch("/api/staff", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) return refusal(response);
+  const body = (await response.json()) as { member: StaffMember; temporaryPassword: string };
+  return { ok: true, ...body };
+}
+
+export async function setStaffStatus(
+  authFetch: AuthFetch,
+  membershipId: string,
+  status: "ACTIVE" | "SUSPENDED",
+): Promise<{ ok: true; member: StaffMember } | Refused> {
+  const response = await authFetch(`/api/staff/${membershipId}/status`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!response.ok) return refusal(response);
+  return { ok: true, member: (await response.json()) as StaffMember };
+}
+
+export async function resetStaffPassword(
+  authFetch: AuthFetch,
+  membershipId: string,
+): Promise<{ ok: true; temporaryPassword: string } | Refused> {
+  const response = await authFetch(`/api/staff/${membershipId}/password`, { method: "POST" });
+  if (!response.ok) return refusal(response);
+  return { ok: true, ...((await response.json()) as { temporaryPassword: string }) };
+}
+
+/** Replaces a temporary password. The only route that works while one is outstanding. */
+export async function changePassword(
+  authFetch: AuthFetch,
+  input: { currentPassword: string; newPassword: string },
+): Promise<{ ok: true; accessToken: string } | Refused> {
+  const response = await authFetch("/api/auth/password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) return refusal(response);
+  return { ok: true, ...((await response.json()) as { accessToken: string }) };
+}

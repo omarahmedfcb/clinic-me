@@ -9,6 +9,8 @@ export interface AuthenticatedUser {
   phoneE164: string;
   email: string | null;
   isPlatformAdmin: boolean;
+  /** PR 10: a temporary password is outstanding, so every route but the change refuses. */
+  mustChangePassword: boolean;
 }
 
 export interface ActiveMembership {
@@ -55,6 +57,7 @@ export async function verifyCredentials(identifier: string, password: string): P
     phoneE164: user.phoneE164,
     email: user.email,
     isPlatformAdmin: user.isPlatformAdmin,
+    mustChangePassword: user.mustChangePassword,
   };
 }
 

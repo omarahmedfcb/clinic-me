@@ -147,6 +147,12 @@ export const REFUSAL_CODES = [
   "SAME_DOCTOR",
   // ---- clinic management -----------------------------------------------------------------
   "ALREADY_A_DOCTOR",
+  // PR 10: that person already has a membership in this clinic. One role per clinic.
+  "ALREADY_A_MEMBER",
+  // A phone number that is not a phone number. Different action: correct it.
+  "INVALID_PHONE",
+  // The last active administrator cannot be suspended: nobody would be left to undo it.
+  "LAST_ADMIN",
   "OVERLAPPING_TEMPLATE",
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",
@@ -156,6 +162,9 @@ export const REFUSAL_CODES = [
   "ALREADY_SETTLED",
   // R1 and R2: both are per-doctor settings an admin turns on, so the next action is to ask an
   // admin -- not the same as SCOPE_TOO_NARROW, which is about a role rather than a person.
+  // PR 10: a temporary password is outstanding. Different action from every other refusal here:
+  // set a new password, and nothing else will work until you do.
+  "PASSWORD_CHANGE_REQUIRED",
   "PRICE_ADJUSTMENT_NOT_ALLOWED",
   // Allowed to adjust, but not by that much. Different action from the one above: adjust by less.
   "PRICE_ADJUSTMENT_ABOVE_CAP",

@@ -45,7 +45,14 @@ function fieldErrors(identifier: string, password: string): { identifier?: Trans
   };
 }
 
-export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: CurrentUser) => void }) {
+export function LoginPage({
+  onSignedIn,
+  onMustChangePassword,
+}: {
+  onSignedIn: (token: string, me: CurrentUser) => void;
+  /** PR 10: the account holds a temporary password and must replace it before anything else. */
+  onMustChangePassword: (token: string) => void;
+}) {
   // Reactive, not the module-level `t`: that one is bound to Arabic at import time, so the toggle
   // would flip the direction and leave every string in the language it started in.
   const { t } = useLocale();
@@ -111,6 +118,13 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (token: string, me: Curr
         // a shoulder-surfing problem on a shared reception workstation.
         setPassword("");
         setPasswordVisible(false);
+
+        // A temporary password is outstanding: every other route refuses this session, /auth/me
+        // included, so the change screen comes before anything tries to read it.
+        if (result.data.mustChangePassword === true) {
+          onMustChangePassword(result.data.accessToken);
+          return;
+        }
 
         const me = await fetchMe(result.data.accessToken);
         if (me === null) {

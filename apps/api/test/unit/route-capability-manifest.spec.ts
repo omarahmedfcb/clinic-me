@@ -164,6 +164,8 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   // «المدفوعات» (R2). The desk itself is charge-scoped and reached from a row on this screen or
   // from the appointment panel, so it has no nav item and no entry here.
   "/payments": "billing",
+  // «المستخدمون» (PR 10). Admin only, through `users.manage`.
+  "/users": "staff",
   "/settings": "settings",
 };
 
@@ -242,6 +244,10 @@ describe("the manifest itself is legible", () => {
       "GET /health",
       "POST /auth/login",
       "POST /auth/logout",
+      // PR 10. Deliberately ungoverned: it is the one route a holder of a temporary password may
+      // reach, and it acts only on the caller's own account — a capability would be asking which
+      // clinic a person may change their own password in, which is not a question.
+      "POST /auth/password",
       "POST /auth/refresh",
       "POST /auth/switch-tenant",
     ]);

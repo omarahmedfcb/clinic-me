@@ -12,6 +12,7 @@ import { PatientsPage } from "../patients/PatientsPage.tsx";
 import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
+import { StaffPage } from "../staff/StaffPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
@@ -265,6 +266,8 @@ export function AppShell() {
             <ClinicSettingsPage authFetch={authFetch} />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
+          ) : path === "/users" ? (
+            <StaffPage onOpenDoctors={() => navigate("/doctors")} />
           ) : path === "/payments" ? (
             <PaymentsPage
               authFetch={authFetch}

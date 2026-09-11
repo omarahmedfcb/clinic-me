@@ -120,6 +120,10 @@ the code.
 | Code | params | What it means | HTTP |
 |---|---|---|---|
 | `ALREADY_A_DOCTOR` | — | That membership already has a doctor record | 422 |
+| `ALREADY_A_MEMBER` | `name` | That person already has an account in this clinic — one role per clinic | 409 |
+| `INVALID_PHONE` | — | Not a phone number this can parse. Correct it | 400 |
+| `LAST_ADMIN` | — | The last active administrator cannot be suspended; nobody would be left to undo it | 422 |
+| `PASSWORD_CHANGE_REQUIRED` | — | A temporary password is outstanding. Nothing else works until it is replaced | 403 |
 | `OVERLAPPING_TEMPLATE` | — | The hours overlap something already saved for that doctor | 422 |
 | `INVALID_WINDOW` | — | The end date is before the start date | 400 |
 | `DUPLICATE_POLICY` | — | This patient is already on that policy | 409 |

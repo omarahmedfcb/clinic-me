@@ -384,11 +384,10 @@ keeps that true as the payload grows.
 Added to this phase by the founder 2026-09-09; **scope set by him 2026-09-11**, and it is larger
 than the one sentence that stood here before.
 
-> **Numbering.** The founder's ruling names this "PR 11". In this document «المستخدمون» has been
-> **PR 10** since the plan was written and PR 11 is the audit log viewer. Recorded here rather than
-> renumbered: the plan has been renumbered once already, and shifting PR 11 and PR 12 to absorb a
-> number is how a reference in an older message stops meaning what it said. Nothing is blocked —
-> the scope below is his, whatever the item is called.
+> **Numbering — settled by the founder, 2026-09-11.** His earlier ruling named this "PR 11"; the
+> plan has called it PR 10 since it was written, and PR 11 is the audit log viewer. His answer:
+> **keep the plan’s numbering, and name the pull request by its content.** So this stays PR 10 and
+> the branch is named for «المستخدمون» rather than for a number.
 
 **Starts after #99 is approved**, by his instruction. Nothing here is built before that.
 

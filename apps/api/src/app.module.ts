@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
+import { PasswordChangeInterceptor } from "./common/password-change.interceptor.ts";
 import { AuthModule } from "./modules/auth/auth.module.ts";
 import { BillingModule } from "./modules/billing/billing.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
@@ -48,6 +49,11 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     ClinicIdentityModule,
     NotificationsModule,
   ],
-  providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },
+    // PR 10. After the guards, so it sees an authenticated request — see the class for why a
+    // global guard could not have worked.
+    { provide: APP_INTERCEPTOR, useClass: PasswordChangeInterceptor },
+  ],
 })
 export class AppModule {}

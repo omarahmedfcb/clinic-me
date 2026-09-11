@@ -1,0 +1,283 @@
+// «المستخدمون» — who has an account in this clinic. Phase 5 PR 10. Admin only.
+// Suspend and reactivate, never delete: a staff row is the actor on every audit line they wrote.
+
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "../../design-system/Button.tsx";
+import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
+import { Select, TextInput } from "../../design-system/fields.tsx";
+import { Modal } from "../../design-system/overlays.tsx";
+import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
+import { useSession } from "../auth/session.tsx";
+import { roleLabel } from "../memberships/role-label.ts";
+import {
+  createStaff,
+  loadStaff,
+  resetStaffPassword,
+  setStaffStatus,
+  STAFF_ROLES,
+  type StaffMember,
+  type StaffRole,
+} from "./staff-api.ts";
+
+/** A credential the admin reads aloud once. Never stored, never fetched again. */
+interface ShownOnce {
+  name: string;
+  password: string;
+}
+
+export function StaffPage({ onOpenDoctors }: { onOpenDoctors: () => void }) {
+  const { t, locale } = useLocale();
+  const { authFetch } = useSession();
+
+  const [staff, setStaff] = useState<StaffMember[] | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [role, setRole] = useState<StaffRole>("RECEPTIONIST");
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState<ShownOnce | null>(null);
+  const [failure, setFailure] = useState<{ code: string; params: Record<string, unknown> } | null>(null);
+
+  const refresh = useCallback(async () => {
+    setStaff(await loadStaff(authFetch));
+  }, [authFetch]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const say = (code: string, params: Record<string, unknown>): string =>
+    Object.entries(params).reduce(
+      (text, [key, value]) => text.replace(`{${key}}`, String(value)),
+      t(`refusal.${code}` as TranslationKey),
+    );
+
+  async function onCreate(): Promise<void> {
+    setBusy(true);
+    setFailure(null);
+    const result = await createStaff(authFetch, { fullName: fullName.trim(), phone: phone.trim(), role });
+    setBusy(false);
+    if (!result.ok) {
+      setFailure({ code: result.code, params: result.params });
+      return;
+    }
+    setCreating(false);
+    setFullName("");
+    setPhone("");
+    // An existing person keeps the password they already use, so there is nothing to show.
+    if (result.temporaryPassword !== "") {
+      setShown({ name: result.member.fullName, password: result.temporaryPassword });
+    }
+    await refresh();
+  }
+
+  async function onStatus(member: StaffMember): Promise<void> {
+    setFailure(null);
+    const next = member.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+    const result = await setStaffStatus(authFetch, member.membershipId, next);
+    if (!result.ok) {
+      setFailure({ code: result.code, params: result.params });
+      return;
+    }
+    await refresh();
+  }
+
+  async function onReset(member: StaffMember): Promise<void> {
+    setFailure(null);
+    const result = await resetStaffPassword(authFetch, member.membershipId);
+    if (!result.ok) {
+      setFailure({ code: result.code, params: result.params });
+      return;
+    }
+    setShown({ name: member.fullName, password: result.temporaryPassword });
+    await refresh();
+  }
+
+  const columns: Column<StaffMember>[] = [
+    {
+      key: "name",
+      header: t("staff.column.name"),
+      render: (row) => (
+        <div className="flex flex-col">
+          <span className="font-medium">{row.fullName}</span>
+          {row.mustChangePassword && (
+            <span className="text-xs text-warning" data-testid={`pending-${row.membershipId}`}>
+              {t("staff.pendingPassword")}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "phone",
+      header: t("staff.column.phone"),
+      render: (row) => (
+        <span dir="ltr" className="numeric">
+          {row.phoneE164}
+        </span>
+      ),
+    },
+    {
+      key: "role",
+      header: t("staff.column.role"),
+      render: (row) => roleLabel(row.role, t),
+    },
+    {
+      key: "status",
+      header: t("staff.column.status"),
+      render: (row) => (
+        <span
+          className={
+            row.status === "ACTIVE"
+              ? "inline-flex w-fit rounded-full bg-success-soft px-2 py-0.5 text-xs text-success"
+              : "inline-flex w-fit rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted"
+          }
+        >
+          {t(row.status === "ACTIVE" ? "staff.active" : "staff.suspended")}
+        </span>
+      ),
+    },
+    {
+      key: "lastLogin",
+      header: t("staff.column.lastLogin"),
+      render: (row) => (
+        <span className="numeric text-xs text-ink-muted">
+          {row.lastLoginAt === null
+            ? t("staff.neverSignedIn")
+            : new Date(row.lastLoginAt).toLocaleDateString(locale === "ar" ? "ar-EG" : "en-EG")}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: t("staff.column.actions"),
+      align: "end",
+      render: (row) =>
+        // A doctor's record belongs to the Doctors tab. Listed here so "who has an account" is a
+        // complete answer, and linked rather than duplicated so its rules live in one place.
+        row.editableHere ? (
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" data-testid={`reset-${row.membershipId}`} onClick={() => void onReset(row)}>
+              {t("staff.resetPassword")}
+            </Button>
+            <Button size="sm" variant="secondary" data-testid={`status-${row.membershipId}`} onClick={() => void onStatus(row)}>
+              {t(row.status === "ACTIVE" ? "staff.suspend" : "staff.reactivate")}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <Button size="sm" variant="ghost" data-testid={`doctors-link-${row.membershipId}`} onClick={onOpenDoctors}>
+              {t("staff.manageInDoctors")}
+            </Button>
+          </div>
+        ),
+    },
+  ];
+
+  if (staff === null) return <p className="p-6 text-sm text-ink-muted">{t("staff.loading")}</p>;
+
+  return (
+    <main className="mx-auto max-w-4xl" data-testid="staff-page">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold text-ink">{t("staff.title")}</h1>
+        <Button data-testid="create-staff" onClick={() => setCreating(true)}>
+          {t("staff.create")}
+        </Button>
+      </div>
+
+      {failure !== null && (
+        <p role="alert" className="mb-3 text-xs text-danger" data-testid="staff-failure">
+          {say(failure.code, failure.params)}
+        </p>
+      )}
+
+      <Card>
+        {staff.length === 0 ? (
+          <EmptyState title={t("staff.empty")} message={t("staff.emptyMessage")} />
+        ) : (
+          <DataTable columns={columns} rows={staff} rowKey={(row) => row.membershipId} />
+        )}
+      </Card>
+
+      <Modal
+        open={creating}
+        onOpenChange={(open) => {
+          if (!open) setCreating(false);
+        }}
+        title={t("staff.create")}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCreating(false)}>
+              {t("staff.cancel")}
+            </Button>
+            <Button
+              loading={busy}
+              disabled={fullName.trim() === "" || phone.trim() === ""}
+              data-testid="create-staff-save"
+              onClick={() => void onCreate()}
+            >
+              {t("staff.create")}
+            </Button>
+          </div>
+        }
+      >
+        <div className="grid gap-3">
+          <TextInput
+            label={t("staff.field.name")}
+            required
+            value={fullName}
+            data-testid="staff-name"
+            onChange={(event) => setFullName(event.target.value)}
+          />
+          <TextInput
+            label={t("staff.field.phone")}
+            required
+            numeric
+            inputMode="tel"
+            value={phone}
+            data-testid="staff-phone"
+            onChange={(event) => setPhone(event.target.value)}
+          />
+          <Select
+            label={t("staff.field.role")}
+            value={role}
+            options={STAFF_ROLES.map((value) => ({ value, label: roleLabel(value, t) }))}
+            data-testid="staff-role"
+            onChange={(event) => setRole(event.target.value as StaffRole)}
+          />
+          {/* Doctors are made in the Doctors tab, and the form says so rather than offering a role
+              it would then have to refuse. */}
+          <p className="text-xs text-ink-muted">{t("staff.doctorsElsewhere")}</p>
+        </div>
+      </Modal>
+
+      {/* **Shown once.** The password is hashed on the server; closing this dialog is the last time
+          anybody can read it, and the copy says so plainly rather than implying it can be found again. */}
+      <Modal
+        open={shown !== null}
+        onOpenChange={(open) => {
+          if (!open) setShown(null);
+        }}
+        title={t("staff.temporaryPassword")}
+        footer={
+          <Button data-testid="dismiss-password" onClick={() => setShown(null)}>
+            {t("staff.done")}
+          </Button>
+        }
+      >
+        <div className="grid gap-2">
+          <p className="text-sm text-ink">{shown?.name}</p>
+          <p
+            dir="ltr"
+            className="numeric select-all rounded-lg bg-surface-sunken px-3 py-2 text-center text-lg font-semibold tracking-widest text-ink"
+            data-testid="shown-password"
+          >
+            {shown?.password}
+          </p>
+          <p className="text-xs text-warning">{t("staff.shownOnce")}</p>
+        </div>
+      </Modal>
+    </main>
+  );
+}
