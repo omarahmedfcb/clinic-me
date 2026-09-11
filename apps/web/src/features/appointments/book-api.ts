@@ -46,8 +46,13 @@ async function refusal(response: Response): Promise<Refused> {
   };
 }
 
-const EMPTY: MonthBook = { month: "", days: [], doctors: [], readOnly: true };
-
+/**
+ * Both readers throw on a refusal rather than answering with emptiness.
+ *
+ * They used to return an empty month and an empty booking list, which is how a 400 from the query
+ * DTO reached the founder as "لا توجد مواعيد" on every day of a seeded month: the screen asserted
+ * there was nothing booked when what it actually knew was that the server had refused to say.
+ */
 export async function loadMonth(
   authFetch: AuthFetch,
   month: string,
@@ -55,7 +60,7 @@ export async function loadMonth(
 ): Promise<MonthBook> {
   const query = doctorId === undefined ? `month=${month}` : `month=${month}&doctorId=${doctorId}`;
   const response = await authFetch(`/api/schedule/month?${query}`);
-  if (!response.ok) return { ...EMPTY, month };
+  if (!response.ok) throw new Error(`GET /schedule/month -> ${response.status}`);
   return (await response.json()) as MonthBook;
 }
 
@@ -72,7 +77,7 @@ export async function loadDay(
 ): Promise<DayBooking[]> {
   const query = doctorId === "" ? `date=${date}` : `date=${date}&doctorId=${doctorId}`;
   const response = await authFetch(`/api/schedule/day/bookings?${query}`);
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`GET /schedule/day/bookings -> ${response.status}`);
   const body = (await response.json()) as { bookings?: DayBooking[] };
   return body.bookings ?? [];
 }
