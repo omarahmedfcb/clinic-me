@@ -15,6 +15,7 @@ import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
 import { StaffPage } from "../staff/StaffPage.tsx";
+import { AppointmentBookPage } from "../appointments/AppointmentBookPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
@@ -272,6 +273,8 @@ export function AppShell() {
             <StaffPage
               onOpenDoctor={(doctorId) => navigate(doctorId === null ? "/doctors" : `/doctors/${doctorId}`)}
             />
+          ) : path === "/appointments" ? (
+            <AppointmentBookPage />
           ) : path === "/payments" ? (
             <PaymentsPage
               authFetch={authFetch}

@@ -163,6 +163,8 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   // than from a nav item, so it has no entry here — this map answers a question about links.
   // «المدفوعات» (R2). The desk itself is charge-scoped and reached from a row on this screen or
   // from the appointment panel, so it has no nav item and no entry here.
+  // «المواعيد» (PR 13). The month book; the day panel and both dialogs live under it.
+  "/appointments": "appointments",
   "/payments": "billing",
   // «المستخدمون» (PR 10). Admin only, through `users.manage`.
   "/users": "staff",

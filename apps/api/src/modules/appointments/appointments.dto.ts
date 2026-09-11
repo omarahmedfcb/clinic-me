@@ -94,3 +94,29 @@ export class ListAppointmentsQueryDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "date must be YYYY-MM-DD" })
   date!: string;
 }
+
+/**
+ * The month view. `YYYY-MM`, read in the clinic timezone like every other date here (Q2).
+ *
+ * `doctorId` is optional: reception sees every doctor at once and may narrow to one. A DOCTOR
+ * caller is pinned to themselves regardless of what is sent — `resolveReadableDoctorId` decides
+ * that, not this DTO.
+ */
+export class MonthViewQueryDto {
+  @Matches(/^d{4}-d{2}$/, { message: "month must be YYYY-MM" })
+  month!: string;
+
+  @IsOptional()
+  @IsUUID()
+  doctorId?: string;
+}
+
+/** One day of the book. Same optional-doctor rule as the month. */
+export class DayBookingsQueryDto {
+  @Matches(/^d{4}-d{2}-d{2}$/, { message: "date must be YYYY-MM-DD" })
+  date!: string;
+
+  @IsOptional()
+  @IsUUID()
+  doctorId?: string;
+}

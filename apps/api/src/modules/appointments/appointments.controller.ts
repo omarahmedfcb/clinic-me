@@ -16,7 +16,7 @@ import {
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
-import { RequirePermission } from "../../common/require-permission.decorator.ts";
+import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import {
@@ -24,6 +24,8 @@ import {
   CancelAppointmentDto,
   CreateAppointmentDto,
   DayViewQueryDto,
+  DayBookingsQueryDto,
+  MonthViewQueryDto,
   WeekViewQueryDto,
   RescheduleAppointmentDto,
 } from "./appointments.dto.ts";
@@ -36,6 +38,7 @@ import {
   rescheduleAppointment,
   type CallerContext,
 } from "./appointments.service.ts";
+import { describeMonth, listDayBookings } from "./month-book.ts";
 
 /**
  * The HTTP face of the appointments service. **Mapping only.**
@@ -131,6 +134,37 @@ export class AppointmentsController {
     const refused = refusal(result.code, result.params);
     if (result.code === "RANGE_TOO_LONG") throw new BadRequestException(refused);
     throw new NotFoundException(refused);
+  }
+
+  /**
+   * «المواعيد» — the month book. Counts per day per doctor, and nothing more.
+   *
+   * `appointments.read`, which every staff role holds: this is the board, and a link is gated by
+   * what you go there to see. A doctor is pinned to their own days by `resolveReadableDoctorId`,
+   * and the payload says `readOnly` so the screen offers neither booking nor moving to them.
+   */
+  @Get("schedule/month")
+  @RequirePermission("appointments.read")
+  async month(@Req() request: AuthenticatedRequest, @Query() query: MonthViewQueryDto) {
+    const result = await describeMonth(
+      this.caller(request),
+      { month: query.month, ...(query.doctorId === undefined ? {} : { doctorId: query.doctorId }) },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw new NotFoundException(refusal(result.code, result.params));
+  }
+
+  /** The panel a day on the book opens: that day's bookings, with names. */
+  @Get("schedule/day/bookings")
+  @RequirePermission("appointments.read")
+  async dayBookings(@Req() request: AuthenticatedRequest, @Query() query: DayBookingsQueryDto) {
+    const result = await listDayBookings(this.caller(request), {
+      date: query.date,
+      ...(query.doctorId === undefined ? {} : { doctorId: query.doctorId }),
+    });
+    if (result.ok) return { bookings: result.value };
+    throw new NotFoundException(refusal(result.code, result.params));
   }
 
   @Post("appointments")
