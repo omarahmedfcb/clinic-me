@@ -1,13 +1,14 @@
-// «المواعيد» — the appointment book. Phase 5 PR 13.
-// A month of counts; a day opens its bookings, where a booking is made or moved through a dialog.
+// «المواعيد» — the appointment book. Phase 5 PR 13, amended after review.
+// A month of counts; a day opens a drawer laid out by the hour, where a booking is made or moved.
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
+import { isDoctorRole } from "../auth/own-doctor.ts";
+import { DayDrawer } from "./DayDrawer.tsx";
 import { MonthGrid } from "./MonthGrid.tsx";
 import { SlotDialog } from "./SlotDialog.tsx";
 import { loadDay, loadMonth, type DayBooking, type MonthBook } from "./book-api.ts";
@@ -23,9 +24,19 @@ function shiftMonth(month: string, by: number): string {
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/**
+ * The dialog carries its own date rather than reading the selected day.
+ *
+ * Opening it over the drawer makes the drawer's dismissable layer report a close, and a dialog
+ * whose existence depended on the selection then unmounted itself the moment it opened.
+ */
+type Dialog =
+  | { kind: "move"; date: string; booking: DayBooking }
+  | { kind: "new"; date: string; prefer?: { doctorId: string; fromIso: string } };
+
 export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {}) {
-  const { t, locale } = useLocale();
-  const { authFetch } = useSession();
+  const { t } = useLocale();
+  const { authFetch, me } = useSession();
 
   // The month this opens on takes its reference instant as a parameter rather than reading the
   // clock, which is the rule CLAUDE.md states for anything whose output is checked against an
@@ -35,11 +46,22 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
   const [book, setBook] = useState<MonthBook | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [bookings, setBookings] = useState<DayBooking[]>([]);
-  /** Null when closed; a booking to move, or `"NEW"` to make one on the selected day. */
-  const [dialog, setDialog] = useState<DayBooking | "NEW" | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  // A doctor account *is* one doctor: `own-doctor.ts` states why offering it a list of colleagues
+  // contradicts the `own` level the rest of the system is built on. The server pins the read either
+  // way — `own-doctor-scoping.integration.spec.ts` proves a colleague's id is 404 here.
+  const pinned = isDoctorRole(me);
 
   const refreshMonth = useCallback(async () => {
-    setBook(await loadMonth(authFetch, month, doctorId === "" ? undefined : doctorId));
+    try {
+      setBook(await loadMonth(authFetch, month, doctorId === "" ? undefined : doctorId));
+      setFailed(false);
+    } catch {
+      setBook(null);
+      setFailed(true);
+    }
   }, [authFetch, month, doctorId]);
 
   useEffect(() => {
@@ -51,7 +73,12 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
       setBookings([]);
       return;
     }
-    setBookings(await loadDay(authFetch, selected, doctorId));
+    try {
+      setBookings(await loadDay(authFetch, selected, doctorId));
+    } catch {
+      setBookings([]);
+      setFailed(true);
+    }
   }, [authFetch, selected, doctorId]);
 
   useEffect(() => {
@@ -59,12 +86,6 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
   }, [refreshDay]);
 
   const readOnly = book?.readOnly !== false;
-  const time = (iso: string): string =>
-    new Date(iso).toLocaleTimeString(locale === "ar" ? "ar-EG" : "en-EG", {
-      hour: "2-digit",
-      minute: "2-digit",
-      numberingSystem: "latn",
-    });
 
   return (
     <main className="mx-auto max-w-5xl" data-testid="appointment-book">
@@ -83,18 +104,27 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
         </div>
       </div>
 
-      {/* One doctor or all of them. A doctor sees only themselves, so the picker has one option and
-          changes nothing — it is left in place rather than hidden, so the screen reads the same. */}
-      <div className="mb-3 max-w-xs">
-        <Select
-          label={t("book.doctor")}
-          value={doctorId}
-          placeholder={t("book.allDoctors")}
-          options={(book?.doctors ?? []).map((doctor) => ({ value: doctor.id, label: doctor.name }))}
-          data-testid="doctor-filter"
-          onChange={(event) => setDoctorId(event.target.value)}
-        />
-      </div>
+      {/* One doctor or all of them — reception and admin only. A doctor has no picker at all. */}
+      {!pinned && (
+        <div className="mb-3 max-w-xs">
+          <Select
+            label={t("book.doctor")}
+            value={doctorId}
+            placeholder={t("book.allDoctors")}
+            options={(book?.doctors ?? []).map((doctor) => ({ value: doctor.id, label: doctor.name }))}
+            data-testid="doctor-filter"
+            onChange={(event) => setDoctorId(event.target.value)}
+          />
+        </div>
+      )}
+
+      {failed && (
+        // Never "nothing is booked": what is known is that the server refused to say, and a month
+        // of empty squares is the one sentence this screen must not put in front of reception.
+        <p role="alert" className="mb-3 text-sm text-danger" data-testid="book-failed">
+          {t("book.loadFailed")}
+        </p>
+      )}
 
       <Card>
         <MonthGrid
@@ -106,70 +136,35 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
       </Card>
 
       {selected !== null && (
-        <div className="mt-4">
-          <Card
-            title={selected}
-            actions={
-              readOnly ? undefined : (
-                <Button size="sm" data-testid="new-booking" onClick={() => setDialog("NEW")}>
-                  {t("book.newBooking")}
-                </Button>
-              )
-            }
-          >
-            {readOnly && (
-              <p className="mb-2 text-xs text-ink-muted" data-testid="book-read-only">
-                {t("book.readOnly")}
-              </p>
-            )}
-
-            {bookings.length === 0 ? (
-              <p className="text-sm text-ink-muted" data-testid="day-empty">
-                {t("book.noBookings")}
-              </p>
-            ) : (
-              <ul className="grid gap-2" data-testid="day-bookings">
-                {bookings.map((booking) => (
-                  <li
-                    key={booking.appointmentId}
-                    className="flex flex-wrap items-baseline justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm"
-                  >
-                    <span className="text-ink">
-                      <span className="numeric me-2">{time(booking.startsAt)}</span>
-                      {booking.patientName}
-                      <span className="ms-2 text-xs text-ink-subtle">{booking.doctorName}</span>
-                    </span>
-                    <span className="flex items-baseline gap-3">
-                      <span className="text-xs text-ink-muted">
-                        {t(`appointment.status.${booking.status}` as TranslationKey)}
-                      </span>
-                      {/* No drag (the ruling): a move is a dialog, which gives it a confirmation
-                          step, a keyboard path and something to say when it is refused. */}
-                      {!readOnly && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          data-testid={`move-${booking.appointmentId}`}
-                          onClick={() => setDialog(booking)}
-                        >
-                          {t("book.move")}
-                        </Button>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-      )}
-
-      {dialog !== null && selected !== null && (
-        <SlotDialog
+        <DayDrawer
           authFetch={authFetch}
           date={selected}
+          bookings={bookings}
           doctors={book?.doctors ?? []}
-          moving={dialog === "NEW" ? null : dialog}
+          doctorId={doctorId}
+          readOnly={readOnly}
+          onClose={() => {
+            // The dialog opening is reported here as a close. The day stays open behind it.
+            if (dialog === null) setSelected(null);
+          }}
+          onNew={(prefer) =>
+            setDialog(
+              prefer === undefined
+                ? { kind: "new", date: selected }
+                : { kind: "new", date: selected, prefer },
+            )
+          }
+          onMove={(booking) => setDialog({ kind: "move", date: selected, booking })}
+        />
+      )}
+
+      {dialog !== null && (
+        <SlotDialog
+          authFetch={authFetch}
+          date={dialog.date}
+          doctors={book?.doctors ?? []}
+          moving={dialog.kind === "move" ? dialog.booking : null}
+          {...(dialog.kind === "new" && dialog.prefer !== undefined ? { prefer: dialog.prefer } : {})}
           onClose={() => setDialog(null)}
           onDone={() => {
             setDialog(null);

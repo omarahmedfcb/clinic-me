@@ -19,6 +19,7 @@ export function SlotDialog({
   date,
   doctors,
   moving,
+  prefer,
   onClose,
   onDone,
 }: {
@@ -27,12 +28,14 @@ export function SlotDialog({
   doctors: { id: string; name: string }[];
   /** The booking being moved, or null when making a new one. */
   moving: DayBooking | null;
+  /** The free hour this was opened from: whose it is, and when it starts. */
+  prefer?: { doctorId: string; fromIso: string };
   onClose: () => void;
   onDone: () => void;
 }) {
   const { t, locale } = useLocale();
   const [services, setServices] = useState<Service[]>([]);
-  const [doctorId, setDoctorId] = useState(moving?.doctorId ?? doctors[0]?.id ?? "");
+  const [doctorId, setDoctorId] = useState(moving?.doctorId ?? prefer?.doctorId ?? doctors[0]?.id ?? "");
   const [serviceId, setServiceId] = useState(moving?.serviceId ?? "");
   const [patientId, setPatientId] = useState<string | null>(null);
   const [patientQuery, setPatientQuery] = useState("");
@@ -59,12 +62,22 @@ export function SlotDialog({
     void loadSlots(authFetch, { doctorId, serviceId, date }).then((found) => {
       if (cancelled) return;
       setSlots(found);
-      setChosen(null);
+      // Opened from a free hour: that hour's first slot starts chosen, so the click that opened
+      // the dialog is not repeated. Still a slot the server offered, never a time named here.
+      const inHour =
+        prefer === undefined
+          ? undefined
+          : found.find((slot) => {
+              const from = Date.parse(prefer.fromIso);
+              const at = Date.parse(slot.startsAt);
+              return at >= from && at < from + 3_600_000;
+            });
+      setChosen(inHour?.slotToken ?? null);
     });
     return () => {
       cancelled = true;
     };
-  }, [authFetch, doctorId, serviceId, date]);
+  }, [authFetch, doctorId, serviceId, date, prefer?.fromIso]);
 
   const say = (code: string, params: Record<string, unknown>): string =>
     Object.entries(params).reduce(
