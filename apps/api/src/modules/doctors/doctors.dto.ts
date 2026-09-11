@@ -1,11 +1,15 @@
 import {
   IsBoolean,
+  IsInt,
   IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
+  ValidateIf,
 } from "class-validator";
 
 export class CreateDoctorDto {
@@ -59,4 +63,29 @@ export class UpdateDoctorDto {
 
   @IsOptional() @IsString() @MaxLength(60)
   syndicateNumber?: string | null;
+
+  /**
+   * R1 and R2: «يُسمح له بتعديل الأسعار» and «يحصّل المدفوعات بنفسه».
+   *
+   * Set by an admin here, on the doctor's own record, because both are facts about one person
+   * rather than about the DOCTOR role — the capability matrix cannot express either.
+   */
+  @IsOptional() @IsBoolean()
+  mayAdjustPrices?: boolean;
+
+  @IsOptional() @IsBoolean()
+  collectsPayments?: boolean;
+
+  /**
+   * The cap on that permission — percent of the visit, a flat amount, or both. `null` clears it and
+   * means unlimited, which is what the field is when an admin leaves it empty.
+   *
+   * The bounds here are a typo guard; the binding rule is the CHECK and the trigger, which refuse a
+   * cap of zero and an adjustment above the cap however the row is written.
+   */
+  @IsOptional() @ValidateIf((_, value) => value !== null) @IsInt() @Min(1) @Max(100)
+  priceAdjustmentCapPercent?: number | null;
+
+  @IsOptional() @ValidateIf((_, value) => value !== null) @IsInt() @Min(1)
+  priceAdjustmentCapMinor?: number | null;
 }

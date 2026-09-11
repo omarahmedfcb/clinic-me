@@ -79,6 +79,22 @@ export class MedicationQueryDto {
 }
 
 /**
+ * The doctor's adjustment to the visit total — R1.
+ *
+ * Signed and deliberately unbounded in either direction: a doctor who waives a fee and one who
+ * charges for a procedure the catalogue has no row for are the same control. `null` clears it; the
+ * database refuses zero, because clearing and "adjusting by nothing" are the same act.
+ */
+export class SaveVisitAdjustmentDto {
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  adjustmentMinor!: number | null;
+
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsString() @MaxLength(FIELD_MAX)
+  reason?: string | null;
+}
+
+/**
  * Sick leave — Q46.
  *
  * `days: null` clears the certificate; the database refuses a half-written one, so the fields move

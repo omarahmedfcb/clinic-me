@@ -154,6 +154,8 @@ export interface PatientHeader {
   dateOfBirth: string | null;
   gender: string | null;
   phoneE164: string;
+  /** D26, derived server-side. The doctor may fill the three of these they can actually answer. */
+  missingIntakeFields: string[];
   allergies: { id: string; substance: string; severity: string }[];
   allergiesReviewedAt: string | null;
   coverage: { standing: "COVERED" | "LAPSED" | "NONE"; insurerName?: string };

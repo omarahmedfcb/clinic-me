@@ -35,7 +35,9 @@ import {
   SaveInvestigationsDto,
   SavePrescriptionDto,
   SaveSickLeaveDto,
+  SaveVisitAdjustmentDto,
 } from "./visit-orders.dto.ts";
+import { getVisitPricing, saveVisitAdjustment, type PricingRefusal } from "./visit-pricing.ts";
 import {
   getInvestigations,
   getPrescription,
@@ -374,6 +376,44 @@ export class ClinicalController {
    * Sick leave — Q46. `visits.readContent` to read and `visits.write` to record, which is where it
    * belongs: the certificate is a fact about the visit, not a prescription.
    */
+  /**
+   * What the visit will cost, and the doctor's adjustment to it — R1.
+   *
+   * `visits.readContent`, because the total is the sum of what was done and what was done is
+   * clinical. `mayAdjust` in the response is what makes the control appear; the write below
+   * refuses regardless, so a screen that shows it anyway changes nothing.
+   */
+  @Get("visit/:visitId/pricing")
+  @RequirePermission("visits.readContent")
+  async pricing(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+  ) {
+    const result = await getVisitPricing(this.caller(request), appointmentId, visitId, new Date());
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
+  @Put("visit/:visitId/pricing")
+  @RequirePermission("visits.write")
+  async saveAdjustment(
+    @Req() request: AuthenticatedRequest,
+    @Param("id", ParseUUIDPipe) appointmentId: string,
+    @Param("visitId", ParseUUIDPipe) visitId: string,
+    @Body() body: SaveVisitAdjustmentDto,
+  ) {
+    const result = await saveVisitAdjustment(
+      this.caller(request),
+      appointmentId,
+      visitId,
+      { adjustmentMinor: body.adjustmentMinor, reason: body.reason ?? null },
+      new Date(),
+    );
+    if (result.ok) return result.value;
+    throw clinicalRefusal(result.refusal);
+  }
+
   @Get("visit/:visitId/sick-leave")
   @RequirePermission("visits.readContent")
   async sickLeave(
@@ -486,7 +526,7 @@ function draftRefusal(refused: DraftRefusal) {
  * write here, but the visit is not in the state the act needs. The state-machine codes are 422,
  * matching what the queue's own controller returns for them.
  */
-function clinicalRefusal(refused: DraftRefusal | CompletionRefusal) {
+function clinicalRefusal(refused: DraftRefusal | CompletionRefusal | PricingRefusal) {
   const { code } = refused;
   const body = refusal(code, refused.params);
   if (code === "STALE_REVISION") return new ConflictException(body);
@@ -495,6 +535,10 @@ function clinicalRefusal(refused: DraftRefusal | CompletionRefusal) {
   if (code === "NOT_COMPLETED") return new ConflictException(body);
   if (code === "QUEUE_MOVED_ON") return new ConflictException(body);
   if (code === "NOT_A_DOCTOR") return new ForbiddenException(body);
+  // R1's guard: the capability is held, the clinic's permission for this person is not — or is,
+  // and is capped. Both are facts about the person, which is what 403 says.
+  if (code === "PRICE_ADJUSTMENT_NOT_ALLOWED") return new ForbiddenException(body);
+  if (code === "PRICE_ADJUSTMENT_ABOVE_CAP") return new ForbiddenException(body);
   if (
     code === "ILLEGAL_TRANSITION" ||
     code === "TERMINAL_STATUS" ||

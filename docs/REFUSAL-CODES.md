@@ -125,7 +125,12 @@ the code.
 | `DUPLICATE_POLICY` | — | This patient is already on that policy | 409 |
 | `DUPLICATE_COMPANY` | `name` | An insurance company with that name is already in this clinic’s registry | 409 |
 | `SPLIT_EXCEEDS_CHARGE` | `limit`, `actual` | The payer share is more than the charge has left after its discount | 422 |
+| `DISCOUNT_ABOVE_CEILING` | `limit`, `actual` | Only an owner or admin may discount more than the clinic’s ceiling | 403 |
 | `ALREADY_SETTLED` | — | The charge is void or closed, so its split cannot move | 409 |
+| `PRICE_ADJUSTMENT_NOT_ALLOWED` | — | This doctor is not set up to change a visit total; an admin turns it on (R1) | 403 |
+| `PRICE_ADJUSTMENT_ABOVE_CAP` | `limit`, `actual` | Allowed to adjust, but not by that much. Different action: adjust by less | 403 |
+| `COLLECTION_NOT_ALLOWED` | — | This doctor is not set up to take payment; an admin turns it on (R2) | 403 |
+| `PAYMENT_EXCEEDS_BALANCE` | `limit`, `actual` | More than the patient still owes. Collect the remaining balance or less | 422 |
 
 ---
 

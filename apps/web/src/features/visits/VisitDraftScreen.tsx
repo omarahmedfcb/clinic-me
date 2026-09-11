@@ -24,6 +24,7 @@ import { AttachmentsSection } from "./AttachmentsSection.tsx";
 import { SickLeaveSection } from "./SickLeaveSection.tsx";
 import { NO_SICK_LEAVE, type SickLeave } from "./sick-leave-api.ts";
 import { EndVisitSection } from "./EndVisitSection.tsx";
+import { VisitTotalSection } from "./VisitTotalSection.tsx";
 import { PrintSection } from "./PrintSection.tsx";
 import type { Vitals } from "../../domain/vitals.ts";
 
@@ -244,6 +245,14 @@ export function VisitDraftScreen({
         />
         {/* PR 9, pulled forward: the backend has existed since Q10 with nothing calling it. */}
         <AttachmentsSection authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} />
+        {/* R1: the total sits immediately above «إنهاء الزيارة», because that is the moment it is
+            decided — after completion the charge is written and the lines are frozen. */}
+        <VisitTotalSection
+          authFetch={authFetch}
+          appointmentId={appointmentId}
+          visitId={draft.id}
+          currency={currency}
+        />
       </div>
 
       {/* Kept mounted after completion: it carries the sentence saying whether the follow-up was

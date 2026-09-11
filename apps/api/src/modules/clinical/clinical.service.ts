@@ -9,6 +9,7 @@ import {
   type ClinicalRefusal,
 } from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
+import { missingIntakeFields } from "../patients/domain/intake-completeness.ts";
 import type { ClinicalHistory, ClinicalSummary } from "./clinical.types.ts";
 
 /**
@@ -70,6 +71,9 @@ export async function getClinicalSummary(
         dateOfBirth: true,
         gender: true,
         phoneE164: true,
+        // Only so the header can say the file is incomplete. Never rendered to the doctor as a
+        // field: the review of #99 gives them date of birth, sex and phone and nothing else.
+        nationality: true,
         allergiesReviewedAt: true,
       },
     });
@@ -151,6 +155,8 @@ export async function getClinicalSummary(
         dateOfBirth: patient.dateOfBirth,
         gender: patient.gender,
         phoneE164: patient.phoneE164,
+        // Derived on read like everywhere else (D26), so completing the record clears the badge.
+        missingIntakeFields: missingIntakeFields(patient),
         allergies,
         allergiesReviewedAt: patient.allergiesReviewedAt,
         currentMedication:

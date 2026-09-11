@@ -4,7 +4,8 @@ import { Card, DataTable, EmptyState, type Column } from "../../design-system/di
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { ConfirmDialog, Modal } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { formatMinor, majorToMinor, minorToMajorInput } from "../../i18n/format.ts";
+import { MoneyInput } from "../../design-system/MoneyInput.tsx";
+import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
@@ -43,12 +44,9 @@ import {
  * founder's ruling is *"the admin types 300 and sees 300"*.
  *
  * **Storage is unchanged and must stay unchanged.** `price_minor` is integer minor units, because
- * money is never a float (CLAUDE.md, D7). The conversion happens at this boundary only, through
- * `majorToMinor` and `minorToMajorInput`, which read the exponent from the currency rather than
- * assuming 100 — the same rule `formatMinor` follows, kept in one place so the two cannot drift.
- *
- * The `draft` still carries `priceMinor`, so what is sent to the API is exactly what it always was.
- * Only the text in the box changed.
+ * money is never a float (CLAUDE.md, D7). The conversion happens at this boundary only, inside the
+ * shared `MoneyInput` — every money field in the product goes through it, so the rule lives in one
+ * place and `money-inputs-are-shared.spec.ts` fails the build when a new field skips it.
  */
 
 interface Draft extends ServiceInput {
@@ -74,8 +72,6 @@ export function ServicesPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [toggling, setToggling] = useState<Service | null>(null);
-  /** What the admin has typed in the price box, in major units. See the note at the field. */
-  const [priceText, setPriceText] = useState("");
 
   const refresh = useCallback(async (): Promise<void> => {
     setFailed(false);
@@ -189,7 +185,7 @@ export function ServicesPage() {
         align: "end",
         render: (row) => (
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => { setSaveError(null); setDraft({ ...row }); setPriceText(minorToMajorInput(row.priceMinor, me.currency)); }}>
+            <Button variant="secondary" onClick={() => { setSaveError(null); setDraft({ ...row }); }}>
               {t("services.edit")}
             </Button>
             <Button variant="secondary" onClick={() => setToggling(row)}>
@@ -220,7 +216,7 @@ export function ServicesPage() {
         title={t("services.title")}
         subtitle={t("services.subtitle")}
         actions={
-          <Button onClick={() => { setSaveError(null); setDraft({ ...EMPTY_DRAFT }); setPriceText(""); }}>
+          <Button onClick={() => { setSaveError(null); setDraft({ ...EMPTY_DRAFT }); }}>
             {t("services.add")}
           </Button>
         }
@@ -293,26 +289,16 @@ export function ServicesPage() {
               value={String(draft.bufferMinutes)}
               onChange={(event) => setDraft({ ...draft, bufferMinutes: Number(event.target.value) || 0 })}
             />
-            {/*
-              `priceText` rather than deriving the box's value from `draft.priceMinor` on every
-              keystroke. Round-tripping through the conversion mid-typing rewrites what the admin is
-              in the middle of entering -- a lone "3" becomes "3", then typing "." gives "3" again
-              because the trailing dot is trimmed, and the field fights the person using it. The
-              text is what they typed; `draft.priceMinor` is what will be sent.
-            */}
-            <TextInput
+            {/* `MoneyInput` since the review of #99: one component for every money field, and it
+                keeps the typed text so a trailing decimal point is not trimmed mid-keystroke. */}
+            <MoneyInput
               label={t("services.field.price")}
               hint={t("services.field.priceHint").replace("{currency}", me.currency)}
-              numeric
               required
-              inputMode="decimal"
-              value={priceText}
-              onChange={(event) => {
-                const text = event.target.value;
-                setPriceText(text);
-                const minor = majorToMinor(text, me.currency);
-                setDraft({ ...draft, priceMinor: minor ?? 0 });
-              }}
+              currency={me.currency}
+              valueMinor={draft.priceMinor}
+              onChangeMinor={(minor) => setDraft({ ...draft, priceMinor: minor ?? 0 })}
+              data-testid="service-price"
             />
           </div>
         )}

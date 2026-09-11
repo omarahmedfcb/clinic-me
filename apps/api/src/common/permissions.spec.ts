@@ -50,7 +50,11 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "prescriptions.write": ["none", "none", "full", "none"],
   // OWNER -> none 2026-09-06. `payments.adjust` stays full: approving a refund is
   // administration, taking cash at the desk is not.
-  "payments.record": ["none", "full", "none", "full"],
+  //
+  // R2, 2026-09-11: ADMIN -> none on `payments.record` and DOCTOR -> own, with the new
+  // `payments.read` carrying the screen. An admin sees every figure and takes none of the money.
+  "payments.read": ["full", "full", "own", "full"],
+  "payments.record": ["none", "none", "own", "full"],
   "payments.adjust": ["full", "full", "none", "none"],
   "reports.financial": ["full", "full", "own", "none"],
   "auditLog.read": ["full", "full", "none", "none"],
@@ -72,7 +76,9 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
     // then -> 100 when patients and appointments were split into read and write the same day.
     // -> 108 on 2026-09-09 when doctorProfile.manage arrived (Q36): "admin and the doctor
     // themselves" is a shape no existing capability expressed.
-    expect(cases).toHaveLength(108);
+    // -> 112 on 2026-09-11 when R2 split the payments screen (`payments.read`) from the act of
+    // taking money (`payments.record`), so that an admin can hold one and not the other.
+    expect(cases).toHaveLength(112);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

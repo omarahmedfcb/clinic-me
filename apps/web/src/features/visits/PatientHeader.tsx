@@ -6,6 +6,7 @@ import { ageInYears } from "../../domain/age.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadPatientHeader, type PatientHeader as Header } from "./draft-api.ts";
+import { CompleteIntakeCard } from "./CompleteIntakeCard.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -18,6 +19,9 @@ export function PatientHeader({
 }) {
   const { t } = useLocale();
   const [header, setHeader] = useState<Header | null>(null);
+  // Bumped after the doctor completes the intake fields, so the badge and the age re-derive from
+  // the server rather than from what this screen believes it just saved.
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,7 +31,7 @@ export function PatientHeader({
     return () => {
       cancelled = true;
     };
-  }, [authFetch, appointmentId]);
+  }, [authFetch, appointmentId, reloads]);
 
   if (header === null) return null;
 
@@ -66,6 +70,18 @@ export function PatientHeader({
               )}
         </span>
       </div>
+
+      {/* The doctor has the patient in front of them, so they may fill the three fields that makes
+          possible — through reception's own endpoint, and nothing else on the record. */}
+      <CompleteIntakeCard
+        authFetch={authFetch}
+        patientId={header.patientId}
+        missing={header.missingIntakeFields}
+        dateOfBirth={header.dateOfBirth}
+        gender={header.gender}
+        phoneE164={header.phoneE164}
+        onSaved={() => setReloads((n) => n + 1)}
+      />
 
       {/* An empty list is not a negative finding: `allergiesReviewedAt` is what tells "none known"
           from "nobody asked", and the two must not read the same. */}
