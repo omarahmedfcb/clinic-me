@@ -2,7 +2,7 @@
 // Counts per day per doctor, and nothing else: opening a day is what fetches its bookings.
 
 import { Prisma } from "../../generated/prisma/client.ts";
-import { LIVE_STATUSES } from "./domain/transition.ts";
+import { LIVE_STATUSES, TERMINAL_STATUSES } from "./domain/transition.ts";
 import { instantsForLocal } from "./domain/zoned-time.ts";
 import { isPinnedToOwnDoctor, resolveReadableDoctorId } from "../../common/doctor-scope.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
@@ -11,7 +11,10 @@ import type { CallerContext } from "./appointments.service.ts";
 export interface MonthDay {
   /** `YYYY-MM-DD` in the clinic's timezone — never the server's. */
   date: string;
+  /** Still standing. The primary number on the square. */
   total: number;
+  /** Completed, cancelled and no-show, counted together and shown muted behind the live count. */
+  finished: number;
   byDoctor: { doctorId: string; doctorName: string; count: number }[];
 }
 
@@ -45,9 +48,11 @@ function monthBounds(month: string): { from: string; to: string } {
  * JavaScript would need every row fetched to be re-bucketed; grouping by `AT TIME ZONE` lets
  * Postgres return one row per day per doctor, which is the shape the screen draws.
  *
- * Cancelled and no-show appointments are not counted: `LIVE_STATUSES` is the same set the doctors
- * screen uses for "appointments still standing", and a day showing three when two were cancelled
- * would send reception looking for patients who are not coming.
+ * **Two counts per day, never summed.** `total` is what is still standing — `LIVE_STATUSES`, the
+ * same set the doctors screen uses — because a day showing three when two were cancelled sends
+ * reception looking for patients who are not coming. `finished` is the terminal half, counted so a
+ * past month is readable rather than blank: the seed's June, July and August hold 1267 appointments
+ * between them and every one of them is done, which rendered as three empty months.
  */
 export async function describeMonth(
   caller: CallerContext,
@@ -83,14 +88,22 @@ export async function describeMonth(
     const onlyOneDoctor =
       doctorId === null ? Prisma.empty : Prisma.sql`AND a.doctor_id = ${doctorId}::uuid`;
 
-    const rows = await tx.$queryRaw<{ day: Date; doctor_id: string; count: number }[]>(Prisma.sql`
+    // One pass, two conditional aggregates: a second query for the finished half could disagree with
+    // the first about which day a 22:00 appointment belongs to.
+    const rows = await tx.$queryRaw<
+      { day: Date; doctor_id: string; live: number; finished: number }[]
+    >(Prisma.sql`
       SELECT (a.scheduled_start AT TIME ZONE ${tenant.timezone})::date AS day,
              a.doctor_id,
-             COUNT(*)::int AS count
+             COUNT(*) FILTER (
+               WHERE a.status = ANY(${[...LIVE_STATUSES]}::"AppointmentStatus"[])
+             )::int AS live,
+             COUNT(*) FILTER (
+               WHERE a.status = ANY(${[...TERMINAL_STATUSES]}::"AppointmentStatus"[])
+             )::int AS finished
         FROM appointments a
        WHERE (a.scheduled_start AT TIME ZONE ${tenant.timezone})::date >= ${from}::date
          AND (a.scheduled_start AT TIME ZONE ${tenant.timezone})::date < ${to}::date
-         AND a.status = ANY(${[...LIVE_STATUSES]}::"AppointmentStatus"[])
          ${onlyOneDoctor}
        GROUP BY 1, 2
        ORDER BY 1
@@ -109,13 +122,18 @@ export async function describeMonth(
     for (const row of rows) {
       // `::date` comes back as a Date at UTC midnight; the calendar day is its whole content.
       const date = row.day.toISOString().slice(0, 10);
-      const day = byDate.get(date) ?? { date, total: 0, byDoctor: [] };
-      day.total += row.count;
-      day.byDoctor.push({
-        doctorId: row.doctor_id,
-        doctorName: nameOf.get(row.doctor_id) ?? "",
-        count: row.count,
-      });
+      const day = byDate.get(date) ?? { date, total: 0, finished: 0, byDoctor: [] };
+      day.total += row.live;
+      day.finished += row.finished;
+      // Per-doctor rows carry the live count only: a doctor listed with a zero beside their name on
+      // a day they have nothing standing is noise on a square that has to read at a glance.
+      if (row.live > 0) {
+        day.byDoctor.push({
+          doctorId: row.doctor_id,
+          doctorName: nameOf.get(row.doctor_id) ?? "",
+          count: row.live,
+        });
+      }
       byDate.set(date, day);
     }
 
@@ -150,6 +168,11 @@ export interface DayBooking {
  * one. This is a list a receptionist reads, so it joins the names once rather than leaving the
  * screen to fetch each appointment in turn.
  *
+ * **Every status, not just the live ones.** The month square now carries a finished count, so a past
+ * day that reads 27 has to open onto those 27 rather than onto "nothing booked" — the panel and the
+ * number above it would otherwise contradict each other. Each row carries its status, and the screen
+ * decides what may be done to it.
+ *
  * Scoped exactly like the month — a doctor sees their own day, and a colleague's id is not found.
  */
 export async function listDayBookings(
@@ -171,7 +194,6 @@ export async function listDayBookings(
     const rows = await tx.appointment.findMany({
       where: {
         scheduledStart: { gte: bounds, lt: end },
-        status: { in: [...LIVE_STATUSES] },
         ...(doctorId === null ? {} : { doctorId }),
       },
       select: {

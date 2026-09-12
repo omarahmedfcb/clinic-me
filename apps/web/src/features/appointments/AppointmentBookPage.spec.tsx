@@ -171,6 +171,18 @@ describe("the appointment book", () => {
     expect(fetchMock.mock.calls.some(([path]) => String(path).includes("/availability"))).toBe(true);
   });
 
+  test("a finished appointment shows in the day and is offered no move", async () => {
+    const done = { ...BOOKING, appointmentId: "a9", status: "COMPLETED" };
+    renderBook(MONTH, [done]);
+    await screen.findByTestId("month-grid");
+    fireEvent.click(screen.getByTestId("day-2027-03-04"));
+
+    // It is there, because the month square counted it. And the screen asks the state machine
+    // whether a move is legal rather than offering one the server would refuse.
+    expect(await screen.findByTestId("booking-a9")).toBeTruthy();
+    expect(screen.queryByTestId("move-a9")).toBeNull();
+  });
+
   test("a doctor's own days are read-only: no booking, no move", async () => {
     renderBook({ ...MONTH, readOnly: true }, [BOOKING], AS_DOCTOR);
     await screen.findByTestId("month-grid");

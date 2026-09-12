@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { StatusBadge } from "../../design-system/display.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
-import type { AppointmentStatus } from "../../domain/appointment-status.ts";
+import { canReschedule, type AppointmentStatus } from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadDay as loadDayTimeline, type DayDescription } from "../day-view/day-view-api.ts";
 import type { DayBooking } from "./book-api.ts";
@@ -236,9 +236,9 @@ export function DayDrawer({
                           </span>
                           <span className="flex items-baseline gap-2">
                             <StatusBadge status={booking.status as AppointmentStatus} />
-                            {/* No drag (the ruling): a move is a dialog, which gives it a
-                                confirmation step, a keyboard path and a sentence when refused. */}
-                            {!readOnly && (
+                            {/* No drag (the ruling): a move is a dialog. And the screen asks the
+                                state machine whether a move is legal rather than deciding itself. */}
+                            {!readOnly && canReschedule(booking.status as AppointmentStatus) && (
                               <Button
                                 size="sm"
                                 variant="ghost"

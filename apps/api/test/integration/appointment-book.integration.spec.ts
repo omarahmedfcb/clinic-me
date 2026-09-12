@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { describeMonth } from "../../src/modules/appointments/month-book.ts";
+import { describeMonth, listDayBookings } from "../../src/modules/appointments/month-book.ts";
 import { rescheduleAppointment } from "../../src/modules/appointments/appointments.service.ts";
 import { mintSlotToken } from "../../src/modules/appointments/slot-token.ts";
 import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
@@ -80,14 +80,48 @@ describe("the appointment book", () => {
     expect(result.value.days.find((day) => day.date === "2027-03-05")?.total).toBe(1);
   });
 
-  test("a cancelled appointment is not a booking, and is not counted", async () => {
+  test("a cancelled appointment is not a booking: counted as finished, never as standing", async () => {
     await bookAt(clinic, "2027-03-09T09:00:00Z", "CANCELLED");
     const result = await describeMonth(reception(), { month: MONTH }, new Date());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // A day showing one when the one was cancelled sends reception looking for a patient who is
-    // not coming.
-    expect(result.value.days.find((day) => day.date === "2027-03-09")).toBeUndefined();
+
+    const ninth = result.value.days.find((day) => day.date === "2027-03-09");
+    // A day showing one when the one was cancelled sends reception looking for a patient who is not
+    // coming. It is not hidden either — the day reads as one that had something on it.
+    expect(ninth?.total).toBe(0);
+    expect(ninth?.finished).toBe(1);
+    // And no doctor row, which would put a zero beside a name on a square read at a glance.
+    expect(ninth?.byDoctor).toEqual([]);
+  });
+
+  test("the two counts are separate, never summed", async () => {
+    await bookAt(clinic, "2027-03-23T09:00:00Z");
+    await bookAt(clinic, "2027-03-23T10:00:00Z", "COMPLETED");
+    await bookAt(clinic, "2027-03-23T11:00:00Z", "CANCELLED");
+
+    const result = await describeMonth(reception(), { month: MONTH }, new Date());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const day = result.value.days.find((entry) => entry.date === "2027-03-23");
+    expect(day?.total).toBe(1);
+    expect(day?.finished).toBe(2);
+    // The per-doctor breakdown is the live half only: it is what reception acts on.
+    expect(day?.byDoctor).toEqual([{ doctorId: clinic.doctorId, doctorName: expect.any(String), count: 1 }]);
+  });
+
+  test("a past day opens onto the appointments its count promised", async () => {
+    await bookAt(clinic, "2027-03-24T09:00:00Z", "COMPLETED");
+    await bookAt(clinic, "2027-03-24T10:00:00Z", "CANCELLED");
+
+    const result = await listDayBookings(reception(), { date: "2027-03-24" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // A square reading 2 that opens onto "nothing booked" is the panel contradicting the number
+    // above it, which is what counting finished appointments on the month would otherwise produce.
+    expect(result.value).toHaveLength(2);
+    expect(result.value.map((booking) => booking.status).sort()).toEqual(["CANCELLED", "COMPLETED"]);
   });
 
   test("the day is the clinic's, not the server's", async () => {

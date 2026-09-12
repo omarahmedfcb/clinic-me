@@ -40,11 +40,15 @@ describe("the grid", () => {
     {
       date: "2027-03-04",
       total: 3,
+      finished: 0,
       byDoctor: [
         { doctorId: "d1", doctorName: "د. هشام", count: 2 },
         { doctorId: "d2", doctorName: "د. دينا", count: 1 },
       ],
     },
+    // A day in the past: nothing standing, everything done. It must still read as a day that had
+    // appointments on it — three empty months was the review finding.
+    { date: "2027-03-06", total: 0, finished: 27, byDoctor: [] },
   ];
 
   test("each day shows its count per doctor, which is what the ruling asks for", () => {
@@ -59,6 +63,19 @@ describe("the grid", () => {
     expect(day.textContent).toContain("د. دينا");
     // A day with no bookings has no counts, rather than a zero for every doctor.
     expect(screen.getByTestId("day-2027-03-05").textContent).toBe("5");
+  });
+
+  test("a finished day carries its muted count, and a live day does not fake one", () => {
+    render(
+      <LocaleProvider>
+        <MonthGrid month="2027-03" days={DAYS} selected={null} onSelect={() => {}} />
+      </LocaleProvider>,
+    );
+    expect(screen.getByTestId("finished-2027-03-06").textContent).toBe("27");
+    // The square is the date and the muted count, and nothing else: no doctor row carrying a zero,
+    // and no total that has added the two together — they mean opposite things to a receptionist.
+    expect(screen.getByTestId("day-2027-03-06").textContent).toBe("627");
+    expect(screen.queryByTestId("finished-2027-03-04")).toBeNull();
   });
 
   test("clicking a day selects it", () => {

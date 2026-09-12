@@ -5,7 +5,10 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export interface MonthDay {
   date: string;
+  /** Still standing: the primary number. */
   total: number;
+  /** Completed, cancelled and no-show together — muted, so a past month is readable. */
+  finished: number;
   byDoctor: { doctorId: string; doctorName: string; count: number }[];
 }
 

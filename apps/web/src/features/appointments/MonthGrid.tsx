@@ -72,7 +72,20 @@ export function MonthGrid({
                   : "border-border bg-surface hover:bg-surface-sunken"
               }`}
             >
-              <span className="numeric text-xs font-medium text-ink">{Number(date.slice(8))}</span>
+              <span className="flex items-baseline justify-between gap-1">
+                <span className="numeric text-xs font-medium text-ink">{Number(date.slice(8))}</span>
+                {/* The finished half, muted and smaller: history is readable without competing with
+                    what is still standing. Never added to the live count — they mean opposite things. */}
+                {(byDate.get(date)?.finished ?? 0) > 0 && (
+                  <span
+                    className="numeric text-[10px] text-ink-subtle"
+                    title={t("book.finished")}
+                    data-testid={`finished-${date}`}
+                  >
+                    {byDate.get(date)?.finished}
+                  </span>
+                )}
+              </span>
               <span className="mt-1 flex flex-col gap-0.5">
                 {(byDate.get(date)?.byDoctor ?? []).map((row) => (
                   <span key={row.doctorId} className="flex items-baseline justify-between gap-1 text-[10px]">
