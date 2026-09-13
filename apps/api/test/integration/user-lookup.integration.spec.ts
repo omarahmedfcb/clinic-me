@@ -28,13 +28,18 @@ describe("user-lookup", () => {
     userId = await createTestUser();
     phone = (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).phoneE164;
 
-    const passwordHash = await hashPassword(password);
-    await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
-
     await withTenant(tenantId, actorFor(userId), async (tx) =>
       tx.membership.create({
         data: injected({ id: randomUUID(), userId, role: "DOCTOR", status: "ACTIVE" }),
       }),
+    );
+
+    // Through `withTenant`: `users` carries an audit trigger as of 2026-09-13 and it refuses a write
+    // with no actor bound, exactly as every tenant table's does. The membership is created first so
+    // the actor resolves to a role rather than to UNKNOWN.
+    const passwordHash = await hashPassword(password);
+    await withTenant(tenantId, actorFor(userId), (tx) =>
+      tx.user.update({ where: { id: userId }, data: { passwordHash } }),
     );
   });
 
@@ -72,11 +77,18 @@ describe("user-lookup", () => {
     });
 
     test("returns null for a non-ACTIVE user even with the correct password", async () => {
-      await prisma.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
+      // Bound, like every other write to `users` since the audit trigger: suspending a person is
+      // precisely the administrative act that trail exists to record.
+      const setStatus = (status: "ACTIVE" | "SUSPENDED"): Promise<unknown> =>
+        withTenant(tenantId, actorFor(userId), (tx) =>
+          tx.user.update({ where: { id: userId }, data: { status } }),
+        );
+
+      await setStatus("SUSPENDED");
       try {
         await expect(verifyCredentials(phone, password)).resolves.toBeNull();
       } finally {
-        await prisma.user.update({ where: { id: userId }, data: { status: "ACTIVE" } });
+        await setStatus("ACTIVE");
       }
     });
   });

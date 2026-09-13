@@ -36,6 +36,7 @@ import {
   listStaff,
   resetStaffPassword,
   setStaffStatus,
+  updateMyDetails,
   updateStaff,
   STAFF_ROLES,
   type StaffRefusalReason,
@@ -55,6 +56,12 @@ export class UpdateStaffDto {
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(120) fullName?: string;
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(40) phone?: string;
   @IsOptional() @IsIn(STAFF_ROLES) role?: (typeof STAFF_ROLES)[number];
+}
+
+/** «بياناتي». Name and phone only — there is deliberately no `role` here to send. */
+export class UpdateMyDetailsDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(120) fullName?: string;
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(40) phone?: string;
 }
 
 export class SetStatusDto {
@@ -121,6 +128,30 @@ export class StaffController {
       await createStaff(
         this.caller(request),
         { fullName: body.fullName, phone: body.phone, role: body.role },
+        this.country(),
+      ),
+    );
+  }
+
+  /**
+   * «بياناتي» — your own name and phone, whatever your role. Ruled 2026-09-13.
+   *
+   * **Declared before `:membershipId`**, or Nest matches that first and refuses a receptionist with
+   * `users.manage` — which is exactly what happened the first time. **No role field exists on the
+   * DTO**, so this path cannot carry one even by accident; ruling out the field is stronger than
+   * refusing the value, and `forbidNonWhitelisted` turns an attempt into a 400.
+   */
+  @Patch("me")
+  @RequirePermission("appointments.read")
+  async updateMine(@Req() request: AuthenticatedRequest, @Body() body: UpdateMyDetailsDto) {
+    return this.unwrap(
+      await updateMyDetails(
+        this.caller(request),
+        request.authClaims.membershipId,
+        {
+          ...(body.fullName === undefined ? {} : { fullName: body.fullName }),
+          ...(body.phone === undefined ? {} : { phone: body.phone }),
+        },
         this.country(),
       ),
     );

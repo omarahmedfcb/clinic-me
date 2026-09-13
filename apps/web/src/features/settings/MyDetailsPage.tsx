@@ -1,14 +1,16 @@
-// «بياناتي» — a doctor editing their own printed identity, reached from the account menu. Q38.
-// The roster screen is the admin's; this is the one row its owner can reach without it.
+// «بياناتي» — your own name, phone and photo, whatever your role (ruled 2026-09-13), plus a doctor's
+// printed identity when there is one. The roster screen is the admin's; this is the row you own.
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TranslationKey } from "../../i18n/strings.ts";
+import { useSession } from "../auth/session.tsx";
 import { loadDoctors, type Doctor } from "../doctors/doctors-api.ts";
 import { ImageField } from "./ImageField.tsx";
-import { loadUserPhoto, removeMyPhoto, uploadMyPhoto } from "../staff/staff-api.ts";
+import { loadUserPhoto, removeMyPhoto, updateMyDetails, uploadMyPhoto } from "../staff/staff-api.ts";
 import {
   loadSignature,
   loadStamp,
@@ -36,6 +38,47 @@ export function MyDetailsPage({
   const [syndicateNumber, setSyndicateNumber] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  // The person's own details, which every role has — unlike the doctor record below.
+  const { me, reload } = useSession();
+  const [myName, setMyName] = useState(me.user.fullName);
+  const [myPhone, setMyPhone] = useState(me.user.phoneE164);
+  const [savingMine, setSavingMine] = useState(false);
+  const [mineSaved, setMineSaved] = useState(false);
+  const [mineFailure, setMineFailure] = useState<string | null>(null);
+  /** Probed once: nothing in the session says whether a photo is stored. */
+  const [photoPresent, setPhotoPresent] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadUserPhoto(authFetch, membershipId).then((url) => {
+      if (url === null) return;
+      // Only presence is wanted here; `ImageField` fetches its own copy to show.
+      URL.revokeObjectURL(url);
+      if (!cancelled) setPhotoPresent(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authFetch, membershipId]);
+
+  async function saveMine(): Promise<void> {
+    setSavingMine(true);
+    setMineFailure(null);
+    const result = await updateMyDetails(authFetch, {
+      ...(myName.trim() === me.user.fullName ? {} : { fullName: myName.trim() }),
+      ...(myPhone.trim() === me.user.phoneE164 ? {} : { phone: myPhone.trim() }),
+    });
+    setSavingMine(false);
+    if (!result.ok) {
+      setMineFailure(result.code);
+      return;
+    }
+    setMineSaved(true);
+    // The header shows the name, so it has to be re-read. A changed phone has also ended this
+    // session server-side; the next request is what discovers that.
+    await reload();
+  }
 
   /**
    * Found by membership, never by asking for a doctor id.
@@ -76,20 +119,77 @@ export function MyDetailsPage({
     }
   }
 
-  if (doctor === null) {
-    // Not an error: an admin or receptionist reaching this URL has no doctor record, and saying so
-    // is better than an empty form that would refuse every save.
-    return (
-      <main className="mx-auto max-w-2xl p-6">
-        <p className="text-sm text-ink-muted">{t("settings.noDoctorRecord")}</p>
-      </main>
-    );
-  }
-
   return (
     <main className="mx-auto max-w-2xl p-6" data-testid="my-details">
       <h1 className="mb-4 text-lg font-semibold text-ink">{t("shell.myProfile")}</h1>
 
+      {/* **Every role, not just doctors** — ruled 2026-09-13. Name, phone and photo belong to the
+          person; the print fields below belong to a doctor's record and stay there. */}
+      <Card title={t("settings.myDetails")}>
+        <div className="grid gap-4">
+          <TextInput
+            label={t("staff.field.name")}
+            value={myName}
+            data-testid="my-name"
+            onChange={(event) => {
+              setMyName(event.target.value);
+              setMineSaved(false);
+            }}
+          />
+          <TextInput
+            label={t("staff.field.phone")}
+            numeric
+            inputMode="tel"
+            value={myPhone}
+            data-testid="my-phone"
+            onChange={(event) => {
+              setMyPhone(event.target.value);
+              setMineSaved(false);
+            }}
+          />
+          <p className="text-xs text-ink-muted">{t("settings.phoneEndsSessions")}</p>
+          {mineFailure !== null && (
+            <p role="alert" className="text-xs text-danger" data-testid="my-details-failure">
+              {t(`refusal.${mineFailure}` as TranslationKey)}
+            </p>
+          )}
+          <div className="flex items-center gap-3">
+            <Button loading={savingMine} data-testid="save-my-name" onClick={() => void saveMine()}>
+              {t("settings.save")}
+            </Button>
+            {mineSaved && <span className="text-xs text-success">{t("settings.saved")}</span>}
+          </div>
+        </div>
+      </Card>
+
+      <div className="mt-4 grid gap-4">
+        <Card title={t("staff.photo")}>
+          <ImageField
+            label={t("staff.photo")}
+            testId="my-photo"
+            present={photoPresent}
+            load={() => loadUserPhoto(authFetch, membershipId)}
+            upload={async (file) => {
+              const ok = await uploadMyPhoto(authFetch, file);
+              if (ok) setPhotoPresent(true);
+              return ok;
+            }}
+            remove={async () => {
+              const ok = await removeMyPhoto(authFetch);
+              if (ok) setPhotoPresent(false);
+              return ok;
+            }}
+            onChanged={() => void reload()}
+          />
+        </Card>
+      </div>
+
+      {doctor === null ? (
+        // Not an error: an admin or receptionist has no doctor record, so there are no print fields.
+        // Their own details above are the whole of this screen for them.
+        <p className="mt-4 text-sm text-ink-muted">{t("settings.noDoctorRecord")}</p>
+      ) : (
+        <>
       <Card title={t("doctors.printSection")}>
         <div className="grid gap-4">
           <TextInput
@@ -137,19 +237,6 @@ export function MyDetailsPage({
       </Card>
 
       <div className="mt-4 grid gap-4">
-        {/* Your own face, set by you. The route takes the membership from the token, so this needs no
-            authority over anybody else's account — ruled 2026-09-13. */}
-        <Card title={t("staff.photo")}>
-          <ImageField
-            label={t("staff.photo")}
-            testId="my-photo"
-            present={doctor.hasPhoto}
-            load={() => loadUserPhoto(authFetch, membershipId)}
-            upload={(file) => uploadMyPhoto(authFetch, file)}
-            remove={() => removeMyPhoto(authFetch)}
-            onChanged={() => void refresh()}
-          />
-        </Card>
         <Card title={t("settings.doctor.signature")}>
           <ImageField
             label={t("settings.doctor.signature")}
@@ -174,6 +261,8 @@ export function MyDetailsPage({
         </Card>
         <p className="text-xs text-ink-subtle">{t("settings.removeKeepsFile")}</p>
       </div>
+        </>
+      )}
     </main>
   );
 }

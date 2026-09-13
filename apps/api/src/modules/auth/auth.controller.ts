@@ -1,9 +1,11 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import type { Request, Response } from "express";
+import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { permissionSummary } from "../../common/permissions.ts";
 import { prisma } from "../../prisma/client.ts";
+import { withTenant } from "../../prisma/with-tenant.ts";
 import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
 import { ChangePasswordDto, LoginDto, SwitchTenantDto } from "./auth.dto.ts";
 import { hashPassword, verifyPasswordHash } from "./password.ts";
@@ -159,10 +161,12 @@ export class AuthController {
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { passwordHash: await hashPassword(body.newPassword), mustChangePassword: false },
-    });
+    // Through `withTenant`, which binds the actor `users_audit` requires: a password change is one
+    // of the acts the founder asked to be traceable, and the actor here is the person themselves.
+    const passwordHash = await hashPassword(body.newPassword);
+    await withTenant(request.authClaims.tenantId, actorContext.getOrThrow(), (tx) =>
+      tx.user.update({ where: { id: userId }, data: { passwordHash, mustChangePassword: false } }),
+    );
     await revokeAllForUser(userId, "password-changed");
 
     // A fresh session, so the person who just changed their password is not signed out of the act

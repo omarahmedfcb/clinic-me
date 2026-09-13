@@ -189,27 +189,19 @@ export function AppShell() {
             {/* The clinic name is what must visibly change when the clinic switches. The role
                 beneath it says who you are here, which is one role per clinic since 2026-09-09. */}
             <p className="truncate text-sm font-semibold">{current?.tenantName ?? "—"}</p>
-            {/*
-              The account menu. It exists for one item today — «بياناتي», a doctor editing their own
-              printed identity — and that item is why the name became a control rather than a label:
-              a person's own record is not a section of the clinic, so it does not belong in the
-              sidebar beside Services and Doctors.
-            */}
-            {me.permissions["doctorProfile.manage"] === "own" ? (
-              <button
-                type="button"
-                data-testid="account-menu"
-                aria-label={t("shell.accountMenu")}
-                onClick={() => navigate("/me")}
-                className="truncate text-xs text-ink-muted underline decoration-border-strong underline-offset-2 hover:decoration-ink"
-              >
-                {me.user.fullName} · {roleLabel(me.role, t)} · {t("shell.myProfile")}
-              </button>
-            ) : (
-              <p className="truncate text-xs text-ink-muted">
-                {me.user.fullName} · {roleLabel(me.role, t)}
-              </p>
-            )}
+            {/* The account menu, reachable by every role since 2026-09-13: «بياناتي» holds a
+                person's own name, phone and photo, and a doctor's print fields only if there is a
+                doctor record. A person's own row is not a section of the clinic, so it is the name
+                rather than a sidebar entry. */}
+            <button
+              type="button"
+              data-testid="account-menu"
+              aria-label={t("shell.accountMenu")}
+              onClick={() => navigate("/me")}
+              className="truncate text-xs text-ink-muted underline decoration-border-strong underline-offset-2 hover:decoration-ink"
+            >
+              {me.user.fullName} · {roleLabel(me.role, t)} · {t("shell.myProfile")}
+            </button>
           </div>
 
           <div className="ms-auto flex items-center gap-2">

@@ -57,9 +57,12 @@ export async function putUserPhoto(
   });
 
   await storage.put(key, bytes);
-  // `users` is the person, not the clinic's record of one, so this write is outside the tenant
-  // client — exactly as changing their name or number is.
-  await prisma.user.update({ where: { id: user.id }, data: { photoStorageKey: key } });
+  // Through `withTenant`, which is what binds the actor the `users_audit` trigger requires. `users`
+  // is not tenant-scoped, so the extension passes the write through untouched — the binding is the
+  // whole point of going this way.
+  await withTenant(caller.tenantId, caller.actor, (tx) =>
+    tx.user.update({ where: { id: user.id }, data: { photoStorageKey: key } }),
+  );
   return { ok: true, value: { stored: true } };
 }
 
@@ -75,7 +78,9 @@ export async function clearUserPhoto(
   if (user === null) {
     return { ok: false, refusal: { code: "NOT_FOUND", params: { resource: "membership" } } };
   }
-  await prisma.user.update({ where: { id: user.id }, data: { photoStorageKey: null } });
+  await withTenant(caller.tenantId, caller.actor, (tx) =>
+    tx.user.update({ where: { id: user.id }, data: { photoStorageKey: null } }),
+  );
   return { ok: true, value: { cleared: true } };
 }
 

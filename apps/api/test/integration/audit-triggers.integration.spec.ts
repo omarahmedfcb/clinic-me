@@ -294,6 +294,27 @@ describe("audit triggers", () => {
     // changed it, is exactly what an invoice dispute asks for.
     // 43 as of 2026-09-09: insurance_companies (PR 1), then visit_charges, visit_charge_lines
     // and chargeable_materials (PR 3).
-    expect(Number(counted[0]?.n)).toBe(43);
+    // 44 as of 2026-09-13: `users` joined, on the founder's ruling. It carries no `tenant_id` and so
+    // was excluded with the other cross-tenant tables in 07 — a decision made by the mechanism
+    // rather than about the content. A name, a phone number, a photo and a password reset are
+    // administrative acts, and diagnosing the owner's demotion needed the date a photo was written,
+    // which could only be recovered by decoding a UUIDv7 out of a storage key.
+    expect(Number(counted[0]?.n)).toBe(44);
+  });
+
+  /**
+   * **`users` is audited, and the sweep counts it among the covered tables** — the founder's ruling
+   * of 2026-09-13, asserted by name rather than left to the count above.
+   *
+   * The structural sweep derives its expectation from RLS, and `users` has none: a person is not
+   * owned by a clinic. So nothing in that query would ever have demanded this trigger, which is
+   * precisely why it is named here.
+   */
+  test("users is among the audited tables, by name", async () => {
+    const rows = await prisma.$queryRaw<{ tgname: string }[]>`
+      SELECT tgname FROM pg_trigger
+      WHERE NOT tgisinternal AND tgrelid = 'users'::regclass AND tgname = 'users_audit'
+    `;
+    expect(rows.map((row) => row.tgname)).toEqual(["users_audit"]);
   });
 });

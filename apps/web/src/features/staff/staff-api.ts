@@ -109,6 +109,23 @@ export async function removeUserPhoto(authFetch: AuthFetch, membershipId: string
 }
 
 /**
+ * Your own name and phone. The membership comes from the token, so there is no id to pass — and
+ * deliberately no role to send.
+ */
+export async function updateMyDetails(
+  authFetch: AuthFetch,
+  input: { fullName?: string; phone?: string },
+): Promise<{ ok: true; member: StaffMember } | Refused> {
+  const response = await authFetch("/api/staff/me", {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) return refusal(response);
+  return { ok: true, member: (await response.json()) as StaffMember };
+}
+
+/**
  * Your own photo. A separate pair of routes because they need no authority over anyone else's
  * account — literal paths, one function each, the way the rest of this file is written.
  */

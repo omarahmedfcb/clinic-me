@@ -311,6 +311,164 @@ describe("staff accounts", () => {
   });
 
   /**
+   * «بياناتي» for every role — the founder's ruling of 2026-09-13.
+   *
+   * The membership comes from the token, so this path cannot name anybody else; that is why it needs
+   * no `users.manage`. Role is not a field on the DTO, so it cannot be carried even by accident.
+   */
+  describe("everyone may edit their own name and phone, and nobody else's", () => {
+    /** A receptionist's own token: the role with no authority over other accounts. */
+    const receptionToken = async (account: { userId: string; membershipId: string; password: string }) => {
+      const token = await issueAccessToken({
+        sub: account.userId,
+        membershipId: account.membershipId,
+        tenantId: clinic.tenantId,
+        role: "RECEPTIONIST",
+      });
+      // A temporary password is outstanding until it is replaced, and every other route refuses.
+      await call(token, "POST", "/auth/password", {
+        currentPassword: account.password,
+        newPassword: `replacement-${randomUUID().slice(0, 12)}`,
+      });
+      return token;
+    };
+
+    test("a receptionist may correct her own name", async () => {
+      const account = await createReceptionist();
+      const token = await receptionToken(account);
+
+      const saved = await call(token, "PATCH", "/staff/me", { fullName: "شيماء طارق بدوي" });
+      expect(saved.status).toBe(200);
+      expect((await saved.json()) as { fullName: string }).toMatchObject({ fullName: "شيماء طارق بدوي" });
+    });
+
+    test("she cannot reach anybody else's row through this path or the admin one", async () => {
+      const account = await createReceptionist();
+      const other = await createReceptionist();
+      const token = await receptionToken(account);
+
+      // The admin route is hers to be refused: `users.manage` is NONE for RECEPTIONIST.
+      expect((await call(token, "PATCH", `/staff/${other.membershipId}`, { fullName: "x" })).status).toBe(403);
+
+      // And the list she would pick a victim from is refused too.
+      expect((await call(token, "GET", "/staff")).status).toBe(403);
+
+      // Her own row is the only thing that changed: `other` is untouched.
+      const rows = (await (await call(adminToken, "GET", "/staff")).json()) as {
+        membershipId: string;
+        fullName: string;
+      }[];
+      expect(rows.find((row) => row.membershipId === other.membershipId)?.fullName).not.toBe("x");
+    });
+
+    test("a changed phone is re-validated, and a duplicate is refused", async () => {
+      const account = await createReceptionist();
+      const other = await createReceptionist();
+      const token = await receptionToken(account);
+
+      expect((await call(token, "PATCH", "/staff/me", { phone: "not a number" })).status).toBe(400);
+
+      const clash = await call(token, "PATCH", "/staff/me", { phone: other.phone });
+      expect(clash.status).toBe(409);
+      expect((await clash.json()) as { code: string }).toMatchObject({ code: "DUPLICATE_PHONE" });
+    });
+
+    test("changing her own phone ends her sessions, because the phone is the login", async () => {
+      const account = await createReceptionist();
+      const token = await receptionToken(account);
+      const fresh = nextPhone();
+
+      expect((await call(token, "PATCH", "/staff/me", { phone: fresh })).status).toBe(200);
+
+      const live = await prisma.refreshToken.count({ where: { userId: account.userId, revokedAt: null } });
+      expect(live).toBe(0);
+    });
+
+    test("role is not a field on this path: sending one is rejected, not ignored", async () => {
+      const account = await createReceptionist();
+      const token = await receptionToken(account);
+
+      // `forbidNonWhitelisted` — an unknown property is a 400 rather than a silent drop, so a client
+      // that tries to promote itself is told no rather than left believing it worked.
+      const refused = await call(token, "PATCH", "/staff/me", { role: "ADMIN" });
+      expect(refused.status).toBe(400);
+
+      const rows = (await (await call(adminToken, "GET", "/staff")).json()) as {
+        membershipId: string;
+        role: string;
+      }[];
+      expect(rows.find((row) => row.membershipId === account.membershipId)?.role).toBe("RECEPTIONIST");
+    });
+  });
+
+  /**
+   * **Changes to a person are audited** — the founder's ruling of 2026-09-13.
+   *
+   * `users` was excluded from `07-audit-triggers.sql` because it has no `tenant_id`, which was a
+   * decision made by the mechanism rather than about the content. A name, a phone number, a photo
+   * and a password reset are administrative acts, and the trail is how they are answerable.
+   */
+  describe("a change to a person leaves a trail", () => {
+    // Read inside the tenant: `audit_logs` carries RLS (D17), so a bare read returns nothing at all
+    // rather than failing — which is what made this look like a missing trigger the first time.
+    const trailFor = async (userId: string) => {
+      const rows = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.auditLog.findMany({
+          where: { entityType: "users", entityId: userId },
+          orderBy: { createdAt: "desc" },
+          select: { action: true, previousState: true, newState: true, actorUserId: true, createdAt: true },
+        }),
+      );
+      return rows.map((row) => ({
+        action: row.action,
+        previous: (row.previousState ?? {}) as Record<string, unknown>,
+        next: (row.newState ?? {}) as Record<string, unknown>,
+        actor: row.actorUserId,
+        at: row.createdAt,
+      }));
+    };
+
+    test("a renamed person has the old and the new spelling, with an actor and a time", async () => {
+      const account = await createReceptionist();
+      await call(adminToken, "PATCH", `/staff/${account.membershipId}`, { fullName: "شيماء طارق بدوي" });
+
+      const trail = await trailFor(account.userId);
+      expect(trail).toHaveLength(1);
+      expect(trail[0]?.action).toBe("UPDATE");
+      expect(trail[0]?.next["full_name"]).toBe("شيماء طارق بدوي");
+      // Both spellings: a corrected name is exactly what an audit trail is read for.
+      expect(trail[0]?.previous["full_name"]).not.toBe("شيماء طارق بدوي");
+      expect(trail[0]?.actor).toBe(clinic.userId);
+      expect(trail[0]?.at).toBeInstanceOf(Date);
+    });
+
+    test("a password reset is recorded, and the hash is not", async () => {
+      const account = await createReceptionist();
+      expect((await call(adminToken, "POST", `/staff/${account.membershipId}/password`, undefined)).status).toBe(201);
+
+      const trail = await trailFor(account.userId);
+      expect(trail).toHaveLength(1);
+      // That it changed, never the credential: `audit_logs` is readable within a tenant, and an
+      // Argon2 hash of a live password is not evidence of anything.
+      expect(String(trail[0]?.next["password_hash"])).toBe("(redacted: changed)");
+      expect(JSON.stringify(trail[0])).not.toContain("$argon2");
+    });
+
+    test("signing in writes no audit row: a login timestamp is not an administrative act", async () => {
+      const account = await createReceptionist();
+      const login = await call("", "POST", "/auth/login", {
+        identifier: account.phone,
+        password: account.password,
+      });
+      expect(login.status).toBe(200);
+
+      // `last_login_at` is stamped before any session exists, so requiring an actor there would make
+      // logging in impossible. The trigger exempts that column and writes nothing.
+      expect(await trailFor(account.userId)).toEqual([]);
+    });
+  });
+
+  /**
    * Profile photos — finding 2 of the founder's review of #100.
    *
    * The same `StorageProvider` seam and the same `admitImage` guard the logo uses, so the size

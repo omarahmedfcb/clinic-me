@@ -271,13 +271,23 @@ export async function updateStaff(
   }
 
   if (input.fullName !== undefined || phoneE164 !== undefined) {
-    await prisma.user.update({
-      where: { id: row.user.id },
-      data: {
-        ...(input.fullName === undefined ? {} : { fullName: input.fullName }),
-        ...(phoneE164 === undefined ? {} : { phoneE164 }),
-      },
-    });
+    // Through `withTenant`, which binds the actor `users_audit` requires. `users` is not
+    // tenant-scoped, so the extension passes this through — the binding is why it goes this way.
+    await withTenant(caller.tenantId, caller.actor, (tx) =>
+      tx.user.update({
+        where: { id: row.user.id },
+        data: {
+          ...(input.fullName === undefined ? {} : { fullName: input.fullName }),
+          ...(phoneE164 === undefined ? {} : { phoneE164 }),
+        },
+      }),
+    );
+  }
+
+  // **A changed phone number is a changed login.** Same reasoning as the role: the sessions that
+  // exist were issued against the old identity, and the holder should sign in with the new one.
+  if (phoneE164 !== undefined && phoneE164 !== row.user.phoneE164) {
+    await revokeAllForUser(row.user.id, "phone changed");
   }
 
   const updated = await withTenant(caller.tenantId, caller.actor, async (tx) => {
@@ -294,6 +304,70 @@ export async function updateStaff(
   // 401 — but the refresh family has to go too, or the next refresh mints the old capabilities again.
   if (changesRole) await revokeAllForUser(row.user.id, "role changed");
 
+  return { ok: true, value: toMember(updated as Row) };
+}
+
+/**
+ * «بياناتي» — your own name and phone number, whatever your role. Ruled 2026-09-13.
+ *
+ * **The membership comes from the token, never from a path**, so there is nothing to scope: this
+ * cannot reach another person's row. That is why it needs no `users.manage` — a receptionist
+ * correcting the spelling of her own name has no authority over anybody else's account.
+ *
+ * **Not `updateStaff` with a different caller.** That one refuses a doctor outright, because the
+ * Doctors tab owns a doctor's *record*; it does not own their name. And it takes a role, which this
+ * deliberately cannot: nobody promotes themselves, and the screen does not offer it.
+ */
+export async function updateMyDetails(
+  caller: StaffCaller,
+  membershipId: string,
+  input: { fullName?: string; phone?: string },
+  country: "EG" | "SA" | "AE",
+): Promise<StaffResult<StaffMember>> {
+  const phoneE164 = input.phone === undefined ? undefined : normalisePhone(input.phone, country);
+  if (phoneE164 === null) return { ok: false, code: "INVALID_PHONE", params: {} };
+
+  const row = await withTenant(caller.tenantId, caller.actor, (tx) =>
+    tx.membership.findFirst({ where: { id: membershipId }, select: ROW }),
+  );
+  if (row === null) {
+    return { ok: false, code: "NOT_FOUND", params: { resource: "membership" } };
+  }
+  // The token said this membership; the token also said who the caller is. If those disagree the
+  // claim is not about the caller, and "not found" is the answer a path cannot be probed with.
+  if (row.user.id !== caller.actor.userId) {
+    return { ok: false, code: "NOT_FOUND", params: { resource: "membership" } };
+  }
+
+  if (phoneE164 !== undefined && phoneE164 !== row.user.phoneE164) {
+    const taken = await prisma.user.findFirst({
+      where: { phoneE164, id: { not: row.user.id } },
+      select: { id: true },
+    });
+    if (taken !== null) return { ok: false, code: "DUPLICATE_PHONE", params: {} };
+  }
+
+  if (input.fullName !== undefined || phoneE164 !== undefined) {
+    await withTenant(caller.tenantId, caller.actor, (tx) =>
+      tx.user.update({
+        where: { id: row.user.id },
+        data: {
+          ...(input.fullName === undefined ? {} : { fullName: input.fullName }),
+          ...(phoneE164 === undefined ? {} : { phoneE164 }),
+        },
+      }),
+    );
+  }
+
+  // The phone is the login. Changing your own ends your own sessions, which is the honest
+  // consequence rather than a surprise at the next refresh.
+  if (phoneE164 !== undefined && phoneE164 !== row.user.phoneE164) {
+    await revokeAllForUser(row.user.id, "phone changed");
+  }
+
+  const updated = await withTenant(caller.tenantId, caller.actor, (tx) =>
+    tx.membership.findFirstOrThrow({ where: { id: membershipId }, select: ROW }),
+  );
   return { ok: true, value: toMember(updated as Row) };
 }
 
@@ -355,10 +429,13 @@ export async function resetStaffPassword(
   }
 
   const temporaryPassword = generateTemporaryPassword();
-  await prisma.user.update({
-    where: { id: row.userId },
-    data: { passwordHash: await hashPassword(temporaryPassword), mustChangePassword: true },
-  });
+  const passwordHash = await hashPassword(temporaryPassword);
+  await withTenant(caller.tenantId, caller.actor, (tx) =>
+    tx.user.update({
+      where: { id: row.userId },
+      data: { passwordHash, mustChangePassword: true },
+    }),
+  );
 
   return { ok: true, value: { temporaryPassword } };
 }
