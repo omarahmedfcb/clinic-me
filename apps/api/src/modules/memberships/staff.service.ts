@@ -19,7 +19,8 @@ export type StaffRefusalReason =
   | "NOT_FOUND"
   | "ALREADY_A_MEMBER"
   | "INVALID_PHONE"
-  | "LAST_ADMIN";
+  | "LAST_ADMIN"
+  | "SELF_SUSPEND";
 
 export type StaffResult<T> =
   | { ok: true; value: T }
@@ -193,6 +194,13 @@ export async function setStaffStatus(
     const row = await tx.membership.findFirst({ where: { id: membershipId }, select: ROW });
     if (row === null) {
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "membership" as const } };
+    }
+
+    // **Nobody suspends themselves.** An admin who does it is locked out of the screen that would
+    // undo it, and the database refuses this too — the trigger is what makes it true of a direct
+    // UPDATE; this is what makes it a sentence rather than a 500.
+    if (status === "SUSPENDED" && row.user.id === caller.actor.userId) {
+      return { ok: false as const, code: "SELF_SUSPEND" as const, params: {} };
     }
 
     // **A clinic cannot suspend its way out of having an administrator.** The next person to need

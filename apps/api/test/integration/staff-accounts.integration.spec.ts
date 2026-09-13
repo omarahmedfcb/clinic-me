@@ -44,6 +44,7 @@ describe("staff accounts", () => {
   let baseUrl: string;
   let clinic: ClinicFixture;
   let adminToken = "";
+  let adminMembershipId = "";
   const created: string[] = [];
 
   const call = async (token: string, method: string, url: string, body?: unknown): Promise<Response> =>
@@ -76,6 +77,7 @@ describe("staff accounts", () => {
       });
       return id;
     });
+    adminMembershipId = adminMembership;
     adminToken = await issueAccessToken({
       sub: clinic.userId,
       membershipId: adminMembership,
@@ -235,7 +237,20 @@ describe("staff accounts", () => {
     expect(await back.json()).toMatchObject({ status: "ACTIVE" });
   });
 
-  test("the last active administrator cannot be suspended", async () => {
+  /**
+   * **This was never a LAST_ADMIN case, and the code it asserted is unreachable from this route.**
+   *
+   * The only active administrator in this fixture's tenant is the caller's own membership, so what
+   * this has always exercised is a caller suspending themselves. It asserted `LAST_ADMIN` because
+   * that was the only refusal that existed; with `SELF_SUSPEND` checked first it reports what is
+   * actually happening.
+   *
+   * `LAST_ADMIN` is kept in the service, but nothing can reach it here: every caller holding
+   * `users.manage` is themselves an active OWNER or ADMIN, so the count that excludes the target is
+   * never zero. The rule is real all the same — it is the database that enforces it, against the
+   * seed, direct SQL, and the role editor — and the trigger tests below are where it is proven.
+   */
+  test("a caller cannot suspend the membership they are acting through", async () => {
     const admins = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
       tx.membership.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { id: true } }),
     );
@@ -245,7 +260,7 @@ describe("staff accounts", () => {
 
     const refused = await call(adminToken, "POST", `/staff/${only.id}/status`, { status: "SUSPENDED" });
     expect(refused.status).toBe(422);
-    expect(await refused.json()).toMatchObject({ code: "LAST_ADMIN" });
+    expect(await refused.json()).toMatchObject({ code: "SELF_SUSPEND" });
   });
 
   test("one role per clinic: the same person is refused a second membership here", async () => {
@@ -275,5 +290,82 @@ describe("staff accounts", () => {
       select: { mustChangePassword: true },
     });
     expect(row.mustChangePassword).toBe(true);
+  });
+
+  /**
+   * Suspension safety, both halves — the founder's ruling of 2026-09-12.
+   *
+   * The route returns a sentence naming which rule was hit; the database refuses the same writes
+   * with no application in the path at all. A route check alone is one `prisma.membership.update`
+   * away from being bypassed, and the seed and any future writer never go through the route.
+   */
+  describe("nobody suspends themselves, and a clinic keeps an administrator", () => {
+    /**
+     * A second actor, so a write can be attempted by somebody who is not the row's own user.
+     *
+     * A real user, not a fresh uuid: the audit trigger writes `audit_logs.actor_user_id` with a
+     * foreign key to `users`, so an invented actor fails on that instead of on the guard under test.
+     */
+    let someoneElse = "";
+
+    beforeAll(async () => {
+      someoneElse = (await createReceptionist()).userId;
+    });
+
+    test("the route refuses a caller suspending their own membership", async () => {
+      const response = await call(adminToken, "POST", `/staff/${adminMembershipId}/status`, {
+        status: "SUSPENDED",
+      });
+      expect(response.status).toBe(422);
+      expect((await response.json()) as { code: string }).toMatchObject({ code: "SELF_SUSPEND" });
+    });
+
+    test("and the membership is still active afterwards", async () => {
+      const row = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.membership.findFirstOrThrow({ where: { id: adminMembershipId }, select: { status: true } }),
+      );
+      // The part a passing refusal could still get wrong.
+      expect(row.status).toBe("ACTIVE");
+    });
+
+    test("the database refuses a self-suspension with no route in the path", async () => {
+      const raw = withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.membership.update({ where: { id: adminMembershipId }, data: { status: "SUSPENDED" } }),
+      );
+      await expect(raw).rejects.toThrow(/cannot suspend their own membership/i);
+    });
+
+    test("the database refuses suspending the clinic's last active administrator", async () => {
+      // Acting as somebody else, so the self-suspension trigger is not what refuses this one: the
+      // admin membership is the only ACTIVE OWNER/ADMIN this fixture's tenant has.
+      const raw = withTenant(clinic.tenantId, actorFor(someoneElse), (tx) =>
+        tx.membership.update({ where: { id: adminMembershipId }, data: { status: "SUSPENDED" } }),
+      );
+      await expect(raw).rejects.toThrow(/no active administrator/i);
+    });
+
+    test("the database refuses demoting the last administrator, which suspension's guard would miss", async () => {
+      // The same hole through a different door, and the reason the trigger watches `role` too: the
+      // users screen is gaining a role editor, and a clinic whose last admin becomes a receptionist
+      // is in exactly the state suspending them would leave it in.
+      const raw = withTenant(clinic.tenantId, actorFor(someoneElse), (tx) =>
+        tx.membership.update({ where: { id: adminMembershipId }, data: { role: "RECEPTIONIST" } }),
+      );
+      await expect(raw).rejects.toThrow(/no active administrator/i);
+    });
+
+    test("a clinic with a second administrator may still suspend one of them", async () => {
+      // The guard has to permit the ordinary case, or it is just a broken screen.
+      const spare = await createReceptionist();
+      await withTenant(clinic.tenantId, actorFor(someoneElse), (tx) =>
+        tx.membership.update({ where: { id: spare.membershipId }, data: { role: "ADMIN" } }),
+      );
+
+      const response = await call(adminToken, "POST", `/staff/${spare.membershipId}/status`, {
+        status: "SUSPENDED",
+      });
+      expect(response.status).toBe(201);
+      expect((await response.json()) as { status: string }).toMatchObject({ status: "SUSPENDED" });
+    });
   });
 });

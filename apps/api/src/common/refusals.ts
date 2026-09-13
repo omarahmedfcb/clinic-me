@@ -153,6 +153,8 @@ export const REFUSAL_CODES = [
   "INVALID_PHONE",
   // The last active administrator cannot be suspended: nobody would be left to undo it.
   "LAST_ADMIN",
+  // Different action from LAST_ADMIN: ask a colleague to do it, rather than appoint someone first.
+  "SELF_SUSPEND",
   "OVERLAPPING_TEMPLATE",
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",

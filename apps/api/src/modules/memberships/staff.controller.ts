@@ -71,7 +71,9 @@ export class StaffController {
       case "ALREADY_A_MEMBER":
         throw new ConflictException(body);
       case "LAST_ADMIN":
-        // Well formed and refusable on content: the clinic would be left with nobody to administer it.
+      case "SELF_SUSPEND":
+        // Well formed and refusable on content: the clinic would be left with nobody to administer
+        // it, or the caller would be locked out of the screen that undoes what they just did.
         throw new UnprocessableEntityException(body);
       default:
         throw new BadRequestException(body);
