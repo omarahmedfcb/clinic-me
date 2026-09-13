@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
@@ -34,7 +35,7 @@ export function AttachmentsSection({
   appointmentId: string;
   visitId: string | null;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   // Resolved here rather than drilled down, which is what `PrintSection` does with the same header:
   // the attachment routes are patient-scoped and every other route on this screen is appointment-scoped.
   const [patientId, setPatientId] = useState<string | null>(null);
@@ -190,7 +191,7 @@ export function AttachmentsSection({
                 <span className="text-xs text-ink-subtle">
                   {t(`attachments.category.${attachment.category}` as TranslationKey)}
                   <span className="numeric ms-2">
-                    {new Date(attachment.createdAt).toLocaleDateString()}
+                    {new Date(attachment.createdAt).toLocaleDateString(intlLocale(locale))}
                   </span>
                   <span className="numeric ms-2">{formatBytes(attachment.sizeBytes)}</span>
                   {attachment.archivedAt !== null && (

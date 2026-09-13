@@ -4,7 +4,9 @@ import { Card, EmptyState, StatusBadge } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import type { AppointmentStatus } from "../../domain/appointment-status.ts";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { Locale } from "../../i18n/locale.ts";
 import { interpolate } from "../../i18n/interpolate.tsx";
 import { BookAppointmentDialog } from "../booking/BookAppointmentDialog.tsx";
 import { bookAppointment, type PatientMatch, type Slot } from "../booking/booking-api.ts";
@@ -124,8 +126,12 @@ function today(): string {
   return local.toISOString().slice(0, 10);
 }
 
-function clockOf(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+function clockOf(iso: string, locale: Locale): string {
+  return new Date(iso).toLocaleTimeString(intlLocale(locale), {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 }
 
 /**
@@ -219,7 +225,7 @@ function CoverageBadge({ coverage }: { coverage: QueueCoverage | undefined }) {
 }
 
 export function QueuePage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { authFetch, me } = useSession();
   const { push } = useToast();
 
@@ -702,7 +708,7 @@ export function QueuePage() {
                         )}
                       </div>
                       <div className="text-xs text-ink-muted">
-                        <span className="numeric">{clockOf(entry.scheduledStart)}</span>
+                        <span className="numeric">{clockOf(entry.scheduledStart, locale)}</span>
                         {" · "}
                         {entry.waitedMs === null
                           ? t("queue.notArrived")
@@ -788,7 +794,7 @@ export function QueuePage() {
                     <div className="min-w-48 flex-1">
                       <div className="font-medium text-ink">{candidate.patientName}</div>
                       <div className="text-xs text-ink-muted">
-                        {t("queue.noShow.since").replace("{time}", clockOf(candidate.eligibleSince))}
+                        {t("queue.noShow.since").replace("{time}", clockOf(candidate.eligibleSince, locale))}
                       </div>
                     </div>
                     <Button

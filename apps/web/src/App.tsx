@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "./design-system/Spinner.tsx";
 import { LoginPage } from "./features/auth/LoginPage.tsx";
 import { SessionProvider, fetchMe, type CurrentUser } from "./features/auth/session.tsx";
+import { ChangePasswordScreen } from "./features/staff/ChangePasswordScreen.tsx";
 import { GalleryPage } from "./features/gallery/GalleryPage.tsx";
 import { AppShell } from "./features/shell/AppShell.tsx";
 
@@ -22,13 +23,22 @@ import { AppShell } from "./features/shell/AppShell.tsx";
  * invisible to her, which is the entire point of having a refresh token at all.
  */
 
-type Screen = { kind: "loading" } | { kind: "login" } | { kind: "shell"; token: string; me: CurrentUser };
+type Screen =
+  | { kind: "loading" }
+  | { kind: "login" }
+  // PR 10: a session that exists and may do nothing until its temporary password is replaced.
+  | { kind: "password"; token: string }
+  | { kind: "shell"; token: string; me: CurrentUser };
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
 
   const signedIn = useCallback((token: string, me: CurrentUser) => {
     setScreen({ kind: "shell", token, me });
+  }, []);
+
+  const mustChangePassword = useCallback((token: string) => {
+    setScreen({ kind: "password", token });
   }, []);
 
   const signedOut = useCallback(() => {
@@ -69,7 +79,32 @@ export function App() {
     );
   }
 
-  if (screen.kind === "login") return <LoginPage onSignedIn={signedIn} />;
+  if (screen.kind === "login") {
+    return <LoginPage onSignedIn={signedIn} onMustChangePassword={mustChangePassword} />;
+  }
+
+  if (screen.kind === "password") {
+    const { token } = screen;
+    return (
+      <ChangePasswordScreen
+        // A one-token fetcher: there is no session to speak of yet, and `SessionProvider` would
+        // immediately read `/auth/me`, which this account is refused until the password changes.
+        authFetch={(path, init) =>
+          fetch(path, {
+            ...init,
+            credentials: "include",
+            headers: { ...(init?.headers ?? {}), authorization: `Bearer ${token}` },
+          })
+        }
+        onChanged={(accessToken) => {
+          void (async () => {
+            const me = await fetchMe(accessToken);
+            setScreen(me === null ? { kind: "login" } : { kind: "shell", token: accessToken, me });
+          })();
+        }}
+      />
+    );
+  }
 
   return (
     <SessionProvider initialToken={screen.token} initialMe={screen.me} onSignedOut={signedOut}>

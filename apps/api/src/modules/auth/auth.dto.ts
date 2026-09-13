@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsUUID, MaxLength } from "class-validator";
+import { IsNotEmpty, IsString, IsUUID, MaxLength, MinLength } from "class-validator";
 
 /**
  * Request bodies for the auth endpoints.
@@ -44,4 +44,24 @@ export class SwitchTenantDto {
    */
   @IsUUID()
   membershipId!: string;
+}
+
+/**
+ * Replacing a temporary password. PR 10.
+ *
+ * The current one is required even though the session is already authenticated: an unattended
+ * screen is the ordinary case at a reception desk, and "anyone at this keyboard may set a new
+ * password" is a worse property than one extra field.
+ */
+export class ChangePasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(MAX_FIELD)
+  currentPassword!: string;
+
+  /** Twelve is the length of the temporary password this replaces; shorter would be a downgrade. */
+  @IsString()
+  @MinLength(12)
+  @MaxLength(MAX_FIELD)
+  newPassword!: string;
 }

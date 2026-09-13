@@ -50,6 +50,8 @@ export interface DoctorSummary {
   collectsPayments: boolean;
   hasSignature: boolean;
   hasStamp: boolean;
+  /** Whether a profile photo is stored. On the person, so it is read through their membership. */
+  hasPhoto: boolean;
   isActive: boolean;
   /**
    * Appointments still to happen that are booked with this doctor — the number the deactivate
@@ -102,7 +104,9 @@ export type CreateDoctorResult =
  * `include` rather than a join on `users` directly: `users` is not tenant-scoped, and reaching it
  * through `membership` keeps the traversal inside rows RLS has already constrained.
  */
-const WITH_NAME = { membership: { select: { user: { select: { fullName: true } } } } };
+const WITH_NAME = {
+  membership: { select: { user: { select: { fullName: true, photoStorageKey: true } } } },
+};
 
 interface DoctorRow {
   id: string;
@@ -121,7 +125,7 @@ interface DoctorRow {
   signatureStorageKey: string | null;
   stampStorageKey: string | null;
   isActive: boolean;
-  membership: { user: { fullName: string } };
+  membership: { user: { fullName: string; photoStorageKey: string | null } };
 }
 
 const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummary => ({
@@ -143,6 +147,7 @@ const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummar
   collectsPayments: row.collectsPayments,
   hasSignature: row.signatureStorageKey !== null,
   hasStamp: row.stampStorageKey !== null,
+  hasPhoto: row.membership.user.photoStorageKey !== null,
   isActive: row.isActive,
   futureAppointmentCount,
 });

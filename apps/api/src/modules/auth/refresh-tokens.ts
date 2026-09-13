@@ -57,6 +57,20 @@ async function resolveActiveMembership(userId: string, membershipId: string): Pr
   return rows[0] ?? null;
 }
 
+/**
+ * Every live session for one person, ended.
+ *
+ * Used when an admin issues a temporary password: the holder of an already-open session would
+ * otherwise keep working for as long as their access token lasts, which is a password reset that
+ * did not reset anything for up to fifteen minutes.
+ */
+export async function revokeAllForUser(userId: string, reason: string): Promise<void> {
+  await prisma.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date(), revokedReason: reason },
+  });
+}
+
 export async function revokeFamily(familyId: string, reason: string): Promise<void> {
   await prisma.refreshToken.updateMany({
     where: { familyId, revokedAt: null },

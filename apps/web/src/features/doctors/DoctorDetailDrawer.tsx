@@ -15,6 +15,7 @@ import {
   uploadSignature,
   uploadStamp,
 } from "../settings/settings-api.ts";
+import { loadUserPhoto, removeUserPhoto, uploadUserPhoto } from "../staff/staff-api.ts";
 
 /**
  * A doctor's details, and the only place room number and licence expiry can be set.
@@ -325,6 +326,17 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
           </label>
           {canManage && (
             <>
+              {/* The doctor's own face. Uploaded through the users route, because the photo is a
+                  fact about the person and `users` is where their name and number live too. */}
+              <ImageField
+                label={t("staff.photo")}
+                testId="doctor-photo"
+                present={doctor.hasPhoto}
+                load={() => loadUserPhoto(authFetch, doctor.membershipId)}
+                upload={(file) => uploadUserPhoto(authFetch, doctor.membershipId, file)}
+                remove={() => removeUserPhoto(authFetch, doctor.membershipId)}
+                onChanged={onSaved}
+              />
               <ImageField
                 label={t("settings.doctor.signature")}
                 testId="doctor-signature"

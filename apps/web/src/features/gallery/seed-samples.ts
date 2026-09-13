@@ -115,7 +115,7 @@ export const SEEDED_PATIENTS: readonly PatientRow[] = [
 
 /** Clinic and staff names, from `apps/api/prisma/seed/blueprint.ts`. */
 export const CLINIC_NAME = "عيادة النيل لطب الأسرة";
-export const CLINIC_ADDRESS = "١٢ شارع النصر، المعادي، القاهرة";
+export const CLINIC_ADDRESS = "12 شارع النصر، المعادي، القاهرة";
 export const DOCTOR_NAME = "هشام محمود الديب";
 export const DOCTOR_TITLE = "استشاري";
 export const DOCTOR_SPECIALTY = "طب الأسرة";
@@ -141,10 +141,10 @@ export const TREATMENT_PLAN =
   "مضاد حيوي لمدة خمسة أيام مع خافض حرارة عند اللزوم، وراحة وسوائل دافئة، ومتابعة بعد أسبوع.";
 
 export const SERVICE_OPTIONS = [
-  { value: "new", label: "كشف جديد — ٣٠ دقيقة" },
-  { value: "follow-up", label: "إعادة كشف — ٢٠ دقيقة" },
-  { value: "chronic", label: "متابعة ضغط وسكر — ٢٠ دقيقة" },
-  { value: "vaccine", label: "تطعيم — ١٥ دقيقة" },
+  { value: "new", label: "كشف جديد — 30 دقيقة" },
+  { value: "follow-up", label: "إعادة كشف — 20 دقيقة" },
+  { value: "chronic", label: "متابعة ضغط وسكر — 20 دقيقة" },
+  { value: "vaccine", label: "تطعيم — 15 دقيقة" },
 ] as const;
 
 export const CURRENCY = "EGP";

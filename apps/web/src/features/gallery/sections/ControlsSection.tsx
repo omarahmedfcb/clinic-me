@@ -83,7 +83,7 @@ export function FieldsSection() {
           label="الرقم القومي"
           numeric
           defaultValue="2980112"
-          error="الرقم القومي يجب أن يتكون من ١٤ رقمًا"
+          error="الرقم القومي يجب أن يتكون من 14 رقمًا"
         />
         <TextInput label="البريد الإلكتروني" placeholder="اختياري" disabled defaultValue="غير متاح" />
         <Select label="الخدمة" options={SERVICE_OPTIONS} placeholder="اختر الخدمة" required />

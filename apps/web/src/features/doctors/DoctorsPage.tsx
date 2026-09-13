@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { loadDoctors, setDoctorActive, type Doctor } from "./doctors-api.ts";
 import { AddDoctorDialog } from "./AddDoctorDialog.tsx";
 import { DeactivateDoctorDialog } from "./DeactivateDoctorDialog.tsx";
@@ -44,7 +46,16 @@ import { DoctorDetailDrawer } from "./DoctorDetailDrawer.tsx";
  * Ruled explicitly: schedules already have their own editor at `/schedules`, and a second place to
  * edit them would be a second source of truth for the thing the slot engine reads.
  */
-export function DoctorsPage() {
+/**
+ * One doctor's avatar. The hint comes from `GET /doctors`, so a doctor with no photo costs no
+ * request — it used to fire one per row that could only 404, which made the network tab unreadable
+ * while the founder was trying to work out whose photo was whose.
+ */
+function DoctorAvatar({ doctor }: { doctor: Doctor }) {
+  return <Avatar name={doctor.fullName} src={useUserPhoto(doctor.membershipId, doctor.hasPhoto)} size="sm" />;
+}
+
+export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
   const { t } = useLocale();
   const { me, authFetch } = useSession();
 
@@ -60,7 +71,8 @@ export function DoctorsPage() {
    * puts the new values into the open drawer instead of leaving it showing what was there when it
    * opened — which is the bug you get for free by storing the object.
    */
-  const [openId, setOpenId] = useState<string | null>(null);
+  // Opens on the doctor the users list linked to, when it linked to one.
+  const [openId, setOpenId] = useState<string | null>(openDoctorId ?? null);
 
   /**
    * Whether to render the deactivate control at all.
@@ -108,11 +120,14 @@ export function DoctorsPage() {
         key: "name",
         header: t("doctors.column.name"),
         render: (row) => (
-          <div className="flex flex-col">
-            <span className="font-medium">
-              {row.title} {row.fullName}
-            </span>
-            <span className="text-xs text-ink-muted">{row.specialty}</span>
+          <div className="flex items-center gap-2">
+            <DoctorAvatar doctor={row} />
+            <div className="flex flex-col">
+              <span className="font-medium">
+                {row.title} {row.fullName}
+              </span>
+              <span className="text-xs text-ink-muted">{row.specialty}</span>
+            </div>
           </div>
         ),
       },

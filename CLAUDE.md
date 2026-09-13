@@ -177,6 +177,28 @@ corrupted underneath him — which made a real bug look like several.
 Both rules exist because the pattern was already established and simply not carried across. Assume
 any click may write, and put a disposable database behind it before the first one.
 
+**Verification never writes to the review database. Destructive-shaped checks run against
+`clinic_os_test`.** Reading `clinic_os_review` is fine and often necessary — listing rows, decoding a
+stored key, hashing a served image. Anything that writes, or might write, goes to the test database
+the integration suite already owns and recreates.
+
+Ruled 2026-09-13, generalising the browser rules above, because a session broke them twice in one
+morning through paths that were not a browser. A probe proving a trigger ran a direct `UPDATE` that
+demoted an admin — permitted, correctly, because another administrator remained — and left the review
+data changed. A `PATCH` sent to check that editing an owner's name no longer demoted him worked, and
+wrote a mangled name into his row. Both were repaired; both were noticed only by re-reading
+afterwards.
+
+The review database is a deliverable, not a scratch space: the founder reviews with his own eyes, so
+whatever is in it is part of what he is reviewing, and data changed underneath him produces confident
+wrong feedback exactly the way a stale build does.
+
+**Arabic never travels through a shell payload.** The rule above about `sed` and `perl` was written
+too narrowly: the same morning, `curl -d '{"fullName":"أحمد عبد الرحمن الشناوي"}'` mangled every
+Arabic character to `?`, and the API stored `"???? ??? ?????? ???????"` as the owner's name. No file
+was edited and no `sed` was involved. Either write the text with the editor, or hold it as a literal
+in a file the editor wrote and run that file — never interpolate it into a command.
+
 ---
 
 ## Workflow

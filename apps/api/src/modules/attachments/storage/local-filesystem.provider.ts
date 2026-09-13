@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { isSafeBrandingKey } from "../domain/branding-key.ts";
+import { isSafePhotoKey } from "../domain/photo-key.ts";
 import { isSafeStorageKey } from "../domain/storage-key.ts";
 import {
   ObjectAlreadyExists,
@@ -53,11 +54,11 @@ export class LocalFilesystemStorageProvider implements StorageProvider {
    * a compile-time requirement backed by an independent runtime one, neither trusted alone.
    */
   private resolvePath(key: string): string {
-    // Either shape this system emits: an attachment key or a branding key (Q28). Two validators
-    // rather than one widened regex, so neither read path's guard can be loosened by the other's
-    // requirements — `readAttachmentContent` and `readBrandingImage` each check their own, and this
-    // is the last-resort path check underneath both.
-    if (!isSafeStorageKey(key) && !isSafeBrandingKey(key)) {
+    // Any shape this system emits: an attachment key, a branding key (Q28), or a profile photo.
+    // Three validators rather than one widened regex, so no read path's guard can be loosened by
+    // another's requirements — each read checks its own, and this is the last-resort path check
+    // underneath all of them.
+    if (!isSafeStorageKey(key) && !isSafeBrandingKey(key) && !isSafePhotoKey(key)) {
       throw new ObjectNotFound(key);
     }
     const path = resolve(join(this.root, key));

@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { stripComments } from "../../scripts/route-capabilities.ts";
 import { ALL_APPOINTMENT_STATUSES } from "../../../web/src/domain/appointment-status.ts";
+import { formatMinor, intlLocale } from "../../../web/src/i18n/format.ts";
 import {
   DEFAULT_LOCALE,
   directionFor,
@@ -228,5 +230,116 @@ describe("string catalogue", () => {
 
   test("every locale in LOCALES has a catalogue, even an empty one", () => {
     for (const locale of LOCALES) expect(() => translate(locale as Locale, "common.close")).not.toThrow();
+  });
+});
+
+/**
+ * Dates and times render Latin digits — the founder's ruling of 2026-09-12.
+ *
+ * `ar-EG` resolves to the `arab` numbering system, so every formatter built from it produces
+ * ٢٠٢٦/٩/١٣ and ٠٩:٠٠ unless it says otherwise, and nothing fails until somebody looks at a screen.
+ * He reported two; an audit found every date formatter in the app except one, across seventeen
+ * files — so the fix is `intlLocale()` carrying `-u-nu-latn`, and this is what holds it there.
+ *
+ * Two layers, because neither catches the other's case. This one reads source, so it covers screens
+ * that have no spec yet — which is how all seventeen got in. `apps/web/src/test-setup.ts` watches
+ * the formatters at runtime in the web suite, which covers a locale built some way this cannot see.
+ */
+describe("Latin digits in every formatted date and time", () => {
+  const ARABIC_INDIC = /[٠-٩۰-۹]/;
+  const WEB = path.resolve(__dirname, "..", "..", "..", "web", "src");
+
+  /**
+   * Two deliberate exceptions, both non-localised on purpose and both already Latin-digit. Listed
+   * rather than pattern-matched: "a literal locale is fine if it is an English one" is the kind of
+   * rule that quietly permits the next mistake.
+   */
+  const ALLOWED: { file: string; snippet: string }[] = [
+    // A build stamp is a machine fact, not interface text: it must read the same to everyone.
+    { file: "features/auth/BuildStamp.tsx", snippet: 'toLocaleString("en-GB"' },
+    // en-CA is used to derive a YYYY-MM-DD key, not to show a date to anybody.
+    { file: "features/day-view/DayViewPage.tsx", snippet: 'new Intl.DateTimeFormat("en-CA"' },
+  ];
+
+  function sourceFiles(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return sourceFiles(full);
+      if (!/\.tsx?$/.test(entry.name) || /\.spec\.tsx?$/.test(entry.name)) return [];
+      // The runtime guard spells the digits out, in its pattern and in its message.
+      if (entry.name === "test-setup.ts") return [];
+      return [full];
+    });
+  }
+
+  const files = sourceFiles(WEB).map((full) => ({
+    relative: path.relative(WEB, full).replace(/\\/g, "/"),
+    text: stripComments(readFileSync(full, "utf8")),
+  }));
+
+  const offenders = (pattern: RegExp): string[] =>
+    files.flatMap((file) =>
+      file.text
+        .split(/\r?\n/)
+        .map((line, index) => ({ line, number: index + 1 }))
+        .filter(
+          ({ line }) =>
+            pattern.test(line) &&
+            !ALLOWED.some((entry) => entry.file === file.relative && line.includes(entry.snippet)),
+        )
+        .map(({ line, number }) => `${file.relative}:${number} ${line.trim()}`),
+    );
+
+  test("intlLocale carries the numbering system, in both languages", () => {
+    const at = new Date("2026-09-13T09:00:00Z");
+    for (const locale of LOCALES) {
+      const date = new Intl.DateTimeFormat(intlLocale(locale as Locale), {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        timeZone: "UTC",
+      }).format(at);
+      const time = new Intl.DateTimeFormat(intlLocale(locale as Locale), {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "UTC",
+      }).format(at);
+
+      expect(date).not.toMatch(ARABIC_INDIC);
+      expect(time).not.toMatch(ARABIC_INDIC);
+      // The date is still a date: a formatter returning nothing would also pass the line above.
+      expect(date).toContain("2026");
+      expect(time).toContain("09");
+      expect(formatMinor(30_000, "EGP", locale as Locale)).not.toMatch(ARABIC_INDIC);
+    }
+  });
+
+  test("no screen formats a date or time with the browser's locale", () => {
+    // `toLocaleDateString()` and `toLocaleTimeString([])` ignore the language toggle entirely, and
+    // bring Arabic-Indic digits back on an Arabic browser.
+    expect(offenders(/\.toLocale(?:Date|Time)?String\(\s*(?:\)|\[\s*\])/)).toEqual([]);
+  });
+
+  test("no screen hardcodes a regional locale instead of asking intlLocale", () => {
+    // A bare `"ar"` is the language itself and is compared against all over the app. What is
+    // forbidden is a regional tag, which is only ever used to build a formatter.
+    expect(offenders(/["'](?:ar|en)-[A-Z]{2}["']/).filter((hit) => !hit.startsWith("i18n/"))).toEqual([]);
+  });
+
+  test("every Intl formatter outside i18n takes its locale from intlLocale", () => {
+    expect(
+      offenders(/new Intl\.(?:DateTimeFormat|NumberFormat)\((?!intlLocale)/).filter(
+        (hit) => !hit.startsWith("i18n/"),
+      ),
+    ).toEqual([]);
+  });
+
+  test("no hand-written string in the app's own source carries an Arabic-Indic digit", () => {
+    // The same wrong digits by a different route, and the runtime guard cannot catch it: that
+    // watches formatters, and this is a literal.
+    //
+    // The app's own text only. Stored data is echoed back byte-identical — a clinic may well type
+    // its address with Arabic-Indic digits, and nothing here rewrites what they typed.
+    expect(files.filter((file) => ARABIC_INDIC.test(file.text)).map((file) => file.relative)).toEqual([]);
   });
 });

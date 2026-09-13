@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
+import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { SupportLink } from "./SupportLink.tsx";
 import { QueuePage } from "../queue/QueuePage.tsx";
 import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
@@ -12,6 +14,7 @@ import { PatientsPage } from "../patients/PatientsPage.tsx";
 import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
+import { StaffPage } from "../staff/StaffPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
@@ -81,6 +84,8 @@ export function AppShell() {
   // The desk is charge-scoped: it is reached from a row on the payments screen or from the
   // appointment panel once the visit has completed, never browsed to.
   const deskChargeId = /^\/charges\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
+  const openDoctorId = /^\/doctors\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
+  const myPhoto = useUserPhoto(me.membershipId);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
 
@@ -177,31 +182,26 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
+          {/* The signed-in person's own face, beside their name. No `hasPhoto` hint exists here —
+              the shell knows a membership and nothing else — so a 404 is an ordinary answer. */}
+          <Avatar name={me.user.fullName} src={myPhoto} />
           <div className="min-w-0">
             {/* The clinic name is what must visibly change when the clinic switches. The role
                 beneath it says who you are here, which is one role per clinic since 2026-09-09. */}
             <p className="truncate text-sm font-semibold">{current?.tenantName ?? "—"}</p>
-            {/*
-              The account menu. It exists for one item today — «بياناتي», a doctor editing their own
-              printed identity — and that item is why the name became a control rather than a label:
-              a person's own record is not a section of the clinic, so it does not belong in the
-              sidebar beside Services and Doctors.
-            */}
-            {me.permissions["doctorProfile.manage"] === "own" ? (
-              <button
-                type="button"
-                data-testid="account-menu"
-                aria-label={t("shell.accountMenu")}
-                onClick={() => navigate("/me")}
-                className="truncate text-xs text-ink-muted underline decoration-border-strong underline-offset-2 hover:decoration-ink"
-              >
-                {me.user.fullName} · {roleLabel(me.role, t)} · {t("shell.myProfile")}
-              </button>
-            ) : (
-              <p className="truncate text-xs text-ink-muted">
-                {me.user.fullName} · {roleLabel(me.role, t)}
-              </p>
-            )}
+            {/* The account menu, reachable by every role since 2026-09-13: «بياناتي» holds a
+                person's own name, phone and photo, and a doctor's print fields only if there is a
+                doctor record. A person's own row is not a section of the clinic, so it is the name
+                rather than a sidebar entry. */}
+            <button
+              type="button"
+              data-testid="account-menu"
+              aria-label={t("shell.accountMenu")}
+              onClick={() => navigate("/me")}
+              className="truncate text-xs text-ink-muted underline decoration-border-strong underline-offset-2 hover:decoration-ink"
+            >
+              {me.user.fullName} · {roleLabel(me.role, t)} · {t("shell.myProfile")}
+            </button>
           </div>
 
           <div className="ms-auto flex items-center gap-2">
@@ -259,12 +259,19 @@ export function AppShell() {
             <ServicesPage />
           ) : path === "/doctors" ? (
             <DoctorsPage />
+          ) : openDoctorId !== null ? (
+            // The users list links here for a doctor row: the Doctors tab with that drawer open.
+            <DoctorsPage openDoctorId={openDoctorId} />
           ) : path === "/me" ? (
             <MyDetailsPage authFetch={authFetch} membershipId={me.membershipId} />
           ) : path === "/settings" ? (
             <ClinicSettingsPage authFetch={authFetch} />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
+          ) : path === "/users" ? (
+            <StaffPage
+              onOpenDoctor={(doctorId) => navigate(doctorId === null ? "/doctors" : `/doctors/${doctorId}`)}
+            />
           ) : path === "/payments" ? (
             <PaymentsPage
               authFetch={authFetch}

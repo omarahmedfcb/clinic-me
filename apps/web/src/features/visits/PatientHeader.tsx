@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { ageInYears } from "../../domain/age.ts";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadPatientHeader, type PatientHeader as Header } from "./draft-api.ts";
@@ -17,7 +18,7 @@ export function PatientHeader({
   authFetch: AuthFetch;
   appointmentId: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [header, setHeader] = useState<Header | null>(null);
   // Bumped after the doctor completes the intake fields, so the badge and the age re-derive from
   // the server rather than from what this screen believes it just saved.
@@ -59,7 +60,7 @@ export function PatientHeader({
         <span>
           {header.lastVisitAt === null
             ? t("header.noVisits")
-            : t("header.lastVisit").replace("{at}", new Date(header.lastVisitAt).toLocaleDateString())}
+            : t("header.lastVisit").replace("{at}", new Date(header.lastVisitAt).toLocaleDateString(intlLocale(locale)))}
         </span>
         <span>
           {header.coverage.standing === "NONE"
