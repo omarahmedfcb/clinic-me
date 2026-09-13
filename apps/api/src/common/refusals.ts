@@ -159,6 +159,10 @@ export const REFUSAL_CODES = [
   "DUPLICATE_PHONE",
   // A doctor's record belongs to the Doctors tab. The action is to go there, not to correct input.
   "NOT_EDITABLE_HERE",
+  // Who owns a clinic is not a users-list decision. Transferring ownership needs its own screen.
+  "OWNER_ROLE_FIXED",
+  // The other half of SELF_SUSPEND: ask a colleague, rather than correct anything.
+  "SELF_ROLE_CHANGE",
   "OVERLAPPING_TEMPLATE",
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",

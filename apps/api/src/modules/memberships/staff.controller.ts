@@ -94,7 +94,9 @@ export class StaffController {
       case "DUPLICATE_PHONE":
         throw new ConflictException(body);
       case "NOT_EDITABLE_HERE":
-        // Well formed, and refused on content: that record belongs to the Doctors tab.
+      case "OWNER_ROLE_FIXED":
+      case "SELF_ROLE_CHANGE":
+        // Well formed, and refused on content: that record belongs elsewhere, or to somebody else.
         throw new UnprocessableEntityException(body);
       case "LAST_ADMIN":
       case "SELF_SUSPEND":
@@ -162,6 +164,39 @@ export class StaffController {
     @Param("membershipId", ParseUUIDPipe) membershipId: string,
   ) {
     return this.unwrap(await resetStaffPassword(this.caller(request), membershipId));
+  }
+
+  /**
+   * **Your own photo, whatever your role** — the founder's ruling of 2026-09-13.
+   *
+   * Declared before the `:membershipId` routes, because `ParseUUIDPipe` would otherwise reject the
+   * literal `me` with a 400. `appointments.read` rather than `users.manage`: a doctor or a
+   * receptionist setting their own face needs no authority over anybody else's account, and widening
+   * `users.manage` to let them would have handed them the whole users list.
+   *
+   * The membership comes from the validated token, never the path, so "me" cannot name anybody else.
+   */
+  @Post("me/photo")
+  @RequirePermission("appointments.read")
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_BRANDING_BYTES + 1, files: 1 } }))
+  async uploadMyPhoto(@Req() request: AuthenticatedRequest, @UploadedFile() file?: { buffer: Buffer }) {
+    if (file === undefined) throw new BadRequestException(refusal("NO_FILE_UPLOADED"));
+    const result = await putUserPhoto(
+      this.caller(request),
+      this.storage,
+      request.authClaims.membershipId,
+      file.buffer,
+    );
+    if (result.ok) return result.value;
+    throw imageRefusal(result.refusal);
+  }
+
+  @Delete("me/photo")
+  @RequirePermission("appointments.read")
+  async removeMyPhoto(@Req() request: AuthenticatedRequest) {
+    const result = await clearUserPhoto(this.caller(request), request.authClaims.membershipId);
+    if (result.ok) return result.value;
+    throw imageRefusal(result.refusal);
   }
 
   /**

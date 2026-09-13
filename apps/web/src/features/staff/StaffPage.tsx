@@ -28,6 +28,16 @@ import {
 } from "./staff-api.ts";
 import { useUserPhoto } from "./use-user-photo.ts";
 
+/**
+ * Whether this row's role may be changed from the users list.
+ *
+ * An OWNER's may not: who owns a clinic is not a decision on a dialog that also edits a phone
+ * number, and transferring ownership will need its own screen. The server refuses it either way.
+ */
+function roleEditable(member: StaffMember): boolean {
+  return member.role === "ADMIN" || member.role === "RECEPTIONIST";
+}
+
 /** One row's avatar. A component of its own because the photo is a hook, and a cell is not. */
 function StaffAvatar({ member }: { member: StaffMember }) {
   return <Avatar name={member.fullName} src={useUserPhoto(member.membershipId, member.hasPhoto)} size="sm" />;
@@ -49,7 +59,9 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<StaffRole>("RECEPTIONIST");
+  // Widened past the two the create form offers, because the edit dialog has to be able to hold an
+  // OWNER's actual role without coercing it into one of them.
+  const [role, setRole] = useState<string>("RECEPTIONIST");
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<ShownOnce | null>(null);
   const [failure, setFailure] = useState<{ code: string; params: Record<string, unknown> } | null>(null);
@@ -71,7 +83,13 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
   async function onCreate(): Promise<void> {
     setBusy(true);
     setFailure(null);
-    const result = await createStaff(authFetch, { fullName: fullName.trim(), phone: phone.trim(), role });
+    // The create form's select only ever holds one of the two, which is why this cast is safe here
+    // and why the edit dialog — which must also hold OWNER — sends its role through `roleEditable`.
+    const result = await createStaff(authFetch, {
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+      role: role as StaffRole,
+    });
     setBusy(false);
     if (!result.ok) {
       setFailure({ code: result.code, params: result.params });
@@ -92,9 +110,10 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
     setEditing(member);
     setFullName(member.fullName);
     setPhone(member.phoneE164);
-    // A row whose role is OWNER has no entry in the two-role list; the select opens on what it is
-    // allowed to become rather than silently showing the wrong current value.
-    setRole(member.role === "ADMIN" ? "ADMIN" : "RECEPTIONIST");
+    // **The row's actual role, whatever it is.** This line used to read `member.role === "ADMIN" ?
+    // "ADMIN" : "RECEPTIONIST"`, which silently answered "RECEPTIONIST" for an OWNER row — and the
+    // save then sent it, because it differed. That demoted the owner of the pilot clinic.
+    setRole(member.role);
   }
 
   async function onSaveEdit(): Promise<void> {
@@ -106,7 +125,9 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
     const result = await updateStaff(authFetch, editing.membershipId, {
       ...(fullName.trim() === editing.fullName ? {} : { fullName: fullName.trim() }),
       ...(phone.trim() === editing.phoneE164 ? {} : { phone: phone.trim() }),
-      ...(role === editing.role ? {} : { role }),
+      // The role is sent only when this row's role is editable here at all. An OWNER's is not, so
+      // editing their name or photo cannot carry a role change with it.
+      ...(roleEditable(editing) && role !== editing.role ? { role: role as StaffRole } : {}),
     });
     setBusy(false);
     if (!result.ok) {
@@ -351,13 +372,25 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
             data-testid="edit-staff-phone"
             onChange={(event) => setPhone(event.target.value)}
           />
-          <Select
-            label={t("staff.field.role")}
-            value={role}
-            options={STAFF_ROLES.map((value) => ({ value, label: roleLabel(value, t) }))}
-            data-testid="edit-staff-role"
-            onChange={(event) => setRole(event.target.value as StaffRole)}
-          />
+          {editing !== null && roleEditable(editing) ? (
+            <Select
+              label={t("staff.field.role")}
+              value={role}
+              options={STAFF_ROLES.map((value) => ({ value, label: roleLabel(value, t) }))}
+              data-testid="edit-staff-role"
+              onChange={(event) => setRole(event.target.value as StaffRole)}
+            />
+          ) : (
+            // Shown, not offered: the reader sees what the role is and that it is not theirs to
+            // change here. A select defaulting to something else is what caused the demotion.
+            <div className="grid gap-1">
+              <span className="text-xs text-ink-muted">{t("staff.field.role")}</span>
+              <p className="text-sm text-ink" data-testid="edit-staff-role-fixed">
+                {editing === null ? "" : roleLabel(editing.role, t)}
+              </p>
+              <span className="text-xs text-ink-subtle">{t("staff.ownerRoleFixed")}</span>
+            </div>
+          )}
           {/* The phone is the login, and a person is one person: changing it here changes how they
               sign in to every clinic they work at. */}
           <p className="text-xs text-ink-muted">{t("staff.phoneIsLogin")}</p>

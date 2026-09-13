@@ -33,6 +33,7 @@ const RECEPTIONIST = {
   mustChangePassword: false,
   editableHere: true,
   doctorId: null,
+  hasPhoto: false,
 };
 
 const DOCTOR = {
@@ -46,6 +47,7 @@ const DOCTOR = {
   mustChangePassword: false,
   editableHere: false,
   doctorId: "d1",
+  hasPhoto: false,
 };
 
 function json(body: unknown, status = 200): Response {
@@ -98,6 +100,45 @@ describe("the staff list", () => {
     expect(onOpenDoctor).toHaveBeenCalledWith(DOCTOR.doctorId);
   });
 
+  /**
+   * **Two users, two photos; and initials for somebody who has none.**
+   *
+   * The founder's finding: one uploaded photo appeared on every account. The API was proven correct
+   * first — only the one membership returned bytes and every other 404'd — so what this pins down is
+   * the screen: each row resolves its own person, and nobody borrows a neighbour's face.
+   */
+  test("each row shows its own photo, and a user with none shows initials", async () => {
+    const second = { ...RECEPTIONIST, membershipId: "m4", userId: "u4", fullName: "ياسمين الشربيني", hasPhoto: true };
+    const withPhoto = { ...RECEPTIONIST, hasPhoto: true };
+
+    const seen: string[] = [];
+    renderPage(async (path) => {
+      const url = String(path);
+      const photo = /\/api\/staff\/([^/]+)\/photo$/.exec(url);
+      if (photo !== null) {
+        const membershipId = photo[1] as string;
+        seen.push(membershipId);
+        // Distinct bytes per person, so a shared object URL cannot pass for a correct one.
+        return new Response(`photo-of-${membershipId}`, { status: 200, headers: { "content-type": "image/png" } });
+      }
+      return json([withPhoto, second, DOCTOR]);
+    });
+    await screen.findByTestId("staff-page");
+
+    // Exactly the two who have one are asked for, and each is asked for its own.
+    await waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(2));
+    expect(new Set(seen)).toEqual(new Set(["m2", "m4"]));
+    expect(seen).not.toContain("m3");
+
+    const images = screen.getAllByRole("img");
+    expect(images).toHaveLength(2);
+    // Two different sources: the bug was every avatar pointing at one blob.
+    expect(new Set(images.map((image) => image.getAttribute("src"))).size).toBe(2);
+
+    // And the doctor, who has none, draws initials rather than borrowing somebody's face.
+    expect(screen.getAllByTestId("avatar-initials")).toHaveLength(1);
+  });
+
   test("editing sends only what changed, as a PATCH", async () => {
     const { fetchMock } = renderPage(async (_path, init) => {
       if (init?.method === "PATCH") return json({ ...RECEPTIONIST, fullName: "منى سعيد علي" });
@@ -121,6 +162,38 @@ describe("the staff list", () => {
       expect(JSON.parse((patch as [string, RequestInit])[1].body as string)).toEqual({
         fullName: "منى سعيد علي",
       });
+    });
+  });
+
+  /**
+   * **The bug that demoted the owner of the pilot clinic**, 2026-09-13.
+   *
+   * `openEdit` read `member.role === "ADMIN" ? "ADMIN" : "RECEPTIONIST"`, so an OWNER row opened on
+   * RECEPTIONIST — and the save sent the role because it differed. Editing his name or his photo
+   * demoted him, and `audit_logs` recorded it under his own name.
+   */
+  test("editing an owner sends no role, and shows the role rather than offering it", async () => {
+    const owner = { ...RECEPTIONIST, membershipId: "m9", userId: "u9", fullName: "أحمد الشناوي", role: "OWNER" };
+    const { fetchMock } = renderPage(async (_path, init) => {
+      if (init?.method === "PATCH") return json({ ...owner, fullName: "أحمد عبد الرحمن الشناوي" });
+      return json([owner, DOCTOR]);
+    });
+    await screen.findByTestId("staff-page");
+
+    fireEvent.click(screen.getByTestId("edit-m9"));
+    // Shown, not offered: there is no select to default to the wrong value.
+    expect(await screen.findByTestId("edit-staff-role-fixed")).toBeTruthy();
+    expect(screen.queryByTestId("edit-staff-role")).toBeNull();
+
+    fireEvent.change(screen.getByTestId("edit-staff-name"), { target: { value: "أحمد عبد الرحمن الشناوي" } });
+    fireEvent.click(screen.getByTestId("edit-staff-save"));
+
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+      expect(patch).toBeDefined();
+      const body = JSON.parse((patch as [string, RequestInit])[1].body as string) as Record<string, unknown>;
+      // The name, and nothing else. A `role` on this request is the demotion.
+      expect(body).toEqual({ fullName: "أحمد عبد الرحمن الشناوي" });
     });
   });
 

@@ -108,6 +108,20 @@ export async function removeUserPhoto(authFetch: AuthFetch, membershipId: string
   return (await authFetch(`/api/staff/${membershipId}/photo`, { method: "DELETE" })).ok;
 }
 
+/**
+ * Your own photo. A separate pair of routes because they need no authority over anyone else's
+ * account — literal paths, one function each, the way the rest of this file is written.
+ */
+export async function uploadMyPhoto(authFetch: AuthFetch, file: File): Promise<boolean> {
+  const form = new FormData();
+  form.append("file", file);
+  return (await authFetch("/api/staff/me/photo", { method: "POST", body: form })).ok;
+}
+
+export async function removeMyPhoto(authFetch: AuthFetch): Promise<boolean> {
+  return (await authFetch("/api/staff/me/photo", { method: "DELETE" })).ok;
+}
+
 export async function setStaffStatus(
   authFetch: AuthFetch,
   membershipId: string,

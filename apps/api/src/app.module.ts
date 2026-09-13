@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
+import { MembershipFreshnessInterceptor } from "./common/membership-freshness.interceptor.ts";
 import { PasswordChangeInterceptor } from "./common/password-change.interceptor.ts";
 import { AuthModule } from "./modules/auth/auth.module.ts";
 import { BillingModule } from "./modules/billing/billing.module.ts";
@@ -54,6 +55,9 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     // PR 10. After the guards, so it sees an authenticated request — see the class for why a
     // global guard could not have worked.
     { provide: APP_INTERCEPTOR, useClass: PasswordChangeInterceptor },
+    // 2026-09-13. Before the password check would be equally correct; what matters is that it runs
+    // on every authenticated request, so a changed role or a suspension takes effect at once.
+    { provide: APP_INTERCEPTOR, useClass: MembershipFreshnessInterceptor },
   ],
 })
 export class AppModule {}

@@ -47,11 +47,12 @@ import { DoctorDetailDrawer } from "./DoctorDetailDrawer.tsx";
  * edit them would be a second source of truth for the thing the slot engine reads.
  */
 /**
- * One doctor's avatar. No `hasPhoto` hint: `GET /doctors` says nothing about photos, so the request
- * is made and a 404 means initials — the same answer the top bar takes.
+ * One doctor's avatar. The hint comes from `GET /doctors`, so a doctor with no photo costs no
+ * request — it used to fire one per row that could only 404, which made the network tab unreadable
+ * while the founder was trying to work out whose photo was whose.
  */
 function DoctorAvatar({ doctor }: { doctor: Doctor }) {
-  return <Avatar name={doctor.fullName} src={useUserPhoto(doctor.membershipId)} size="sm" />;
+  return <Avatar name={doctor.fullName} src={useUserPhoto(doctor.membershipId, doctor.hasPhoto)} size="sm" />;
 }
 
 export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {

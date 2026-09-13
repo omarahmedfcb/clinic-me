@@ -126,6 +126,8 @@ the code.
 | `SELF_SUSPEND` | — | You cannot suspend your own membership — you would be locked out of undoing it | 422 |
 | `DUPLICATE_PHONE` | — | That number is already somebody's login. It parses; it is taken | 409 |
 | `NOT_EDITABLE_HERE` | `name` | A doctor's record belongs to the Doctors tab, not the users list | 422 |
+| `OWNER_ROLE_FIXED` | — | The owner's role is not changed from the users list; ownership transfer needs its own screen | 422 |
+| `SELF_ROLE_CHANGE` | — | You cannot change your own role — you would lose the screen that undoes it | 422 |
 | `PASSWORD_CHANGE_REQUIRED` | — | A temporary password is outstanding. Nothing else works until it is replaced | 403 |
 | `OVERLAPPING_TEMPLATE` | — | The hours overlap something already saved for that doctor | 422 |
 | `INVALID_WINDOW` | — | The end date is before the start date | 400 |

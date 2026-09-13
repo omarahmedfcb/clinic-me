@@ -10,6 +10,7 @@ import cookieParser from "cookie-parser";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { AUTH_THROTTLERS } from "../../src/modules/auth/auth-throttle.ts";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
+import { MembershipFreshnessInterceptor } from "../../src/common/membership-freshness.interceptor.ts";
 import { PasswordChangeInterceptor } from "../../src/common/password-change.interceptor.ts";
 import { AuthController } from "../../src/modules/auth/auth.controller.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
@@ -19,7 +20,7 @@ import { LocalFilesystemStorageProvider } from "../../src/modules/attachments/st
 import { STORAGE_PROVIDER } from "../../src/modules/attachments/storage/storage-provider.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 /**
  * «المستخدمون» — Phase 5 PR 10.
@@ -43,6 +44,7 @@ let storageRoot = "";
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: PasswordChangeInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: MembershipFreshnessInterceptor },
     // A temp directory, never the configured root: a test run must not write into whatever the
     // developer's `ATTACHMENTS_STORAGE_ROOT` points at.
     {
@@ -393,6 +395,86 @@ describe("staff accounts", () => {
     });
   });
 
+  /**
+   * **Capabilities drop on the next request, not at the next login** — the founder's ruling of
+   * 2026-09-13, after the demoted owner kept every admin screen while the header said RECEPTIONIST.
+   *
+   * An access token is self-contained, so nothing about a role change reaches it. The interceptor
+   * re-reads the membership on every authenticated request, and the refresh family is revoked so the
+   * next refresh cannot mint the old capabilities again.
+   */
+  describe("a changed role ends the session it was changed under", () => {
+    test("the old token's next call is 401, and a new login sees the new role", async () => {
+      const account = await createReceptionist();
+      const theirToken = await issueAccessToken({
+        sub: account.userId,
+        membershipId: account.membershipId,
+        tenantId: clinic.tenantId,
+        role: "RECEPTIONIST",
+      });
+      // It works before the change: otherwise the 401 below would prove nothing.
+      await call(theirToken, "POST", "/auth/password", { currentPassword: account.password, newPassword: "replacement-password-1" });
+      expect((await call(theirToken, "GET", "/auth/me")).status).toBe(200);
+
+      expect((await call(adminToken, "PATCH", `/staff/${account.membershipId}`, { role: "ADMIN" })).status).toBe(200);
+
+      // The same token, the very next request.
+      expect((await call(theirToken, "GET", "/auth/me")).status).toBe(401);
+    });
+
+    test("a suspended membership's token stops working at once, too", async () => {
+      const account = await createReceptionist();
+      const theirToken = await issueAccessToken({
+        sub: account.userId,
+        membershipId: account.membershipId,
+        tenantId: clinic.tenantId,
+        role: "RECEPTIONIST",
+      });
+      await call(theirToken, "POST", "/auth/password", { currentPassword: account.password, newPassword: "replacement-password-2" });
+      expect((await call(theirToken, "GET", "/auth/me")).status).toBe(200);
+
+      expect(
+        (await call(adminToken, "POST", `/staff/${account.membershipId}/status`, { status: "SUSPENDED" })).status,
+      ).toBe(201);
+
+      expect((await call(theirToken, "GET", "/auth/me")).status).toBe(401);
+    });
+
+    test("the refresh family goes with it, so a refresh cannot mint the old role back", async () => {
+      const account = await createReceptionist();
+      expect((await call(adminToken, "PATCH", `/staff/${account.membershipId}`, { role: "ADMIN" })).status).toBe(200);
+
+      const live = await prisma.refreshToken.count({
+        where: { userId: account.userId, revokedAt: null },
+      });
+      expect(live).toBe(0);
+    });
+  });
+
+  /**
+   * An extra OWNER for the length of one test, then gone.
+   *
+   * Left standing it would be a second active administrator, and the trigger tests further down turn
+   * on this tenant having exactly one — they passed for the wrong reason until this was a helper.
+   */
+  async function withTemporaryOwner(run: (membershipId: string) => Promise<void>): Promise<void> {
+    const userId = await createTestUser();
+    created.push(userId);
+    const membershipId = randomUUID();
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+      tx.membership.create({
+        data: { id: membershipId, tenantId: clinic.tenantId, userId, role: "OWNER", status: "ACTIVE" },
+      }),
+    );
+    try {
+      await run(membershipId);
+    } finally {
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.membership.deleteMany({ where: { id: membershipId } }),
+      );
+    }
+  }
+
   /** Editing an account — finding 1 of the founder's review of #100. */
   describe("editing a user's name, phone and role", () => {
     test("the three fields are saved, and the list shows them", async () => {
@@ -458,12 +540,49 @@ describe("staff accounts", () => {
       expect((await response.json()) as { code: string }).toMatchObject({ code: "NOT_EDITABLE_HERE" });
     });
 
-    test("demoting the clinic's last administrator is refused with a sentence, not a failed write", async () => {
-      // The route half of the rule the trigger enforces — and the case that makes `LAST_ADMIN`
-      // reachable again, now that suspending yourself is caught before it.
-      const response = await call(adminToken, "PATCH", `/staff/${adminMembershipId}`, { role: "RECEPTIONIST" });
-      expect(response.status).toBe(422);
-      expect((await response.json()) as { code: string }).toMatchObject({ code: "LAST_ADMIN" });
+    /**
+     * **The bug that demoted the owner of the pilot clinic**, 2026-09-13.
+     *
+     * The edit dialog's role select offered two roles, OWNER was neither, so it opened on
+     * RECEPTIONIST — and the save sent the role because it differed from OWNER. `audit_logs` recorded
+     * it as `UPDATE by أحمد عبد الرحمن الشناوي — role: OWNER -> RECEPTIONIST`. Nothing refused it:
+     * an ADMIN was still active, so the "an administrator must remain" guard was satisfied.
+     */
+    test("an owner's role cannot be changed from here, at the route", async () => {
+      await withTemporaryOwner(async (owner) => {
+        const refused = await call(adminToken, "PATCH", `/staff/${owner}`, { role: "RECEPTIONIST" });
+        expect(refused.status).toBe(422);
+        expect((await refused.json()) as { code: string }).toMatchObject({ code: "OWNER_ROLE_FIXED" });
+
+        const after = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+          tx.membership.findFirstOrThrow({ where: { id: owner }, select: { role: true } }),
+        );
+        expect(after.role).toBe("OWNER");
+      });
+    });
+
+    test("and editing an owner's name still works, carrying no role with it", async () => {
+      // The actual action the founder took. It must succeed, and must not touch the role.
+      await withTemporaryOwner(async (owner) => {
+        const saved = await call(adminToken, "PATCH", `/staff/${owner}`, { fullName: "أحمد عبد الرحمن الشناوي" });
+        expect(saved.status).toBe(200);
+        expect((await saved.json()) as { role: string }).toMatchObject({ role: "OWNER" });
+      });
+    });
+
+    /**
+     * **`LAST_ADMIN` is unreachable at the route through this door too**, and this is the test that
+     * used to claim otherwise.
+     *
+     * Demoting the last administrator means demoting somebody who is the only active OWNER or ADMIN —
+     * and any caller who can reach this route is themselves one, so the only such membership is their
+     * own, which `SELF_ROLE_CHANGE` refuses first. The rule is real and the database enforces it; the
+     * trigger tests below are where it is proven.
+     */
+    test("a caller cannot change their own role, which is also the last-administrator case", async () => {
+      const refused = await call(adminToken, "PATCH", `/staff/${adminMembershipId}`, { role: "RECEPTIONIST" });
+      expect(refused.status).toBe(422);
+      expect((await refused.json()) as { code: string }).toMatchObject({ code: "SELF_ROLE_CHANGE" });
     });
   });
 
@@ -503,6 +622,22 @@ describe("staff accounts", () => {
       expect(row.status).toBe("ACTIVE");
     });
 
+    test("the database refuses changing an owner's role, with no route in the path", async () => {
+      await withTemporaryOwner(async (owner) => {
+        const raw = withTenant(clinic.tenantId, actorFor(someoneElse), (tx) =>
+          tx.membership.update({ where: { id: owner }, data: { role: "RECEPTIONIST" } }),
+        );
+        await expect(raw).rejects.toThrow(/owner role cannot be changed/i);
+      });
+    });
+
+    test("the database refuses changing your own role", async () => {
+      const raw = withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.membership.update({ where: { id: adminMembershipId }, data: { role: "RECEPTIONIST" } }),
+      );
+      await expect(raw).rejects.toThrow(/cannot change their own role/i);
+    });
+
     test("the database refuses a self-suspension with no route in the path", async () => {
       const raw = withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
         tx.membership.update({ where: { id: adminMembershipId }, data: { status: "SUSPENDED" } }),
@@ -510,23 +645,54 @@ describe("staff accounts", () => {
       await expect(raw).rejects.toThrow(/cannot suspend their own membership/i);
     });
 
-    test("the database refuses suspending the clinic's last active administrator", async () => {
-      // Acting as somebody else, so the self-suspension trigger is not what refuses this one: the
-      // admin membership is the only ACTIVE OWNER/ADMIN this fixture's tenant has.
-      const raw = withTenant(clinic.tenantId, actorFor(someoneElse), (tx) =>
-        tx.membership.update({ where: { id: adminMembershipId }, data: { status: "SUSPENDED" } }),
+    /**
+     * **Its own clinic, not this file's.**
+     *
+     * These two turn on the tenant having exactly one active administrator, and three separate
+     * rounds of this suite broke because another test left a second one standing — each time passing
+     * for the wrong reason first. A fixture that states its own precondition cannot be undermined by
+     * whatever ran before it.
+     */
+    async function inAClinicWithOneAdministrator(
+      run: (input: { tenantId: string; adminMembershipId: string; actorUserId: string }) => Promise<void>,
+    ): Promise<void> {
+      const solo = await seedClinic();
+      const adminUserId = await createTestUser();
+      created.push(adminUserId);
+      const soloAdminId = randomUUID();
+      // `seedClinic` gives the tenant a DOCTOR membership, so this is its only administrator — and
+      // its own user is somebody other than the actor below, which keeps the self rules out of it.
+      await withTenant(solo.tenantId, actorFor(solo.userId), (tx) =>
+        tx.membership.create({
+          data: { id: soloAdminId, tenantId: solo.tenantId, userId: adminUserId, role: "ADMIN", status: "ACTIVE" },
+        }),
       );
-      await expect(raw).rejects.toThrow(/no active administrator/i);
+      try {
+        await run({ tenantId: solo.tenantId, adminMembershipId: soloAdminId, actorUserId: solo.userId });
+      } finally {
+        await teardownClinic(solo);
+      }
+    }
+
+    test("the database refuses suspending the clinic's last active administrator", async () => {
+      await inAClinicWithOneAdministrator(async ({ tenantId, adminMembershipId: only, actorUserId }) => {
+        const raw = withTenant(tenantId, actorFor(actorUserId), (tx) =>
+          tx.membership.update({ where: { id: only }, data: { status: "SUSPENDED" } }),
+        );
+        await expect(raw).rejects.toThrow(/no active administrator/i);
+      });
     });
 
     test("the database refuses demoting the last administrator, which suspension's guard would miss", async () => {
-      // The same hole through a different door, and the reason the trigger watches `role` too: the
-      // users screen is gaining a role editor, and a clinic whose last admin becomes a receptionist
-      // is in exactly the state suspending them would leave it in.
-      const raw = withTenant(clinic.tenantId, actorFor(someoneElse), (tx) =>
-        tx.membership.update({ where: { id: adminMembershipId }, data: { role: "RECEPTIONIST" } }),
-      );
-      await expect(raw).rejects.toThrow(/no active administrator/i);
+      // The same hole through a different door, and the reason the trigger watches `role` too: a
+      // clinic whose last admin becomes a receptionist is in exactly the state suspending them would
+      // leave it in.
+      await inAClinicWithOneAdministrator(async ({ tenantId, adminMembershipId: only, actorUserId }) => {
+        const raw = withTenant(tenantId, actorFor(actorUserId), (tx) =>
+          tx.membership.update({ where: { id: only }, data: { role: "RECEPTIONIST" } }),
+        );
+        await expect(raw).rejects.toThrow(/no active administrator/i);
+      });
     });
 
     test("a clinic with a second administrator may still suspend one of them", async () => {

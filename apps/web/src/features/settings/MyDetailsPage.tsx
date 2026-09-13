@@ -8,6 +8,7 @@ import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadDoctors, type Doctor } from "../doctors/doctors-api.ts";
 import { ImageField } from "./ImageField.tsx";
+import { loadUserPhoto, removeMyPhoto, uploadMyPhoto } from "../staff/staff-api.ts";
 import {
   loadSignature,
   loadStamp,
@@ -136,6 +137,19 @@ export function MyDetailsPage({
       </Card>
 
       <div className="mt-4 grid gap-4">
+        {/* Your own face, set by you. The route takes the membership from the token, so this needs no
+            authority over anybody else's account — ruled 2026-09-13. */}
+        <Card title={t("staff.photo")}>
+          <ImageField
+            label={t("staff.photo")}
+            testId="my-photo"
+            present={doctor.hasPhoto}
+            load={() => loadUserPhoto(authFetch, membershipId)}
+            upload={(file) => uploadMyPhoto(authFetch, file)}
+            remove={() => removeMyPhoto(authFetch)}
+            onChanged={() => void refresh()}
+          />
+        </Card>
         <Card title={t("settings.doctor.signature")}>
           <ImageField
             label={t("settings.doctor.signature")}

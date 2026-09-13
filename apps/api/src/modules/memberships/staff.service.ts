@@ -9,6 +9,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
 import { hashPassword } from "../auth/password.ts";
 import { normalisePhone } from "../auth/phone.ts";
+import { revokeAllForUser } from "../auth/refresh-tokens.ts";
 
 export interface StaffCaller {
   tenantId: string;
@@ -22,7 +23,9 @@ export type StaffRefusalReason =
   | "LAST_ADMIN"
   | "SELF_SUSPEND"
   | "DUPLICATE_PHONE"
-  | "NOT_EDITABLE_HERE";
+  | "NOT_EDITABLE_HERE"
+  | "OWNER_ROLE_FIXED"
+  | "SELF_ROLE_CHANGE";
 
 export type StaffResult<T> =
   | { ok: true; value: T }
@@ -237,6 +240,20 @@ export async function updateStaff(
     if (taken !== null) return { ok: false, code: "DUPLICATE_PHONE", params: {} };
   }
 
+  const changesRole = input.role !== undefined && input.role !== row.role;
+
+  // **Who owns a clinic is not a users-list decision.** This is the bug that demoted the owner: the
+  // dialog offered two roles, OWNER was neither, and the save sent one of them.
+  if (changesRole && row.role === "OWNER") {
+    return { ok: false, code: "OWNER_ROLE_FIXED", params: {} };
+  }
+
+  // The founder's ruling, and the other half of self-suspension: a person who demotes themselves
+  // loses the screen that would undo it.
+  if (changesRole && row.user.id === caller.actor.userId) {
+    return { ok: false, code: "SELF_ROLE_CHANGE", params: {} };
+  }
+
   // The same rule suspension has, through the other door. The trigger refuses this too; the point
   // of checking here is that the screen gets a sentence instead of a failed write.
   const losesAdmin =
@@ -266,11 +283,16 @@ export async function updateStaff(
   const updated = await withTenant(caller.tenantId, caller.actor, async (tx) => {
     // The role goes through the tenant client, because a membership is the clinic's record. The
     // database refuses a change that would leave the clinic with no active administrator.
-    if (input.role !== undefined && input.role !== row.role) {
+    if (changesRole && input.role !== undefined) {
       await tx.membership.update({ where: { id: membershipId }, data: { role: input.role } });
     }
     return tx.membership.findFirstOrThrow({ where: { id: membershipId }, select: ROW });
   });
+
+  // **A changed role ends that person's sessions.** Their access token still carries the old role
+  // until it expires, and `MembershipFreshnessInterceptor` is what turns the next request into a
+  // 401 — but the refresh family has to go too, or the next refresh mints the old capabilities again.
+  if (changesRole) await revokeAllForUser(row.user.id, "role changed");
 
   return { ok: true, value: toMember(updated as Row) };
 }
@@ -307,6 +329,9 @@ export async function setStaffStatus(
     }
 
     await tx.membership.update({ where: { id: membershipId }, data: { status } });
+    // Suspension takes effect now, not at the next login: the refresh family goes, and the
+    // freshness interceptor turns the suspended holder's next request into a 401.
+    if (status === "SUSPENDED") await revokeAllForUser(row.user.id, "membership suspended");
     const updated = await tx.membership.findFirstOrThrow({ where: { id: membershipId }, select: ROW });
     return { ok: true as const, value: toMember(updated as Row) };
   });
