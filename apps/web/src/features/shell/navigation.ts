@@ -74,7 +74,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // reception, not a convenience. A patient calls asking 'when is my appointment next week' and the
   // day view makes that a hunt. It's deferred, not cancelled, and the badge was honest." Scoped
   // into Phase 5. The badge stays for deferred work; it comes off only for cancelled work.
-  { key: "shell.nav.appointments", capability: "appointments.read" },
+  // The badge came off when the book shipped (PR 13). It comes off for work that lands, never for
+  // work that is merely deferred — the distinction the founder reversed himself on for this item.
+  { key: "shell.nav.appointments", capability: "appointments.read", path: "/appointments" },
   // **`appointments.read`, and the capability it names has been wrong twice for the same reason.**
   //
   // "The queue is read-only for an owner" is the ruling: the owner loses the moves and keeps the

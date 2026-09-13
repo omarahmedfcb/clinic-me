@@ -5,6 +5,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
+import { AppointmentBookPage } from "../appointments/AppointmentBookPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
 import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { SupportLink } from "./SupportLink.tsx";
@@ -249,7 +250,9 @@ export function AppShell() {
         )}
 
         <main className="flex-1 p-6">
-          {path === "/day" ? (
+          {path === "/appointments" ? (
+            <AppointmentBookPage />
+          ) : path === "/day" ? (
             <DayViewPage />
           ) : path === "/queue" ? (
             <QueuePage />
@@ -272,6 +275,8 @@ export function AppShell() {
             <StaffPage
               onOpenDoctor={(doctorId) => navigate(doctorId === null ? "/doctors" : `/doctors/${doctorId}`)}
             />
+          ) : path === "/appointments" ? (
+            <AppointmentBookPage />
           ) : path === "/payments" ? (
             <PaymentsPage
               authFetch={authFetch}

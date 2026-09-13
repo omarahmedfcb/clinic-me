@@ -447,29 +447,31 @@ choice should be made before this is built.
 
 ---
 
-## 5b. «المواعيد» — the appointment book. Scoped, not scheduled
+### PR 13 — «المواعيد», the appointment book
 
-**Recorded by the founder 2026-09-11: this stays in the plan, and he is deciding whether to build
-it.** It is not a numbered pull request above and carries no estimate, because an item nobody has
-committed to does not get a slot in an ordered list — it would push every number after it for work
-that may not happen.
+**Delivers** the section that has carried a قريبًا badge since Phase 1. **~90 min.** *Carries a
+screen.* **Decided by the founder 2026-09-11**, having held it open for a day: it was scoped here as
+"not built yet — I am deciding", and this is the decision.
 
-What it is, in his words: the appointment book — **a day and a week view per doctor, booking for a
-future date, and rescheduling by dragging or through a dialog.**
+A **month calendar**. Each day shows its booking count **per doctor**. Clicking a day opens that
+day's bookings — all doctors, or one — where a new booking can be made on that date, or an existing
+one moved to another slot **through a dialog. No drag.**
 
-The قريبًا badge on the sidebar item **stays**, and that is the rule rather than an oversight: the
-badge is honest for work that is deferred and dishonest only for work that is cancelled — his own
-distinction, ruled 2026-09-03 when he reversed his removal of this very item. *"A week or month
-calendar is a real gap for reception, not a convenience. A patient calls asking 'when is my
-appointment next week' and the day view makes that a hunt."*
+**The same slot engine and the same double-booking guard as today**, which is the point rather than
+an economy: the engine is pure, it already takes its reference instant as a parameter, and
+`no_double_booking` already arbitrates every write. The book is a second way to reach them, not a
+second implementation of them. A doctor sees their own days **read-only**. Badge off.
 
-**What already exists underneath it**, so the estimate is smaller than the description suggests when
-it is wanted: the slot engine is pure and takes its reference instant as a parameter; `/day` renders
-one day already; booking, rescheduling and the overlap override are built and guarded
-(`appointments.overrideSlotConflict` exists for exactly the drag that lands on a taken slot).
-**What does not exist:** any week-shaped view, and any drag interaction anywhere in the product —
-which is the part worth weighing, because a drag that reschedules a real appointment needs a
-confirmation step, a keyboard path, and a touch story on the iPad reception actually uses.
+**Guard: a move goes through the state machine and the exclusion constraint, never a raw update.**
+Proven from both ends — a raw `UPDATE ... SET scheduled_start` onto an occupied slot is refused by
+the database, and a move of a COMPLETED appointment is refused by the state machine with a *valid*
+token, so the refusal is the machine's rather than the token check's. The new time travels as a
+signed slot token, so no screen ever names an instant.
+
+**Why the drag was ruled out, recorded because it was considered:** a drag that reschedules a real
+appointment needs a confirmation step, a keyboard path and a touch story on the iPad reception
+actually uses. A dialog has all three by construction, and it is also the only shape that has
+somewhere to put the refusal when the slot is taken between the screen drawing and the click.
 
 ---
 

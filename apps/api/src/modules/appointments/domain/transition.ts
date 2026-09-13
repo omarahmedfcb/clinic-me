@@ -250,6 +250,11 @@ export const LIVE_STATUSES: ReadonlyArray<AppointmentStatus> = ALL_STATUSES.filt
   (status) => !TERMINAL.has(status),
 );
 
+/** The other half, for screens that count history: completed, cancelled and marked absent. */
+export const TERMINAL_STATUSES: ReadonlyArray<AppointmentStatus> = ALL_STATUSES.filter((status) =>
+  TERMINAL.has(status),
+);
+
 export const ALL_EVENTS: ReadonlyArray<AppointmentEvent> = [
   "CONFIRM",
   "ARRIVE",
