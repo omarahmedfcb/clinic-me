@@ -44,15 +44,17 @@ const BOOKING = {
 };
 
 /** The drawer's spine. Offset zero so the hour labels are the UTC ones the fixtures are written in. */
-const TIMELINE = {
-  date: "2027-03-04",
+/** Built for whichever date is asked for: a spine pinned to one day would place the hours of another
+ * day hundreds of rows away from its own midnight. */
+const timelineFor = (date: string) => ({
+  date,
   doctorId: "d1",
-  working: [{ start: "2027-03-04T08:00:00.000Z", end: "2027-03-04T12:00:00.000Z", utcOffsetMinutes: 0 }],
-  busy: [{ start: "2027-03-04T09:00:00.000Z", end: "2027-03-04T09:30:00.000Z", appointmentId: "a1", status: "BOOKED" }],
-  free: [{ start: "2027-03-04T10:00:00.000Z", end: "2027-03-04T12:00:00.000Z" }],
+  working: [{ start: `${date}T08:00:00.000Z`, end: `${date}T12:00:00.000Z`, utcOffsetMinutes: 0 }],
+  busy: [{ start: `${date}T09:00:00.000Z`, end: `${date}T09:30:00.000Z`, appointmentId: "a1", status: "BOOKED" }],
+  free: [{ start: `${date}T10:00:00.000Z`, end: `${date}T12:00:00.000Z` }],
   unavailable: [],
   fullyBooked: false,
-};
+});
 
 const SLOTS = {
   slots: [
@@ -71,7 +73,9 @@ function routes(month: unknown, bookings: unknown[], monthStatus = 200) {
     if (path.includes("/schedule/month")) return json(month, monthStatus);
     if (path.includes("/schedule/day/bookings")) return json({ bookings });
     // Checked after the bookings route: one path is a prefix of the other.
-    if (path.includes("/schedule/day")) return json(TIMELINE);
+    if (path.includes("/schedule/day")) {
+      return json(timelineFor(/date=(\d{4}-\d{2}-\d{2})/.exec(path)?.[1] ?? "2027-03-04"));
+    }
     if (path.includes("/availability")) return json(SLOTS);
     if (path.includes("/services")) return json([{ id: "s1", nameAr: "كشف", nameEn: "Consult", isActive: true }]);
     if (path.includes("/patients")) return json([{ id: "p1", fullNameAr: "مريم حسن" }]);
@@ -79,13 +83,25 @@ function routes(month: unknown, bookings: unknown[], monthStatus = 200) {
   };
 }
 
-function renderBook(month: unknown = MONTH, bookings: unknown[] = [BOOKING], me: CurrentUser = ME) {
+/**
+ * The reader's clock is **the 1st**, so the fixture day (the 4th) is still ahead of them.
+ *
+ * It used to be the 15th, which made every booking and move test sit on a day that has passed — and
+ * since 2026-09-13 those controls are gone there, correctly. The clock is a parameter rather than a
+ * new fixture date because one instant decides it and seventeen date literals do not.
+ */
+function renderBook(
+  month: unknown = MONTH,
+  bookings: unknown[] = [BOOKING],
+  me: CurrentUser = ME,
+  now: Date = new Date("2027-03-01T09:00:00Z"),
+) {
   const fetchMock = vi.fn(routes(month, bookings));
   vi.stubGlobal("fetch", fetchMock);
   render(
     <LocaleProvider>
       <SessionProvider initialToken="token" initialMe={me} onSignedOut={() => {}}>
-        <AppointmentBookPage today={new Date("2027-03-15T09:00:00Z")} />
+        <AppointmentBookPage today={now} />
       </SessionProvider>
     </LocaleProvider>,
   );
@@ -183,6 +199,40 @@ describe("the appointment book", () => {
     expect(screen.queryByTestId("move-a9")).toBeNull();
   });
 
+  /**
+   * **A day that has passed offers nothing to book or move** — ruled 2026-09-13.
+   *
+   * Whole days in the clinic's time: today keeps its controls until it ends. The API refuses a past
+   * slot exactly, with `PAST_SLOT`; this is the coarser screen rule, and the two are deliberately
+   * not the same granularity.
+   */
+  test("a past day shows no booking and no move, and says why", async () => {
+    // The same fixture day, read from the 15th instead of the 1st: the 4th is now behind us.
+    renderBook(MONTH, [BOOKING], ME, new Date("2027-03-15T09:00:00Z"));
+    await screen.findByTestId("month-grid");
+    fireEvent.click(screen.getByTestId("day-2027-03-04"));
+    await screen.findByTestId("day-timeline");
+
+    expect(screen.queryByTestId("new-booking")).toBeNull();
+    expect(screen.queryByTestId("move-a1")).toBeNull();
+    expect(screen.queryByTestId("book-hour-10")).toBeNull();
+    // Said rather than left to be inferred from a missing button.
+    expect((await screen.findByTestId("book-past-day")).textContent?.length ?? 0).toBeGreaterThan(5);
+  });
+
+  test("the same day, still ahead of the reader, offers both", async () => {
+    // The control for the test above — one instant apart, nothing else changed.
+    renderBook();
+    await screen.findByTestId("month-grid");
+    fireEvent.click(screen.getByTestId("day-2027-03-04"));
+    await screen.findByTestId("day-timeline");
+
+    expect(screen.getByTestId("new-booking")).toBeTruthy();
+    expect(screen.getByTestId("move-a1")).toBeTruthy();
+    expect(screen.getByTestId("book-hour-10")).toBeTruthy();
+    expect(screen.queryByTestId("book-past-day")).toBeNull();
+  });
+
   test("a doctor's own days are read-only: no booking, no move", async () => {
     renderBook({ ...MONTH, readOnly: true }, [BOOKING], AS_DOCTOR);
     await screen.findByTestId("month-grid");
@@ -252,7 +302,8 @@ describe("the appointment book", () => {
     render(
       <LocaleProvider>
         <SessionProvider initialToken="token" initialMe={ME} onSignedOut={() => {}}>
-          <AppointmentBookPage today={new Date("2027-03-15T09:00:00Z")} />
+          {/* The 1st, like `renderBook`: a move needs a day that has not passed. */}
+          <AppointmentBookPage today={new Date("2027-03-01T09:00:00Z")} />
         </SessionProvider>
       </LocaleProvider>,
     );

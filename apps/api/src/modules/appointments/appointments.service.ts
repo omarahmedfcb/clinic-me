@@ -1,6 +1,6 @@
 import type { AppointmentSource, AppointmentStatus, MembershipRole } from "../../generated/prisma/client.ts";
 import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
-import { injected } from "../../prisma/injected.ts";
+import { injected } from "../../prisma/injected.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { DeadlockExhaustedError, retryOnDeadlock } from "../../prisma/deadlock-retry.ts";
@@ -99,7 +99,10 @@ export type BookingResult =
         // Every attempt was killed to break a deadlock. Deliberately NOT folded into SLOT_TAKEN:
         // the loser of a deadlock lost a coin toss, not a slot. See `prisma/deadlock-retry.ts`.
         | "CONTENDED"
-        | "NOT_FOUND";
+        | "NOT_FOUND"
+        // The slot has already happened. Separate from EXPIRED_TOKEN: that one says the *offer* went
+        // stale and a fresh one would work, this one says the time itself is gone and none would.
+        | "PAST_SLOT";
       params: RefusalParams;
     };
 
@@ -360,6 +363,13 @@ export async function bookAppointment(
   }
   const { claims } = verified;
 
+  // **Nothing is booked into the past.** The engine only ever offers future slots, so reaching here
+  // means a token outlived the time it described — or was replayed. The screen hides the controls on
+  // a past day; this is what makes that a rule rather than a convention.
+  if (claims.startMs < input.now.getTime()) {
+    return { ok: false, code: "PAST_SLOT", params: {} };
+  }
+
   try {
     // Retried only on `40P01`, and only because a deadlock abort is a guaranteed full rollback --
     // `prisma/deadlock-retry.ts` carries the argument, including why PHASE-2.md's "do not add a
@@ -512,6 +522,12 @@ export async function rescheduleAppointment(
     };
   }
   const { claims } = verified;
+
+  // A move into the past is refused for the same reason a booking is — and it matters more here,
+  // because the appointment already exists and a move backwards would rewrite when it happened.
+  if (claims.startMs < now.getTime()) {
+    return { ok: false, code: "PAST_SLOT", params: {} };
+  }
 
   try {
     // Same constraint, same deadlock, same reasoning as booking: a reschedule writes

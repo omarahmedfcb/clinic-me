@@ -3,7 +3,7 @@ import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { describeMonth, listDayBookings } from "../../src/modules/appointments/month-book.ts";
-import { rescheduleAppointment } from "../../src/modules/appointments/appointments.service.ts";
+import { bookAppointment, rescheduleAppointment } from "../../src/modules/appointments/appointments.service.ts";
 import { mintSlotToken } from "../../src/modules/appointments/slot-token.ts";
 import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
@@ -201,6 +201,76 @@ describe("the appointment book", () => {
         tx.appointment.findFirstOrThrow({ where: { id: completed }, select: { scheduledStart: true } }),
       );
       expect(after.scheduledStart.toISOString()).toBe("2027-03-19T09:00:00.000Z");
+    });
+
+    /**
+     * **Nothing is booked or moved into the past** — ruled 2026-09-13.
+     *
+     * The engine only ever offers future slots, so a past-slot token means one outlived the time it
+     * described, or was replayed. The screen hides the controls on a day that has gone; this is what
+     * makes it a rule. `PAST_SLOT` rather than `EXPIRED_TOKEN` because no fresh offer would help.
+     *
+     * **The window these tests sit in is narrow, and deliberately so.** The token's TTL is ten
+     * minutes, and expiry is checked first, so most past-slot tokens are expired tokens — a correct
+     * answer with a worse sentence. `PAST_SLOT` is reachable only while the offer is still live and
+     * the time it names has already gone, which is exactly the minute after a slot begins. These
+     * mint at the slot's start and act two minutes later.
+     */
+    test("a move into the past is refused, and the appointment does not move", async () => {
+      const booked = await bookAt(clinic, "2027-03-21T09:00:00Z");
+      // A real token for a real past slot, minted at a time when it was still future — which is the
+      // only way such a token can exist, and so the only thing worth testing.
+      const pastStart = new Date("2027-03-21T08:00:00Z");
+      const token = mintSlotToken(
+        {
+          tenantId: clinic.tenantId,
+          doctorId: clinic.doctorId,
+          serviceId: clinic.serviceId,
+          startMs: pastStart.getTime(),
+          endMs: pastStart.getTime() + 30 * 60_000,
+        },
+        new Date("2027-03-21T08:00:00Z"),
+      );
+
+      const result = await rescheduleAppointment(
+        reception(),
+        booked,
+        token,
+        // Now is after the slot it names.
+        new Date("2027-03-21T08:02:00Z"),
+      );
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("PAST_SLOT");
+
+      const after = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        tx.appointment.findFirstOrThrow({ where: { id: booked }, select: { scheduledStart: true } }),
+      );
+      expect(after.scheduledStart.toISOString()).toBe("2027-03-21T09:00:00.000Z");
+    });
+
+    test("a booking into the past is refused the same way", async () => {
+      const pastStart = new Date("2027-03-22T08:00:00Z");
+      const token = mintSlotToken(
+        {
+          tenantId: clinic.tenantId,
+          doctorId: clinic.doctorId,
+          serviceId: clinic.serviceId,
+          startMs: pastStart.getTime(),
+          endMs: pastStart.getTime() + 30 * 60_000,
+        },
+        new Date("2027-03-22T08:00:00Z"),
+      );
+
+      const result = await bookAppointment(reception(), {
+        slotToken: token,
+        patientId: clinic.patientId,
+        source: "RECEPTION",
+        now: new Date("2027-03-22T08:02:00Z"),
+      });
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("PAST_SLOT");
     });
 
     test("a legal move still needs a slot this clinic offered", async () => {
