@@ -101,6 +101,7 @@ export function DayDrawer({
   doctors,
   doctorId,
   readOnly,
+  now,
   onClose,
   onNew,
   onMove,
@@ -112,6 +113,8 @@ export function DayDrawer({
   /** The filter in force: one doctor, or `""` for the whole clinic. */
   doctorId: string;
   readOnly: boolean;
+  /** The reference instant, passed in rather than read: it decides whether this day is behind us. */
+  now: Date;
   onClose: () => void;
   /** Book: from a free hour, with the doctor who has room and the instant it starts, or plain. */
   onNew: (prefer?: { doctorId: string; fromIso: string }) => void;
@@ -146,6 +149,16 @@ export function DayDrawer({
   }, [authFetch, date, doctorId, doctors.length]);
 
   const midnightMs = midnightFor(date, days ?? [], bookings);
+  /**
+   * **A day that is wholly behind us offers nothing to book or move.**
+   *
+   * Whole days, in the clinic's own time: midnight of the *next* day has to have passed, so today
+   * keeps its controls until it ends. The API refuses a past slot exactly (`PAST_SLOT`) — this is
+   * the coarser screen rule the founder asked for, not a restatement of it.
+   */
+  const past = midnightMs + 24 * HOUR_MS <= now.getTime();
+  /** Booking and moving are offered when the day is still ahead and the reader may act at all. */
+  const mayAct = !readOnly && !past;
   const rows = days === null ? [] : hourRows(midnightMs, days, bookings);
   const nameOf = new Map(doctors.map((doctor) => [doctor.id, doctor.name]));
 
@@ -167,16 +180,24 @@ export function DayDrawer({
       title={date}
       onOpenChange={(open) => (open ? undefined : onClose())}
       footer={
-        readOnly ? undefined : (
+        mayAct ? (
           <Button size="sm" data-testid="new-booking" onClick={() => onNew()}>
             {t("book.newBooking")}
           </Button>
-        )
+        ) : undefined
       }
     >
       {readOnly && (
         <p className="mb-3 text-xs text-ink-muted" data-testid="book-read-only">
           {t("book.readOnly")}
+        </p>
+      )}
+
+      {/* Said, not left to be inferred from absent buttons: a reader who came to move something
+          should learn why they cannot rather than hunt for the control. */}
+      {past && !readOnly && (
+        <p className="mb-3 text-xs text-ink-muted" data-testid="book-past-day">
+          {t("book.pastDay")}
         </p>
       )}
 
@@ -192,7 +213,7 @@ export function DayDrawer({
         <ol className="grid gap-1" data-testid="day-timeline">
           {rows.map((row) => {
             const fromMs = midnightMs + row.hour * HOUR_MS;
-            const bookable = !readOnly && row.freeDoctorIds.length > 0;
+            const bookable = mayAct && row.freeDoctorIds.length > 0;
             return (
               <li key={row.hour} className="flex items-stretch gap-2" data-testid={`hour-${row.hour}`}>
                 <span className="numeric w-12 shrink-0 pt-2 text-xs text-ink-muted">
@@ -240,7 +261,7 @@ export function DayDrawer({
                             <StatusBadge status={booking.status as AppointmentStatus} />
                             {/* No drag (the ruling): a move is a dialog. And the screen asks the
                                 state machine whether a move is legal rather than deciding itself. */}
-                            {!readOnly && canReschedule(booking.status as AppointmentStatus) && (
+                            {mayAct && canReschedule(booking.status as AppointmentStatus) && (
                               <Button
                                 size="sm"
                                 variant="ghost"

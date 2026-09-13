@@ -143,6 +143,7 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
           doctors={book?.doctors ?? []}
           doctorId={doctorId}
           readOnly={readOnly}
+          now={today}
           onClose={() => {
             // The dialog opening is reported here as a close. The day stays open behind it.
             if (dialog === null) setSelected(null);

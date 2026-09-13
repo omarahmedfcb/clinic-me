@@ -11,6 +11,7 @@ import {
   Post,
   Query,
   Req,
+  UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
 import { actorContext } from "../../common/actor-context.ts";
@@ -195,6 +196,10 @@ export class AppointmentsController {
         // 404, never 403: a cross-tenant id must not be confirmed to exist (CLAUDE.md). The
         // resource -- patient or service -- is in `params` rather than in two codes.
         throw new NotFoundException(refused);
+      case "PAST_SLOT":
+        // 422, not 400: the request is well formed and was offered once. What is wrong is the world
+        // -- that time has passed -- so "correct your input" would be the wrong sentence.
+        throw new UnprocessableEntityException(refused);
       default:
         // INVALID_TOKEN and EXPIRED_TOKEN. Both are 400: the request is not something this server
         // ever offered, and repeating it unchanged will not help.

@@ -1,6 +1,6 @@
 import type { AppointmentSource, AppointmentStatus, MembershipRole } from "../../generated/prisma/client.ts";
 import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
-import { injected } from "../../prisma/injected.ts";
+import { injected } from "../../prisma/injected.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { DeadlockExhaustedError, retryOnDeadlock } from "../../prisma/deadlock-retry.ts";
@@ -17,7 +17,7 @@ import type { DayPlanInput, Slot } from "./domain/types.ts";
 import { addDays, loadContext, loadDayInput, loadWeekInput } from "./appointments.fetch.ts";
 import { recordNotification } from "../notifications/notifications.service.ts";
 import { lapseOpenRequests } from "../transfers/transfers.service.ts";
-import { mintSlotToken, verifySlotToken } from "./slot-token.ts";
+import { mintSlotToken, verifySlotToken, type SlotTokenResult } from "./slot-token.ts";
 import { lockDoctorDay } from "./slot-day-lock.ts";
 
 /**
@@ -99,7 +99,10 @@ export type BookingResult =
         // Every attempt was killed to break a deadlock. Deliberately NOT folded into SLOT_TAKEN:
         // the loser of a deadlock lost a coin toss, not a slot. See `prisma/deadlock-retry.ts`.
         | "CONTENDED"
-        | "NOT_FOUND";
+        | "NOT_FOUND"
+        // The slot has already happened. Separate from EXPIRED_TOKEN: that one says the *offer* went
+        // stale and a fresh one would work, this one says the time itself is gone and none would.
+        | "PAST_SLOT";
       params: RefusalParams;
     };
 
@@ -339,6 +342,17 @@ export interface BookingInput {
 }
 
 /**
+ * Whether the slot a token names has already begun — asked of a valid token or an expired one.
+ *
+ * A forged or malformed token has no claims worth reading, so it is never past: those are answered
+ * as `INVALID_TOKEN`, which is the true thing to say about them.
+ */
+function isPastSlot(verified: SlotTokenResult, now: Date): boolean {
+  if (verified.ok) return verified.claims.startMs < now.getTime();
+  return verified.failure === "EXPIRED" && verified.claims.startMs < now.getTime();
+}
+
+/**
  * `create_appointment()`.
  *
  * The slot's identity comes **entirely from the token**. Nothing in `BookingInput` names a time,
@@ -350,6 +364,15 @@ export async function bookAppointment(
   input: BookingInput,
 ): Promise<BookingResult> {
   const verified = verifySlotToken(input.slotToken, caller.tenantId, input.now);
+
+  // **The past is reported before the expiry.** Ruled 2026-09-13: when a slot's time has gone,
+  // `PAST_SLOT` is the true sentence and `EXPIRED_TOKEN` is a lesser one — it invites the caller to
+  // ask for a fresh offer, and no offer would help. An expired token still carries its claims (the
+  // signature was checked first), so the time is knowable either way.
+  if (isPastSlot(verified, input.now)) {
+    return { ok: false, code: "PAST_SLOT", params: {} };
+  }
+
   if (!verified.ok) {
     const expired = verified.failure === "EXPIRED";
     return {
@@ -503,6 +526,13 @@ export async function rescheduleAppointment(
   now: Date,
 ): Promise<BookingResult | { ok: false; code: "NOT_FOUND" | "ILLEGAL_TRANSITION"; params: RefusalParams }> {
   const verified = verifySlotToken(slotToken, caller.tenantId, now);
+
+  // Before the expiry, as booking does — and it matters more here, because the appointment already
+  // exists and a move backwards would rewrite when it happened.
+  if (isPastSlot(verified, now)) {
+    return { ok: false, code: "PAST_SLOT", params: {} };
+  }
+
   if (!verified.ok) {
     const expired = verified.failure === "EXPIRED";
     return {

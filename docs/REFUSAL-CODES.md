@@ -35,6 +35,7 @@ re-ordered for another language's grammar, and Arabic re-orders a great deal.
 | `CONTENDED` | — | Three attempts all deadlocked. **Not** `SLOT_TAKEN`: nothing established that the slot is gone (D25) | 409 |
 | `INVALID_TOKEN` | — | That slot was never offered by this clinic | 400 |
 | `EXPIRED_TOKEN` | — | The slot list has expired; ask again | 400 |
+| `PAST_SLOT` | — | That time has already passed. **Not** `EXPIRED_TOKEN`: no fresh offer would help | 422 |
 | `OUTSIDE_HORIZON` | `limit`, `until` | Beyond the clinic's booking horizon | 400 |
 | `RANGE_TOO_LONG` | `limit` | Availability asked for more days than the engine will answer | 400 |
 
