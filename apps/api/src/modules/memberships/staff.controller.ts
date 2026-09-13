@@ -7,12 +7,13 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
-import { IsIn, IsNotEmpty, IsString, MaxLength } from "class-validator";
+import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -24,6 +25,7 @@ import {
   listStaff,
   resetStaffPassword,
   setStaffStatus,
+  updateStaff,
   STAFF_ROLES,
   type StaffRefusalReason,
   type StaffResult,
@@ -35,6 +37,13 @@ export class CreateStaffDto {
   @IsString() @IsNotEmpty() @MaxLength(40) phone!: string;
   /** Doctors are not created here — the Doctors tab owns that record. */
   @IsIn(STAFF_ROLES) role!: (typeof STAFF_ROLES)[number];
+}
+
+/** Any subset: the dialog sends what was changed. Every field is re-validated as if it were new. */
+export class UpdateStaffDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(120) fullName?: string;
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(40) phone?: string;
+  @IsOptional() @IsIn(STAFF_ROLES) role?: (typeof STAFF_ROLES)[number];
 }
 
 export class SetStatusDto {
@@ -69,7 +78,11 @@ export class StaffController {
       case "NOT_FOUND":
         throw new NotFoundException(body);
       case "ALREADY_A_MEMBER":
+      case "DUPLICATE_PHONE":
         throw new ConflictException(body);
+      case "NOT_EDITABLE_HERE":
+        // Well formed, and refused on content: that record belongs to the Doctors tab.
+        throw new UnprocessableEntityException(body);
       case "LAST_ADMIN":
       case "SELF_SUSPEND":
         // Well formed and refusable on content: the clinic would be left with nobody to administer
@@ -93,6 +106,27 @@ export class StaffController {
       await createStaff(
         this.caller(request),
         { fullName: body.fullName, phone: body.phone, role: body.role },
+        this.country(),
+      ),
+    );
+  }
+
+  @Patch(":membershipId")
+  @RequirePermission("users.manage")
+  async update(
+    @Req() request: AuthenticatedRequest,
+    @Param("membershipId", ParseUUIDPipe) membershipId: string,
+    @Body() body: UpdateStaffDto,
+  ) {
+    return this.unwrap(
+      await updateStaff(
+        this.caller(request),
+        membershipId,
+        {
+          ...(body.fullName === undefined ? {} : { fullName: body.fullName }),
+          ...(body.phone === undefined ? {} : { phone: body.phone }),
+          ...(body.role === undefined ? {} : { role: body.role }),
+        },
         this.country(),
       ),
     );

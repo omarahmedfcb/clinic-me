@@ -20,7 +20,9 @@ export type StaffRefusalReason =
   | "ALREADY_A_MEMBER"
   | "INVALID_PHONE"
   | "LAST_ADMIN"
-  | "SELF_SUSPEND";
+  | "SELF_SUSPEND"
+  | "DUPLICATE_PHONE"
+  | "NOT_EDITABLE_HERE";
 
 export type StaffResult<T> =
   | { ok: true; value: T }
@@ -179,6 +181,87 @@ export async function createStaff(
       temporaryPassword: existing === null ? temporaryPassword : "",
     },
   };
+}
+
+/**
+ * Edits a staff account: the name, the phone number, the role. Any subset.
+ *
+ * **A doctor is not editable here.** Their record is a `Doctor` row the Doctors tab owns, and a
+ * second place to edit one is a second place for its rules to be forgotten — the screen links
+ * across instead, which is what `editableHere` on the list is for.
+ *
+ * **The phone is the login, and it is the person's, not the clinic's.** `users` is not tenant-scoped,
+ * so changing it here changes how that human signs in to every clinic they work at. That is correct —
+ * it is one person with one number — and it is why a number already belonging to somebody else is
+ * refused rather than merged: two people cannot share a login.
+ */
+export async function updateStaff(
+  caller: StaffCaller,
+  membershipId: string,
+  input: { fullName?: string; phone?: string; role?: StaffRole },
+  country: "EG" | "SA" | "AE",
+): Promise<StaffResult<StaffMember>> {
+  // Re-validated as E.164 against the clinic's country, exactly as creating an account is: a number
+  // that was typed once correctly can be retyped wrongly.
+  const phoneE164 = input.phone === undefined ? undefined : normalisePhone(input.phone, country);
+  if (phoneE164 === null) return { ok: false, code: "INVALID_PHONE", params: {} };
+
+  const row = await withTenant(caller.tenantId, caller.actor, (tx) =>
+    tx.membership.findFirst({ where: { id: membershipId }, select: ROW }),
+  );
+  if (row === null) {
+    return { ok: false, code: "NOT_FOUND", params: { resource: "membership" } };
+  }
+  if (row.doctor !== null) {
+    return { ok: false, code: "NOT_EDITABLE_HERE", params: { name: row.user.fullName } };
+  }
+
+  // Platform-wide: `users.phone_e164` is unique across every clinic, so the clash may be with
+  // somebody this caller cannot see. The sentence says the number is taken and nothing about whom.
+  if (phoneE164 !== undefined && phoneE164 !== row.user.phoneE164) {
+    const taken = await prisma.user.findFirst({
+      where: { phoneE164, id: { not: row.user.id } },
+      select: { id: true },
+    });
+    if (taken !== null) return { ok: false, code: "DUPLICATE_PHONE", params: {} };
+  }
+
+  // The same rule suspension has, through the other door. The trigger refuses this too; the point
+  // of checking here is that the screen gets a sentence instead of a failed write.
+  const losesAdmin =
+    input.role !== undefined &&
+    (row.role === "OWNER" || row.role === "ADMIN") &&
+    input.role !== "ADMIN" &&
+    row.status === "ACTIVE";
+  if (losesAdmin) {
+    const others = await withTenant(caller.tenantId, caller.actor, (tx) =>
+      tx.membership.count({
+        where: { id: { not: membershipId }, status: "ACTIVE", role: { in: ["ADMIN", "OWNER"] } },
+      }),
+    );
+    if (others === 0) return { ok: false, code: "LAST_ADMIN", params: {} };
+  }
+
+  if (input.fullName !== undefined || phoneE164 !== undefined) {
+    await prisma.user.update({
+      where: { id: row.user.id },
+      data: {
+        ...(input.fullName === undefined ? {} : { fullName: input.fullName }),
+        ...(phoneE164 === undefined ? {} : { phoneE164 }),
+      },
+    });
+  }
+
+  const updated = await withTenant(caller.tenantId, caller.actor, async (tx) => {
+    // The role goes through the tenant client, because a membership is the clinic's record. The
+    // database refuses a change that would leave the clinic with no active administrator.
+    if (input.role !== undefined && input.role !== row.role) {
+      await tx.membership.update({ where: { id: membershipId }, data: { role: input.role } });
+    }
+    return tx.membership.findFirstOrThrow({ where: { id: membershipId }, select: ROW });
+  });
+
+  return { ok: true, value: toMember(updated as Row) };
 }
 
 /**

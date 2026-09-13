@@ -82,6 +82,7 @@ export function AppShell() {
   // The desk is charge-scoped: it is reached from a row on the payments screen or from the
   // appointment panel once the visit has completed, never browsed to.
   const deskChargeId = /^\/charges\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
+  const openDoctorId = /^\/doctors\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
 
@@ -260,6 +261,9 @@ export function AppShell() {
             <ServicesPage />
           ) : path === "/doctors" ? (
             <DoctorsPage />
+          ) : openDoctorId !== null ? (
+            // The users list links here for a doctor row: the Doctors tab with that drawer open.
+            <DoctorsPage openDoctorId={openDoctorId} />
           ) : path === "/me" ? (
             <MyDetailsPage authFetch={authFetch} membershipId={me.membershipId} />
           ) : path === "/settings" ? (
@@ -267,7 +271,9 @@ export function AppShell() {
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
           ) : path === "/users" ? (
-            <StaffPage onOpenDoctors={() => navigate("/doctors")} />
+            <StaffPage
+              onOpenDoctor={(doctorId) => navigate(doctorId === null ? "/doctors" : `/doctors/${doctorId}`)}
+            />
           ) : path === "/payments" ? (
             <PaymentsPage
               authFetch={authFetch}

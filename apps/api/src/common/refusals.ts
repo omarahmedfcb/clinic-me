@@ -155,6 +155,10 @@ export const REFUSAL_CODES = [
   "LAST_ADMIN",
   // Different action from LAST_ADMIN: ask a colleague to do it, rather than appoint someone first.
   "SELF_SUSPEND",
+  // That number is already somebody's login. Different action from INVALID_PHONE: it parses fine.
+  "DUPLICATE_PHONE",
+  // A doctor's record belongs to the Doctors tab. The action is to go there, not to correct input.
+  "NOT_EDITABLE_HERE",
   "OVERLAPPING_TEMPLATE",
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",

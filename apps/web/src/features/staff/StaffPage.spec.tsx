@@ -54,18 +54,18 @@ function json(body: unknown, status = 200): Response {
 
 function renderPage(
   handler: (path: string, init?: RequestInit) => Promise<Response>,
-  onOpenDoctors = vi.fn(),
+  onOpenDoctor = vi.fn(),
 ) {
   const fetchMock = vi.fn(handler);
   vi.stubGlobal("fetch", fetchMock);
   render(
     <LocaleProvider>
       <SessionProvider initialToken="token" initialMe={ME} onSignedOut={() => {}}>
-        <StaffPage onOpenDoctors={onOpenDoctors} />
+        <StaffPage onOpenDoctor={onOpenDoctor} />
       </SessionProvider>
     </LocaleProvider>,
   );
-  return { fetchMock, onOpenDoctors };
+  return { fetchMock, onOpenDoctor };
 }
 
 afterEach(() => {
@@ -84,7 +84,7 @@ describe("the staff list", () => {
   });
 
   test("a doctor is listed and linked, never edited here", async () => {
-    const { onOpenDoctors } = renderPage(async () => json([RECEPTIONIST, DOCTOR]));
+    const { onOpenDoctor } = renderPage(async () => json([RECEPTIONIST, DOCTOR]));
     await screen.findByTestId("staff-page");
 
     // No suspend and no reset on a doctor's row: that record belongs to the Doctors tab, and a
@@ -92,8 +92,52 @@ describe("the staff list", () => {
     expect(screen.queryByTestId("reset-m3")).toBeNull();
     expect(screen.queryByTestId("status-m3")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("doctors-link-m3"));
-    expect(onOpenDoctors).toHaveBeenCalled();
+    // The row still carries "تعديل" — it goes to the Doctors tab, carrying *that doctor*, so the
+    // drawer opens on them rather than on a list the reader has to search again.
+    fireEvent.click(screen.getByTestId("edit-m3"));
+    expect(onOpenDoctor).toHaveBeenCalledWith(DOCTOR.doctorId);
+  });
+
+  test("editing sends only what changed, as a PATCH", async () => {
+    const { fetchMock } = renderPage(async (_path, init) => {
+      if (init?.method === "PATCH") return json({ ...RECEPTIONIST, fullName: "منى سعيد علي" });
+      return json([RECEPTIONIST, DOCTOR]);
+    });
+    await screen.findByTestId("staff-page");
+
+    fireEvent.click(screen.getByTestId("edit-m2"));
+    const name = await screen.findByTestId("edit-staff-name");
+    // The dialog opens on what is stored, so an edit is a correction rather than a re-entry.
+    expect((name as HTMLInputElement).value).toBe("منى سعيد");
+
+    fireEvent.change(name, { target: { value: "منى سعيد علي" } });
+    fireEvent.click(screen.getByTestId("edit-staff-save"));
+
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+      expect(patch).toBeDefined();
+      expect(String((patch as [string, RequestInit])[0])).toContain("/api/staff/m2");
+      // The untouched phone and role are absent: only the field that changed is sent.
+      expect(JSON.parse((patch as [string, RequestInit])[1].body as string)).toEqual({
+        fullName: "منى سعيد علي",
+      });
+    });
+  });
+
+  test("a duplicate phone is refused as a sentence, never as a code", async () => {
+    renderPage(async (_path, init) => {
+      if (init?.method === "PATCH") return json({ code: "DUPLICATE_PHONE", params: {} }, 409);
+      return json([RECEPTIONIST, DOCTOR]);
+    });
+    await screen.findByTestId("staff-page");
+
+    fireEvent.click(screen.getByTestId("edit-m2"));
+    fireEvent.change(await screen.findByTestId("edit-staff-phone"), { target: { value: "+201222222222" } });
+    fireEvent.click(screen.getByTestId("edit-staff-save"));
+
+    const alert = await screen.findByTestId("staff-failure");
+    expect(alert.textContent).not.toContain("DUPLICATE_PHONE");
+    expect(alert.textContent?.length ?? 0).toBeGreaterThan(5);
   });
 
   test("suspending says suspend, never delete", async () => {

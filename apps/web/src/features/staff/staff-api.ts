@@ -59,6 +59,26 @@ export async function createStaff(
   return { ok: true, ...body };
 }
 
+/**
+ * Edits a user: whichever of the three fields changed.
+ *
+ * Only the changed fields are sent, so an unchanged phone is never re-submitted — the server treats
+ * a person's own number as theirs, but sending less also means fewer things to be refused over.
+ */
+export async function updateStaff(
+  authFetch: AuthFetch,
+  membershipId: string,
+  input: { fullName?: string; phone?: string; role?: StaffRole },
+): Promise<{ ok: true; member: StaffMember } | Refused> {
+  const response = await authFetch(`/api/staff/${membershipId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) return refusal(response);
+  return { ok: true, member: (await response.json()) as StaffMember };
+}
+
 export async function setStaffStatus(
   authFetch: AuthFetch,
   membershipId: string,

@@ -292,6 +292,80 @@ describe("staff accounts", () => {
     expect(row.mustChangePassword).toBe(true);
   });
 
+  /** Editing an account — finding 1 of the founder's review of #100. */
+  describe("editing a user's name, phone and role", () => {
+    test("the three fields are saved, and the list shows them", async () => {
+      const account = await createReceptionist();
+      const phone = nextPhone();
+
+      const response = await call(adminToken, "PATCH", `/staff/${account.membershipId}`, {
+        fullName: "منى سيد فهمي",
+        phone,
+        role: "ADMIN",
+      });
+      expect(response.status).toBe(200);
+      expect((await response.json()) as unknown).toMatchObject({
+        fullName: "منى سيد فهمي",
+        phoneE164: phone,
+        role: "ADMIN",
+      });
+
+      const rows = (await (await call(adminToken, "GET", "/staff")).json()) as { membershipId: string; fullName: string }[];
+      expect(rows.find((row) => row.membershipId === account.membershipId)?.fullName).toBe("منى سيد فهمي");
+
+      // Put the role back. The tests below turn on this tenant having exactly one active
+      // administrator, and a promotion left standing here makes them pass for the wrong reason.
+      const restored = await call(adminToken, "PATCH", `/staff/${account.membershipId}`, { role: "RECEPTIONIST" });
+      expect(restored.status).toBe(200);
+    });
+
+    test("a changed phone is re-validated as E.164, not taken on trust", async () => {
+      const account = await createReceptionist();
+      const response = await call(adminToken, "PATCH", `/staff/${account.membershipId}`, { phone: "not a number" });
+      expect(response.status).toBe(400);
+      expect((await response.json()) as { code: string }).toMatchObject({ code: "INVALID_PHONE" });
+    });
+
+    test("a phone that is already somebody's login is refused with a sentence, not merged", async () => {
+      const mine = await createReceptionist();
+      const theirs = await createReceptionist();
+
+      const response = await call(adminToken, "PATCH", `/staff/${mine.membershipId}`, { phone: theirs.phone });
+      expect(response.status).toBe(409);
+      // A sentence, not a silent merge: two people cannot share a login.
+      expect((await response.json()) as { code: string }).toMatchObject({ code: "DUPLICATE_PHONE" });
+
+      const unchanged = (await (await call(adminToken, "GET", "/staff")).json()) as {
+        membershipId: string;
+        phoneE164: string;
+      }[];
+      expect(unchanged.find((row) => row.membershipId === mine.membershipId)?.phoneE164).toBe(mine.phone);
+    });
+
+    test("re-saving a user's own unchanged phone is not a duplicate of themselves", async () => {
+      const account = await createReceptionist();
+      const response = await call(adminToken, "PATCH", `/staff/${account.membershipId}`, {
+        phone: account.phone,
+        fullName: "شيماء طارق بدوي",
+      });
+      expect(response.status).toBe(200);
+    });
+
+    test("a doctor is not editable here: the screen is told to go to the Doctors tab", async () => {
+      const response = await call(adminToken, "PATCH", `/staff/${clinic.membershipId}`, { fullName: "x" });
+      expect(response.status).toBe(422);
+      expect((await response.json()) as { code: string }).toMatchObject({ code: "NOT_EDITABLE_HERE" });
+    });
+
+    test("demoting the clinic's last administrator is refused with a sentence, not a failed write", async () => {
+      // The route half of the rule the trigger enforces — and the case that makes `LAST_ADMIN`
+      // reachable again, now that suspending yourself is caught before it.
+      const response = await call(adminToken, "PATCH", `/staff/${adminMembershipId}`, { role: "RECEPTIONIST" });
+      expect(response.status).toBe(422);
+      expect((await response.json()) as { code: string }).toMatchObject({ code: "LAST_ADMIN" });
+    });
+  });
+
   /**
    * Suspension safety, both halves — the founder's ruling of 2026-09-12.
    *

@@ -16,6 +16,7 @@ import {
   loadStaff,
   resetStaffPassword,
   setStaffStatus,
+  updateStaff,
   STAFF_ROLES,
   type StaffMember,
   type StaffRole,
@@ -27,12 +28,14 @@ interface ShownOnce {
   password: string;
 }
 
-export function StaffPage({ onOpenDoctors }: { onOpenDoctors: () => void }) {
+export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | null) => void }) {
   const { t, locale } = useLocale();
   const { authFetch } = useSession();
 
   const [staff, setStaff] = useState<StaffMember[] | null>(null);
   const [creating, setCreating] = useState(false);
+  /** The row being edited, or null. Holds the original values, so only changes are sent. */
+  const [editing, setEditing] = useState<StaffMember | null>(null);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<StaffRole>("RECEPTIONIST");
@@ -70,6 +73,38 @@ export function StaffPage({ onOpenDoctors }: { onOpenDoctors: () => void }) {
     if (result.temporaryPassword !== "") {
       setShown({ name: result.member.fullName, password: result.temporaryPassword });
     }
+    await refresh();
+  }
+
+  function openEdit(member: StaffMember): void {
+    setFailure(null);
+    setEditing(member);
+    setFullName(member.fullName);
+    setPhone(member.phoneE164);
+    // A row whose role is OWNER has no entry in the two-role list; the select opens on what it is
+    // allowed to become rather than silently showing the wrong current value.
+    setRole(member.role === "ADMIN" ? "ADMIN" : "RECEPTIONIST");
+  }
+
+  async function onSaveEdit(): Promise<void> {
+    if (editing === null) return;
+    setBusy(true);
+    setFailure(null);
+    // Only what changed. An unchanged phone is the caller's own and would be accepted anyway, but
+    // sending it gives the server one more thing it could refuse over.
+    const result = await updateStaff(authFetch, editing.membershipId, {
+      ...(fullName.trim() === editing.fullName ? {} : { fullName: fullName.trim() }),
+      ...(phone.trim() === editing.phoneE164 ? {} : { phone: phone.trim() }),
+      ...(role === editing.role ? {} : { role }),
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setFailure({ code: result.code, params: result.params });
+      return;
+    }
+    setEditing(null);
+    setFullName("");
+    setPhone("");
     await refresh();
   }
 
@@ -159,6 +194,9 @@ export function StaffPage({ onOpenDoctors }: { onOpenDoctors: () => void }) {
         // complete answer, and linked rather than duplicated so its rules live in one place.
         row.editableHere ? (
           <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" data-testid={`edit-${row.membershipId}`} onClick={() => openEdit(row)}>
+              {t("staff.edit")}
+            </Button>
             <Button size="sm" variant="secondary" data-testid={`reset-${row.membershipId}`} onClick={() => void onReset(row)}>
               {t("staff.resetPassword")}
             </Button>
@@ -168,8 +206,15 @@ export function StaffPage({ onOpenDoctors }: { onOpenDoctors: () => void }) {
           </div>
         ) : (
           <div className="flex justify-end">
-            <Button size="sm" variant="ghost" data-testid={`doctors-link-${row.membershipId}`} onClick={onOpenDoctors}>
-              {t("staff.manageInDoctors")}
+            {/* The same "تعديل" the other rows carry, going where that record actually lives: the
+                Doctors tab, with this doctor's drawer already open. */}
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid={`edit-${row.membershipId}`}
+              onClick={() => onOpenDoctor(row.doctorId)}
+            >
+              {t("staff.edit")}
             </Button>
           </div>
         ),
@@ -250,6 +295,58 @@ export function StaffPage({ onOpenDoctors }: { onOpenDoctors: () => void }) {
           {/* Doctors are made in the Doctors tab, and the form says so rather than offering a role
               it would then have to refuse. */}
           <p className="text-xs text-ink-muted">{t("staff.doctorsElsewhere")}</p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        title={t("staff.editTitle")}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditing(null)}>
+              {t("staff.cancel")}
+            </Button>
+            <Button
+              loading={busy}
+              disabled={fullName.trim() === "" || phone.trim() === ""}
+              data-testid="edit-staff-save"
+              onClick={() => void onSaveEdit()}
+            >
+              {t("staff.save")}
+            </Button>
+          </div>
+        }
+      >
+        <div className="grid gap-3">
+          <TextInput
+            label={t("staff.field.name")}
+            required
+            value={fullName}
+            data-testid="edit-staff-name"
+            onChange={(event) => setFullName(event.target.value)}
+          />
+          <TextInput
+            label={t("staff.field.phone")}
+            required
+            numeric
+            inputMode="tel"
+            value={phone}
+            data-testid="edit-staff-phone"
+            onChange={(event) => setPhone(event.target.value)}
+          />
+          <Select
+            label={t("staff.field.role")}
+            value={role}
+            options={STAFF_ROLES.map((value) => ({ value, label: roleLabel(value, t) }))}
+            data-testid="edit-staff-role"
+            onChange={(event) => setRole(event.target.value as StaffRole)}
+          />
+          {/* The phone is the login, and a person is one person: changing it here changes how they
+              sign in to every clinic they work at. */}
+          <p className="text-xs text-ink-muted">{t("staff.phoneIsLogin")}</p>
         </div>
       </Modal>
 

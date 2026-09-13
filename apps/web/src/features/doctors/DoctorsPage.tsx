@@ -44,7 +44,7 @@ import { DoctorDetailDrawer } from "./DoctorDetailDrawer.tsx";
  * Ruled explicitly: schedules already have their own editor at `/schedules`, and a second place to
  * edit them would be a second source of truth for the thing the slot engine reads.
  */
-export function DoctorsPage() {
+export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
   const { t } = useLocale();
   const { me, authFetch } = useSession();
 
@@ -60,7 +60,8 @@ export function DoctorsPage() {
    * puts the new values into the open drawer instead of leaving it showing what was there when it
    * opened — which is the bug you get for free by storing the object.
    */
-  const [openId, setOpenId] = useState<string | null>(null);
+  // Opens on the doctor the users list linked to, when it linked to one.
+  const [openId, setOpenId] = useState<string | null>(openDoctorId ?? null);
 
   /**
    * Whether to render the deactivate control at all.
