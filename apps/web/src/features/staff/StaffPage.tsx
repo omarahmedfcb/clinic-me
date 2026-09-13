@@ -2,6 +2,7 @@
 // Suspend and reactivate, never delete: a staff row is the actor on every audit line they wrote.
 
 import { useCallback, useEffect, useState } from "react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
@@ -11,16 +12,26 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { roleLabel } from "../memberships/role-label.ts";
+import { ImageField } from "../settings/ImageField.tsx";
 import {
   createStaff,
   loadStaff,
+  loadUserPhoto,
+  removeUserPhoto,
   resetStaffPassword,
   setStaffStatus,
   updateStaff,
+  uploadUserPhoto,
   STAFF_ROLES,
   type StaffMember,
   type StaffRole,
 } from "./staff-api.ts";
+import { useUserPhoto } from "./use-user-photo.ts";
+
+/** One row's avatar. A component of its own because the photo is a hook, and a cell is not. */
+function StaffAvatar({ member }: { member: StaffMember }) {
+  return <Avatar name={member.fullName} src={useUserPhoto(member.membershipId, member.hasPhoto)} size="sm" />;
+}
 
 /** A credential the admin reads aloud once. Never stored, never fetched again. */
 interface ShownOnce {
@@ -135,13 +146,16 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
       key: "name",
       header: t("staff.column.name"),
       render: (row) => (
-        <div className="flex flex-col">
-          <span className="font-medium">{row.fullName}</span>
-          {row.mustChangePassword && (
-            <span className="text-xs text-warning" data-testid={`pending-${row.membershipId}`}>
-              {t("staff.pendingPassword")}
-            </span>
-          )}
+        <div className="flex items-center gap-2">
+          <StaffAvatar member={row} />
+          <div className="flex flex-col">
+            <span className="font-medium">{row.fullName}</span>
+            {row.mustChangePassword && (
+              <span className="text-xs text-warning" data-testid={`pending-${row.membershipId}`}>
+                {t("staff.pendingPassword")}
+              </span>
+            )}
+          </div>
         </div>
       ),
     },
@@ -347,6 +361,25 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
           {/* The phone is the login, and a person is one person: changing it here changes how they
               sign in to every clinic they work at. */}
           <p className="text-xs text-ink-muted">{t("staff.phoneIsLogin")}</p>
+
+          {editing !== null && (
+            <ImageField
+              label={t("staff.photo")}
+              testId="staff-photo"
+              present={editing.hasPhoto}
+              load={() => loadUserPhoto(authFetch, editing.membershipId)}
+              upload={(file) => uploadUserPhoto(authFetch, editing.membershipId, file)}
+              remove={() => removeUserPhoto(authFetch, editing.membershipId)}
+              onChanged={() => {
+                // Re-read rather than toggle a flag: the list's avatar and the dialog's own
+                // `present` both come from what the server now holds, so they cannot disagree.
+                void loadStaff(authFetch).then((rows) => {
+                  setStaff(rows);
+                  setEditing(rows.find((row) => row.membershipId === editing.membershipId) ?? null);
+                });
+              }}
+            />
+          )}
         </div>
       </Modal>
 

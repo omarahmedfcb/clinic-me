@@ -18,6 +18,8 @@ export interface StaffMember {
   /** False for a doctor: their record belongs to the Doctors tab, and this row links across. */
   editableHere: boolean;
   doctorId: string | null;
+  /** Whether a photo is stored, so a row with none draws initials instead of asking for a 404. */
+  hasPhoto: boolean;
 }
 
 type Refused = { ok: false; code: string; params: Record<string, unknown> };
@@ -77,6 +79,33 @@ export async function updateStaff(
   });
   if (!response.ok) return refusal(response);
   return { ok: true, member: (await response.json()) as StaffMember };
+}
+
+/**
+ * The profile photo: upload, read, and stop using.
+ *
+ * Multipart, and the route sniffs the bytes — so `accept` on the input is a convenience and never
+ * the check. "Remove" clears the pointer; the stored file is not destroyed.
+ */
+export async function uploadUserPhoto(
+  authFetch: AuthFetch,
+  membershipId: string,
+  file: File,
+): Promise<boolean> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await authFetch(`/api/staff/${membershipId}/photo`, { method: "POST", body: form });
+  return response.ok;
+}
+
+export async function loadUserPhoto(authFetch: AuthFetch, membershipId: string): Promise<string | null> {
+  const response = await authFetch(`/api/staff/${membershipId}/photo`);
+  if (!response.ok) return null;
+  return URL.createObjectURL(await response.blob());
+}
+
+export async function removeUserPhoto(authFetch: AuthFetch, membershipId: string): Promise<boolean> {
+  return (await authFetch(`/api/staff/${membershipId}/photo`, { method: "DELETE" })).ok;
 }
 
 export async function setStaffStatus(

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
+import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { SupportLink } from "./SupportLink.tsx";
 import { QueuePage } from "../queue/QueuePage.tsx";
 import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
@@ -83,6 +85,7 @@ export function AppShell() {
   // appointment panel once the visit has completed, never browsed to.
   const deskChargeId = /^\/charges\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const openDoctorId = /^\/doctors\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
+  const myPhoto = useUserPhoto(me.membershipId);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
 
@@ -179,6 +182,9 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
+          {/* The signed-in person's own face, beside their name. No `hasPhoto` hint exists here —
+              the shell knows a membership and nothing else — so a 404 is an ordinary answer. */}
+          <Avatar name={me.user.fullName} src={myPhoto} />
           <div className="min-w-0">
             {/* The clinic name is what must visibly change when the clinic switches. The role
                 beneath it says who you are here, which is one role per clinic since 2026-09-09. */}

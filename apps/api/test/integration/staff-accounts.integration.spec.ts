@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { Module, ValidationPipe } from "@nestjs/common";
 import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -12,6 +15,8 @@ import { AuthController } from "../../src/modules/auth/auth.controller.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { verifyCredentials } from "../../src/modules/auth/user-lookup.ts";
 import { StaffController } from "../../src/modules/memberships/staff.controller.ts";
+import { LocalFilesystemStorageProvider } from "../../src/modules/attachments/storage/local-filesystem.provider.ts";
+import { STORAGE_PROVIDER } from "../../src/modules/attachments/storage/storage-provider.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
@@ -27,6 +32,9 @@ import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixt
  *     and every route refuses the holder until it is replaced.
  */
 
+/** Set before the module is built: profile photos are written under a directory this run owns. */
+let storageRoot = "";
+
 @Module({
   // The throttler comes with `AuthController`: its rate limits are configured next to the routes
   // they protect, so a module that mounts the controller must bring them too.
@@ -35,6 +43,12 @@ import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixt
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: PasswordChangeInterceptor },
+    // A temp directory, never the configured root: a test run must not write into whatever the
+    // developer's `ATTACHMENTS_STORAGE_ROOT` points at.
+    {
+      provide: STORAGE_PROVIDER,
+      useFactory: () => new LocalFilesystemStorageProvider(storageRoot),
+    },
   ],
 })
 class StaffTestModule {}
@@ -69,6 +83,7 @@ describe("staff accounts", () => {
     `+2010${String(Math.floor(Math.random() * 100_000_000)).padStart(8, "0")}`;
 
   beforeAll(async () => {
+    storageRoot = await mkdtemp(path.join(tmpdir(), "staff-photos-"));
     clinic = await seedClinic();
     const adminMembership = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       const id = randomUUID();
@@ -94,6 +109,7 @@ describe("staff accounts", () => {
 
   afterAll(async () => {
     await app?.close();
+    await rm(storageRoot, { recursive: true, force: true });
     await teardownClinic(clinic);
     for (const userId of created) {
       await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
@@ -290,6 +306,91 @@ describe("staff accounts", () => {
       select: { mustChangePassword: true },
     });
     expect(row.mustChangePassword).toBe(true);
+  });
+
+  /**
+   * Profile photos — finding 2 of the founder's review of #100.
+   *
+   * The same `StorageProvider` seam and the same `admitImage` guard the logo uses, so the size
+   * limit, the HEIC refusal and the "a PDF is not an image" rule are one implementation rather than
+   * two that agree today.
+   */
+  describe("profile photos", () => {
+    /** Real PNG magic bytes: admission is decided by what the bytes are, never by the filename. */
+    const PNG = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const PDF = Buffer.from("%PDF-1.7\n%\xE2\xE3\xCF\xD3\n", "latin1");
+
+    const upload = async (membershipId: string, token: string, bytes: Buffer): Promise<Response> => {
+      const form = new FormData();
+      form.append("file", new Blob([new Uint8Array(bytes)]), "photo.png");
+      return fetch(`${baseUrl}/staff/${membershipId}/photo`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: form,
+      });
+    };
+
+    test("a photo is stored, the list says so, and the bytes come back unchanged", async () => {
+      const account = await createReceptionist();
+
+      expect((await upload(account.membershipId, adminToken, PNG)).status).toBe(201);
+
+      const rows = (await (await call(adminToken, "GET", "/staff")).json()) as {
+        membershipId: string;
+        hasPhoto: boolean;
+      }[];
+      expect(rows.find((row) => row.membershipId === account.membershipId)?.hasPhoto).toBe(true);
+
+      const served = await call(adminToken, "GET", `/staff/${account.membershipId}/photo`);
+      expect(served.status).toBe(200);
+      expect(served.headers.get("content-type")).toBe("image/png");
+      // Sniffed, not echoed from the upload: a browser must not be invited to guess either.
+      expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(Buffer.from(await served.arrayBuffer()).equals(PNG)).toBe(true);
+    });
+
+    test("a person with no photo is a 404, not a broken image", async () => {
+      const account = await createReceptionist();
+      const served = await call(adminToken, "GET", `/staff/${account.membershipId}/photo`);
+      expect(served.status).toBe(404);
+    });
+
+    test("the logo's guard is this guard: a PDF is refused as an unsupported type", async () => {
+      const account = await createReceptionist();
+      const refused = await upload(account.membershipId, adminToken, PDF);
+      expect(refused.status).toBe(415);
+      expect((await refused.json()) as { code: string }).toMatchObject({ code: "UNSUPPORTED_TYPE" });
+    });
+
+    test("an empty file is refused, and says which problem it is", async () => {
+      const account = await createReceptionist();
+      const refused = await upload(account.membershipId, adminToken, Buffer.alloc(0));
+      expect(refused.status).toBe(400);
+      expect((await refused.json()) as { code: string }).toMatchObject({ code: "EMPTY_FILE" });
+    });
+
+    test("a doctor's photo goes through the same route: every user has one", async () => {
+      // The founder's words — staff *and* doctors. A doctor is not editable in the users list, but
+      // their face is not a different kind of thing.
+      expect((await upload(clinic.membershipId, adminToken, PNG)).status).toBe(201);
+      const served = await call(adminToken, "GET", `/staff/${clinic.membershipId}/photo`);
+      expect(served.status).toBe(200);
+    });
+
+    test("a membership from another clinic is not found, rather than refused", async () => {
+      // 404, never 403 (CLAUDE.md): `users` is not tenant-scoped, so the photo is reached through
+      // the membership that proves the person works here. Somebody else's does not.
+      const elsewhere = await seedClinic();
+      try {
+        const served = await call(adminToken, "GET", `/staff/${elsewhere.membershipId}/photo`);
+        expect(served.status).toBe(404);
+        expect((await upload(elsewhere.membershipId, adminToken, PNG)).status).toBe(404);
+      } finally {
+        await teardownClinic(elsewhere);
+      }
+    });
   });
 
   /** Editing an account — finding 1 of the founder's review of #100. */

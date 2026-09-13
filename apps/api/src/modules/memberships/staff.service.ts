@@ -50,6 +50,8 @@ export interface StaffMember {
   editableHere: boolean;
   /** Set for a doctor, so the screen can link across rather than duplicate the form. */
   doctorId: string | null;
+  /** Whether a photo is stored. The bytes come from the route, never a URL — see photo-key.ts. */
+  hasPhoto: boolean;
 }
 
 const ROW = {
@@ -57,7 +59,14 @@ const ROW = {
   role: true,
   status: true,
   user: {
-    select: { id: true, fullName: true, phoneE164: true, lastLoginAt: true, mustChangePassword: true },
+    select: {
+      id: true,
+      fullName: true,
+      phoneE164: true,
+      lastLoginAt: true,
+      mustChangePassword: true,
+      photoStorageKey: true,
+    },
   },
   doctor: { select: { id: true } },
 } as const;
@@ -72,6 +81,7 @@ type Row = {
     phoneE164: string;
     lastLoginAt: Date | null;
     mustChangePassword: boolean;
+    photoStorageKey: string | null;
   };
   doctor: { id: string } | null;
 };
@@ -87,6 +97,7 @@ const toMember = (row: Row): StaffMember => ({
   mustChangePassword: row.user.mustChangePassword,
   editableHere: row.doctor === null,
   doctorId: row.doctor?.id ?? null,
+  hasPhoto: row.user.photoStorageKey !== null,
 });
 
 /** Everyone with a membership here, suspended accounts included: the screen has to reactivate one. */

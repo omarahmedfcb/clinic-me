@@ -48,7 +48,9 @@ export interface DoctorPrintIdentity {
 }
 
 export type IdentityRefusal =
-  | { code: "NOT_FOUND"; params: { resource: "doctor" } }
+  // "membership" is the profile-photo case: the person whose photo it is, reached through the
+  // membership that proves they work in this clinic.
+  | { code: "NOT_FOUND"; params: { resource: "doctor" | "membership" } }
   | { code: "UNSUPPORTED_TYPE"; params: Record<string, never> }
   | { code: "EMPTY_FILE"; params: Record<string, never> }
   | { code: "HEIC_NOT_CONVERTED"; params: Record<string, never> }
@@ -278,8 +280,14 @@ export async function getDoctorPrintIdentity(
   });
 }
 
-/** What the bytes actually are decides admission — never what the uploader declared. */
-function admit(bytes: Buffer): IdentityResult<{ extension: string }> {
+/**
+ * What the bytes actually are decides admission — never what the uploader declared.
+ *
+ * Exported because profile photos use **this** guard rather than one of their own: the founder's
+ * review asked for "the same image guard as the logo", and two guards are how the size limit or the
+ * HEIC refusal ends up true of one upload path and not the other.
+ */
+export function admitImage(bytes: Buffer): IdentityResult<{ extension: string }> {
   if (bytes.length === 0) return { ok: false, refusal: { code: "EMPTY_FILE", params: {} } };
   if (bytes.length > MAX_BRANDING_BYTES) {
     return {
@@ -314,7 +322,7 @@ export async function putBrandingImage(
   target: { kind: BrandingKind; doctorId?: string },
   bytes: Buffer,
 ): Promise<IdentityResult<{ stored: true }>> {
-  const admitted = admit(bytes);
+  const admitted = admitImage(bytes);
   if (!admitted.ok) return admitted;
 
   const ownerId = target.kind === "logo" ? caller.tenantId : (target.doctorId ?? "");

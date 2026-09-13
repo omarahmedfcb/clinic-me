@@ -3,17 +3,28 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   Get,
+  Inject,
   NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Req,
+  Res,
   UnprocessableEntityException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import type { Response } from "express";
 import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from "class-validator";
+import { STORAGE_PROVIDER, type StorageProvider } from "../attachments/storage/storage-provider.ts";
+import { imageRefusal } from "../clinic-identity/clinic-identity.controller.ts";
+import { MAX_BRANDING_BYTES } from "../clinic-identity/clinic-identity.service.ts";
+import { clearUserPhoto, putUserPhoto, readUserPhoto } from "./user-photo.service.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -60,6 +71,8 @@ export class SetStatusDto {
 @Controller("staff")
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
 export class StaffController {
+  constructor(@Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider) {}
+
   private caller(request: AuthenticatedRequest) {
     return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
   }
@@ -149,5 +162,53 @@ export class StaffController {
     @Param("membershipId", ParseUUIDPipe) membershipId: string,
   ) {
     return this.unwrap(await resetStaffPassword(this.caller(request), membershipId));
+  }
+
+  /**
+   * The profile photo. Uploaded by whoever manages users; **readable by everyone in the clinic**,
+   * because it is drawn as an avatar beside a name on screens every role uses.
+   *
+   * Streamed back through this API, never served from a static path: `StorageProvider` has no
+   * `url()` by design and this controller does not invent one.
+   */
+  @Post(":membershipId/photo")
+  @RequirePermission("users.manage")
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_BRANDING_BYTES + 1, files: 1 } }))
+  async uploadPhoto(
+    @Req() request: AuthenticatedRequest,
+    @Param("membershipId", ParseUUIDPipe) membershipId: string,
+    @UploadedFile() file?: { buffer: Buffer },
+  ) {
+    if (file === undefined) throw new BadRequestException(refusal("NO_FILE_UPLOADED"));
+    const result = await putUserPhoto(this.caller(request), this.storage, membershipId, file.buffer);
+    if (result.ok) return result.value;
+    throw imageRefusal(result.refusal);
+  }
+
+  /** Clears the pointer. The stored object stays — `StorageProvider` has no `delete()` by design. */
+  @Delete(":membershipId/photo")
+  @RequirePermission("users.manage")
+  async removePhoto(
+    @Req() request: AuthenticatedRequest,
+    @Param("membershipId", ParseUUIDPipe) membershipId: string,
+  ) {
+    const result = await clearUserPhoto(this.caller(request), membershipId);
+    if (result.ok) return result.value;
+    throw imageRefusal(result.refusal);
+  }
+
+  @Get(":membershipId/photo")
+  @RequirePermission("appointments.read")
+  async photo(
+    @Req() request: AuthenticatedRequest,
+    @Param("membershipId", ParseUUIDPipe) membershipId: string,
+    @Res() response: Response,
+  ) {
+    const image = await readUserPhoto(this.caller(request), this.storage, membershipId);
+    if (image === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "attachment" }));
+    // `nosniff`: the type is the sniffed one, not the uploader's claim.
+    response.setHeader("content-type", image.mimeType);
+    response.setHeader("x-content-type-options", "nosniff");
+    response.send(image.bytes);
   }
 }

@@ -108,7 +108,7 @@ export class ClinicIdentityController {
   ) {
     const result = await saveDoctorPrintFields(this.caller(request), doctorId, body);
     if (result.ok) return result.value;
-    throw brandingRefusal(result.refusal);
+    throw imageRefusal(result.refusal);
   }
 
   /** Clears the pointer. The stored object stays — `StorageProvider` has no `delete()` by design. */
@@ -197,7 +197,7 @@ export class ClinicIdentityController {
   ) {
     const result = await removeBrandingImage(this.caller(request), target);
     if (result.ok) return result.value;
-    throw brandingRefusal(result.refusal);
+    throw imageRefusal(result.refusal);
   }
 
   private async store(
@@ -208,7 +208,7 @@ export class ClinicIdentityController {
     if (file === undefined) throw new BadRequestException(refusal("NO_FILE_UPLOADED"));
     const result = await putBrandingImage(this.caller(request), this.storage, target, file.buffer);
     if (result.ok) return result.value;
-    throw brandingRefusal(result.refusal);
+    throw imageRefusal(result.refusal);
   }
 
   private async stream(
@@ -226,7 +226,8 @@ export class ClinicIdentityController {
   }
 }
 
-function brandingRefusal(refused: IdentityRefusal) {
+/** Exported so profile photos map the same refusals to the same status codes, not near-enough ones. */
+export function imageRefusal(refused: IdentityRefusal) {
   const body = refusal(refused.code, refused.params);
   if (refused.code === "TOO_LARGE") return new PayloadTooLargeException(body);
   if (refused.code === "NOT_FOUND") return new NotFoundException(body);

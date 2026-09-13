@@ -39,6 +39,8 @@ export interface Doctor {
   roomNumber: string | null;
   /** What a printed sheet says about this doctor — Q28's fields, on the doctor's record since Q38. */
   printedName: string | null;
+  /** Whether a profile photo is stored. The avatar draws initials when it is false. */
+  hasPhoto: boolean;
   /** Q45: what the English sheet prints under the signature. */
   printedNameEn: string | null;
   syndicateNumber: string | null;

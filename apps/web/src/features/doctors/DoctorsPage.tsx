@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { loadDoctors, setDoctorActive, type Doctor } from "./doctors-api.ts";
 import { AddDoctorDialog } from "./AddDoctorDialog.tsx";
 import { DeactivateDoctorDialog } from "./DeactivateDoctorDialog.tsx";
@@ -44,6 +46,14 @@ import { DoctorDetailDrawer } from "./DoctorDetailDrawer.tsx";
  * Ruled explicitly: schedules already have their own editor at `/schedules`, and a second place to
  * edit them would be a second source of truth for the thing the slot engine reads.
  */
+/**
+ * One doctor's avatar. No `hasPhoto` hint: `GET /doctors` says nothing about photos, so the request
+ * is made and a 404 means initials — the same answer the top bar takes.
+ */
+function DoctorAvatar({ doctor }: { doctor: Doctor }) {
+  return <Avatar name={doctor.fullName} src={useUserPhoto(doctor.membershipId)} size="sm" />;
+}
+
 export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
   const { t } = useLocale();
   const { me, authFetch } = useSession();
@@ -109,11 +119,14 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
         key: "name",
         header: t("doctors.column.name"),
         render: (row) => (
-          <div className="flex flex-col">
-            <span className="font-medium">
-              {row.title} {row.fullName}
-            </span>
-            <span className="text-xs text-ink-muted">{row.specialty}</span>
+          <div className="flex items-center gap-2">
+            <DoctorAvatar doctor={row} />
+            <div className="flex flex-col">
+              <span className="font-medium">
+                {row.title} {row.fullName}
+              </span>
+              <span className="text-xs text-ink-muted">{row.specialty}</span>
+            </div>
           </div>
         ),
       },

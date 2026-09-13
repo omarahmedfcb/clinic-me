@@ -335,7 +335,9 @@ describe("auth endpoints", () => {
       });
       expect(login.status).toBe(200);
 
-      await withTenant(suspended.tenantId, actorFor(suspended.userId), async (tx) => {
+      // Acting as somebody else: a trigger refuses suspending the membership you are acting
+      // through (2026-09-12), and this test is about the login, not about that rule.
+      await withTenant(suspended.tenantId, actorFor(doctor.userId), async (tx) => {
         await tx.membership.updateMany({ where: { id: suspended.membershipId }, data: { status: "SUSPENDED" } });
       });
 

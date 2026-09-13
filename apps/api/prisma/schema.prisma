@@ -451,6 +451,9 @@ model User {
   /// is cleared, so "forced at next login" is enforced rather than asked for by a screen.
   mustChangePassword Boolean     @default(false) @map("must_change_password")
   lastLoginAt        DateTime?   @map("last_login_at") @db.Timestamptz(6)
+  /// Profile photo, on the person rather than the membership: a human has one face across the
+  /// clinics they work at, the way they have one name and one number. NULL means initials are drawn.
+  photoStorageKey    String?     @map("photo_storage_key")
   status             UserStatus
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)

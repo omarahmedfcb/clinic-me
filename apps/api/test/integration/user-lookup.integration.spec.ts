@@ -109,15 +109,23 @@ describe("user-lookup", () => {
     });
 
     test("excludes a membership that is itself not ACTIVE", async () => {
-      await withTenant(tenantId, actorFor(userId), async (tx) =>
+      // A second real actor: a trigger refuses suspending the membership you are acting through
+      // (2026-09-12), and a real user id is needed because the audit row has a foreign key to it.
+      // This test is about which memberships are listed, not about that rule.
+      const actingUserId = await createTestUser();
+      const byColleague = <T>(run: (tx: Parameters<Parameters<typeof withTenant>[2]>[0]) => Promise<T>): Promise<T> =>
+        withTenant(tenantId, actorFor(actingUserId), run);
+
+      await byColleague(async (tx) =>
         tx.membership.updateMany({ where: { userId }, data: { status: "SUSPENDED" } }),
       );
       try {
         await expect(listActiveMemberships(userId)).resolves.toHaveLength(0);
       } finally {
-        await withTenant(tenantId, actorFor(userId), async (tx) =>
+        await byColleague(async (tx) =>
           tx.membership.updateMany({ where: { userId }, data: { status: "ACTIVE" } }),
         );
+        await deleteTestUser(actingUserId);
       }
     });
 
