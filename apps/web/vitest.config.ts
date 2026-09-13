@@ -33,6 +33,9 @@ export default defineConfig({
     // form semantics are the part of the DOM most often thinned out in a lighter implementation.
     environment: "jsdom",
     globals: false,
+    // Fails any test that formats a date or time with Arabic-Indic digits. Global so a new screen
+    // cannot miss it; see the file for why the formatters are watched rather than the DOM.
+    setupFiles: ["src/test-setup.ts"],
     include: ["src/**/*.spec.tsx", "src/**/*.spec.ts"],
     // The Playwright smoke suite drives a real browser against a built bundle and is run by
     // `npm run smoke`. Without this, vitest collects its files as unit tests and they fail on the

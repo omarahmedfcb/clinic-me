@@ -8,7 +8,9 @@ import { DEFAULT_LOCALE, type Locale } from "./locale.ts";
  * that makes a language toggle look broken. `en-EG` rather than `en`, because the regional half is
  * what governs date order and grouping, and the clinic is in Egypt whichever language staff read.
  */
-const INTL_LOCALE: Record<Locale, string> = { ar: "ar-EG", en: "en-EG" };
+// `-u-nu-latn` is load-bearing: `ar-EG` alone resolves to Arabic-Indic digits, and dates and times
+// render Latin ones (ruled 2026-09-12). Carried in the locale so no screen has to pass an option.
+const INTL_LOCALE: Record<Locale, string> = { ar: "ar-EG-u-nu-latn", en: "en-EG-u-nu-latn" };
 
 /**
  * The `Intl` locale for an interface language, for the screens that build their own formatters.
@@ -16,6 +18,10 @@ const INTL_LOCALE: Record<Locale, string> = { ar: "ar-EG", en: "en-EG" };
  * Exported because the alternative is what actually happened: three screens hardcoded `ar-EG`
  * independently, and the notification panel rendered Arabic-Indic timestamps inside the English
  * interface -- the exact half-switched result the note above exists to prevent.
+ *
+ * **Every date and time formatter in the app must take its locale from here.** A bare
+ * `toLocaleDateString()` uses the browser's locale, which ignores the language toggle *and* brings
+ * Arabic-Indic digits back on an Arabic browser; `web-locale.spec.ts` fails the build on both.
  */
 export function intlLocale(locale: Locale): string {
   return INTL_LOCALE[locale];

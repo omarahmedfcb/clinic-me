@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
@@ -145,7 +146,7 @@ export function StaffPage({ onOpenDoctors }: { onOpenDoctors: () => void }) {
         <span className="numeric text-xs text-ink-muted">
           {row.lastLoginAt === null
             ? t("staff.neverSignedIn")
-            : new Date(row.lastLoginAt).toLocaleDateString(locale === "ar" ? "ar-EG" : "en-EG")}
+            : new Date(row.lastLoginAt).toLocaleDateString(intlLocale(locale))}
         </span>
       ),
     },

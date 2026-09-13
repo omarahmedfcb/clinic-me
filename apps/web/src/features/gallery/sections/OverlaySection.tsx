@@ -48,7 +48,7 @@ export function OverlaySection() {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => toast.push("info", "تم تحديث الجدول — ٣ مواعيد جديدة")}
+            onClick={() => toast.push("info", "تم تحديث الجدول — 3 مواعيد جديدة")}
           >
             معلومة
           </Button>
@@ -68,7 +68,7 @@ export function OverlaySection() {
             <Button
               onClick={() => {
                 setModalOpen(false);
-                toast.push("success", "تم حجز الموعد — الأحد ١٠:٣٠ ص");
+                toast.push("success", "تم حجز الموعد — الأحد 10:30 ص");
               }}
             >
               تأكيد الحجز
@@ -105,7 +105,7 @@ export function OverlaySection() {
           <dl className="flex flex-col gap-2 border-t border-border pt-4 text-sm">
             <div className="flex items-center justify-between gap-4">
               <dt className="text-ink-muted">مواعيد اليوم</dt>
-              <dd className="numeric font-medium">١٢</dd>
+              <dd className="numeric font-medium">12</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-ink-muted">إجمالي التحصيل</dt>
@@ -143,7 +143,7 @@ export function OverlaySection() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="إلغاء موعد مصطفى محمد عبد العزيز؟"
-        message="سيتم إلغاء الموعد المحجوز اليوم الساعة ٩:٥٠ ص. لا يمكن التراجع عن هذا الإجراء، وسيُسجَّل في سجل المراجعة."
+        message="سيتم إلغاء الموعد المحجوز اليوم الساعة 9:50 ص. لا يمكن التراجع عن هذا الإجراء، وسيُسجَّل في سجل المراجعة."
         confirmLabel="نعم، ألغِ الموعد"
         cancelLabel="تراجع"
         onConfirm={() => toast.push("info", "تم إلغاء الموعد وتسجيله في سجل المراجعة")}

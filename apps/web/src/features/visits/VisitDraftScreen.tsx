@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Textarea } from "../../design-system/fields.tsx";
 import { Button } from "../../design-system/Button.tsx";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { DRAFT_FIELDS, openDraft, type DraftField, type VisitDraft } from "./draft-api.ts";
@@ -70,7 +71,7 @@ export function VisitDraftScreen({
   currency = "EGP",
   delayMs = AUTOSAVE_DELAY_MS,
 }: Props) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [draft, setDraft] = useState<VisitDraft | null>(null);
   const [openError, setOpenError] = useState<TranslationKey | null>(null);
   const [text, setText] = useState<DraftText>({});
@@ -155,7 +156,7 @@ export function VisitDraftScreen({
     return <main className="mx-auto max-w-3xl p-6 text-sm text-ink-muted">{t("draft.opening")}</main>;
   }
 
-  const savedAt = state.kind === "saved" ? state.at.toLocaleTimeString() : "";
+  const savedAt = state.kind === "saved" ? state.at.toLocaleTimeString(intlLocale(locale)) : "";
 
   return (
     <main className="mx-auto max-w-3xl p-6">
@@ -182,7 +183,7 @@ export function VisitDraftScreen({
 
       {draft.resumed && !recovered && (
         <p className="mb-3 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-ink-muted">
-          {t("draft.resumed").replace("{at}", new Date(draft.updatedAt).toLocaleString())}
+          {t("draft.resumed").replace("{at}", new Date(draft.updatedAt).toLocaleString(intlLocale(locale)))}
         </p>
       )}
       {recovered && (

@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, Textarea } from "../../design-system/fields.tsx";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
@@ -23,7 +24,7 @@ export function ClinicalProfileSection({
   authFetch: AuthFetch;
   appointmentId: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [profile, setProfile] = useState<ClinicalProfileView | null>(null);
   const [open, setOpen] = useState(false);
   const [field, setField] = useState<ProfileField>("PAST_MEDICAL");
@@ -69,7 +70,7 @@ export function ClinicalProfileSection({
           ? t("profile.empty")
           : t("profile.lastUpdated")
               .replace("{by}", profile.lastUpdatedBy ?? "")
-              .replace("{at}", new Date(profile.lastUpdatedAt).toLocaleString())}
+              .replace("{at}", new Date(profile.lastUpdatedAt).toLocaleString(intlLocale(locale)))}
       </p>
 
       {open && (
@@ -90,7 +91,7 @@ export function ClinicalProfileSection({
                 </p>
                 <p className="whitespace-pre-wrap text-sm text-ink">{entry.content}</p>
                 <p className="mt-1 text-xs text-ink-subtle">
-                  {entry.authorName} — {new Date(entry.createdAt).toLocaleString()}
+                  {entry.authorName} — {new Date(entry.createdAt).toLocaleString(intlLocale(locale))}
                 </p>
               </li>
             ))}
