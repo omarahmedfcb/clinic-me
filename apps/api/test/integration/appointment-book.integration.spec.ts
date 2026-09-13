@@ -210,11 +210,17 @@ describe("the appointment book", () => {
      * described, or was replayed. The screen hides the controls on a day that has gone; this is what
      * makes it a rule. `PAST_SLOT` rather than `EXPIRED_TOKEN` because no fresh offer would help.
      *
-     * **The window these tests sit in is narrow, and deliberately so.** The token's TTL is ten
-     * minutes, and expiry is checked first, so most past-slot tokens are expired tokens — a correct
-     * answer with a worse sentence. `PAST_SLOT` is reachable only while the offer is still live and
-     * the time it names has already gone, which is exactly the minute after a slot begins. These
-     * mint at the slot's start and act two minutes later.
+     * **`PAST_SLOT` wins over `EXPIRED_TOKEN` whenever the time has gone** — the founder's ruling of
+     * 2026-09-13, reordering the two checks.
+     *
+     * It was the other way round at first: the ten-minute TTL is checked inside the token module, so
+     * a token for a slot two hours ago came back `EXPIRED_TOKEN` — true, and the lesser sentence. It
+     * invites the caller to ask for a fresh offer, and no offer would help. The past check now runs
+     * first and reads the claims of an expired token, which are trustworthy because the signature is
+     * verified before the expiry ever is.
+     *
+     * So the tests below come in pairs: one inside the token's live window, one long past it. Both
+     * must say `PAST_SLOT`, and the second is the one the old order got wrong.
      */
     test("a move into the past is refused, and the appointment does not move", async () => {
       const booked = await bookAt(clinic, "2027-03-21T09:00:00Z");
@@ -271,6 +277,51 @@ describe("the appointment book", () => {
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.code).toBe("PAST_SLOT");
+    });
+
+    test("a long-expired token for a past slot still says PAST_SLOT, not EXPIRED_TOKEN", async () => {
+      // Two hours past the slot and well beyond the ten-minute TTL: the case the old order reported
+      // as EXPIRED_TOKEN, which told the caller to ask again for a time that cannot come back.
+      const booked = await bookAt(clinic, "2027-03-25T09:00:00Z");
+      const pastStart = new Date("2027-03-25T08:00:00Z");
+      const token = mintSlotToken(
+        {
+          tenantId: clinic.tenantId,
+          doctorId: clinic.doctorId,
+          serviceId: clinic.serviceId,
+          startMs: pastStart.getTime(),
+          endMs: pastStart.getTime() + 30 * 60_000,
+        },
+        pastStart,
+      );
+
+      const result = await rescheduleAppointment(reception(), booked, token, new Date("2027-03-25T10:00:00Z"));
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("PAST_SLOT");
+    });
+
+    test("an expired token for a slot still ahead is an expired token, not a past one", async () => {
+      // The other side of the reorder: the offer went stale but the time has not gone, so asking
+      // again is exactly the right advice and EXPIRED_TOKEN is exactly the right sentence.
+      const booked = await bookAt(clinic, "2027-03-26T09:00:00Z");
+      const futureStart = new Date("2027-03-26T15:00:00Z");
+      const token = mintSlotToken(
+        {
+          tenantId: clinic.tenantId,
+          doctorId: clinic.doctorId,
+          serviceId: clinic.serviceId,
+          startMs: futureStart.getTime(),
+          endMs: futureStart.getTime() + 30 * 60_000,
+        },
+        new Date("2027-03-26T10:00:00Z"),
+      );
+
+      // Twenty minutes later: past the TTL, hours before the slot.
+      const result = await rescheduleAppointment(reception(), booked, token, new Date("2027-03-26T10:20:00Z"));
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.code).toBe("EXPIRED_TOKEN");
     });
 
     test("a legal move still needs a slot this clinic offered", async () => {

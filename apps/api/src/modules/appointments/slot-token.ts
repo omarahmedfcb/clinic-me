@@ -47,9 +47,19 @@ export type SlotTokenFailure =
   | "EXPIRED"
   | "WRONG_TENANT";
 
+/**
+ * **An expired token carries its claims; no other failure does.**
+ *
+ * The signature is verified before expiry, so by the time a token is called expired this module has
+ * already established that this clinic minted it and that its fields are ours. The caller needs the
+ * slot time to tell "the offer went stale" from "the time itself has gone" — and since 2026-09-13
+ * the second is the sentence whenever both are true. A malformed or forged token has no claims worth
+ * reading, and a token for another tenant is not answered with its contents.
+ */
 export type SlotTokenResult =
   | { ok: true; claims: SlotClaims }
-  | { ok: false; failure: SlotTokenFailure };
+  | { ok: false; failure: "EXPIRED"; claims: SlotClaims }
+  | { ok: false; failure: Exclude<SlotTokenFailure, "EXPIRED"> };
 
 /**
  * Field order is fixed and the separator cannot appear in any field: ids are UUIDs, the numbers
@@ -164,7 +174,14 @@ export function verifySlotToken(
 
   // Signature checked before expiry and tenant, so a forged token is never told which of its
   // fabricated fields would have been wrong.
-  if (now.getTime() > claims.expiresAtMs) return { ok: false, failure: "EXPIRED" };
+  //
+  // The tenant is checked before expiry is *reported*, so claims never travel back to a caller the
+  // token was not minted for — expiry order is unchanged, only which failure carries its contents.
+  if (now.getTime() > claims.expiresAtMs) {
+    return claims.tenantId === expectedTenantId
+      ? { ok: false, failure: "EXPIRED", claims }
+      : { ok: false, failure: "WRONG_TENANT" };
+  }
   if (claims.tenantId !== expectedTenantId) return { ok: false, failure: "WRONG_TENANT" };
 
   return { ok: true, claims };

@@ -98,10 +98,34 @@ describe("slot token", () => {
       expect(verifySlotToken(token, TENANT, almost).ok).toBe(true);
     });
 
-    it("refuses a token one second after", () => {
+    /**
+     * **An expired token carries its claims, and no other failure does** — 2026-09-13.
+     *
+     * The caller needs the slot's time to tell "the offer went stale" from "the time itself has
+     * gone", and since that ruling the second is the sentence whenever both are true. The claims are
+     * trustworthy here because the signature is verified before the expiry ever is.
+     */
+    it("refuses a token one second after, and hands back what it was for", () => {
       const token = mintSlotToken(claims, NOW);
       const past = new Date(NOW.getTime() + SLOT_TOKEN_TTL_MS + 1000);
-      expect(verifySlotToken(token, TENANT, past)).toEqual({ ok: false, failure: "EXPIRED" });
+      const result = verifySlotToken(token, TENANT, past);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.failure).toBe("EXPIRED");
+      if (result.failure !== "EXPIRED") return;
+      expect(result.claims).toMatchObject({ startMs: claims.startMs, endMs: claims.endMs });
+    });
+
+    it("an expired token for another tenant hands back nothing", () => {
+      // WRONG_TENANT rather than EXPIRED: a token this clinic did not mint is not answered with its
+      // contents, even though the signature is ours.
+      const token = mintSlotToken(claims, NOW);
+      const past = new Date(NOW.getTime() + SLOT_TOKEN_TTL_MS + 1000);
+      expect(verifySlotToken(token, "00000000-0000-4000-8000-000000000000", past)).toEqual({
+        ok: false,
+        failure: "WRONG_TENANT",
+      });
     });
 
     /** `now` is a parameter here too — a clock read would make expiry untestable and unpinnable. */
