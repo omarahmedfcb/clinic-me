@@ -6,6 +6,7 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+import { creditFromPayment } from "./patient-credit.ts";
 
 export type DeskRefusalReason =
   | "NOT_FOUND"
@@ -310,6 +311,17 @@ export async function recordPayment(
     }
 
     let visitId: string | null = null;
+    /**
+     * How much of this receipt settled nothing, and so becomes credit.
+     *
+     * **A pre-payment is not unallocated money.** Q19's guard: money taken at check-in carries the
+     * appointment, and `charge-from-visit` attaches it when the visit completes — so it is spoken
+     * for, and turning it into credit would break the thing Q19 exists to protect. Ruling 5's
+     * "unallocated payment" is money with nothing to attach to at all: no charge and no appointment.
+     *
+     * A payment against a charge is credit only for the part above what was owed.
+     */
+    let excessMinor = input.chargeId === null && input.appointmentId === null ? input.amountMinor : 0;
     if (input.chargeId !== null) {
       const charge = await tx.visitCharge.findFirst({
         where: doctorId === null ? { id: input.chargeId } : { id: input.chargeId, visit: { doctorId } },
@@ -320,9 +332,11 @@ export async function recordPayment(
       }
       visitId = charge.visitId;
 
-      // **More than the patient owes is refused here, not only by the button.** A clinic that takes
-      // an overpayment has to give it back, and the balance view would report a negative amount no
-      // screen has a sentence for.
+      // **More than the patient owes is now credit, not a refusal** — ruling 5, 2026-09-13. This
+      // used to return `PAYMENT_EXCEEDS_BALANCE`, on the reasoning that a clinic taking an
+      // overpayment has to give it back and the balance view would go negative. Both halves are
+      // answered now: the excess becomes a `patient_credits` movement, and the view subtracts it, so
+      // the charge lands exactly at zero rather than below it.
       //
       // The charge row is locked first and the balance read after: two receptionists collecting the
       // same charge at once would otherwise both pass a check against the same stale figure. The
@@ -331,13 +345,7 @@ export async function recordPayment(
       const balances = await tx.$queryRaw<{ balance_minor: number }[]>`
         SELECT balance_minor FROM visit_charge_balances WHERE charge_id = ${input.chargeId}::uuid`;
       const remaining = balances[0]?.balance_minor ?? 0;
-      if (input.amountMinor > remaining) {
-        return {
-          ok: false as const,
-          code: "PAYMENT_EXCEEDS_BALANCE" as const,
-          params: { limit: remaining, actual: input.amountMinor },
-        };
-      }
+      excessMinor = Math.max(0, input.amountMinor - Math.max(0, remaining));
     }
 
     const payment = await tx.payment.create({
@@ -356,6 +364,16 @@ export async function recordPayment(
         paidAt: now,
       }),
       select: { id: true, receiptNumber: true, receiptDate: true, amountMinor: true, method: true },
+    });
+
+    // In the same transaction as the receipt it came from: a payment written and a credit that
+    // failed to follow it would be money the clinic holds and the patient cannot see.
+    await creditFromPayment(tx, {
+      patientId: input.patientId,
+      paymentId: payment.id,
+      amountMinor: excessMinor,
+      actorUserId: caller.actor.userId,
+      reason: input.chargeId === null ? "unallocated payment" : "overpayment",
     });
 
     // Read back separately: `create` with a relation in its select is not available on this model,

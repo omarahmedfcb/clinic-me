@@ -431,6 +431,7 @@ model Tenant {
   visitCharges             VisitCharge[]
   visitChargeLines         VisitChargeLine[]
   chargeableMaterials      ChargeableMaterial[]
+  patientCredits           PatientCredit[]
 
   @@map("tenants")
 }
@@ -471,6 +472,7 @@ model User {
   visitPricesAdjusted       Visit[]                       @relation("VisitPriceAdjustedBy")
   paymentsConfirmed         Payment[]                     @relation("PaymentConfirmedBy")
   paymentAdjustmentsActed   PaymentAdjustment[]
+  patientCreditsActed       PatientCredit[]
   auditLogsActed            AuditLog[]
   consentsCaptured          Consent[]
   accessGrantsReceived      AccessGrant[]                 @relation("AccessGrantGrantedTo")
@@ -752,6 +754,7 @@ model Patient {
   allergiesReviewedAt DateTime?     @map("allergies_reviewed_at") @db.Timestamptz(6)
   allergiesReviewedBy String?       @map("allergies_reviewed_by") @db.Uuid
   visitCharges        VisitCharge[]
+  patientCredits      PatientCredit[]
 
   // dateOfBirth, gender, emergencyContact made nullable per founder instruction (21 Aug 2026) — a walk-in
   // registration will not have a date of birth, and a required field here means staff invent one.
@@ -1202,6 +1205,7 @@ model Payment {
   collectedByUser User?               @relation("PaymentCollectedBy", fields: [collectedByUserId], references: [id])
   confirmedByUser User?               @relation("PaymentConfirmedBy", fields: [confirmedByUserId], references: [id])
   adjustments     PaymentAdjustment[]
+  creditsCreated  PatientCredit[]
 
   @@index([tenantId, status])
   @@index([tenantId, patientId])
@@ -1889,6 +1893,7 @@ model VisitCharge {
   discountAuthorisedBy User?             @relation("ChargeDiscountAuthorisedBy", fields: [discountAuthorisedByUserId], references: [id])
   lines                VisitChargeLine[]
   payments             Payment[]
+  creditsApplied       PatientCredit[]
 
   /// The patient's share and the balance are NOT columns: they are computed by the
   /// `visit_charge_balances` view (D7 as amended -- database-computed, not necessarily GENERATED).
@@ -1942,6 +1947,43 @@ model ChargeableMaterial {
 
   @@index([tenantId, isActive])
   @@map("chargeable_materials")
+}
+
+/// Clinic credit, ruling 5. One row per movement; the balance is a view, never a stored number.
+model PatientCredit {
+  id              String         @id @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  patientId       String         @map("patient_id") @db.Uuid
+  movement        CreditMovement
+  /// Always positive. The direction is the movement — a signed amount invites a sum that nets two
+  /// different events, and "never forfeited" has to be readable from the rows.
+  amountMinor     Int            @map("amount_minor")
+  /// Required for a refund, by CHECK: a refund nobody stated a reason for is one somebody has to
+  /// explain a year later.
+  reason          String?
+  actorUserId     String         @map("actor_user_id") @db.Uuid
+  /// Where the credit came from: an unallocated payment, or the part of one that exceeded the bill.
+  sourcePaymentId String?        @map("source_payment_id") @db.Uuid
+  /// The charge this movement settled.
+  appliedChargeId String?        @map("applied_charge_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant        Tenant       @relation(fields: [tenantId], references: [id])
+  patient       Patient      @relation(fields: [patientId], references: [id])
+  actorUser     User         @relation(fields: [actorUserId], references: [id])
+  sourcePayment Payment?     @relation(fields: [sourcePaymentId], references: [id])
+  appliedCharge VisitCharge? @relation(fields: [appliedChargeId], references: [id])
+
+  @@index([tenantId, patientId])
+  @@index([tenantId, appliedChargeId])
+  @@index([tenantId, sourcePaymentId])
+  @@map("patient_credits")
+}
+
+enum CreditMovement {
+  CREDIT
+  APPLIED
+  REFUNDED
 }
 
 enum ChargeStatus {
