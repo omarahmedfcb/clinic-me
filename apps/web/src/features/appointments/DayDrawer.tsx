@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { StatusBadge } from "../../design-system/display.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { canReschedule, type AppointmentStatus } from "../../domain/appointment-status.ts";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadDay as loadDayTimeline, type DayDescription } from "../day-view/day-view-api.ts";
 import type { DayBooking } from "./book-api.ts";
@@ -148,11 +149,12 @@ export function DayDrawer({
   const rows = days === null ? [] : hourRows(midnightMs, days, bookings);
   const nameOf = new Map(doctors.map((doctor) => [doctor.id, doctor.name]));
 
-  const clock = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG" : "en-EG", {
+  // `intlLocale` carries `-u-nu-latn`, so the explicit option is gone with it: one place decides the
+  // numbering system for the whole app (ruled 2026-09-12, landed on develop with #100).
+  const clock = new Intl.DateTimeFormat(intlLocale(locale), {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    numberingSystem: "latn",
     timeZone: "UTC",
   });
   /** Time since clinic midnight, laid back onto the UTC day and formatted there: the clinic's clock. */

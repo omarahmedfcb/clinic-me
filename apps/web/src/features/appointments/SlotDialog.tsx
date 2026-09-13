@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
+import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { SearchField } from "../../design-system/fields.tsx";
@@ -108,10 +109,9 @@ export function SlotDialog({
   }
 
   const time = (iso: string): string =>
-    new Date(iso).toLocaleTimeString(locale === "ar" ? "ar-EG" : "en-EG", {
+    new Date(iso).toLocaleTimeString(intlLocale(locale), {
       hour: "2-digit",
       minute: "2-digit",
-      numberingSystem: "latn",
     });
 
   return (
