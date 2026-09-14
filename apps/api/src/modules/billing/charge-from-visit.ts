@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { visitScope, type VisitScopeCaller } from "../clinical/visit-scope.ts";
+import { creditFromPayment } from "./patient-credit.ts";
 
 /**
  * Writes the charge for a visit that has just completed.
@@ -132,6 +133,43 @@ export async function writeChargeForVisit(
     where: { appointmentId, chargeId: null },
     data: { chargeId, visitId },
   });
+
+  /**
+   * **A pre-payment larger than the bill becomes credit, rather than a negative balance.**
+   *
+   * The hole this closes predates clinic credit: the desk's old overpayment refusal only guarded
+   * payments made *against an existing charge*, and money taken at check-in has no charge to be
+   * refused against. Somebody who pre-paid 100 for a visit that turned out to cost 60 attached all
+   * 100 here, and the charge's balance went to −40 — an amount no screen has a sentence for.
+   *
+   * Ruling 5 is what makes this answerable: the 40 is the patient's, so it is credited rather than
+   * left sitting as a negative number on the clinic's own bill.
+   *
+   * The balance is read from the view rather than recomputed, so this and the desk cannot disagree
+   * about what was owed. It is negative only when the attached payments exceeded the share.
+   */
+  const balances = await tx.$queryRaw<{ balance_minor: number }[]>`
+    SELECT balance_minor FROM visit_charge_balances WHERE charge_id = ${chargeId}::uuid`;
+  const balance = balances[0]?.balance_minor ?? 0;
+
+  if (balance < 0) {
+    // Attributed to the latest receipt attached here — the one whose money went past the bill.
+    // With a single pre-payment, which is the ordinary case, there is nothing to choose between.
+    const latest = await tx.payment.findFirst({
+      where: { chargeId, appointmentId },
+      orderBy: { receiptNumber: "desc" },
+      select: { id: true },
+    });
+    if (latest !== null) {
+      await creditFromPayment(tx, {
+        patientId,
+        paymentId: latest.id,
+        amountMinor: -balance,
+        actorUserId: caller.actor.userId,
+        reason: "pre-payment above the bill",
+      });
+    }
+  }
 
   return chargeId;
 }

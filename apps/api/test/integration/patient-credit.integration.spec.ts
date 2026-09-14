@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
+import { writeChargeForVisit } from "../../src/modules/billing/charge-from-visit.ts";
 import { recordPayment } from "../../src/modules/billing/desk.ts";
 import {
   applyCreditToCharge,
@@ -95,6 +96,65 @@ describe("clinic credit", () => {
     );
     expect(result.ok).toBe(true);
   };
+
+  /**
+   * A visit with one procedure, ready for completion to price it — the real path, unlike
+   * `chargeFor`, which writes a charge directly because those tests are about the ledger.
+   */
+  async function visitReadyToComplete(
+    hour: number,
+    priceMinor: number,
+  ): Promise<{ visitId: string; appointmentId: string }> {
+    return withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const start = new Date(`2027-04-02T${String(hour).padStart(2, "0")}:00:00Z`);
+      const appointment = await tx.appointment.create({
+        data: injected({
+          id: randomUUID(),
+          patientId: clinic.patientId,
+          doctorId: clinic.doctorId,
+          serviceId: clinic.serviceId,
+          scheduledStart: start,
+          scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+          status: "COMPLETED",
+          source: "RECEPTION",
+          createdBy: clinic.userId,
+          updatedBy: clinic.userId,
+        }),
+        select: { id: true },
+      });
+      const visit = await tx.visit.create({
+        data: injected({
+          id: randomUUID(),
+          patientId: clinic.patientId,
+          doctorId: clinic.doctorId,
+          appointmentId: appointment.id,
+          status: "COMPLETED",
+          createdBy: clinic.userId,
+        }),
+        select: { id: true },
+      });
+      await tx.visitProcedure.create({
+        data: injected({
+          id: randomUUID(),
+          visitId: visit.id,
+          serviceId: clinic.serviceId,
+          quantity: 1,
+          unitPriceMinor: priceMinor,
+          source: "RECEPTION",
+          recordedByUserId: clinic.userId,
+        }),
+      });
+      return { visitId: visit.id, appointmentId: appointment.id };
+    });
+  }
+
+  const completeVisit = async (visitId: string, appointmentId: string): Promise<string> =>
+    withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const chargeId = await writeChargeForVisit(tx, visitId, clinic.patientId, appointmentId, {
+        actor: actorFor(clinic.userId),
+      });
+      return chargeId as string;
+    });
 
   const chargeBalance = async (chargeId: string): Promise<number> =>
     withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
@@ -215,6 +275,53 @@ describe("clinic credit", () => {
     expect(ledger.value.balanceMinor).toBe(
       ledger.value.creditedMinor - ledger.value.appliedMinor - ledger.value.refundedMinor,
     );
+  });
+
+  /**
+   * **A pre-payment larger than the bill.** The hole that predated clinic credit: the desk's old
+   * overpayment refusal only guarded payments made against an existing charge, and money taken at
+   * check-in has no charge to be refused against — so it attached in full at completion and drove
+   * the balance negative.
+   */
+  describe("a pre-payment above the bill", () => {
+    test("credits the excess at completion instead of leaving a negative balance", async () => {
+      const hour = nextSlotHour++;
+      const { visitId, appointmentId } = await visitReadyToComplete(hour, 60_000);
+
+      // 100 taken at check-in, with no charge to point at — Q19's case.
+      const early = await recordPayment(
+        reception(),
+        { chargeId: null, patientId: clinic.patientId, appointmentId, amountMinor: 100_000, method: "CASH" },
+        new Date(),
+      );
+      expect(early.ok).toBe(true);
+
+      const before = await balanceOf();
+      const chargeId = await completeVisit(visitId, appointmentId);
+
+      // The bill is settled exactly, never below zero.
+      expect(await chargeBalance(chargeId)).toBe(0);
+      // And the 40 the patient overpaid is theirs, as credit, rather than a negative number on the
+      // clinic's own bill that no screen has a sentence for.
+      expect(await balanceOf()).toBe(before + 40_000);
+    });
+
+    test("a pre-payment that matches the bill credits nothing", async () => {
+      // The control: the ordinary case must not start manufacturing credit.
+      const hour = nextSlotHour++;
+      const { visitId, appointmentId } = await visitReadyToComplete(hour, 60_000);
+      await recordPayment(
+        reception(),
+        { chargeId: null, patientId: clinic.patientId, appointmentId, amountMinor: 60_000, method: "CASH" },
+        new Date(),
+      );
+
+      const before = await balanceOf();
+      const chargeId = await completeVisit(visitId, appointmentId);
+
+      expect(await chargeBalance(chargeId)).toBe(0);
+      expect(await balanceOf()).toBe(before);
+    });
   });
 
   describe("never forfeited, and never overspent — in the database", () => {
