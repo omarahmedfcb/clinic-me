@@ -17,6 +17,7 @@ import type { DayPlanInput, Slot } from "./domain/types.ts";
 import { addDays, loadContext, loadDayInput, loadWeekInput } from "./appointments.fetch.ts";
 import { recordNotification } from "../notifications/notifications.service.ts";
 import { lapseOpenRequests } from "../transfers/transfers.service.ts";
+import { creditAbandonedPrePayments } from "../billing/patient-credit.ts";
 import { mintSlotToken, verifySlotToken, type SlotTokenResult } from "./slot-token.ts";
 import { lockDoctorDay } from "./slot-day-lock.ts";
 
@@ -760,6 +761,10 @@ export async function changeAppointmentStatus(
     // transaction, and notifies. D24: the patient left and there is still a request waiting for an
     // answer -- which from the desk is indistinguishable from still-pending.
     await lapseOpenRequests(tx, caller.actor.userId, appointmentId, decision.next, options.now);
+
+    // R-A: a cancelled appointment that was pre-paid owes the patient that money, and the credit
+    // commits with the cancellation — the same reason the transfer above is closed here and not later.
+    await creditAbandonedPrePayments(tx, caller.actor.userId, appointmentId, decision.next);
 
     return { ok: true as const, status: decision.next };
   });

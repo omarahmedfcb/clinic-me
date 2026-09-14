@@ -1,17 +1,29 @@
-// Clinic credit — ruling 5. A ledger of movements; the balance is a view, never a stored number.
-// Unallocated money and overpayments become credit, credit settles later charges, refunds say why.
+// Clinic credit — ruling 5 as amended by R-A. A ledger of movements; the balance is a view.
+// Credit arises only where refusing the money is impossible; credit settles later charges.
 
 import { randomUUID } from "node:crypto";
+import type { AppointmentStatus } from "../../generated/prisma/enums.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 
+/**
+ * Why a credit the system wrote exists. A code, not a sentence: the ledger is read in Arabic, and
+ * `reason` also carries a human's own words on a refund — which never look like one of these.
+ */
+export const CREDIT_ORIGIN = {
+  prePaymentAboveBill: "PRE_PAYMENT_ABOVE_BILL",
+  appointmentCancelled: "APPOINTMENT_CANCELLED",
+  appointmentNotAttended: "APPOINTMENT_NOT_ATTENDED",
+} as const;
+
 export type CreditRefusal =
   | "NOT_FOUND"
   | "INSUFFICIENT_CREDIT"
   | "REFUND_REASON_REQUIRED"
-  | "AMOUNT_NOT_POSITIVE";
+  | "AMOUNT_NOT_POSITIVE"
+  | "PAYMENT_EXCEEDS_BALANCE";
 
 export type CreditResult<T> = { ok: true; value: T } | { ok: false; code: CreditRefusal; params: RefusalParams };
 
@@ -111,11 +123,11 @@ export async function getCreditLedger(
 }
 
 /**
- * Turns money that settled nothing into credit.
+ * Turns money the clinic could not refuse into credit.
  *
- * Called by the desk in the same transaction as the payment it came from, which is why it takes a
- * `tx`: a receipt written and a credit that failed to follow it would be money the clinic has and
- * the patient cannot see.
+ * Takes a `tx` because it always runs in the transaction of the event that made the money
+ * unallocatable: a bill that came in under the pre-payment, or an appointment that ended without
+ * one. A credit that failed to follow its event is money the clinic has and the patient cannot see.
  */
 export async function creditFromPayment(
   tx: TransactionClient,
@@ -133,6 +145,54 @@ export async function creditFromPayment(
       sourcePaymentId: input.paymentId,
     }),
   });
+}
+
+/**
+ * **A pre-paid appointment that is cancelled or abandoned becomes credit** — R-A.
+ *
+ * The money was taken against an appointment that will now never produce a bill, so there is
+ * nothing to refuse and nothing to attach it to. Hooked into the two choke points every terminal
+ * transition passes through, in their transaction: an appointment that closes and the credit it
+ * owes commit together, or neither does.
+ */
+export async function creditAbandonedPrePayments(
+  tx: TransactionClient,
+  actorUserId: string,
+  appointmentId: string,
+  status: AppointmentStatus,
+): Promise<void> {
+  if (status !== "CANCELLED" && status !== "NO_SHOW") return;
+
+  const payments = await tx.payment.findMany({
+    where: { appointmentId, chargeId: null },
+    select: { id: true, patientId: true, amountMinor: true },
+  });
+  if (payments.length === 0) return;
+
+  // Both statuses are terminal, so this cannot run twice — but "cannot" is a property of the state
+  // machine and this is money, so the rows it would duplicate are read rather than reasoned about.
+  const credited = new Set(
+    (
+      await tx.patientCredit.findMany({
+        where: { movement: "CREDIT", sourcePaymentId: { in: payments.map((payment) => payment.id) } },
+        select: { sourcePaymentId: true },
+      })
+    ).map((row) => row.sourcePaymentId),
+  );
+
+  for (const payment of payments) {
+    if (credited.has(payment.id)) continue;
+    await creditFromPayment(tx, {
+      patientId: payment.patientId,
+      paymentId: payment.id,
+      amountMinor: payment.amountMinor,
+      actorUserId,
+      reason:
+        status === "CANCELLED"
+          ? CREDIT_ORIGIN.appointmentCancelled
+          : CREDIT_ORIGIN.appointmentNotAttended,
+    });
+  }
 }
 
 /**
@@ -165,6 +225,21 @@ export async function applyCreditToCharge(
         ok: false as const,
         code: "INSUFFICIENT_CREDIT" as const,
         params: { limit: before.balanceMinor, actual: input.amountMinor },
+      };
+    }
+
+    // **Credit applied is a payment against the charge** — R-A's rule reaches it by the same route:
+    // spending more than the bill still owes would drive the balance below zero, which is the thing
+    // the refusal exists to prevent. Locked before the read, like the desk's.
+    await tx.$queryRaw`SELECT id FROM visit_charges WHERE id = ${input.chargeId}::uuid FOR UPDATE`;
+    const owed = await tx.$queryRaw<{ balance_minor: number }[]>`
+      SELECT balance_minor FROM visit_charge_balances WHERE charge_id = ${input.chargeId}::uuid`;
+    const remaining = Math.max(0, owed[0]?.balance_minor ?? 0);
+    if (input.amountMinor > remaining) {
+      return {
+        ok: false as const,
+        code: "PAYMENT_EXCEEDS_BALANCE" as const,
+        params: { limit: remaining, actual: input.amountMinor },
       };
     }
 

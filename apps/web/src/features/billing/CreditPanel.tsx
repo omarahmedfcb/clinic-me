@@ -9,7 +9,13 @@ import { MoneyInput } from "../../design-system/MoneyInput.tsx";
 import { formatMinor, intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
-import { applyCredit, loadCredit, refundCredit, type CreditLedger } from "./credit-api.ts";
+import {
+  applyCredit,
+  CREDIT_ORIGINS,
+  loadCredit,
+  refundCredit,
+  type CreditLedger,
+} from "./credit-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -19,6 +25,8 @@ export function CreditPanel({
   currency,
   /** Present on the desk: the bill credit may be spent against. Absent on the patient card. */
   chargeId,
+  /** What that bill still owes. Credit applied past it is refused, like a payment past it (R-A). */
+  chargeBalanceMinor,
   /** The patient card offers the refund; the desk is where money is taken, not given back. */
   allowRefund = false,
   onChanged,
@@ -27,6 +35,7 @@ export function CreditPanel({
   patientId: string;
   currency: string;
   chargeId?: string;
+  chargeBalanceMinor?: number;
   allowRefund?: boolean;
   onChanged?: () => void;
 }) {
@@ -63,6 +72,13 @@ export function CreditPanel({
         text.replace(`{${key}}`, typeof value === "number" ? money(value) : String(value)),
       t(`refusal.${code}` as TranslationKey),
     );
+
+  // A system-written credit stores a code, not a sentence, so the ledger reads in the interface
+  // language; a refund stores what a person typed and is shown exactly as they wrote it.
+  const why = (reason: string): string =>
+    (CREDIT_ORIGINS as readonly string[]).includes(reason)
+      ? t(`credit.origin.${reason}` as TranslationKey)
+      : reason;
 
   const when = (iso: string): string =>
     new Date(iso).toLocaleDateString(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" });
@@ -102,6 +118,8 @@ export function CreditPanel({
   }
 
   const balance = ledger.balanceMinor;
+  const overCharge =
+    applyMinor !== null && chargeBalanceMinor !== undefined && applyMinor > chargeBalanceMinor;
 
   return (
     <Card title={t("credit.title")}>
@@ -121,24 +139,31 @@ export function CreditPanel({
         )}
 
         {chargeId !== undefined && balance > 0 && (
-          <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-            <MoneyInput
-              label={t("credit.applyAmount")}
-              currency={currency}
-              valueMinor={applyMinor}
-              onChangeMinor={setApplyMinor}
-              data-testid="credit-apply-amount"
-            />
-            <Button
-              size="sm"
-              loading={busy}
-              disabled={applyMinor === null || applyMinor <= 0}
-              data-testid="credit-apply"
-              onClick={() => void act(() => applyCredit(authFetch, chargeId, applyMinor ?? 0))}
-            >
-              {t("credit.apply")}
-            </Button>
-          </div>
+          <>
+            <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+              <MoneyInput
+                label={t("credit.applyAmount")}
+                currency={currency}
+                valueMinor={applyMinor}
+                onChangeMinor={setApplyMinor}
+                data-testid="credit-apply-amount"
+              />
+              <Button
+                size="sm"
+                loading={busy}
+                disabled={applyMinor === null || applyMinor <= 0 || overCharge}
+                data-testid="credit-apply"
+                onClick={() => void act(() => applyCredit(authFetch, chargeId, applyMinor ?? 0))}
+              >
+                {t("credit.apply")}
+              </Button>
+            </div>
+            {overCharge && (
+              <p role="alert" className="mt-2 text-xs text-danger" data-testid="credit-over-charge">
+                {t("credit.overCharge").replace("{amount}", money(chargeBalanceMinor ?? 0))}
+              </p>
+            )}
+          </>
         )}
 
         {allowRefund && balance > 0 && (
@@ -194,7 +219,7 @@ export function CreditPanel({
                   {row.receiptNumber !== null && (
                     <span className="numeric ms-2 text-ink-subtle">#{row.receiptNumber}</span>
                   )}
-                  {row.reason !== null && <span className="ms-2 text-ink-muted">{row.reason}</span>}
+                  {row.reason !== null && <span className="ms-2 text-ink-muted">{why(row.reason)}</span>}
                 </span>
                 <span className="flex items-baseline gap-3">
                   <span className="numeric text-ink">{money(row.amountMinor)}</span>

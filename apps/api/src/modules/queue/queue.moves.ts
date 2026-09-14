@@ -3,6 +3,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { lapseOpenRequests } from "../transfers/transfers.service.ts";
+import { creditAbandonedPrePayments } from "../billing/patient-credit.ts";
 import { transition, type AppointmentEvent } from "../appointments/domain/transition.ts";
 import { graceReferenceInstant } from "./domain/no-show.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
@@ -158,6 +159,10 @@ async function applyEvent(
   // in this transaction, not a job: an appointment that ends and a request that closes must commit
   // together or the desk sees a request waiting on a patient who has gone home.
   await lapseOpenRequests(tx, caller.actor.userId, row.id, decision.next, context.now);
+
+  // R-A, hooked at the same choke point and for the same reason: a patient marked no-show who had
+  // pre-paid is owed that money, and the credit must commit with the status, not after it.
+  await creditAbandonedPrePayments(tx, caller.actor.userId, row.id, decision.next);
 
   return { ok: true, status: decision.next };
 }
