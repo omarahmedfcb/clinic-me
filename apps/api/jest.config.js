@@ -40,6 +40,10 @@ module.exports = {
       moduleFileExtensions: ["ts", "js", "json"],
       testMatch: ["<rootDir>/test/integration/**/*.integration.spec.ts"],
       setupFiles: ["<rootDir>/test/integration/setup-env.ts"],
+      // `setupFilesAfterEnv`, not `setupFiles`: the latter runs before Jest's test framework is
+      // installed, so `afterAll` is not defined there yet. This one closes each file's Prisma
+      // client — see the file for what leaving it to each spec cost.
+      setupFilesAfterEnv: ["<rootDir>/test/integration/disconnect-prisma.ts"],
       globalSetup: "<rootDir>/test/integration/globalSetup.ts",
     },
   ],
