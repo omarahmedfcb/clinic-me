@@ -9,7 +9,7 @@ import { withTenant } from "../../prisma/with-tenant.ts";
 import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
 import { ChangePasswordDto, LoginDto, SwitchTenantDto } from "./auth.dto.ts";
 import { hashPassword, verifyPasswordHash } from "./password.ts";
-import { normalisePhone } from "./phone.ts";
+import { loginCountry, normalisePhone } from "./phone.ts";
 import {
   MembershipNotActiveError,
   RefreshTokenExpiredError,
@@ -55,16 +55,6 @@ const COOKIE_PATH = "/api/auth";
 
 /** The same message for every authentication failure. Callers must not be able to tell them apart. */
 const INVALID_CREDENTIALS = "Invalid credentials.";
-
-/**
- * Country hint for parsing a typed phone number. From the environment, not hardcoded: CLAUDE.md
- * forbids assuming +20, and at login there is no tenant yet to read a country from -- discovering
- * which tenants a user belongs to is what logging in is for.
- */
-function loginCountry(): "EG" | "SA" | "AE" {
-  const configured = process.env["DEFAULT_PHONE_COUNTRY"];
-  return configured === "SA" || configured === "AE" ? configured : "EG";
-}
 
 function setRefreshCookie(response: Response, token: string): void {
   response.cookie(REFRESH_COOKIE, token, {

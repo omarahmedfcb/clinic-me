@@ -77,6 +77,36 @@ function assertUuidShape(value: string, label: string): void {
  * `$transaction`, from the same validated values, and there is no exported way to get one without
  * the others.
  */
+/**
+ * The platform operator's session: **an actor, and deliberately no tenant** — pilot-readiness 0a.
+ *
+ * `app.current_actor_id` is bound because the audit triggers refuse a write without one (D16), and
+ * an operator's writes to `users` are exactly the ones somebody will want to look up later.
+ * `app.current_tenant_id` is left unbound because the operator belongs to no clinic, which leaves
+ * every RLS policy's `tenant_id = NULLIF(current_setting(...), '')` false: the clinical and
+ * financial tables are not filtered for them, they are **empty**.
+ *
+ * Named here rather than open-coded at each call site so that "no tenant is bound" is a property of
+ * the helper instead of something each caller has to remember not to do.
+ */
+export async function withPlatformActor<T>(
+  actor: ActorContext,
+  fn: (tx: TransactionClient) => Promise<T>,
+): Promise<T> {
+  assertUuidShape(actor.userId, "actor.userId");
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT set_config('app.current_actor_id', ${actor.userId}, true),
+             set_config('app.current_ip', ${actor.ip}, true),
+             set_config('app.current_user_agent', ${actor.userAgent}, true)
+    `;
+    // No `tenantContext.run`: the scoping extension must stay unbound, so any attempt to touch a
+    // tenant-scoped model from here fails loudly rather than reaching for a default.
+    return fn(tx);
+  });
+}
+
 export async function withTenant<T>(
   tenantId: string,
   actor: ActorContext,

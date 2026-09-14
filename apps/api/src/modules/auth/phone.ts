@@ -68,3 +68,16 @@ export function normalisePhone(input: string, defaultCountry: "EG" | "SA" | "AE"
   const parsed = parsePhoneNumberFromString(latin, defaultCountry);
   return parsed?.isValid() ? parsed.number : null;
 }
+
+/**
+ * Country hint for parsing a typed phone number. From the environment, not hardcoded: CLAUDE.md
+ * forbids assuming +20, and at login there is no tenant yet to read a country from -- discovering
+ * which tenants a user belongs to is what logging in is for.
+ *
+ * Moved here from `auth.controller.ts` when the platform login needed the same hint (0a): two
+ * copies of "which country do we parse against" is the shape that drifts.
+ */
+export function loginCountry(): "EG" | "SA" | "AE" {
+  const configured = process.env["DEFAULT_PHONE_COUNTRY"];
+  return configured === "SA" || configured === "AE" ? configured : "EG";
+}

@@ -16,6 +16,7 @@ import { SchedulesModule } from "./modules/schedules/schedules.module.ts";
 import { ServicesModule } from "./modules/services/services.module.ts";
 import { MembershipsModule } from "./modules/memberships/memberships.module.ts";
 import { PatientsModule } from "./modules/patients/patients.module.ts";
+import { PlatformModule } from "./modules/platform/platform.module.ts";
 import { ClinicalModule } from "./modules/clinical/clinical.module.ts";
 import { QueueModule } from "./modules/queue/queue.module.ts";
 import { TransfersModule } from "./modules/transfers/transfers.module.ts";
@@ -51,6 +52,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     ClinicIdentityModule,
     NotificationsModule,
     AuditModule,
+    PlatformModule,
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },

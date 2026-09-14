@@ -4,10 +4,12 @@ import { systemActor } from "../../src/modules/audit/system-actor.ts";
 import { listActiveMemberships } from "../../src/modules/auth/user-lookup.ts";
 import {
   CLINICS,
+  PLATFORM_ADMIN,
   resolveReferenceDate,
   SEED_PASSWORD,
   SHARED_STAFF_PHONE,
 } from "./blueprint.ts";
+import { ensurePlatformAdmin } from "./platform-admin.ts";
 
 import { seedClinical } from "./seed-clinical.ts";
 import { seedStaff } from "./seed-staff.ts";
@@ -82,6 +84,14 @@ async function main(): Promise<void> {
   const referenceDate = resolveReferenceDate();
 
   console.log(`Seeding ${CLINICS.length} clinics as the system actor (${actor.userId}).\n`);
+
+  // The operator, before any clinic: they belong to none, and 0a's whole point is that the console
+  // is reachable without a membership anywhere.
+  const operator = await ensurePlatformAdmin({ ...PLATFORM_ADMIN, password: SEED_PASSWORD });
+  console.log(
+    `Platform operator ${PLATFORM_ADMIN.phoneE164} ${operator.created ? "created" : "already present"} ` +
+      "-- no membership in any clinic.",
+  );
 
   console.log(`Reference date: ${referenceDate.toISOString()}`);
 
