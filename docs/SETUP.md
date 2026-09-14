@@ -222,22 +222,36 @@ Use `migrate deploy`, not `npm run prisma:migrate`. That script is `prisma migra
 
 ## 6. ⚠ Run the tests — and the password trap
 
+From the **repository root**, one command:
+
 ```bash
-npm test              # 134 unit tests
-npm run test:integration   # 52 integration tests
+npm run verify
 ```
 
-Expected, and confirmed on a clean machine:
+It runs the API typecheck, the API unit and integration suites, **both of those again without
+`dotenv`**, then the web typecheck and the web suite. Everything passing is the green state, and
+setup is done.
 
+**The counts that used to be printed here are gone on purpose.** They said 134 unit and 52
+integration, and were wrong by roughly an order of magnitude long before anybody noticed — a number
+in a setup document is a second copy of a fact the suite reports authoritatively, and nothing keeps
+the copy honest. The same reasoning deleted the status sections from the phase documents. What
+matters is that it is green, not what it counts.
+
+**The `no-dotenv` half is the part people skip.** `apps/api/.env` makes a local machine richer than
+CI, and five CI failures in this project have had exactly that root cause. Running them separately is
+how you find out before pushing rather than after.
+
+### Install the git hooks, once
+
+```bash
+npm run hooks:install
 ```
-Test Suites: 9 passed, 9 total      ← unit
-Tests:       134 passed, 134 total
 
-Test Suites: 8 passed, 8 total      ← integration
-Tests:       52 passed, 52 total
-```
-
-**That is the green state. Setup is done.**
+Points `core.hooksPath` at `.githooks`. The pre-push hook refuses a push whose diff carries U+FFFD or
+runs of question marks inside a string — the residue of Arabic sent through a shell. It is a
+one-line config change and it is not automatic: a repository that silently installs hooks on
+`npm install` is a repository that runs code you did not ask for.
 
 ### Why the app cannot reach the dev database until you have run the tests once
 
