@@ -135,11 +135,21 @@ No `PHASE-2.md` exists yet — this section exists so these aren't lost before i
   **Two things it must have on the day it is built**, from ARCHITECTURE.md §6's Super Admin
   isolation — both are stricter than "we will be careful":
 
-  1. **A platform admin has no default read access to clinical data.** Not "should not" — does not.
-     Reaching it requires an `access_grants` row carrying a written reason and an expiry of at most
-     24 hours, an `audit_logs` entry at grant time *and on every subsequent clinical read*, and
-     notification to the clinic owner. Metadata, subscription state and aggregate usage are
-     unrestricted; patient records never are.
+  1. **A platform admin has no read access to clinical data at all.** Not "should not" — does not.
+     Metadata, subscription state and aggregate usage are unrestricted; patient records never are.
+
+     **Amended 2026-09-14, and the amendment is a closing rather than a loosening.** This paragraph
+     used to describe a door: reaching clinical data required an `access_grants` row carrying a
+     written reason and an expiry of at most 24 hours, an `audit_logs` entry at grant time *and on
+     every subsequent clinical read*, and notification to the clinic owner. **The founder ruled that
+     door SHUT, not unbuilt** — there is no grant path, and there is no impersonation.
+
+     The distinction is the point. An *unbuilt* door invites the next person to build it, and they
+     would be implementing a design this document had already blessed. A *shut* one does not.
+     `AccessGrant` stays in the schema as a table nothing writes, and this paragraph is the record of
+     why — so that finding an unused table is not read as finding an unfinished feature.
+
+     What this buys is the sentence below, sayable without qualification.
   2. **`BREAK_GLASS_ACCESS` already exists in `AuditAction` and is still emitted by nothing.** It
      was added for exactly this and remains unused, which is the correct state today and would be a
      defect the moment a support path exists without it. The same applies to D21's platform-admin
