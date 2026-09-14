@@ -259,6 +259,7 @@ describe("the manifest itself is legible", () => {
        * They are listed here rather than exempted by a pattern, so that a *third* `/platform/*`
        * route cannot become ungoverned without somebody adding a line to this list.
        */
+      "GET /platform/clinics",
       "GET /platform/me",
       "POST /auth/login",
       "POST /auth/logout",
@@ -268,6 +269,9 @@ describe("the manifest itself is legible", () => {
       "POST /auth/password",
       "POST /auth/refresh",
       "POST /auth/switch-tenant",
+      "POST /platform/clinics",
+      "POST /platform/clinics/:tenantId/admins/:userId/password",
+      "POST /platform/clinics/:tenantId/suspension",
       "POST /platform/login",
     ]);
   });

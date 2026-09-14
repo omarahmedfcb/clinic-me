@@ -363,6 +363,10 @@ model Tenant {
   locale                   LocaleCode
   currency                 String // ISO 4217, e.g. "EGP" — §18b
   status                   TenantStatus
+  /// Why a clinic is switched off, and when. Set together with SUSPENDED and cleared together with
+  /// it — a CHECK enforces both halves, because `status` alone cannot answer "why" months later.
+  suspensionReason         String?      @map("suspension_reason")
+  suspendedAt              DateTime?    @map("suspended_at") @db.Timestamptz(6)
   settings                 Json
   createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)

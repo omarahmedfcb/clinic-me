@@ -4,6 +4,7 @@ import { LoginPage } from "./features/auth/LoginPage.tsx";
 import { SessionProvider, fetchMe, type CurrentUser } from "./features/auth/session.tsx";
 import { ChangePasswordScreen } from "./features/staff/ChangePasswordScreen.tsx";
 import { GalleryPage } from "./features/gallery/GalleryPage.tsx";
+import { PlatformConsole } from "./features/platform/PlatformConsole.tsx";
 import { AppShell } from "./features/shell/AppShell.tsx";
 
 /**
@@ -70,6 +71,16 @@ export function App() {
 
   // Kept reachable for review; it is not part of the application's own navigation.
   if (window.location.pathname.startsWith("/gallery")) return <GalleryPage />;
+
+  /**
+   * **The operator's console, outside the clinic application entirely** — pilot-readiness 0b–0f.
+   *
+   * Checked before the session logic below, and never inside `AppShell`: the shell is built around a
+   * membership, and the operator holds none in any clinic. Its own login, its own token, and a
+   * sidebar it never appears in — a link to it from a clinic's navigation would be describing a
+   * person the product does not have.
+   */
+  if (window.location.pathname.startsWith("/platform")) return <PlatformConsole />;
 
   if (screen.kind === "loading") {
     return (

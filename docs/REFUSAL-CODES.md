@@ -62,8 +62,9 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 | `NO_VISIT_YET` | — | The appointment exists; no visit has been recorded against it. Different action: wait | 404 |
 | `NO_CONTACT_RECORD` | — | No household to attach a policy to. Different action: add contact details first | 422 |
 
-`resource` is one of: `appointment`, `attachment`, `charge`, `coverage`, `doctor`, `exception`,
-`insuranceCompany`, `membership`, `patient`, `policy`, `procedure`, `service`, `transfer`, `visit`.
+`resource` is one of: `appointment`, `attachment`, `charge`, `clinic`, `coverage`, `doctor`,
+`exception`, `insuranceCompany`, `membership`, `patient`, `policy`, `procedure`, `service`,
+`transfer`, `visit`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -129,6 +130,8 @@ the code.
 | `REFUND_REASON_REQUIRED` | — | A refund is given on request **with a reason**; the reason is not optional | 400 |
 | `AMOUNT_NOT_POSITIVE` | — | Zero is not a movement. Money is integer minor units | 400 |
 | `INVALID_PERIOD` | — | A report period that is neither a day nor a month. Ask for a real one | 422 |
+| `SLUG_TAKEN` | `name` | That short name is already a clinic's. Choose another | 400 |
+| `ALREADY_IN_THAT_STATE` | `status` | Suspending a suspended clinic, or reactivating a live one | 422 |
 | `DUPLICATE_PHONE` | — | That number is already somebody's login. It parses; it is taken | 409 |
 | `NOT_EDITABLE_HERE` | `name` | A doctor's record belongs to the Doctors tab, not the users list | 422 |
 | `OWNER_ROLE_FIXED` | — | The owner's role is not changed from the users list; ownership transfer needs its own screen | 422 |

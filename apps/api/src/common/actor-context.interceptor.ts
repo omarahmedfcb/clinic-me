@@ -30,13 +30,17 @@ export class ActorContextInterceptor implements NestInterceptor {
     // /auth/login, /health -- has no actor to bind, and nothing it does is tenant-scoped, so
     // there is nothing for the audit trigger to refuse. Pass it straight through rather than
     // inventing an actor for it.
-    const claims = request.authClaims;
-    if (!claims) {
+    // Two kinds of authenticated caller, and both have an actor. `authClaims` is a clinic member,
+    // populated by AuthGuard; `platformAdmin` is the operator, populated by PlatformAuthGuard — who
+    // holds no membership and therefore no claims, but whose every write is audited (0f).
+    const platform = (request as { platformAdmin?: { userId: string } }).platformAdmin;
+    const userId = request.authClaims?.sub ?? platform?.userId;
+    if (userId === undefined) {
       return next.handle();
     }
 
     const actor = {
-      userId: claims.sub,
+      userId,
       ip: request.ip ?? "unknown",
       userAgent: request.headers["user-agent"] ?? "unknown",
     };

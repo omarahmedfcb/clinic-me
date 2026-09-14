@@ -69,6 +69,9 @@ export interface RefusalParams {
 export const RESOURCE_NAMES = [
   "appointment",
   "attachment",
+  // A clinic, as the platform console names one. Distinct from "tenant", which is the schema's word
+  // for it: the operator's screen says clinic, and so should the sentence they read.
+  "clinic",
   // A visit's bill. Distinct from "visit": credit is applied to the charge, and a reader told the
   // visit was not found would look for the wrong thing.
   "charge",
@@ -199,6 +202,11 @@ export const REFUSAL_CODES = [
   // A day or a month that is neither. Different action from a malformed request: ask for a real
   // period, rather than a shape the server never offered.
   "INVALID_PERIOD",
+  // ---- the platform console, pilot-readiness 0b-0g --------------------------------------------
+  // That short name is already a clinic's. Different action from DUPLICATE_PHONE: choose another.
+  "SLUG_TAKEN",
+  // Suspending a suspended clinic, or reactivating a live one. Nothing to do rather than refused.
+  "ALREADY_IN_THAT_STATE",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
