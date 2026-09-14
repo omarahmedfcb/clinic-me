@@ -21,6 +21,7 @@ import {
   type PaymentMethod,
   type Receipt,
 } from "./billing-api.ts";
+import { CreditPanel } from "./CreditPanel.tsx";
 import { ReceiptSheet } from "./ReceiptSheet.tsx";
 import { InvoiceSheet } from "./InvoiceSheet.tsx";
 
@@ -343,8 +344,11 @@ export function DeskPage({
             />
           </div>
 
+          {/* **Said, not refused** — ruling 5. The clinic takes the money and the excess becomes the
+              patient's credit, so this is a note about what will happen rather than a red border in
+              front of a payment somebody is standing there making. */}
           {overBalance && (
-            <p role="alert" className="mt-2 text-xs text-danger" data-testid="over-balance">
+            <p className="mt-2 text-xs text-ink-muted" data-testid="over-balance">
               {t("desk.overBalance").replace("{amount}", money(charge.balanceMinor))}
             </p>
           )}
@@ -353,7 +357,7 @@ export function DeskPage({
             <Button
               size="sm"
               loading={busy}
-              disabled={amountMinor === null || amountMinor <= 0 || overBalance}
+              disabled={amountMinor === null || amountMinor <= 0}
               data-testid="record-payment"
               onClick={() => void onPay()}
             >
@@ -388,6 +392,18 @@ export function DeskPage({
             </ul>
           )}
         </Card>
+      </div>
+
+      {/* Credit at the desk: the balance, and spending it against this bill. Refunding is the
+          patient card's, because the desk is where money is taken. */}
+      <div className="mt-4">
+        <CreditPanel
+          authFetch={authFetch}
+          patientId={charge.patientId}
+          currency={currency}
+          chargeId={chargeId}
+          onChanged={() => void refresh()}
+        />
       </div>
 
       {printing !== null && (

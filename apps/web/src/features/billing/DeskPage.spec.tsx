@@ -46,6 +46,15 @@ const CHARGE = {
 };
 
 const NO_COVER = { chargeId: "c1", payerName: null, payerShareMinor: 0 };
+
+const EMPTY_CREDIT = {
+  patientId: "p1",
+  balanceMinor: 0,
+  creditedMinor: 0,
+  appliedMinor: 0,
+  refundedMinor: 0,
+  movements: [],
+};
 const COVERED = { chargeId: "c1", payerName: "مصر للتأمين", payerShareMinor: 0 };
 
 function json(body: unknown, status = 200): Response {
@@ -59,6 +68,9 @@ function renderDesk(
   const authFetch = vi.fn(async (path: string, init?: RequestInit) => {
     if (path.includes("/split")) return json(split);
     if (path.includes("/clinic-identity")) return json({ name: "عيادة", hasLogo: false });
+    // The credit panel reads this on every desk render. An empty ledger by default, so these tests
+    // stay about the bill; the credit tests below supply their own.
+    if (path.includes("/credit")) return json(EMPTY_CREDIT);
     return inner(path, init);
   });
   render(
@@ -147,13 +159,19 @@ describe("the desk", () => {
     expect(screen.getByTestId("due-hint").textContent).toContain("600");
   });
 
-  test("more than the remaining balance is refused before it is sent", async () => {
+  /**
+   * **Ruling 5 replaced the refusal this used to assert**, 2026-09-13. The clinic takes the money
+   * and the excess becomes the patient's credit, so the note says what will happen instead of
+   * standing in front of a payment somebody is at the desk making.
+   */
+  test("more than the remaining balance is allowed, and says the excess becomes credit", async () => {
     const authFetch = renderDesk(async () => json({ ...CHARGE, paidMinor: 40_000, balanceMinor: 60_000 }));
     await screen.findByTestId("record-payment");
 
     fireEvent.change(box("payment-amount"), { target: { value: "900" } });
-    expect(screen.getByTestId("over-balance")).toBeTruthy();
-    expect(screen.getByTestId("record-payment")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("over-balance").textContent?.length ?? 0).toBeGreaterThan(5);
+    // Said, not blocked.
+    expect(screen.getByTestId("record-payment")).toHaveProperty("disabled", false);
 
     // A part-payment is the ordinary case and stays allowed.
     fireEvent.change(box("payment-amount"), { target: { value: "200" } });

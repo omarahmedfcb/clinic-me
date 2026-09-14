@@ -10,6 +10,7 @@ import { formatMinor, intlLocale } from "../../i18n/format.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { CreditPanel } from "../billing/CreditPanel.tsx";
 import {
   loadAppointmentHistory,
   loadHousehold,
@@ -277,6 +278,18 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
             <AddCoverageForm authFetch={authFetch} patientId={patient.id} onAdded={() => void load()} />
           )}
         </Card>
+      )}
+
+      {/* Clinic credit — ruling 5. Shown to anyone who may read payments, because "do I have credit?"
+          is asked at the desk; the refund is offered to whoever may record money, since giving it
+          back is not a lesser act than taking it. */}
+      {me.permissions["payments.read"] !== "none" && (
+        <CreditPanel
+          authFetch={authFetch}
+          patientId={patient.id}
+          currency={me.currency}
+          allowRefund={me.permissions["payments.record"] !== "none"}
+        />
       )}
 
       <Card title={t("family.title")}>
