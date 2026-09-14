@@ -128,6 +128,7 @@ the code.
 | `INSUFFICIENT_CREDIT` | `limit`, `actual` | More credit than the patient has. `limit` is the balance | 422 |
 | `REFUND_REASON_REQUIRED` | — | A refund is given on request **with a reason**; the reason is not optional | 400 |
 | `AMOUNT_NOT_POSITIVE` | — | Zero is not a movement. Money is integer minor units | 400 |
+| `INVALID_PERIOD` | — | A report period that is neither a day nor a month. Ask for a real one | 422 |
 | `DUPLICATE_PHONE` | — | That number is already somebody's login. It parses; it is taken | 409 |
 | `NOT_EDITABLE_HERE` | `name` | A doctor's record belongs to the Doctors tab, not the users list | 422 |
 | `OWNER_ROLE_FIXED` | — | The owner's role is not changed from the users list; ownership transfer needs its own screen | 422 |

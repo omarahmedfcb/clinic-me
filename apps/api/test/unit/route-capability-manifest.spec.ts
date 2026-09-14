@@ -166,6 +166,8 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   // «المواعيد» (PR 13). The month book; the day panel and both dialogs live under it.
   "/appointments": "appointments",
   "/payments": "billing",
+  // «تقارير المدفوعات» (PR 14). Same feature directory as the payments screen it reports on.
+  "/reports": "billing",
   // «المستخدمون» (PR 10). Admin only, through `users.manage`.
   "/users": "staff",
   // «سجل التدقيق» (PR 11). Read-only; the only control on the screen is a filter.

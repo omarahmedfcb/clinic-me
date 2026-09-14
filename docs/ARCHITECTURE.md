@@ -840,7 +840,7 @@ The cut is not arbitrary. Every removed item fails one of two tests: *does a cli
 | **Attachments** | Upload photo/PDF to patient file, view inline | No imaging viewer, no OCR |
 | Prescriptions | Create, print A5/A4 | No drug database, no interaction checks |
 | Payments | Record, discount, partial, remaining balance | No refunds screen — adjustments via admin |
-| Numbers | Phase 3 ships the five the queue can answer: booked today, checked in, still waiting, completed, current longest wait. Today's revenue and outstanding balance join them in Phase 4, with payments (`PHASE-3.md` Q10) | **No reports screen** |
+| Numbers | Phase 3 ships the five the queue can answer: booked today, checked in, still waiting, completed, current longest wait. Today's revenue and outstanding balance join them in Phase 4, with payments (`PHASE-3.md` Q10) | A narrow payments report was reinstated by the founder 2026-09-13 (Phase 5 PR 14): day or month, by method, per doctor, outstanding, adjustments and above-ceiling discounts. Read-only, over data that already exists — no cohort analysis, no exports, no charts |
 | Audit | Full server-side logging, and a read-only viewer — admin and owner, filterable by person, day and record type (Phase 5 PR 11, put back into scope by the founder 2026-09-09) | Field **names** only, never values: `audit_logs` mirrors every audited row, and the roles holding `auditLog.read` hold `visits.readContent: NONE` |
 
 ### Cut from the pilot — and why
