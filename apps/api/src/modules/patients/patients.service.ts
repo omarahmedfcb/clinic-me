@@ -135,6 +135,14 @@ export interface AppointmentHistoryEntry {
 /** Visit metadata only. Deliberately no clinical fields — see the note on this module. */
 export interface VisitHistoryEntry {
   id: string;
+  /**
+   * The appointment this visit belongs to, so a doctor can open its content.
+   *
+   * Every clinical read resolves ownership through the appointment (Q18), so a list that carries
+   * only visit ids is a list nothing can be opened from — the defect Q18 was written about. Null
+   * only for a visit whose appointment has gone, which the schema does not currently allow.
+   */
+  appointmentId: string | null;
   visitDate: Date;
   doctorId: string;
   doctorName: string | null;
@@ -593,6 +601,7 @@ export async function listVisitHistory(ctx: CallerContext, patientId: string): P
   return withTenant(ctx.tenantId, ctx.actor, async (tx) =>
     tx.$queryRaw<VisitHistoryEntry[]>`
       SELECT v.id,
+             v.appointment_id    AS "appointmentId",
              v.created_at        AS "visitDate",
              v.doctor_id         AS "doctorId",
              u.full_name         AS "doctorName",

@@ -22,9 +22,9 @@ import {
  *
  * ## Why a refusal is rendered rather than thrown
  *
- * A doctor whose patient has moved on gets 409, and that is the rule working — **including for a
- * visit they wrote themselves**, since authorship alone does not keep a record open. Showing a
- * broken screen would report a correct refusal as a fault and send the doctor looking for one. So
+ * A doctor opening a visit belonging to a patient they have never treated gets 409, and that is the
+ * rule working — R-B, 2026-09-14, opened this to a doctor's own past patients and to nobody else's.
+ * Showing a broken screen would report a correct refusal as a fault and send them looking for one. So
  * it renders as a sentence, the same treatment `detail.history.locked` already gives the presence
  * rule on the history list.
  *
