@@ -80,8 +80,13 @@ export async function reachVisitForOrders(
   // Patient-first, because the appointment in the path may be finished and its status then answers
   // the wrong question — plus Q6's 24-hour window for the doctor who finished it (D35), which is
   // what lets a prescription be printed in the minute after the visit ends.
+  //
+  // Which flag depends on the intent: `needDraft` means an order is about to be written, and R-B's
+  // read door must not reach a write. Reading a past prescription of one's own patient is exactly
+  // what that door is for.
+  const allowed = needDraft ? access.mayWriteClinical : access.mayReadFullHistory;
   if (
-    !access.mayReadFullHistory &&
+    !allowed &&
     !withinAmendmentGrace(access.callerDoctorId, visit, now) &&
     !(await isPresentWithDoctor(tx, access.patientId, access.callerDoctorId))
   ) {

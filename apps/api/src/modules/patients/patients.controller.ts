@@ -3,6 +3,7 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -25,9 +26,11 @@ import {
   HouseholdQueryDto,
   LinkPatientDto,
   ListPatientsDto,
+  MyPatientsDto,
   SearchPatientsDto,
   UpdatePatientDto,
 } from "./patients.dto.ts";
+import { listMyPatients } from "./my-patients.ts";
 import {
   createPatient,
   getPatient,
@@ -151,6 +154,30 @@ export class PatientsController {
   @RequirePermission("patients.browse")
   async recent(@Req() request: AuthenticatedRequest, @Query() query: ListPatientsDto) {
     return listRecentPatients(this.caller(request), query.limit, query.offset);
+  }
+
+  /**
+   * «مرضاي» — R-B, 2026-09-14. The patients this doctor has treated, and search within them.
+   *
+   * `patients.read`, not `patients.browse`: browse is the clinic's whole book and is NONE for a
+   * doctor by the founder's 2026-09-03 ruling, which this does not disturb. This answers "show me
+   * the patients I have seen", which is the narrower question `patients.read` already covers — and
+   * the narrowing is done by the caller's own doctor row, never by anything in the request.
+   *
+   * Declared before `@Get(":id")` for the reason `/recent` and `/household` are.
+   */
+  @Get("mine")
+  @RequirePermission("patients.read")
+  async mine(@Req() request: AuthenticatedRequest, @Query() query: MyPatientsDto) {
+    const result = await listMyPatients(this.caller(request), request.authClaims.membershipId, {
+      search: query.q,
+      limit: query.limit,
+      offset: query.offset,
+    });
+    // Not a doctor at all: there is no such list, rather than an empty one. 403 because the caller
+    // is the reason — the same shape `COLLECTION_NOT_ALLOWED` uses for a fact about the person.
+    if (!result.ok) throw new ForbiddenException(refusal("NOT_A_DOCTOR", {}));
+    return result.value;
   }
 
   @Get(":id")

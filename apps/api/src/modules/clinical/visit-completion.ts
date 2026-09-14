@@ -81,7 +81,7 @@ export async function completeVisit(
       if (access.callerDoctorId === null) {
         return { ok: false as const, refusal: { code: "NOT_A_DOCTOR" as const, params: {} } };
       }
-      if (!access.mayReadFullHistory) {
+      if (!access.mayWriteClinical) {
         return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
       }
 
@@ -282,15 +282,16 @@ async function bookFollowUp(
  *
  * Asked patient-first, which is the distinction `isPresentWithDoctor` was extracted for: the
  * appointment in the URL is a finished one, so its status answers the wrong question. The rule is
- * still Q18's — current care or an active grant, never authorship — and this adds no door.
+ * still Q18's — current care or an active grant, never authorship — and R-B's read door adds none:
+ * correcting a record is a write, and a past patient of one's own opens reading only.
  */
 async function mayCorrectRecord(
   tx: TransactionClient,
-  access: { callerDoctorId: string | null; patientId: string; mayReadFullHistory: boolean },
+  access: { callerDoctorId: string | null; patientId: string; mayWriteClinical: boolean },
   visit: { doctorId: string; completedAt: Date | null },
   now: Date,
 ): Promise<boolean> {
-  if (access.mayReadFullHistory) return true;
+  if (access.mayWriteClinical) return true;
   if (access.callerDoctorId === null) return false;
   // Q6's 24-hour window, and only for the doctor who completed it (D35).
   if (withinAmendmentGrace(access.callerDoctorId, visit, now)) return true;

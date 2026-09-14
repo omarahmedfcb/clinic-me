@@ -107,9 +107,10 @@ async function claimDraft(
     return { ok: false, refusal: { code: "NOT_A_DOCTOR", params: {} } };
   }
   // Patient-first: the appointment in the path may be finished, and its status then answers the
-  // wrong question. The rule is still Q18's — current care or an active grant, never authorship.
+  // wrong question. The rule is still Q18's — current care or an active grant, never authorship,
+  // and not R-B's read door either: claiming a draft is a write.
   if (
-    !access.mayReadFullHistory &&
+    !access.mayWriteClinical &&
     !(await isPresentWithDoctor(tx, access.patientId, access.callerDoctorId))
   ) {
     return { ok: false, refusal: { code: "NOT_PRESENT", params: {} } };

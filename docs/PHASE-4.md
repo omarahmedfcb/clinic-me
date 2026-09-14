@@ -647,6 +647,23 @@ cannot merge unclassified — it will be registered *doctor-only* and owe a pair
 includes attachments and building it twice — once without them, once with — would mean two reviews
 of one screen.
 
+**Amended 2026-09-14 — R-B, and it reverses the read half above.** The founder's words: *"a doctor
+may READ the full record of any patient who has a completed visit with them, from a new «مرضاي» tab
+(their patients only, search within). Writing still requires presence or an accepted transfer. Other
+doctors' patients: unchanged — transfer or presence only."*
+
+This is not the authorship exception he rejected on 2026-09-05, and the difference is the whole of
+it. That one keyed on having written a note, which is a fact about a document; this keys on a
+**completed visit**, which is a fact about having treated the person — and it opens **reading only**,
+so nothing accumulates that can change a record. `AccessContext` therefore carries two flags rather
+than one: `mayReadFullHistory`, which the third door widens, and `mayWriteClinical`, which stays
+exactly where this section left it.
+
+**Guard: a doctor cannot list or read a patient they never treated.** Both halves are asserted —
+a colleague's patient is absent from `GET /patients/mine` and refused by `GET /appointments/:id/visit`
+— and a **booking is not treatment**, because reception creates bookings and a relationship anyone
+at the desk can manufacture is the reason Level 2 was never gated on one.
+
 ### Q17. How many drafts can one doctor have open? — **RULED by the founder: as many as they have unfinished visits. The store is per draft, never a single slot.**
 
 His words: *"a doctor with two half-written visits open is the ordinary case in a clinic, not an edge

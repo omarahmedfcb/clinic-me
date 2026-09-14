@@ -80,6 +80,8 @@ describe("GET /appointments/:id/visit", () => {
   /** A different patient, seen once and gone — no current appointment with anyone. */
   let movedOnPatientId = "";
   let movedOnAppointmentId = "";
+  let strangerPatientId = "";
+  let strangerAppointmentId = "";
 
   const get = async (path: string, token: string): Promise<Response> =>
     fetch(`${baseUrl}${path}`, { headers: { authorization: `Bearer ${token}` } });
@@ -232,6 +234,29 @@ describe("GET /appointments/:id/visit", () => {
     });
     await visitFor(movedOnAppointmentId, clinic.doctorId, "زيارة قديمة", movedOnPatientId);
 
+    // R-B's other side: a patient this doctor has **never** treated, seen by a colleague instead.
+    // The fixture the guard needs — "a doctor cannot read a patient they never treated".
+    const stranger = await colleague();
+    strangerPatientId = randomUUID();
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      await tx.patient.create({
+        data: injected({
+          id: strangerPatientId,
+          fullNameAr: "مريض طبيب آخر",
+          phoneE164: `+2013${strangerPatientId.replace(/-/g, "").slice(0, 7)}`,
+          relationshipToContact: "SELF",
+          status: "ACTIVE",
+        }),
+      });
+    });
+    strangerAppointmentId = await appointmentFor({
+      doctorId: stranger.doctorId,
+      status: "COMPLETED",
+      minutesFromNow: -110_000,
+      patientId: strangerPatientId,
+    });
+    await visitFor(strangerAppointmentId, stranger.doctorId, "زيارة عند زميل", strangerPatientId);
+
     const receptionUserId = await createTestUser();
     let receptionMembershipId = "";
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
@@ -341,31 +366,42 @@ describe("GET /appointments/:id/visit", () => {
   });
 
   /**
-   * **The Q3 reversal, and the two assertions that pin it.**
+   * **R-B, ruled by the founder 2026-09-14, and it reverses the 2026-09-05 revision of Q18.**
    *
-   * Authorship is a fact about the past and never expires; current care is a fact about now. The
-   * pair below is the whole rule, and each half fails if the other is implemented alone.
+   * What changed: *"a doctor may READ the full record of any patient who has a completed visit with
+   * them… Writing still requires presence or an accepted transfer."* His 2026-09-05 objection was
+   * to **authorship** — "having once written a note" — accumulating permanent access. A completed
+   * visit is a narrower fact and the door it opens is narrower too: reading only.
+   *
+   * The line the tests below hold is therefore not "past versus present" any more. It is **treated
+   * versus never treated**, and the second half is the guard he attached to the ruling.
    */
-  describe("authorship alone does not open it — current care does", () => {
-    test("the doctor who WROTE the visit is refused once that patient has moved on", async () => {
-      // A different patient, treated once, with nothing current anywhere. This is the case the
-      // authorship exception would have opened forever.
+  describe("a doctor's own past patients open; a stranger's stay shut", () => {
+    test("the doctor who treated this patient may read the record after they have moved on", async () => {
       const response = await get(`/appointments/${movedOnAppointmentId}/visit`, doctorToken);
 
-      expect(response.status).toBe(409);
-      const body = (await response.json()) as { code: string; params: Record<string, unknown> };
-      expect({ code: body.code, params: body.params }).toEqual({ code: "NOT_PRESENT", params: {} });
+      expect(response.status).toBe(200);
+      const visit = (await response.json()) as { diagnosis: string; appointmentId: string };
+      expect(visit.appointmentId).toBe(movedOnAppointmentId);
+      expect(visit.diagnosis).toBe(SENTINELS.diagnosis);
     });
 
-    test("and that refusal leaks nothing", async () => {
-      const text = await (
-        await get(`/appointments/${movedOnAppointmentId}/visit`, doctorToken)
-      ).text();
+    /**
+     * **The guard R-B names: a doctor cannot read a patient they never treated.**
+     *
+     * This doctor has a patient in the room and a shelf of their own past patients. Neither is a
+     * key to a colleague's patient — the door R-B opens is one completed visit wide.
+     */
+    test("a patient this doctor never treated is refused, and the refusal leaks nothing", async () => {
+      const response = await get(`/appointments/${strangerAppointmentId}/visit`, doctorToken);
+      expect(response.status).toBe(409);
+      const text = await response.text();
+      expect(JSON.parse(text)).toMatchObject({ code: "NOT_PRESENT" });
       for (const sentinel of Object.values(SENTINELS)) expect(text).not.toContain(sentinel);
     });
 
     /**
-     * The other half, and the one the feature depends on.
+     * The half that predates R-B and still carries the feature.
      *
      * The appointment is a month old and `COMPLETED`; the *patient* is in the room right now on a
      * different appointment. Without this, every entry in the navigable history list refuses —
@@ -381,10 +417,14 @@ describe("GET /appointments/:id/visit", () => {
       expect(visit.diagnosis).toBe(SENTINELS.diagnosis);
     });
 
-    test("current care is not a doctor-wide key — another patient's past visit stays shut", async () => {
-      // The doctor has a patient in the room. That must not open a *different* patient's record.
-      const response = await get(`/appointments/${movedOnAppointmentId}/visit`, doctorToken);
+    /** Reading is not writing: R-B says so, and the write gate is a different flag. */
+    test("a past patient of one's own cannot be written to", async () => {
+      const response = await fetch(`${baseUrl}/appointments/${movedOnAppointmentId}/visit/draft`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${doctorToken}` },
+      });
       expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "NOT_PRESENT" });
     });
   });
 
