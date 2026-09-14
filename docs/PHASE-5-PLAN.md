@@ -440,10 +440,22 @@ An abandoned pre-payment becomes clinic credit by default, refundable on request
 closed. His reason for the default stands: forfeit is *"the kind of rule that ends up being overridden
 manually every time — which means it isn't the rule."*
 
-**One design question is genuinely open and belongs here rather than to PR 5**, as the design records:
-credit is a patient-level balance that outlives the appointment it came from, so it is either a
-`patient_credits` ledger or an unallocated `payments` row that later attaches to a charge. That
-choice should be made before this is built.
+**Settled 2026-09-13**, the open question this section carried: a `patient_credits` **ledger**, not an
+unallocated `payments` row. Partial application — 500 in, 200 spent now and 300 later — is three rows
+and is inexpressible as one payment row; and attaching an existing receipt to a later charge would
+rewrite what a printed, numbered document refers to.
+
+**Credit is per clinic.** Ruled by the founder 2026-09-14, confirming what the schema already does:
+`patient_credits` is tenant-scoped like every other financial table, so a balance earned at one
+clinic cannot be spent at another. Patients are per clinic too, so there is no cross-clinic identity
+for a shared balance to hang on, and a clinic cannot be made to honour money it never took.
+
+**R-A, 2026-09-14 — overpayment at the desk is refused again**, reversing the desk half of ruling 5.
+Credit arises only where refusal is impossible: a pre-payment larger than the final bill at
+completion, a pre-paid appointment that is cancelled or abandoned, and a manual refund-with-reason
+against the balance. A payment against an existing charge may not exceed its remaining balance
+(`PAYMENT_EXCEEDS_BALANCE`, 422), and neither may credit applied to one — the same rule reached by
+the other button, since both drive the same balance below zero. Apply-credit and refund stand.
 
 ---
 
