@@ -72,15 +72,31 @@ describe("the payments report", () => {
     expect(screen.getByTestId("report-outstanding-list").textContent).toContain("مريم حسن");
   });
 
-  test("switching to a month asks for a month", async () => {
+  /**
+   * **It opens on the month — ruled 2026-09-14**, and this is the guard for that ruling.
+   *
+   * A day with no receipts yet is every morning and every quiet day, and the first request the
+   * screen makes decides what the reader sees before they touch anything.
+   */
+  test("the first request is for the month, not the day", async () => {
     const authFetch = renderPage();
     await screen.findByTestId("report");
 
-    fireEvent.click(screen.getByTestId("report-period-MONTH"));
+    const first = String(authFetch.mock.calls[0]?.[0] ?? "");
+    expect(first).toContain("period=MONTH");
+    expect(first).not.toContain("period=DAY");
+    expect(screen.getByTestId("report-period-MONTH").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("switching to a day asks for a day", async () => {
+    const authFetch = renderPage();
+    await screen.findByTestId("report");
+
+    fireEvent.click(screen.getByTestId("report-period-DAY"));
 
     await waitFor(() => {
       const asked = authFetch.mock.calls.map(([path]) => String(path));
-      expect(asked.some((path) => path.includes("period=MONTH"))).toBe(true);
+      expect(asked.some((path) => path.includes("period=DAY"))).toBe(true);
     });
   });
 
@@ -90,6 +106,7 @@ describe("the payments report", () => {
     const authFetch = renderPage();
     await screen.findByTestId("report");
 
+    fireEvent.click(screen.getByTestId("report-period-DAY"));
     fireEvent.change(screen.getByTestId("report-on"), { target: { value: "2026-09-13" } });
     fireEvent.click(screen.getByTestId("report-period-MONTH"));
 
@@ -124,7 +141,7 @@ describe("the payments report", () => {
   test("nothing on the screen writes: every request is a GET", async () => {
     const authFetch = renderPage();
     await screen.findByTestId("report");
-    fireEvent.click(screen.getByTestId("report-period-MONTH"));
+    fireEvent.click(screen.getByTestId("report-period-DAY"));
 
     await waitFor(() => expect(authFetch.mock.calls.length).toBeGreaterThan(1));
     for (const [, init] of authFetch.mock.calls) {

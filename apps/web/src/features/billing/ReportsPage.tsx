@@ -20,7 +20,9 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export function ReportsPage({ authFetch, currency }: { authFetch: AuthFetch; currency: string }) {
   const { t, locale } = useLocale();
-  const [period, setPeriod] = useState<ReportPeriod>("DAY");
+  // **MONTH, not DAY** — ruled 2026-09-14. A day with no receipts yet is every morning and every
+  // quiet day, and a screen that opens on zeroes reads as broken rather than as an answer.
+  const [period, setPeriod] = useState<ReportPeriod>("MONTH");
   const [on, setOn] = useState("");
   const [report, setReport] = useState<PaymentsReport | null>(null);
   const [failed, setFailed] = useState(false);

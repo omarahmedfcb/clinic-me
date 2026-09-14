@@ -224,6 +224,15 @@ describe("the payments report", () => {
     expect(JSON.stringify(report)).not.toContain(colleagueDoctorId);
   });
 
+  /** **Omitting the period gives the month — ruled 2026-09-14.** The screen's default and the
+   *  route's default are the same one, so a caller that omits it is not handed the empty period. */
+  test("with no period at all, the answer is this month", async () => {
+    const report = JSON.parse((await get("/reports/payments", adminToken)).text) as Report;
+    expect(report.period).toBe("MONTH");
+    expect(report.on).toBe(today.slice(0, 7));
+    expect(report.from).toBe(`${today.slice(0, 7)}-01`);
+  });
+
   test("a month is a month, and its bounds are the calendar's", async () => {
     const month = today.slice(0, 7);
     const report = JSON.parse(

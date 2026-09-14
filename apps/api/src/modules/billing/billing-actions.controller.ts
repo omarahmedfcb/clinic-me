@@ -83,7 +83,9 @@ export class BillingActionsController {
   async report(@Req() request: AuthenticatedRequest, @Query() query: PaymentsReportDto) {
     const result = await getPaymentsReport(
       this.caller(request),
-      { period: query.period ?? "DAY", on: query.on },
+      // The same default the screen opens on, so a caller that omits it gets the useful period
+      // rather than the one that is empty every morning (ruled 2026-09-14).
+      { period: query.period ?? "MONTH", on: query.on },
       new Date(),
     );
     // Well formed and refusable on content: a month that is not a month.
