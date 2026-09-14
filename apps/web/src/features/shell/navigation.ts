@@ -111,6 +111,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // The badge came off when the screen shipped (PR 10) — for work that lands, never for work that
   // is merely deferred.
   { key: "shell.nav.users", capability: "users.manage", path: "/users" },
+  // Phase 5 PR 11. `auditLog.read` is the capability of the thing you go there to see — which is
+  // the rule two items above, and the only control on the screen is a filter.
+  { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log" },
   // The قريبًا badge came off when the screen shipped (PR 7h). It comes off for work that lands,
   // and stays on for work that is deferred — the founder's distinction, ruled 2026-09-03.
   { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings" },

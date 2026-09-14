@@ -168,6 +168,8 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   "/payments": "billing",
   // «المستخدمون» (PR 10). Admin only, through `users.manage`.
   "/users": "staff",
+  // «سجل التدقيق» (PR 11). Read-only; the only control on the screen is a filter.
+  "/audit-log": "audit",
   "/settings": "settings",
 };
 
