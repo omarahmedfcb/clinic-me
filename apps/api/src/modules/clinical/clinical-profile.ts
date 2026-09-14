@@ -138,8 +138,10 @@ export async function addClinicalProfileEntry(
     if (access.callerDoctorId === null) {
       return { ok: false as const, refusal: { code: "NOT_A_DOCTOR" as const, params: {} } };
     }
+    // The write flag, not the read one: R-B lets a doctor read a past patient's record and does not
+    // let them add to it. Presence is still asked patient-first, for the stale-appointment case.
     if (
-      !access.mayReadFullHistory &&
+      !access.mayWriteClinical &&
       !(await isPresentWithDoctor(tx, access.patientId, access.callerDoctorId))
     ) {
       return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };

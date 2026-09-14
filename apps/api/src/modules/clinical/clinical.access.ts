@@ -1,9 +1,10 @@
-import type { AppointmentStatus } from "../../generated/prisma/client.ts";
+import type { AppointmentStatus } from "../../generated/prisma/client.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injectedIdOnly } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
+import { visitScope, type VisitScopeCaller } from "./visit-scope.ts";
 
 /**
  * Who may read what, and what gets recorded when they do — `PHASE-4.md`.
@@ -82,10 +83,21 @@ export interface AccessContext {
   callerDoctorId: string | null;
   /** True when this appointment belongs to someone other than the caller. */
   isAnotherDoctorsPatient: boolean;
-  /** True when Level 2 may be served: own patient and present, **or** a live transfer grant. */
+  /**
+   * True when Level 2 may be **read**: present with the caller, a live transfer grant, or — R-B,
+   * 2026-09-14 — a patient this doctor has already treated.
+   */
   mayReadFullHistory: boolean;
-  /** Which of the two doors opened Level 2. Recorded in the audit row, not used for control flow. */
-  fullHistoryVia: "PRESENT" | "TRANSFER_GRANT" | null;
+  /**
+   * True when Level 2 may be **written**: presence or a live transfer grant, and nothing else.
+   *
+   * Split from the read flag by R-B, which opens reading to a doctor's own past patients and leaves
+   * writing exactly where Q18 left it. One name each, so a call site cannot pick the wrong rule by
+   * reaching for the only flag there is.
+   */
+  mayWriteClinical: boolean;
+  /** Which of the three doors opened Level 2. Recorded in the audit row, not used for control flow. */
+  fullHistoryVia: "PRESENT" | "TRANSFER_GRANT" | "TREATED" | null;
 }
 
 /**
@@ -113,6 +125,29 @@ export async function isPresentWithDoctor(
     select: { id: true },
   });
   return present !== null;
+}
+
+/**
+ * Has this doctor **treated** this patient — a completed visit of their own?
+ *
+ * R-B's door into Level 2 reads, ruled by the founder 2026-09-14. Narrower than the authored-by-me
+ * exception he rejected on 2026-09-05: that one turned "I once wrote a note" into permanent access,
+ * this one asks for a visit seen through to the end, and it opens **reading only** — writing stays
+ * on presence or a transfer grant, so nothing accumulates that can change a record.
+ */
+export async function hasTreatedPatient(
+  tx: TransactionClient,
+  caller: VisitScopeCaller,
+  patientId: string,
+  doctorId: string,
+): Promise<boolean> {
+  const treated = await tx.visit.findFirst({
+    // `visitScope` is a no-op alongside `status: COMPLETED` and is spread anyway: every reader of
+    // `visits` carries it, and a reader that is correct today by accident is the next hole.
+    where: { patientId, doctorId, status: "COMPLETED", ...visitScope(caller) },
+    select: { id: true },
+  });
+  return treated !== null;
 }
 
 /**
@@ -187,6 +222,14 @@ export async function resolveAccess(
     callerDoctorId !== null &&
     (await hasActiveTransferGrant(tx, { patientId: appointment.patientId, doctorId: callerDoctorId }, now));
 
+  // R-B's third door, asked last and only when the other two have failed, so neither the ordinary
+  // consultation path nor the transfer path changes behaviour. Reads only — see `mayWriteClinical`.
+  const treated =
+    !presentWithCaller &&
+    !viaGrant &&
+    callerDoctorId !== null &&
+    (await hasTreatedPatient(tx, caller, appointment.patientId, callerDoctorId));
+
   return {
     ok: true,
     access: {
@@ -196,8 +239,15 @@ export async function resolveAccess(
       status: appointment.status,
       callerDoctorId,
       isAnotherDoctorsPatient,
-      mayReadFullHistory: presentWithCaller || viaGrant,
-      fullHistoryVia: presentWithCaller ? "PRESENT" : viaGrant ? "TRANSFER_GRANT" : null,
+      mayReadFullHistory: presentWithCaller || viaGrant || treated,
+      mayWriteClinical: presentWithCaller || viaGrant,
+      fullHistoryVia: presentWithCaller
+        ? "PRESENT"
+        : viaGrant
+          ? "TRANSFER_GRANT"
+          : treated
+            ? "TREATED"
+            : null,
     },
   };
 }

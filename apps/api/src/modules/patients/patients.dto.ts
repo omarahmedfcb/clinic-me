@@ -37,6 +37,30 @@ export class SearchPatientsDto {
 }
 
 /**
+ * «مرضاي» — R-B. Paging, plus a search that narrows within the doctor's own patients rather than
+ * across the clinic. `q` is optional here because the tab opens as a list before anyone types.
+ */
+export class MyPatientsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(NAME_MAX)
+  q?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/**
  * Paging for the patient book. Both fields optional, so `GET /patients/recent` with no query string
  * is the first page — the screen's own first request should not need to know the defaults.
  */
