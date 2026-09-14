@@ -16,6 +16,7 @@ import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { MyPatientRecord } from "../visits/MyPatientRecord.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
+import { ReportsPage } from "../billing/ReportsPage.tsx";
 import { StaffPage } from "../staff/StaffPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
@@ -274,6 +275,8 @@ export function AppShell() {
             <MyDetailsPage authFetch={authFetch} membershipId={me.membershipId} />
           ) : path === "/audit-log" ? (
             <AuditLogPage authFetch={authFetch} />
+          ) : path === "/reports" ? (
+            <ReportsPage authFetch={authFetch} currency={me.currency} />
           ) : path === "/settings" ? (
             <ClinicSettingsPage authFetch={authFetch} />
           ) : path === "/patients" ? (

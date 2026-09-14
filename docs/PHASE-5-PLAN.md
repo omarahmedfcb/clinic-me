@@ -487,6 +487,31 @@ somewhere to put the refusal when the slot is taken between the screen drawing a
 
 ---
 
+### PR 14 — «تقارير المدفوعات», the payments reports
+
+**Delivers** the reports the founder asked for on 2026-09-13, in his words: *"day/month totals by
+method, outstanding balances, doctor adjustments, above-ceiling discounts, per doctor; read-only."*
+**~50 min.** *Carries a screen.*
+
+`ARCHITECTURE.md` §18 had cut a reports screen from the pilot; this reinstates a narrow one. It reads
+from the invoices and receipts already in the system and adds no table, no column and no write path.
+
+**`reports.financial`, which is NONE for reception and `own` for a doctor.** The capability registry
+recorded the condition attached to building this, when it had no consumer: *"scope a DOCTOR's report
+to their own data explicitly rather than relying on a WHERE clause that happens to be right, and test
+the refusal."* The caller's own doctor row is resolved once and applied to every query **and every
+total** — scoping the rows and not the totals hands a doctor the clinic's takings as a subtraction —
+and the payload says which scope it is, so a doctor is told the figures are their own.
+
+**Guard: a doctor's report contains none of a colleague's figures, in the rows or the totals.**
+Proven by breaking it: with the doctor filter removed from the receipts query, the doctor's collected
+total became the clinic's and the test failed.
+
+**The outstanding balance is deliberately not period-bounded.** A debt does not expire because
+somebody selected a quiet day, so the totals for a period sit beside a balance that is current.
+
+---
+
 ## 6. What this phase deliberately does not contain
 
 **Full inventory — and it is now its own phase after this one**, ruled 2026-09-09.

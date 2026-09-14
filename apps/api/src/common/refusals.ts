@@ -185,8 +185,8 @@ export const REFUSAL_CODES = [
   "PRICE_ADJUSTMENT_ABOVE_CAP",
   "COLLECTION_NOT_ALLOWED",
   // Taking more than is owed. Different action from every other money refusal: collect less.
-  // Kept, and no longer reachable from the desk: ruling 5 turns an overpayment into credit rather
-  // than refusing the money. Removing it would be a breaking change for a client that switches on it.
+  // Reachable again from 2026-09-14 (R-A), which reversed ruling 5's desk half — and now from the
+  // apply-credit route too, since credit spent past a bill drives the same balance below zero.
   "PAYMENT_EXCEEDS_BALANCE",
   // ---- clinic credit, ruling 5 -------------------------------------------------------------
   // Spending more credit than the patient has. `limit` is the balance, `actual` what was asked.
@@ -195,6 +195,10 @@ export const REFUSAL_CODES = [
   "REFUND_REASON_REQUIRED",
   // Zero is not a movement. Money is integer minor units and a movement of nothing is not one.
   "AMOUNT_NOT_POSITIVE",
+  // ---- reports, Phase 5 PR 14 --------------------------------------------------------------
+  // A day or a month that is neither. Different action from a malformed request: ask for a real
+  // period, rather than a shape the server never offered.
+  "INVALID_PERIOD",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

@@ -8,11 +8,12 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
-import { IsInt, IsNotEmpty, IsString, MaxLength, Min } from "class-validator";
+import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -28,6 +29,13 @@ import {
   type CreditResult,
 } from "./patient-credit.ts";
 import { getPaymentsOverview } from "./payments-overview.ts";
+import { getPaymentsReport } from "./payments-report.ts";
+
+/** A day (`YYYY-MM-DD`) or a month (`YYYY-MM`); absent means the clinic's own today. */
+export class PaymentsReportDto {
+  @IsOptional() @IsIn(["DAY", "MONTH"]) period?: "DAY" | "MONTH";
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}(-\d{2})?$/) on?: string;
+}
 
 /** Minor units, like every amount here. One is the smallest movement there is. */
 export class ApplyCreditDto {
@@ -62,6 +70,27 @@ export class BillingActionsController {
   @RequirePermission("payments.read")
   async overview(@Req() request: AuthenticatedRequest) {
     return getPaymentsOverview(this.caller(request), new Date());
+  }
+
+  /**
+   * «تقارير المدفوعات» — Phase 5 PR 14. Read-only, and there is no write route beside it.
+   *
+   * `reports.financial`, which is NONE for reception and **own** for a doctor. The narrowing is
+   * done in the service against the caller's own doctor row, never from the query string.
+   */
+  @Get("reports/payments")
+  @RequirePermission("reports.financial")
+  async report(@Req() request: AuthenticatedRequest, @Query() query: PaymentsReportDto) {
+    const result = await getPaymentsReport(
+      this.caller(request),
+      // The same default the screen opens on, so a caller that omits it gets the useful period
+      // rather than the one that is empty every morning (ruled 2026-09-14).
+      { period: query.period ?? "MONTH", on: query.on },
+      new Date(),
+    );
+    // Well formed and refusable on content: a month that is not a month.
+    if (!result.ok) throw new UnprocessableEntityException(refusal("INVALID_PERIOD", {}));
+    return result.value;
   }
 
   /** Q19: `chargeId` may be absent, and the payment waits for a charge to attach itself to. */

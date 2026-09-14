@@ -111,6 +111,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // The badge came off when the screen shipped (PR 10) — for work that lands, never for work that
   // is merely deferred.
   { key: "shell.nav.users", capability: "users.manage", path: "/users" },
+  // Phase 5 PR 14. `reports.financial` is NONE for reception and **own** for a doctor, who sees
+  // their own patients' figures and is told on the screen that is what they are looking at.
+  { key: "shell.nav.reports", capability: "reports.financial", path: "/reports" },
   // Phase 5 PR 11. `auditLog.read` is the capability of the thing you go there to see — which is
   // the rule two items above, and the only control on the screen is a filter.
   { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log" },

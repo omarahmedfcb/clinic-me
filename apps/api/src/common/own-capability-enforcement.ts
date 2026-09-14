@@ -70,10 +70,6 @@ export type OwnEnforcement =
  * be. `prescriptions.write` is still below, and will do the same thing to whoever writes its route.
  */
 export const NO_CONSUMER: Record<string, string> = {
-  "reports.financial":
-    "No reports endpoint (ARCHITECTURE.md §18 cuts the reports screen from the pilot). When built, " +
-    "scope a DOCTOR's report to their own data explicitly rather than relying on a WHERE clause " +
-    "that happens to be right, and test the refusal.",
   "appointments.overrideSlotConflict":
     "No override path exists. DOCTOR holds `own` here precisely so a doctor cannot force a booking " +
     "into a colleague's diary; narrow the caller before it ships.",
@@ -81,6 +77,10 @@ export const NO_CONSUMER: Record<string, string> = {
     "No merge endpoint -- ARCHITECTURE.md §18 makes merging a manual DB task for the pilot.",
   // "auditLog.read" left this registry on 2026-09-14, when Phase 5 PR 11 built `GET /audit-log`.
   // ARCHITECTURE.md §18 had cut the viewer from the pilot; the founder put it back on 2026-09-09.
+  // "reports.financial" left it the same day, when Phase 5 PR 14 built `GET /reports/payments`.
+  // Its entry asked that a DOCTOR's report be narrowed explicitly rather than by a WHERE clause
+  // that happens to be right; `payments-report.ts` resolves the caller's own doctor row once and
+  // applies it to every query and every total, and the refusal is tested.
   // "payments.record" left this registry on 2026-09-10: Phase 5 PR 7 gave it a consumer, the
   // payer split on a charge. "payments.adjust" left it on 2026-09-11, when R2 took the desk away
   // from an admin and `PUT /charges/:id/discount/authorised` became the route that lets an owner
