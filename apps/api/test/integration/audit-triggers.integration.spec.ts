@@ -299,7 +299,9 @@ describe("audit triggers", () => {
     // rather than about the content. A name, a phone number, a photo and a password reset are
     // administrative acts, and diagnosing the owner's demotion needed the date a photo was written,
     // which could only be recovered by decoding a UUIDv7 out of a storage key.
-    expect(Number(counted[0]?.n)).toBe(44);
+    // 45 as of 2026-09-13: `patient_credits` (ruling 5). Money that outlives the appointment it came
+    // from is exactly the kind of row an audit trail is kept for.
+    expect(Number(counted[0]?.n)).toBe(45);
   });
 
   /**

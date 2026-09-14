@@ -69,6 +69,9 @@ export interface RefusalParams {
 export const RESOURCE_NAMES = [
   "appointment",
   "attachment",
+  // A visit's bill. Distinct from "visit": credit is applied to the charge, and a reader told the
+  // visit was not found would look for the wrong thing.
+  "charge",
   "coverage",
   "doctor",
   "exception",
@@ -182,7 +185,16 @@ export const REFUSAL_CODES = [
   "PRICE_ADJUSTMENT_ABOVE_CAP",
   "COLLECTION_NOT_ALLOWED",
   // Taking more than is owed. Different action from every other money refusal: collect less.
+  // Kept, and no longer reachable from the desk: ruling 5 turns an overpayment into credit rather
+  // than refusing the money. Removing it would be a breaking change for a client that switches on it.
   "PAYMENT_EXCEEDS_BALANCE",
+  // ---- clinic credit, ruling 5 -------------------------------------------------------------
+  // Spending more credit than the patient has. `limit` is the balance, `actual` what was asked.
+  "INSUFFICIENT_CREDIT",
+  // A refund with no stated reason is the row somebody has to explain a year later.
+  "REFUND_REASON_REQUIRED",
+  // Zero is not a movement. Money is integer minor units and a movement of nothing is not one.
+  "AMOUNT_NOT_POSITIVE",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

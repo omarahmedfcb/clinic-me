@@ -20,7 +20,9 @@ describe("tenant-scoped-models registry", () => {
     // 43 as of 2026-09-08: VisitProcedure joined (PR 4, PHASE-4.md Q25).
     // 48 as of 2026-09-09: InsuranceCompany (PR 1), then VisitCharge, VisitChargeLine and
     // ChargeableMaterial (PR 3). The balance is a view and therefore not a model here.
-    expect(allModelNames).toHaveLength(48);
+    // 49 as of 2026-09-13: PatientCredit (ruling 5). `patient_credit_balances` is a view, for the
+    // same reason `visit_charge_balances` is, so it is not a model either.
+    expect(allModelNames).toHaveLength(49);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none"]).toContain(tenantPolicyOf(name));
     }
@@ -59,7 +61,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 43 scoped, 2 nullable, and 3 none models (43 + 2 + 3 = 48)", () => {
+  test("has exactly 44 scoped, 2 nullable, and 3 none models (44 + 2 + 3 = 49)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -72,6 +74,8 @@ describe("tenant-scoped-models registry", () => {
     // 36 as of 2026-09-08: patient_clinical_profiles joined (PR 7b). Its own table rather than
     // columns on `patients`, which reception reads on every screen it has.
     // 38 as of 2026-09-08: visit_procedures joined (prisma/sql/26, PHASE-4.md Q25).
-    expect(counts).toEqual({ scoped: 43, nullable: 2, none: 3 });
+    // 44 as of 2026-09-13: patient_credits joined (ruling 5). Plainly scoped — a credit belongs to
+    // one patient in one clinic, and a balance that crossed clinics would be a different product.
+    expect(counts).toEqual({ scoped: 44, nullable: 2, none: 3 });
   });
 });

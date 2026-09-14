@@ -76,6 +76,7 @@ const TENANT_POLICY = {
   VisitCharge: "scoped",
   VisitChargeLine: "scoped",
   ChargeableMaterial: "scoped",
+  PatientCredit: "scoped",
 } satisfies Record<Prisma.ModelName, TenantPolicy>;
 
 export function tenantPolicyOf(model: Prisma.ModelName): TenantPolicy {

@@ -4,6 +4,7 @@ import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { writeChargeForVisit } from "../../src/modules/billing/charge-from-visit.ts";
 import { applyDiscount, getDeskCharge, recordPayment } from "../../src/modules/billing/desk.ts";
+import { getCreditLedger } from "../../src/modules/billing/patient-credit.ts";
 import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 /**
@@ -77,7 +78,7 @@ describe("billing", () => {
   const caller = () => ({
     tenantId: clinic.tenantId,
     actor: actorFor(clinic.userId),
-    role: "RECEPTIONIST",
+    role: "RECEPTIONIST" as const,
     membershipId: clinic.membershipId,
   });
 
@@ -178,9 +179,18 @@ describe("billing", () => {
       expect(desk.value.receipts.map((r) => r.method).sort()).toEqual(["CASH", "INSTAPAY"]);
     });
 
-    test("more than the balance is refused, and a part-payment is not", async () => {
-      // **Refused by the server, not only by the button.** A clinic that takes an overpayment has
-      // to hand it back, and the balance view would report a negative amount no screen renders.
+    /**
+     * **Ruling 5 replaced the refusal this test used to assert**, 2026-09-13.
+     *
+     * It read: *"Refused by the server, not only by the button. A clinic that takes an overpayment
+     * has to hand it back, and the balance view would report a negative amount no screen renders."*
+     * Both halves are answered rather than argued with — the clinic does have to hand it back, which
+     * is what the credit ledger is, and the view no longer goes negative because it subtracts the
+     * credited part of the receipt. What is gone is the refusal: the money is taken.
+     *
+     * `PAYMENT_EXCEEDS_BALANCE` is kept in the refusal registry and is no longer reachable here.
+     */
+    test("more than the balance is taken, and the excess becomes credit", async () => {
       const { visitId, appointmentId } = await visitReadyToComplete(clinic, 100_000);
       const chargeId = (await complete(clinic, visitId, appointmentId)) as string;
 
@@ -189,30 +199,18 @@ describe("billing", () => {
         { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 150_000, method: CASH },
         new Date(),
       );
-      expect(tooMuch).toEqual({
-        ok: false,
-        code: "PAYMENT_EXCEEDS_BALANCE",
-        params: { limit: 100_000, actual: 150_000 },
-      });
+      expect(tooMuch.ok).toBe(true);
 
-      const part = await recordPayment(
-        caller(),
-        { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 60_000, method: CASH },
-        new Date(),
-      );
-      expect(part.ok).toBe(true);
+      // The bill lands exactly at zero rather than below it, which is what the old refusal existed
+      // to prevent and what the redefined view now achieves.
+      const desk = await getDeskCharge(caller(), chargeId);
+      expect(desk).toMatchObject({ ok: true, value: { paidMinor: 100_000, balanceMinor: 0 } });
 
-      // And the limit moves with the balance rather than staying at the original total.
-      const overTheRest = await recordPayment(
-        caller(),
-        { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 60_000, method: CASH },
-        new Date(),
-      );
-      expect(overTheRest).toEqual({
-        ok: false,
-        code: "PAYMENT_EXCEEDS_BALANCE",
-        params: { limit: 40_000, actual: 60_000 },
-      });
+      // And the 50,000 the patient is owed is a claim they hold, not the clinic's windfall.
+      const ledger = await getCreditLedger(caller(), clinic.patientId);
+      expect(ledger.ok).toBe(true);
+      if (!ledger.ok) return;
+      expect(ledger.value.balanceMinor).toBeGreaterThanOrEqual(50_000);
     });
 
     test("the desk carries what the printed invoice needs", async () => {
