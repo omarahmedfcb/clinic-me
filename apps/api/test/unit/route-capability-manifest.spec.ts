@@ -238,7 +238,7 @@ describe("the manifest itself is legible", () => {
     expect(duplicates).toEqual([]);
   });
 
-  test("only the auth and health routes are ungoverned by a capability", () => {
+  test("only the auth, health and platform routes are ungoverned by a capability", () => {
     // Everything else must name one. A new route with no `@RequirePermission` is a route open to
     // every authenticated caller in any clinic, which is a decision nobody would take on purpose
     // and which no other test in this repo would notice.
@@ -248,6 +248,18 @@ describe("the manifest itself is legible", () => {
     expect(ungoverned.sort()).toEqual([
       "GET /auth/me",
       "GET /health",
+      /**
+       * **The platform console is outside the capability matrix on purpose** — pilot-readiness 0a.
+       *
+       * `@RequirePermission` reads a role out of a clinic membership, and the operator holds no
+       * membership in any clinic: asking which capability they hold is asking a question with no
+       * subject. `PlatformAuthGuard` governs these instead, and it is stricter than the matrix —
+       * it re-reads `is_platform_admin` from the database on every request.
+       *
+       * They are listed here rather than exempted by a pattern, so that a *third* `/platform/*`
+       * route cannot become ungoverned without somebody adding a line to this list.
+       */
+      "GET /platform/me",
       "POST /auth/login",
       "POST /auth/logout",
       // PR 10. Deliberately ungoverned: it is the one route a holder of a temporary password may
@@ -256,6 +268,7 @@ describe("the manifest itself is legible", () => {
       "POST /auth/password",
       "POST /auth/refresh",
       "POST /auth/switch-tenant",
+      "POST /platform/login",
     ]);
   });
 });

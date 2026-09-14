@@ -62,12 +62,27 @@ export async function issueAccessToken(claims: AccessTokenClaims): Promise<strin
 export async function verifyAccessToken(token: string): Promise<AccessTokenClaims> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey(), { algorithms: [ALGORITHM] });
-    return {
-      sub: payload.sub as string,
-      membershipId: payload["membershipId"] as string,
-      tenantId: payload["tenantId"] as string,
-      role: payload["role"] as MembershipRole,
+
+    // **A platform token is not a clinic token** (pilot-readiness 0a). Both are signed with the
+    // same secret, so a signature check alone would admit the operator's token here — and the casts
+    // below would then hand every downstream guard `undefined` for `tenantId`, which is the single
+    // value tenant scoping rests on. Checked positively: the three claims must be present.
+    const { sub, membershipId, tenantId, role } = {
+      sub: payload.sub,
+      membershipId: payload["membershipId"],
+      tenantId: payload["tenantId"],
+      role: payload["role"],
     };
+    if (
+      typeof sub !== "string" ||
+      typeof membershipId !== "string" ||
+      typeof tenantId !== "string" ||
+      typeof role !== "string"
+    ) {
+      throw new AccessTokenInvalidError("Access token is invalid.");
+    }
+
+    return { sub, membershipId, tenantId, role: role as MembershipRole };
   } catch (err) {
     if (err instanceof joseErrors.JWTExpired) {
       throw new AccessTokenExpiredError("Access token has expired.");

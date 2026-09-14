@@ -451,5 +451,18 @@ export const CLINICS: readonly ClinicBlueprint[] = [NILE_FAMILY, SHIFA_DERM];
 /** The user who holds a membership in both clinics, identified the way the seed links them. */
 export const SHARED_STAFF_PHONE = SHARED_DOCTOR_PHONE;
 
+/**
+ * The seeded operator — pilot-readiness 0a. Holds **no membership in any clinic**, which is the
+ * whole point: the platform console is the vendor's surface, not a role inside a customer.
+ *
+ * Seeded so the review stack has one to sign in as. Production operators are created by
+ * `npm run platform:admin`, which reads a file rather than taking a name on the command line.
+ */
+export const PLATFORM_ADMIN = {
+  fullName: "مشغّل المنصة",
+  phoneE164: "+201000000000",
+  email: "operator@clinic-os.example",
+} as const;
+
 // Removed 2026-09-09 with the membership it named: one person holds one role per clinic, so the
 // seed no longer creates an owner who is also the receptionist. The schema still permits several.
