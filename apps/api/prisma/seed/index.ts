@@ -1,4 +1,5 @@
 import { prisma } from "../../src/prisma/client.ts";
+import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 import { systemActor } from "../../src/modules/audit/system-actor.ts";
 import { listActiveMemberships } from "../../src/modules/auth/user-lookup.ts";
 import {
@@ -93,6 +94,7 @@ async function main(): Promise<void> {
     const scheduleValidFrom = new Date(referenceDate.getTime() - 200 * 86_400_000);
     const staff = await seedStaff(clinic, actor, scheduleValidFrom, referenceDate);
     const totals = await seedClinical(clinic, staff, actor, referenceDate, phoneBase);
+    await recordOneUserEdit(staff.tenantId, staff.receptionUserId, actor);
     phoneBase += 1_000_000;
 
     const seconds = ((Date.now() - clinicStartedAt) / 1000).toFixed(1);
@@ -119,6 +121,48 @@ async function main(): Promise<void> {
     "one person, two clinics -- the switcher moves between tenants",
   );
   console.log(`\nDone in ${((Date.now() - startedAt) / 1000).toFixed(1)}s.`);
+}
+
+/**
+ * One audited edit to a `users` row, so `«سجل التدقيق»` is never empty of the record type it was
+ * asked to show — ruled 2026-09-14.
+ *
+ * `users_audit` is `AFTER UPDATE ON users` **only**, and the seed created users and never updated
+ * one. The result was 9,794 audit rows across 17 record types and not a single `users` row, so the
+ * viewer's own filter did not offer `users` at all: a correct feature, indistinguishable on the
+ * review stack from a broken one.
+ *
+ * The edit is the desk's email address, chosen because nothing signs in with it — the login is the
+ * phone number — so the seeded world is unchanged in every way a reviewer interacts with. It runs
+ * inside `withTenant` because the audit trigger refuses a write with no actor bound (D16).
+ */
+const EDITED_EMAIL_PREFIX = "desk.";
+
+async function recordOneUserEdit(
+  tenantId: string,
+  userId: string,
+  actor: ActorContext,
+): Promise<void> {
+  await withTenant(tenantId, actor, async (tx) => {
+    const user = await tx.user.findFirstOrThrow({ where: { id: userId }, select: { email: true } });
+    // Idempotent: re-running the seed must not stack prefixes, and must still leave the row audited.
+    if (user.email !== null && !user.email.startsWith(EDITED_EMAIL_PREFIX)) {
+      await tx.user.update({
+        where: { id: userId },
+        data: { email: `${EDITED_EMAIL_PREFIX}${user.email}` },
+      });
+    }
+
+    // **The seed asserts its own outcome.** A seed that reports success and seeded nothing is this
+    // project's most-repeated defect; the point of this function is a row, so the row is checked.
+    const audited = await tx.auditLog.count({ where: { entityType: "users", action: "UPDATE" } });
+    if (audited === 0) {
+      throw new Error(
+        "Seed: no `users` audit row was written, so «سجل التدقيق» would open without the record " +
+          "type it exists to show. Check that users_audit is still AFTER UPDATE ON users.",
+      );
+    }
+  });
 }
 
 /**
