@@ -180,17 +180,13 @@ describe("billing", () => {
     });
 
     /**
-     * **Ruling 5 replaced the refusal this test used to assert**, 2026-09-13.
+     * **R-A's first guard, 2026-09-14: desk overpayment → refused.**
      *
-     * It read: *"Refused by the server, not only by the button. A clinic that takes an overpayment
-     * has to hand it back, and the balance view would report a negative amount no screen renders."*
-     * Both halves are answered rather than argued with — the clinic does have to hand it back, which
-     * is what the credit ledger is, and the view no longer goes negative because it subtracts the
-     * credited part of the receipt. What is gone is the refusal: the money is taken.
-     *
-     * `PAYMENT_EXCEEDS_BALANCE` is kept in the refusal registry and is no longer reachable here.
+     * Ruling 5 had briefly made this money into credit. R-A reverses that half: credit is for money
+     * the clinic could not refuse, and an overpayment at the desk is money it can. Refused by the
+     * server, not only by the button — and nothing is written, so no credit appears either.
      */
-    test("more than the balance is taken, and the excess becomes credit", async () => {
+    test("more than the balance is refused, and nothing is written", async () => {
       const { visitId, appointmentId } = await visitReadyToComplete(clinic, 100_000);
       const chargeId = (await complete(clinic, visitId, appointmentId)) as string;
 
@@ -199,18 +195,53 @@ describe("billing", () => {
         { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 150_000, method: CASH },
         new Date(),
       );
-      expect(tooMuch.ok).toBe(true);
+      expect(tooMuch).toMatchObject({
+        ok: false,
+        code: "PAYMENT_EXCEEDS_BALANCE",
+        params: { limit: 100_000, actual: 150_000 },
+      });
 
-      // The bill lands exactly at zero rather than below it, which is what the old refusal existed
-      // to prevent and what the redefined view now achieves.
       const desk = await getDeskCharge(caller(), chargeId);
-      expect(desk).toMatchObject({ ok: true, value: { paidMinor: 100_000, balanceMinor: 0 } });
+      expect(desk).toMatchObject({ ok: true, value: { paidMinor: 0, balanceMinor: 100_000 } });
+      expect(desk.ok && desk.value.receipts).toHaveLength(0);
 
-      // And the 50,000 the patient is owed is a claim they hold, not the clinic's windfall.
+      // No receipt and no credit: a refusal that half-wrote would be worse than either outcome.
       const ledger = await getCreditLedger(caller(), clinic.patientId);
-      expect(ledger.ok).toBe(true);
-      if (!ledger.ok) return;
-      expect(ledger.value.balanceMinor).toBeGreaterThanOrEqual(50_000);
+      expect(ledger).toMatchObject({ ok: true, value: { balanceMinor: 0, movements: [] } });
+    });
+
+    /** The boundary, on the safe side: exactly the balance is the ordinary act and must pass. */
+    test("exactly the remaining balance is taken", async () => {
+      const { visitId, appointmentId } = await visitReadyToComplete(clinic, 100_000);
+      const chargeId = (await complete(clinic, visitId, appointmentId)) as string;
+
+      const part = await recordPayment(
+        caller(),
+        { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 40_000, method: CASH },
+        new Date(),
+      );
+      expect(part.ok).toBe(true);
+
+      const rest = await recordPayment(
+        caller(),
+        { chargeId, patientId: clinic.patientId, appointmentId, amountMinor: 60_000, method: CASH },
+        new Date(),
+      );
+      expect(rest.ok).toBe(true);
+      expect(await getDeskCharge(caller(), chargeId)).toMatchObject({
+        ok: true,
+        value: { paidMinor: 100_000, balanceMinor: 0 },
+      });
+    });
+
+    /** Money that names neither a charge nor an appointment is money no screen can ever show. */
+    test("a payment against nothing at all is refused", async () => {
+      const nothing = await recordPayment(
+        caller(),
+        { chargeId: null, patientId: clinic.patientId, appointmentId: null, amountMinor: 10_000, method: CASH },
+        new Date(),
+      );
+      expect(nothing).toMatchObject({ ok: false, code: "NOT_FOUND" });
     });
 
     test("the desk carries what the printed invoice needs", async () => {

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { injected } from "../../prisma/injected.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
 import { visitScope, type VisitScopeCaller } from "../clinical/visit-scope.ts";
-import { creditFromPayment } from "./patient-credit.ts";
+import { creditFromPayment, CREDIT_ORIGIN } from "./patient-credit.ts";
 
 /**
  * Writes the charge for a visit that has just completed.
@@ -137,13 +137,12 @@ export async function writeChargeForVisit(
   /**
    * **A pre-payment larger than the bill becomes credit, rather than a negative balance.**
    *
-   * The hole this closes predates clinic credit: the desk's old overpayment refusal only guarded
-   * payments made *against an existing charge*, and money taken at check-in has no charge to be
-   * refused against. Somebody who pre-paid 100 for a visit that turned out to cost 60 attached all
-   * 100 here, and the charge's balance went to −40 — an amount no screen has a sentence for.
+   * The first of the three origins R-A leaves standing, and the one refusal cannot reach: money
+   * taken at check-in has no charge to be refused against, and by the time the bill exists it has
+   * already been paid. Somebody who pre-paid 100 for a visit that turned out to cost 60 attached
+   * all 100 here, and the charge's balance went to −40 — an amount no screen has a sentence for.
    *
-   * Ruling 5 is what makes this answerable: the 40 is the patient's, so it is credited rather than
-   * left sitting as a negative number on the clinic's own bill.
+   * The 40 is the patient's, so it is credited rather than left as a negative number on the bill.
    *
    * The balance is read from the view rather than recomputed, so this and the desk cannot disagree
    * about what was owed. It is negative only when the attached payments exceeded the share.
@@ -166,7 +165,7 @@ export async function writeChargeForVisit(
         paymentId: latest.id,
         amountMinor: -balance,
         actorUserId: caller.actor.userId,
-        reason: "pre-payment above the bill",
+        reason: CREDIT_ORIGIN.prePaymentAboveBill,
       });
     }
   }

@@ -344,11 +344,10 @@ export function DeskPage({
             />
           </div>
 
-          {/* **Said, not refused** — ruling 5. The clinic takes the money and the excess becomes the
-              patient's credit, so this is a note about what will happen rather than a red border in
-              front of a payment somebody is standing there making. */}
+          {/* **Refused, not said** — R-A. The server returns 422 either way; the button says so
+              first, because a receptionist should learn it before the patient is told a total. */}
           {overBalance && (
-            <p className="mt-2 text-xs text-ink-muted" data-testid="over-balance">
+            <p role="alert" className="mt-2 text-xs text-danger" data-testid="over-balance">
               {t("desk.overBalance").replace("{amount}", money(charge.balanceMinor))}
             </p>
           )}
@@ -357,7 +356,7 @@ export function DeskPage({
             <Button
               size="sm"
               loading={busy}
-              disabled={amountMinor === null || amountMinor <= 0}
+              disabled={amountMinor === null || amountMinor <= 0 || overBalance}
               data-testid="record-payment"
               onClick={() => void onPay()}
             >
@@ -402,6 +401,7 @@ export function DeskPage({
           patientId={charge.patientId}
           currency={currency}
           chargeId={chargeId}
+          chargeBalanceMinor={charge.balanceMinor}
           onChanged={() => void refresh()}
         />
       </div>

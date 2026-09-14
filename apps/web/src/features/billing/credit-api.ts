@@ -3,6 +3,13 @@
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
+/** The codes the server writes into `reason` for a credit it raised itself — R-A's three origins. */
+export const CREDIT_ORIGINS = [
+  "PRE_PAYMENT_ABOVE_BILL",
+  "APPOINTMENT_CANCELLED",
+  "APPOINTMENT_NOT_ATTENDED",
+] as const;
+
 export interface CreditMovement {
   id: string;
   movement: "CREDIT" | "APPLIED" | "REFUNDED";

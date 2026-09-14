@@ -21,7 +21,7 @@ const LEDGER = {
       id: "m1",
       movement: "CREDIT" as const,
       amountMinor: 90_000,
-      reason: "overpayment",
+      reason: "PRE_PAYMENT_ABOVE_BILL",
       actorName: "شيماء طارق بدوي",
       receiptNumber: 41,
       appliedChargeId: null,
@@ -56,7 +56,7 @@ function json(body: unknown, status = 200): Response {
 
 function renderPanel(
   handler: (path: string, init?: RequestInit) => Promise<Response>,
-  props: { chargeId?: string; allowRefund?: boolean } = {},
+  props: { chargeId?: string; chargeBalanceMinor?: number; allowRefund?: boolean } = {},
 ) {
   const authFetch = vi.fn(handler);
   render(
@@ -80,6 +80,25 @@ describe("the credit panel", () => {
     expect(ledger.textContent).toContain("41");
     expect(ledger.textContent).toContain("المريضة طلبت استرداد الرصيد");
     expect(ledger.textContent).toContain("شيماء طارق بدوي");
+    // A credit the system raised carries a code, and the ledger reads it in Arabic. A refund
+    // carries what a person typed, above, and is shown exactly as they wrote it.
+    expect(ledger.textContent).toContain("دفعة مقدَّمة أكبر من الفاتورة");
+    expect(ledger.textContent).not.toContain("PRE_PAYMENT_ABOVE_BILL");
+  });
+
+  /** R-A: credit is a payment against the bill, so it stops at what the bill still owes. */
+  test("more credit than the bill owes is refused by the button", async () => {
+    renderPanel(async () => json(LEDGER), { chargeId: "c1", chargeBalanceMinor: 12_000 });
+    await screen.findByTestId("credit-panel");
+
+    fireEvent.change(screen.getByTestId("credit-apply-amount"), { target: { value: "200" } });
+    expect(screen.getByTestId("credit-over-charge")).toBeTruthy();
+    expect(screen.getByTestId("credit-apply")).toHaveProperty("disabled", true);
+
+    // Exactly what is owed is the ordinary act and stays allowed.
+    fireEvent.change(screen.getByTestId("credit-apply-amount"), { target: { value: "120" } });
+    expect(screen.queryByTestId("credit-over-charge")).toBeNull();
+    expect(screen.getByTestId("credit-apply")).toHaveProperty("disabled", false);
   });
 
   test("a refused read says so, and never reports a zero balance", async () => {

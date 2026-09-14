@@ -435,6 +435,41 @@ describe("doctor pricing and the payments screen", () => {
       expect(await taken.json()).toMatchObject({ amountMinor: 10_000, method: "CASH" });
     });
 
+    /**
+     * **R-A's guard at the wire, 2026-09-14: desk overpayment → 422.**
+     *
+     * Well formed and refusable on content, like the payer split — not 400, which is reserved for a
+     * shape the server never offered, and not 403, which is about the person.
+     */
+    test("more than the charge still owes is refused with 422 and the balance", async () => {
+      const appointmentId = await liveAppointment(clinic.doctorId);
+      const visitId = await openDraft(appointmentId);
+      const chargeId = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+        writeChargeForVisit(tx, visitId, clinic.patientId, appointmentId, { actor: actorFor(clinic.userId) }),
+      );
+
+      const tooMuch = await call(receptionToken, "POST", "/payments", {
+        chargeId,
+        patientId: clinic.patientId,
+        amountMinor: 150_000,
+        method: "CASH",
+      });
+      expect(tooMuch.status).toBe(422);
+      expect(await tooMuch.json()).toMatchObject({
+        code: "PAYMENT_EXCEEDS_BALANCE",
+        params: { limit: 100_000, actual: 150_000 },
+      });
+
+      // The whole balance still goes through: the refusal is about the excess, not about the act.
+      const exact = await call(receptionToken, "POST", "/payments", {
+        chargeId,
+        patientId: clinic.patientId,
+        amountMinor: 100_000,
+        method: "CASH",
+      });
+      expect(exact.status).toBe(201);
+    });
+
     test("a doctor without the collection flag is refused; with it, they collect", async () => {
       await setFlags(clinic.doctorId, { collectsPayments: false });
       const appointmentId = await liveAppointment(clinic.doctorId);

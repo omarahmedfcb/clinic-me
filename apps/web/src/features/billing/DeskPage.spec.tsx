@@ -160,18 +160,16 @@ describe("the desk", () => {
   });
 
   /**
-   * **Ruling 5 replaced the refusal this used to assert**, 2026-09-13. The clinic takes the money
-   * and the excess becomes the patient's credit, so the note says what will happen instead of
-   * standing in front of a payment somebody is at the desk making.
+   * **R-A restored the refusal ruling 5 had removed**, 2026-09-14. The server answers 422; the
+   * button refuses first so a receptionist learns it before the patient is told a total.
    */
-  test("more than the remaining balance is allowed, and says the excess becomes credit", async () => {
+  test("more than the remaining balance is refused by the button, before the round trip", async () => {
     const authFetch = renderDesk(async () => json({ ...CHARGE, paidMinor: 40_000, balanceMinor: 60_000 }));
     await screen.findByTestId("record-payment");
 
     fireEvent.change(box("payment-amount"), { target: { value: "900" } });
     expect(screen.getByTestId("over-balance").textContent?.length ?? 0).toBeGreaterThan(5);
-    // Said, not blocked.
-    expect(screen.getByTestId("record-payment")).toHaveProperty("disabled", false);
+    expect(screen.getByTestId("record-payment")).toHaveProperty("disabled", true);
 
     // A part-payment is the ordinary case and stays allowed.
     fireEvent.change(box("payment-amount"), { target: { value: "200" } });

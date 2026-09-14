@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
+import { changeAppointmentStatus } from "../../src/modules/appointments/appointments.service.ts";
 import { writeChargeForVisit } from "../../src/modules/billing/charge-from-visit.ts";
 import { recordPayment } from "../../src/modules/billing/desk.ts";
 import {
@@ -12,12 +13,13 @@ import {
 import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 /**
- * Clinic credit — ruling 5, Phase 5 PR 12.
+ * Clinic credit — ruling 5 as amended by R-A, 2026-09-14.
  *
- * **An unallocated payment or an overpayment becomes credit; credit settles the next charge; it is
- * refundable on request with a reason; it is never forfeited.** The last of those is the one that
- * cannot be shown by a happy path, so it is proven the other way: nothing can edit or delete a
- * movement, and nothing can drive a balance below zero.
+ * **Credit arises only where refusing the money is impossible**: a pre-payment larger than the bill
+ * at completion, and a pre-paid appointment that is cancelled or abandoned. An overpayment at the
+ * desk is refused instead, which `desk.integration.spec.ts` holds. Credit settles the next charge,
+ * is refundable on request with a reason, and is never forfeited — the last of those cannot be shown
+ * by a happy path, so it is proven the other way: nothing edits, deletes, or overspends a movement.
  */
 
 describe("clinic credit", () => {
@@ -36,12 +38,18 @@ describe("clinic credit", () => {
    * Each one takes its own slot: `no_double_booking` is a real exclusion constraint and two fixtures
    * sharing an hour is a collision, not a test failure worth debugging twice.
    */
-  let nextSlotHour = 8;
+  let nextSlotHour = 0;
+
+  /** A distinct half-hour per fixture, rolling into the next day rather than past midnight. */
+  const slotStart = (n: number): Date =>
+    new Date(
+      `2027-04-${String(1 + Math.floor(n / 10)).padStart(2, "0")}T${String(8 + (n % 10)).padStart(2, "0")}:00:00Z`,
+    );
+
   async function chargeFor(subtotalMinor: number): Promise<{ chargeId: string; visitId: string }> {
-    const hour = nextSlotHour++;
+    const start = slotStart(nextSlotHour++);
     return withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       const appointmentId = randomUUID();
-      const start = new Date(`2027-04-01T${String(hour).padStart(2, "0")}:00:00Z`);
       await tx.appointment.create({
         data: injected({
           id: appointmentId,
@@ -83,18 +91,27 @@ describe("clinic credit", () => {
   };
 
   /**
-   * Credit from an unallocated payment, for a test that needs some to spend.
+   * Credit for a test that needs some to spend, through a sanctioned origin: a pre-payment of
+   * `10_000 + amountMinor` against a visit that bills 10,000, so exactly `amountMinor` is credited.
    *
    * Each test makes its own rather than relying on an earlier one's leftovers: three separate specs
    * in this session broke because a test depended on a balance another test happened to leave.
    */
   const giveCredit = async (amountMinor: number): Promise<void> => {
-    const result = await recordPayment(
+    const { visitId, appointmentId } = await visitReadyToComplete(nextSlotHour++, 10_000);
+    const paid = await recordPayment(
       reception(),
-      { chargeId: null, patientId: clinic.patientId, appointmentId: null, amountMinor, method: "CASH" },
+      {
+        chargeId: null,
+        patientId: clinic.patientId,
+        appointmentId,
+        amountMinor: 10_000 + amountMinor,
+        method: "CASH",
+      },
       new Date(),
     );
-    expect(result.ok).toBe(true);
+    expect(paid.ok).toBe(true);
+    await completeVisit(visitId, appointmentId);
   };
 
   /**
@@ -102,11 +119,11 @@ describe("clinic credit", () => {
    * `chargeFor`, which writes a charge directly because those tests are about the ledger.
    */
   async function visitReadyToComplete(
-    hour: number,
+    slot: number,
     priceMinor: number,
   ): Promise<{ visitId: string; appointmentId: string }> {
     return withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
-      const start = new Date(`2027-04-02T${String(hour).padStart(2, "0")}:00:00Z`);
+      const start = slotStart(slot);
       const appointment = await tx.appointment.create({
         data: injected({
           id: randomUUID(),
@@ -172,22 +189,8 @@ describe("clinic credit", () => {
     await prisma.$disconnect();
   });
 
-  test("a payment with no charge is credit in full", async () => {
-    const before = await balanceOf();
-    const result = await recordPayment(
-      reception(),
-      { chargeId: null, patientId: clinic.patientId, appointmentId: null, amountMinor: 20_000, method: "CASH" },
-      new Date(),
-    );
-    expect(result.ok).toBe(true);
-
-    // Money that settled nothing is the patient's, not the clinic's windfall.
-    expect(await balanceOf()).toBe(before + 20_000);
-  });
-
-  test("an overpayment is taken, and the excess becomes credit rather than a refusal", async () => {
-    // This used to be `PAYMENT_EXCEEDS_BALANCE`. Ruling 5 replaced the refusal: the clinic keeps the
-    // money and the patient keeps the claim on it.
+  test("an overpayment at the desk is refused, and makes no credit — R-A", async () => {
+    // This was briefly credit under ruling 5. R-A puts the refusal back: the ledger must not move.
     const { chargeId } = await chargeFor(30_000);
     const before = await balanceOf();
 
@@ -196,12 +199,10 @@ describe("clinic credit", () => {
       { chargeId, patientId: clinic.patientId, appointmentId: null, amountMinor: 50_000, method: "CASH" },
       new Date(),
     );
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: false, code: "PAYMENT_EXCEEDS_BALANCE" });
 
-    expect(await balanceOf()).toBe(before + 20_000);
-    // **Exactly zero, not negative.** The balance view subtracts the credited part of the receipt,
-    // which is the reconciliation the two tables need.
-    expect(await chargeBalance(chargeId)).toBe(0);
+    expect(await balanceOf()).toBe(before);
+    expect(await chargeBalance(chargeId)).toBe(30_000);
   });
 
   test("credit settles a later charge, and can be spent in parts", async () => {
@@ -232,6 +233,23 @@ describe("clinic credit", () => {
     expect(result.code).toBe("INSUFFICIENT_CREDIT");
     expect(result.params).toMatchObject({ limit: available, actual: available + 1 });
     expect(await balanceOf()).toBe(available);
+  });
+
+  test("credit applied past what the bill owes is refused too — R-A reaches this by the same rule", async () => {
+    const { chargeId } = await chargeFor(5_000);
+    await giveCredit(80_000);
+    const available = await balanceOf();
+
+    // There is plenty of credit; the bill is the limit, and spending past it would take the charge
+    // below zero — exactly what the desk's refusal exists to prevent, through the other button.
+    const result = await applyCreditToCharge(reception(), { chargeId, amountMinor: 6_000 });
+    expect(result).toMatchObject({
+      ok: false,
+      code: "PAYMENT_EXCEEDS_BALANCE",
+      params: { limit: 5_000, actual: 6_000 },
+    });
+    expect(await balanceOf()).toBe(available);
+    expect(await chargeBalance(chargeId)).toBe(5_000);
   });
 
   test("a refund needs a reason, and the reason is kept", async () => {
@@ -320,6 +338,117 @@ describe("clinic credit", () => {
       const chargeId = await completeVisit(visitId, appointmentId);
 
       expect(await chargeBalance(chargeId)).toBe(0);
+      expect(await balanceOf()).toBe(before);
+    });
+  });
+
+  /**
+   * **R-A's second origin: a pre-paid appointment that never becomes a bill.**
+   *
+   * Cancelled or abandoned, the money was taken against something that will now never be invoiced —
+   * so there is nothing to refuse and nothing to attach it to, and it is the patient's.
+   */
+  describe("a pre-paid appointment that ends without a bill", () => {
+    /** A booked appointment with `amountMinor` already taken against it, and nothing else. */
+    async function prePaid(amountMinor: number): Promise<string> {
+      const start = slotStart(nextSlotHour++);
+      const appointmentId = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+        const appointment = await tx.appointment.create({
+          data: injected({
+            id: randomUUID(),
+            patientId: clinic.patientId,
+            doctorId: clinic.doctorId,
+            serviceId: clinic.serviceId,
+            scheduledStart: start,
+            scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: clinic.userId,
+            updatedBy: clinic.userId,
+          }),
+          select: { id: true },
+        });
+        return appointment.id;
+      });
+
+      const paid = await recordPayment(
+        reception(),
+        { chargeId: null, patientId: clinic.patientId, appointmentId, amountMinor, method: "CASH" },
+        new Date(),
+      );
+      expect(paid.ok).toBe(true);
+      return appointmentId;
+    }
+
+    test("a cancellation credits the pre-payment in full", async () => {
+      const appointmentId = await prePaid(45_000);
+      const before = await balanceOf();
+
+      const cancelled = await changeAppointmentStatus(reception(), appointmentId, "CANCEL", {
+        reason: "المريضة اعتذرت",
+        now: new Date(),
+      });
+      expect(cancelled).toMatchObject({ ok: true, status: "CANCELLED" });
+
+      expect(await balanceOf()).toBe(before + 45_000);
+      const ledger = await getCreditLedger(reception(), clinic.patientId);
+      expect(ledger.ok).toBe(true);
+      if (!ledger.ok) return;
+      // A code, not a sentence: the ledger is read in Arabic and the reason is translated there.
+      expect(ledger.value.movements[0]).toMatchObject({
+        movement: "CREDIT",
+        amountMinor: 45_000,
+        reason: "APPOINTMENT_CANCELLED",
+      });
+      expect(ledger.value.movements[0]?.receiptNumber).toBeGreaterThan(0);
+    });
+
+    test("a no-show credits the pre-payment in full", async () => {
+      const appointmentId = await prePaid(25_000);
+      const before = await balanceOf();
+
+      // Long after the grace period, which `transition()` enforces from the tenant's own setting.
+      const absent = await changeAppointmentStatus(reception(), appointmentId, "MARK_NO_SHOW", {
+        now: new Date("2027-05-01T12:00:00Z"),
+      });
+      expect(absent).toMatchObject({ ok: true, status: "NO_SHOW" });
+
+      expect(await balanceOf()).toBe(before + 25_000);
+      const ledger = await getCreditLedger(reception(), clinic.patientId);
+      expect(ledger.ok && ledger.value.movements[0]).toMatchObject({
+        movement: "CREDIT",
+        reason: "APPOINTMENT_NOT_ATTENDED",
+      });
+    });
+
+    test("a cancellation with nothing pre-paid credits nothing", async () => {
+      // The control: cancelling must not start manufacturing credit out of an empty appointment.
+      const start = slotStart(nextSlotHour++);
+      const appointmentId = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+        const appointment = await tx.appointment.create({
+          data: injected({
+            id: randomUUID(),
+            patientId: clinic.patientId,
+            doctorId: clinic.doctorId,
+            serviceId: clinic.serviceId,
+            scheduledStart: start,
+            scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+            status: "BOOKED",
+            source: "RECEPTION",
+            createdBy: clinic.userId,
+            updatedBy: clinic.userId,
+          }),
+          select: { id: true },
+        });
+        return appointment.id;
+      });
+
+      const before = await balanceOf();
+      const cancelled = await changeAppointmentStatus(reception(), appointmentId, "CANCEL", {
+        reason: "تغيّر الموعد",
+        now: new Date(),
+      });
+      expect(cancelled).toMatchObject({ ok: true });
       expect(await balanceOf()).toBe(before);
     });
   });
