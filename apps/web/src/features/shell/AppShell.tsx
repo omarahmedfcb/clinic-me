@@ -14,6 +14,7 @@ import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
 import { PatientsPage } from "../patients/PatientsPage.tsx";
 import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
+import { MyPatientRecord } from "../visits/MyPatientRecord.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
 import { StaffPage } from "../staff/StaffPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
@@ -86,6 +87,9 @@ export function AppShell() {
   // appointment panel once the visit has completed, never browsed to.
   const deskChargeId = /^\/charges\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const openDoctorId = /^\/doctors\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
+  // «مرضاي» — R-B. Declared before the `/visits/:appointmentId` match is consulted below, so the
+  // literal segment cannot be read as a malformed id.
+  const myPatientId = /^\/visits\/patients\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const myPhoto = useUserPhoto(me.membershipId);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
@@ -285,8 +289,20 @@ export function AppShell() {
             />
           ) : deskChargeId !== null ? (
             <DeskPage authFetch={authFetch} chargeId={deskChargeId} currency={me.currency} />
-          ) : path === "/visits" ? (
-            <ConsultationsPage authFetch={authFetch} onGoToQueue={() => navigate("/queue")} />
+          ) : myPatientId !== null ? (
+            <MyPatientRecord
+              authFetch={authFetch}
+              patientId={myPatientId}
+              onBack={() => navigate("/visits/patients")}
+            />
+          ) : path === "/visits" || path === "/visits/patients" ? (
+            <ConsultationsPage
+              authFetch={authFetch}
+              onGoToQueue={() => navigate("/queue")}
+              tab={path === "/visits/patients" ? "MINE" : "OPEN"}
+              onSelectTab={(next) => navigate(next === "MINE" ? "/visits/patients" : "/visits")}
+              onOpenPatient={(id) => navigate(`/visits/patients/${id}`)}
+            />
           ) : visitAppointmentId !== null ? (
             <VisitDraftScreen
               authFetch={authFetch}

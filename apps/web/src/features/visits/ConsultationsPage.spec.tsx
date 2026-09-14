@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { ConsultationsPage } from "./ConsultationsPage.tsx";
 
@@ -63,6 +63,46 @@ describe("the doctor's open consultations", () => {
         <ConsultationsPage authFetch={() => new Promise(() => {})} onGoToQueue={() => {}} />
       </LocaleProvider>,
     );
+    expect(screen.queryByTestId("no-open-consultations")).toBeNull();
+  });
+
+  /** R-B: the doctor's section gained a second tab, and the strip is the only way between them. */
+  test("the «مرضاي» tab is offered, and selecting it is the caller's navigation", async () => {
+    const onSelectTab = vi.fn();
+    render(
+      <LocaleProvider>
+        <ConsultationsPage
+          authFetch={async () =>
+            new Response("[]", { headers: { "content-type": "application/json" } })
+          }
+          onGoToQueue={() => {}}
+          onSelectTab={onSelectTab}
+        />
+      </LocaleProvider>,
+    );
+
+    const mine = await screen.findByTestId("visits-tab-MINE");
+    expect(screen.getByTestId("visits-tab-OPEN").getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(mine);
+    expect(onSelectTab).toHaveBeenCalledWith("MINE");
+  });
+
+  test("on the «مرضاي» tab the open-consultations list is not rendered at all", async () => {
+    render(
+      <LocaleProvider>
+        <ConsultationsPage
+          authFetch={async () =>
+            new Response(JSON.stringify({ patients: [], total: 0 }), {
+              headers: { "content-type": "application/json" },
+            })
+          }
+          onGoToQueue={() => {}}
+          tab="MINE"
+        />
+      </LocaleProvider>,
+    );
+
+    await screen.findByTestId("my-patients");
     expect(screen.queryByTestId("no-open-consultations")).toBeNull();
   });
 });

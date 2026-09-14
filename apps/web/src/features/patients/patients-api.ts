@@ -95,6 +95,8 @@ export interface AppointmentHistoryEntry {
 
 export interface VisitHistoryEntry {
   id: string;
+  /** The appointment this visit belongs to — every clinical read is addressed by one (Q18). */
+  appointmentId: string | null;
   visitDate: string;
   doctorId: string;
   doctorName: string | null;
