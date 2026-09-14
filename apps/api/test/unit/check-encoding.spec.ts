@@ -79,6 +79,31 @@ describe("the pre-push encoding check", () => {
   });
 
   /**
+   * The escape, found by the hook refusing the documentation that explains it — twice, one layer
+   * apart. A file-wide exemption would have hidden which line was excused; this one is in the diff.
+   */
+  describe("a deliberate quotation can be marked", () => {
+    test("on the line itself", () => {
+      const marked = 'const example = "???" // encoding-check: allow';
+      expect(findEncodingDamage(diff("a.ts", marked))).toEqual([]);
+    });
+
+    test("on the line above, so Markdown can use a comment that renders as nothing", () => {
+      const found = findEncodingDamage(
+        diff("docs/a.md", "<!-- encoding-check: allow -->", 'the API stored `"???? ???"` as a name'),
+      );
+      expect(found).toEqual([]);
+    });
+
+    test("but it does not leak to the line after that", () => {
+      const found = findEncodingDamage(
+        diff("docs/a.md", "<!-- encoding-check: allow -->", "an excused line", 'and then `"????"`'),
+      );
+      expect(found).toHaveLength(1);
+    });
+  });
+
+  /**
    * Written out because a matching rule ships with what it wrongly merges, not only with what it
    * catches. Every case here is a legitimate `???` inside a string literal, and every one is
    * refused. The escape is `--no-verify` with the reason stated in the commit.
