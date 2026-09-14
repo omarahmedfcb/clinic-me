@@ -3,6 +3,7 @@ import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
 import { MembershipFreshnessInterceptor } from "./common/membership-freshness.interceptor.ts";
 import { PasswordChangeInterceptor } from "./common/password-change.interceptor.ts";
+import { AuditModule } from "./modules/audit/audit.module.ts";
 import { AuthModule } from "./modules/auth/auth.module.ts";
 import { BillingModule } from "./modules/billing/billing.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
@@ -49,6 +50,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     AttachmentsModule,
     ClinicIdentityModule,
     NotificationsModule,
+    AuditModule,
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },

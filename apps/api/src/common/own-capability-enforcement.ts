@@ -79,8 +79,8 @@ export const NO_CONSUMER: Record<string, string> = {
     "into a colleague's diary; narrow the caller before it ships.",
   "patients.merge":
     "No merge endpoint -- ARCHITECTURE.md §18 makes merging a manual DB task for the pilot.",
-  "auditLog.read":
-    "No audit-viewing UI or endpoint (ARCHITECTURE.md §18: 'No audit viewing UI').",
+  // "auditLog.read" left this registry on 2026-09-14, when Phase 5 PR 11 built `GET /audit-log`.
+  // ARCHITECTURE.md §18 had cut the viewer from the pilot; the founder put it back on 2026-09-09.
   // "payments.record" left this registry on 2026-09-10: Phase 5 PR 7 gave it a consumer, the
   // payer split on a charge. "payments.adjust" left it on 2026-09-11, when R2 took the desk away
   // from an admin and `PUT /charges/:id/discount/authorised` became the route that lets an owner
