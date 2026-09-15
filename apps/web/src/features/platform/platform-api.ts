@@ -1,5 +1,6 @@
-// The platform console's view of the API — pilot-readiness 0b–0f. Its own login and its own token:
-// the operator holds no membership, so nothing here goes through the clinic session.
+// The platform console's view of the API — pilot-readiness 0b–0f, plus the back office of
+// 2026-09-15. Its own login and its own token: the operator holds no membership, so nothing here
+// goes through the clinic session.
 
 export interface PlanLine {
   doctors: number;
@@ -12,6 +13,7 @@ export interface Clinic {
   tenantId: string;
   name: string;
   slug: string;
+  country: string;
   currency: string;
   timezone: string;
   status: string;
@@ -30,6 +32,12 @@ export interface Clinic {
    * is the one that reaches clinical content. So the screen offers no button that would be refused.
    */
   admins: { userId: string; fullName: string; role: string }[];
+  /** TRIAL | ACTIVE | OVERDUE | SUSPENDED — the commercial state, not `status`. */
+  accountStatus: string;
+  renewalOn: string | null;
+  renewalInDays: number | null;
+  /** Inside the fourteen-day window, or already past it. Computed on the server. */
+  renewalDue: boolean;
 }
 
 export interface NewClinicInput {
@@ -45,8 +53,41 @@ export interface NewClinicInput {
   adminPhone: string;
 }
 
-type Refused = { ok: false; code: string; params: Record<string, unknown> };
+export interface Operator {
+  userId: string;
+  fullName: string;
+  phoneE164: string;
+  platformRole: string;
+  status: string;
+  totpEnrolled: boolean;
+  createdAt: string;
+}
 
+export interface ClientFile {
+  tenantId: string;
+  salesOwnerUserId: string | null;
+  salesOwnerName: string | null;
+  agreedPlan: string | null;
+  agreedMonthlyMinor: number | null;
+  discountPercent: number | null;
+  accountStatus: string;
+  trialEndsOn: string | null;
+  renewalOn: string | null;
+  notes: string | null;
+  contacts: { id: string; fullName: string; role: string | null; phoneE164: string | null; email: string | null }[];
+  contracts: { id: string; fileName: string; sizeBytes: number; startsOn: string; endsOn: string; uploadedAt: string }[];
+}
+
+export type Refused = { ok: false; code: string; params: Record<string, unknown> };
+
+/**
+ * Turns a refused response into a code the console can render a sentence for.
+ *
+ * `INTERNAL` is the **last** resort and, since 2026-09-15, genuinely rare: the server's validation
+ * pipe now attaches `INVALID_FIELD` with the field's name to what used to arrive as a bare
+ * `{ message: [...] }`. Before that, a mistyped short name reached the operator as "a system error
+ * occurred. Nothing was changed. Tell your system administrator." — the server blamed for a typo.
+ */
 async function refusal(response: Response): Promise<Refused> {
   const body: unknown = await response.json().catch(() => null);
   const shape = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
@@ -79,25 +120,93 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
     headers: {
       ...(init?.headers ?? {}),
       ...(token === null ? {} : { authorization: `Bearer ${token}` }),
-      ...(init?.body === undefined ? {} : { "content-type": "application/json" }),
+      ...(init?.body === undefined || init.body instanceof FormData ? {} : { "content-type": "application/json" }),
     },
   });
 }
 
+async function post<T>(path: string, body?: unknown): Promise<({ ok: true } & T) | Refused> {
+  const response = await send(path, {
+    method: "POST",
+    ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
+  });
+  if (!response.ok) return refusal(response);
+  const text = await response.text();
+  return { ok: true, ...(text === "" ? {} : (JSON.parse(text) as T)) } as { ok: true } & T;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Signing in: the password, then the second factor. Never one step.
+// ---------------------------------------------------------------------------------------------
+
+/** What the password alone buys: a five-minute token that opens the two enrolment routes. */
+let pendingToken: string | null = null;
+
 export async function platformLogin(
   identifier: string,
   password: string,
-): Promise<{ ok: true; fullName: string } | Refused> {
+): Promise<{ ok: true; fullName: string; totpEnrolled: boolean } | Refused> {
   const response = await fetch("/api/platform/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ identifier, password }),
   });
   if (!response.ok) return refusal(response);
+
+  const body = (await response.json()) as { pendingToken: string; fullName: string; totpEnrolled: boolean };
+  pendingToken = body.pendingToken;
+  // Deliberately not set as `token`: it opens nothing, and treating it as a session would put the
+  // console into a state where every read fails with a 401 that looks like a bug.
+  return { ok: true, fullName: body.fullName, totpEnrolled: body.totpEnrolled };
+}
+
+async function withPending(path: string, body?: unknown): Promise<Response> {
+  return fetch(`/api${path}`, {
+    method: "POST",
+    headers: {
+      ...(pendingToken === null ? {} : { authorization: `Bearer ${pendingToken}` }),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+export async function beginEnrolment(): Promise<{ ok: true; secretBase32: string; otpauthUri: string } | Refused> {
+  const response = await withPending("/platform/totp/enrol");
+  if (!response.ok) return refusal(response);
+  return { ok: true, ...((await response.json()) as { secretBase32: string; otpauthUri: string }) };
+}
+
+/** Confirms a new authenticator, or answers the challenge. Both end with a usable token. */
+export async function answerSecondFactor(
+  totpCode: string,
+  what: "confirm" | "verify",
+): Promise<{ ok: true; fullName: string } | Refused> {
+  const response = await withPending(`/platform/totp/${what}`, { totpCode });
+  if (!response.ok) return refusal(response);
+
   const body = (await response.json()) as { accessToken: string; fullName: string };
   token = body.accessToken;
+  pendingToken = null;
   return { ok: true, fullName: body.fullName };
 }
+
+/**
+ * Which seat the signed-in operator holds.
+ *
+ * Read from the server rather than carried in the login response: the console shows and hides the
+ * OWNER-only controls from it, and `/platform/me` re-reads the row on every request, so a seat
+ * revoked a minute ago is reflected here.
+ */
+export async function loadMe(): Promise<{ userId: string; fullName: string; platformRole: string } | null> {
+  const response = await send("/platform/me");
+  if (!response.ok) return null;
+  return (await response.json()) as { userId: string; fullName: string; platformRole: string };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Clinics
+// ---------------------------------------------------------------------------------------------
 
 /** Throws rather than answering with an empty list: "you operate no clinics" is a claim. */
 export async function loadClinics(): Promise<Clinic[]> {
@@ -108,35 +217,104 @@ export async function loadClinics(): Promise<Clinic[]> {
   return body.clinics;
 }
 
-export async function createClinic(
+export const createClinic = (
   input: NewClinicInput,
-): Promise<{ ok: true; tenantId: string; adminUserId: string; temporaryPassword: string } | Refused> {
-  const response = await send("/platform/clinics", { method: "POST", body: JSON.stringify(input) });
-  if (!response.ok) return refusal(response);
-  const body = (await response.json()) as { tenantId: string; adminUserId: string; temporaryPassword: string };
-  return { ok: true, ...body };
-}
+): Promise<{ ok: true; tenantId: string; adminUserId: string; temporaryPassword: string } | Refused> =>
+  post("/platform/clinics", input);
 
-export async function setSuspension(
+export const setSuspension = (
   tenantId: string,
   input: { suspended: boolean; reason?: string },
-): Promise<{ ok: true; status: string } | Refused> {
-  const response = await send(`/platform/clinics/${tenantId}/suspension`, {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) return refusal(response);
-  return { ok: true, status: ((await response.json()) as { status: string }).status };
-}
+): Promise<{ ok: true; status: string } | Refused> => post(`/platform/clinics/${tenantId}/suspension`, input);
 
-export async function resetAdminPassword(
+export const resetAdminPassword = (
   tenantId: string,
   userId: string,
-): Promise<{ ok: true; fullName: string; temporaryPassword: string } | Refused> {
-  const response = await send(`/platform/clinics/${tenantId}/admins/${userId}/password`, {
-    method: "POST",
-  });
-  if (!response.ok) return refusal(response);
-  const body = (await response.json()) as { fullName: string; temporaryPassword: string };
-  return { ok: true, ...body };
+): Promise<{ ok: true; fullName: string; temporaryPassword: string } | Refused> =>
+  post(`/platform/clinics/${tenantId}/admins/${userId}/password`);
+
+// ---------------------------------------------------------------------------------------------
+// Operators — 2a
+// ---------------------------------------------------------------------------------------------
+
+export async function loadOperators(): Promise<Operator[]> {
+  const response = await send("/platform/operators");
+  if (!response.ok) throw new Error(`GET /platform/operators -> ${response.status}`);
+  return ((await response.json()) as { operators: Operator[] }).operators;
+}
+
+export const createOperator = (input: {
+  fullName: string;
+  phone: string;
+  operatorRole: string;
+}): Promise<{ ok: true; userId: string; temporaryPassword: string } | Refused> => post("/platform/operators", input);
+
+export const setOperatorRole = (
+  userId: string,
+  operatorRole: string,
+): Promise<{ ok: true; platformRole: string } | Refused> => post(`/platform/operators/${userId}/role`, { operatorRole });
+
+export const resetOperatorTotp = (userId: string): Promise<{ ok: true; fullName: string } | Refused> =>
+  post(`/platform/operators/${userId}/totp/reset`);
+
+// ---------------------------------------------------------------------------------------------
+// The client file — 2b and 2c
+// ---------------------------------------------------------------------------------------------
+
+export async function loadClientFile(tenantId: string): Promise<ClientFile> {
+  const response = await send(`/platform/clinics/${tenantId}/file`);
+  if (!response.ok) throw new Error(`GET /platform/clinics/${tenantId}/file -> ${response.status}`);
+  return (await response.json()) as ClientFile;
+}
+
+export type ClientFileEdit = Partial<{
+  salesOwnerUserId: string | null;
+  agreedPlan: string | null;
+  agreedMonthlyMinor: number | null;
+  discountPercent: number | null;
+  accountStatus: string;
+  trialEndsOn: string | null;
+  renewalOn: string | null;
+  notes: string | null;
+}>;
+
+export const saveClientFile = (tenantId: string, edit: ClientFileEdit): Promise<{ ok: true } | Refused> =>
+  post(`/platform/clinics/${tenantId}/file`, edit);
+
+export const addContact = (
+  tenantId: string,
+  input: { contactName: string; contactRole?: string; contactPhone?: string; contactEmail?: string },
+): Promise<{ ok: true; id: string } | Refused> => post(`/platform/clinics/${tenantId}/contacts`, input);
+
+export const removeContact = (tenantId: string, contactId: string): Promise<{ ok: true } | Refused> =>
+  post(`/platform/clinics/${tenantId}/contacts/${contactId}/remove`);
+
+export function addContract(
+  tenantId: string,
+  input: { file: File; startsOn: string; endsOn: string },
+): Promise<{ ok: true; id: string } | Refused> {
+  const form = new FormData();
+  form.append("file", input.file);
+  form.append("startsOn", input.startsOn);
+  form.append("endsOn", input.endsOn);
+  return post(`/platform/clinics/${tenantId}/contracts`, form);
+}
+
+/**
+ * Fetches the PDF and hands the browser a blob to save.
+ *
+ * Not an `<a href>` to the route: the bytes come back behind a bearer token the browser would not
+ * attach to a plain navigation, and the storage interface has no URL to link to in the first place.
+ */
+export async function downloadContract(tenantId: string, contractId: string, fileName: string): Promise<boolean> {
+  const response = await send(`/platform/clinics/${tenantId}/contracts/${contractId}/content`);
+  if (!response.ok) return false;
+
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+  return true;
 }

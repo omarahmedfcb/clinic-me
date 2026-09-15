@@ -1,64 +1,59 @@
-// «لوحة المشغّل» — pilot-readiness 0b–0f. The vendor's own surface: clinics, their size, and the
-// two acts that keep one running. No clinical data reaches it, and the server is what guarantees that.
+// «لوحة المشغّل» — pilot-readiness 0b–0f, and the back office of 2026-09-15. The vendor's own
+// surface: clinics, their size, what was agreed, and the acts that keep one running. No clinical
+// data reaches it, and the server is what guarantees that.
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
-import { Select, TextInput } from "../../design-system/fields.tsx";
-import { PasswordField } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { formatMinor, intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import { ClientFilePanel } from "./ClientFilePanel.tsx";
+import { NewClinicForm, BLANK_CLINIC } from "./NewClinicForm.tsx";
+import { OperatorLogin } from "./OperatorLogin.tsx";
+import { OperatorsPanel } from "./OperatorsPanel.tsx";
 import {
   createClinic,
   loadClinics,
-  platformLogin,
+  loadMe,
+  loadOperators,
   resetAdminPassword,
   setSuspension,
   type Clinic,
   type NewClinicInput,
+  type Operator,
 } from "./platform-api.ts";
+import { refusalText } from "./refusal-text.ts";
 
 /** A password shown once. Held in state only until the operator dismisses it. */
 interface Issued {
-  what: "clinic" | "reset";
+  what: "clinic" | "reset" | "operator";
   who: string;
   password: string;
 }
 
-const BLANK: NewClinicInput = {
-  name: "",
-  slug: "",
-  timezone: "Africa/Cairo",
-  country: "EG",
-  currency: "EGP",
-  address: "",
-  phone: "",
-  adminFullName: "",
-  adminPhone: "",
-};
+type Tab = "clinics" | "operators";
 
 export function PlatformConsole() {
   const { t, locale } = useLocale();
-  const [operator, setOperator] = useState<string | null>(null);
+  const [me, setMe] = useState<{ fullName: string; userId: string; platformRole: string } | null>(null);
+  const [tab, setTab] = useState<Tab>("clinics");
   const [clinics, setClinics] = useState<Clinic[] | null>(null);
+  const [operators, setOperators] = useState<Operator[]>([]);
   const [failed, setFailed] = useState(false);
-  const [refusal, setRefusal] = useState<{ code: string; params: Record<string, unknown> } | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<NewClinicInput>(BLANK);
+  const [draft, setDraft] = useState<NewClinicInput>(BLANK_CLINIC);
+  const [openFile, setOpenFile] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const say = (code: string, params: Record<string, unknown>): string =>
-    Object.entries(params).reduce(
-      (text, [key, value]) => text.replace(`{${key}}`, String(value)),
-      t(`refusal.${code}` as TranslationKey),
-    );
 
   const refresh = useCallback(async () => {
     try {
-      setClinics(await loadClinics());
+      const [rows, people] = await Promise.all([loadClinics(), loadOperators()]);
+      setClinics(rows);
+      setOperators(people);
       setFailed(false);
     } catch {
       setClinics(null);
@@ -67,11 +62,24 @@ export function PlatformConsole() {
   }, []);
 
   useEffect(() => {
-    if (operator !== null) void refresh();
-  }, [operator, refresh]);
+    if (me !== null) void refresh();
+  }, [me, refresh]);
 
-  if (operator === null) {
-    return <OperatorLogin onSignedIn={setOperator} />;
+  if (me === null) {
+    return (
+      <OperatorLogin
+        onSignedIn={(fullName) => {
+          // `/platform/me` is what says which seat they hold, and the screen decides what to offer
+          // from it. Read from the server rather than trusted from the login response.
+          void (async () => {
+            const who = await loadMe();
+            // SUPPORT on a failed read: the narrower seat, so a hiccup hides controls rather than
+            // offering ones the server will refuse.
+            setMe(who ?? { userId: "", fullName, platformRole: "SUPPORT" });
+          })();
+        }}
+      />
+    );
   }
 
   const day = new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" });
@@ -82,11 +90,34 @@ export function PlatformConsole() {
     const result = await run();
     setBusy(false);
     if (!result.ok) {
-      setRefusal({ code: result.code, params: result.params });
+      setRefusal(refusalText(t, result.code, result.params));
       return false;
     }
     await refresh();
     return true;
+  }
+
+  async function onReset(row: Clinic, admin: { userId: string; fullName: string }): Promise<void> {
+    setBusy(true);
+    setRefusal(null);
+    const result = await resetAdminPassword(row.tenantId, admin.userId);
+    setBusy(false);
+    if (!result.ok) {
+      setRefusal(refusalText(t, result.code, result.params));
+      return;
+    }
+    setIssued({ what: "reset", who: result.fullName, password: result.temporaryPassword });
+  }
+
+  async function onSuspension(row: Clinic): Promise<void> {
+    if (row.status !== "ACTIVE") {
+      await act(() => setSuspension(row.tenantId, { suspended: false }));
+      return;
+    }
+    // A reason is required by the database, so it is asked for here rather than refused afterwards.
+    const reason = window.prompt(t("platform.suspendReason"));
+    if (reason === null || reason.trim() === "") return;
+    await act(() => setSuspension(row.tenantId, { suspended: true, reason }));
   }
 
   const columns: Column<Clinic>[] = [
@@ -108,6 +139,30 @@ export function PlatformConsole() {
           {t(`platform.status.${row.status}` as TranslationKey)}
           {row.suspensionReason !== null && (
             <span className="block text-xs text-ink-subtle">{row.suspensionReason}</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "account",
+      header: t("platform.accountStatus"),
+      render: (row) => (
+        <span className="text-xs">
+          <span className={row.accountStatus === "OVERDUE" ? "block text-danger" : "block text-ink"}>
+            {t(`platform.account.${row.accountStatus}` as TranslationKey)}
+          </span>
+          {/*
+            The fourteen-day warning. Computed on the server from an explicit instant, so the flag
+            does not depend on the reviewer's clock — and it stays on once the date is past, because
+            a renewal nobody acted on is exactly the case a reminder exists for.
+          */}
+          {row.renewalDue && (
+            <span className="numeric block text-danger" data-testid={`renewal-due-${row.tenantId}`}>
+              {t("platform.renewalDue")} · {row.renewalOn}
+            </span>
+          )}
+          {!row.renewalDue && row.renewalOn !== null && (
+            <span className="numeric block text-ink-subtle">{row.renewalOn}</span>
           )}
         </span>
       ),
@@ -154,6 +209,14 @@ export function PlatformConsole() {
           <Button
             size="sm"
             variant="ghost"
+            data-testid={`client-file-${row.tenantId}`}
+            onClick={() => setOpenFile(openFile === row.tenantId ? null : row.tenantId)}
+          >
+            {t("platform.clientFile")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
             loading={busy}
             data-testid={`suspend-${row.tenantId}`}
             onClick={() => void onSuspension(row)}
@@ -179,28 +242,7 @@ export function PlatformConsole() {
     },
   ];
 
-  async function onReset(row: Clinic, admin: { userId: string; fullName: string }): Promise<void> {
-    setBusy(true);
-    setRefusal(null);
-    const result = await resetAdminPassword(row.tenantId, admin.userId);
-    setBusy(false);
-    if (!result.ok) {
-      setRefusal({ code: result.code, params: result.params });
-      return;
-    }
-    setIssued({ what: "reset", who: result.fullName, password: result.temporaryPassword });
-  }
-
-  async function onSuspension(row: Clinic): Promise<void> {
-    if (row.status !== "ACTIVE") {
-      await act(() => setSuspension(row.tenantId, { suspended: false }));
-      return;
-    }
-    // A reason is required by the database, so it is asked for here rather than refused afterwards.
-    const reason = window.prompt(t("platform.suspendReason"));
-    if (reason === null || reason.trim() === "") return;
-    await act(() => setSuspension(row.tenantId, { suspended: true, reason }));
-  }
+  const selected = clinics?.find((row) => row.tenantId === openFile) ?? null;
 
   return (
     <main className="mx-auto max-w-6xl p-6" data-testid="platform-console">
@@ -209,18 +251,39 @@ export function PlatformConsole() {
           <h1 className="text-lg font-semibold text-ink">{t("platform.title")}</h1>
           <p className="text-sm text-ink-muted">{t("platform.subtitle")}</p>
         </div>
-        <p className="text-sm text-ink-muted">{operator}</p>
+        <p className="text-sm text-ink-muted">
+          {me.fullName} · {t(`platform.role.${me.platformRole}` as TranslationKey)}
+        </p>
+      </div>
+
+      <div className="mb-4 flex gap-2">
+        <Button
+          size="sm"
+          variant={tab === "clinics" ? "primary" : "ghost"}
+          data-testid="tab-clinics"
+          onClick={() => setTab("clinics")}
+        >
+          {t("platform.clinics")}
+        </Button>
+        <Button
+          size="sm"
+          variant={tab === "operators" ? "primary" : "ghost"}
+          data-testid="tab-operators"
+          onClick={() => setTab("operators")}
+        >
+          {t("platform.operators")}
+        </Button>
       </div>
 
       {refusal !== null && (
         <p role="alert" className="mb-3 text-sm text-danger" data-testid="platform-refusal">
-          {say(refusal.code, refusal.params)}
+          {refusal}
         </p>
       )}
 
       {issued !== null && (
         <div className="mb-4">
-          <Card title={t(issued.what === "clinic" ? "platform.clinicCreated" : "platform.passwordReset")}>
+          <Card title={t(`platform.issued.${issued.what}` as TranslationKey)}>
             <p className="text-sm text-ink">{issued.who}</p>
             <p className="numeric mt-2 select-all rounded-lg bg-surface-sunken px-3 py-2 text-lg" data-testid="issued-password">
               {issued.password}
@@ -236,174 +299,74 @@ export function PlatformConsole() {
         </div>
       )}
 
-      <div className="mb-4">
-        {creating ? (
-          <NewClinicForm
-            draft={draft}
-            busy={busy}
-            onChange={setDraft}
-            onCancel={() => {
-              setCreating(false);
-              setDraft(BLANK);
-            }}
-            onSubmit={async () => {
-              setBusy(true);
-              setRefusal(null);
-              const result = await createClinic(draft);
-              setBusy(false);
-              if (!result.ok) {
-                setRefusal({ code: result.code, params: result.params });
-                return;
-              }
-              setIssued({ what: "clinic", who: draft.adminFullName, password: result.temporaryPassword });
-              setCreating(false);
-              setDraft(BLANK);
-              await refresh();
-            }}
-          />
-        ) : (
-          <Button data-testid="new-clinic" onClick={() => setCreating(true)}>
-            {t("platform.newClinic")}
-          </Button>
-        )}
-      </div>
-
-      {failed ? (
-        <p role="alert" className="text-sm text-danger" data-testid="platform-failed">
-          {t("platform.loadFailed")}
-        </p>
-      ) : clinics === null ? (
-        <Spinner />
+      {tab === "operators" ? (
+        <OperatorsPanel
+          me={me}
+          onIssued={(who, password) => setIssued({ what: "operator", who, password })}
+          onChanged={() => void refresh()}
+        />
       ) : (
-        <Card title={t("platform.clinics")} padded={false}>
-          <div data-testid="clinic-list">
-            <DataTable
-              columns={columns}
-              rows={clinics}
-              rowKey={(row) => row.tenantId}
-              caption={t("platform.clinics")}
-              empty={<EmptyState title={t("platform.noClinics")} message="" />}
-            />
+        <>
+          <div className="mb-4">
+            {creating ? (
+              <NewClinicForm
+                draft={draft}
+                busy={busy}
+                onChange={setDraft}
+                onCancel={() => {
+                  setCreating(false);
+                  setDraft(BLANK_CLINIC);
+                }}
+                onSubmit={async () => {
+                  setBusy(true);
+                  setRefusal(null);
+                  const result = await createClinic(draft);
+                  setBusy(false);
+                  if (!result.ok) {
+                    setRefusal(refusalText(t, result.code, result.params));
+                    return;
+                  }
+                  setIssued({ what: "clinic", who: draft.adminFullName, password: result.temporaryPassword });
+                  setCreating(false);
+                  setDraft(BLANK_CLINIC);
+                  await refresh();
+                }}
+              />
+            ) : (
+              <Button data-testid="new-clinic" onClick={() => setCreating(true)}>
+                {t("platform.newClinic")}
+              </Button>
+            )}
           </div>
-        </Card>
+
+          {failed ? (
+            <p role="alert" className="text-sm text-danger" data-testid="platform-failed">
+              {t("platform.loadFailed")}
+            </p>
+          ) : clinics === null ? (
+            <Spinner />
+          ) : (
+            <>
+              <Card title={t("platform.clinics")} padded={false}>
+                <div data-testid="clinic-list">
+                  <DataTable
+                    columns={columns}
+                    rows={clinics}
+                    rowKey={(row) => row.tenantId}
+                    caption={t("platform.clinics")}
+                    empty={<EmptyState title={t("platform.noClinics")} message="" />}
+                  />
+                </div>
+              </Card>
+              {selected !== null && (
+                <div className="mt-4">
+                  <ClientFilePanel clinic={selected} operators={operators} onClose={() => setOpenFile(null)} />
+                </div>
+              )}
+            </>
+          )}
+        </>
       )}
     </main>
-  );
-}
-
-/** The operator's sign-in. Separate from the clinic's, because they have no membership to pick. */
-function OperatorLogin({ onSignedIn }: { onSignedIn: (name: string) => void }) {
-  const { t } = useLocale();
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [visible, setVisible] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(): Promise<void> {
-    setBusy(true);
-    setFailed(false);
-    const result = await platformLogin(identifier, password);
-    setBusy(false);
-    if (!result.ok) {
-      setFailed(true);
-      return;
-    }
-    onSignedIn(result.fullName);
-  }
-
-  return (
-    <main className="mx-auto max-w-sm p-6" data-testid="platform-login">
-      <h1 className="mb-1 text-lg font-semibold text-ink">{t("platform.title")}</h1>
-      <p className="mb-4 text-sm text-ink-muted">{t("platform.loginHint")}</p>
-
-      <div className="flex flex-col gap-3">
-        <TextInput
-          label={t("login.phone.label")}
-          numeric
-          value={identifier}
-          data-testid="operator-identifier"
-          onChange={(event) => setIdentifier(event.target.value)}
-        />
-        <PasswordField
-          label={t("login.password.label")}
-          value={password}
-          visible={visible}
-          toggleLabel={t(visible ? "login.password.hide" : "login.password.show")}
-          onToggleVisible={() => setVisible(!visible)}
-          data-testid="operator-password"
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        {failed && (
-          <p role="alert" className="text-sm text-danger" data-testid="operator-login-failed">
-            {t("login.error.invalid")}
-          </p>
-        )}
-        <Button loading={busy} data-testid="operator-sign-in" onClick={() => void submit()}>
-          {t("login.submit")}
-        </Button>
-      </div>
-    </main>
-  );
-}
-
-function NewClinicForm({
-  draft,
-  busy,
-  onChange,
-  onSubmit,
-  onCancel,
-}: {
-  draft: NewClinicInput;
-  busy: boolean;
-  onChange: (next: NewClinicInput) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-}) {
-  const { t } = useLocale();
-  const set = (key: keyof NewClinicInput) => (value: string) => onChange({ ...draft, [key]: value });
-
-  const ready =
-    draft.name.trim() !== "" &&
-    draft.slug.trim() !== "" &&
-    draft.address.trim() !== "" &&
-    draft.phone.trim() !== "" &&
-    draft.adminFullName.trim() !== "" &&
-    draft.adminPhone.trim() !== "";
-
-  return (
-    <Card title={t("platform.newClinic")} subtitle={t("platform.firstAdminIsUs")}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextInput label={t("platform.clinicName")} value={draft.name} data-testid="clinic-name" onChange={(e) => set("name")(e.target.value)} />
-        <TextInput label={t("platform.slug")} value={draft.slug} data-testid="clinic-slug" onChange={(e) => set("slug")(e.target.value)} />
-        <TextInput label={t("platform.address")} value={draft.address} data-testid="clinic-address" onChange={(e) => set("address")(e.target.value)} />
-        <TextInput label={t("platform.phone")} numeric value={draft.phone} data-testid="clinic-phone" onChange={(e) => set("phone")(e.target.value)} />
-        <TextInput label={t("platform.timezone")} value={draft.timezone} data-testid="clinic-timezone" onChange={(e) => set("timezone")(e.target.value)} />
-        <Select
-          label={t("platform.country")}
-          value={draft.country}
-          data-testid="clinic-country"
-          options={["EG", "SA", "AE"].map((value) => ({ value, label: t(`platform.country.${value}` as TranslationKey) }))}
-          onChange={(e) => onChange({ ...draft, country: e.target.value as "EG" | "SA" | "AE" })}
-        />
-        <Select
-          label={t("platform.currency")}
-          value={draft.currency}
-          data-testid="clinic-currency"
-          options={["EGP", "SAR", "AED"].map((value) => ({ value, label: value }))}
-          onChange={(e) => set("currency")(e.target.value)}
-        />
-        <TextInput label={t("platform.adminName")} value={draft.adminFullName} data-testid="admin-name" onChange={(e) => set("adminFullName")(e.target.value)} />
-        <TextInput label={t("platform.adminPhone")} numeric value={draft.adminPhone} data-testid="admin-phone" onChange={(e) => set("adminPhone")(e.target.value)} />
-      </div>
-      <div className="mt-3 flex gap-2">
-        <Button loading={busy} disabled={!ready} data-testid="create-clinic" onClick={onSubmit}>
-          {t("platform.create")}
-        </Button>
-        <Button variant="ghost" onClick={onCancel}>
-          {t("common.cancel")}
-        </Button>
-      </div>
-    </Card>
   );
 }

@@ -9,6 +9,7 @@ import { withPlatformActor, withTenant, type ActorContext } from "../../prisma/w
 import { hashPassword } from "../auth/password.ts";
 import { normalisePhone } from "../auth/phone.ts";
 import { generateTemporaryPassword } from "../memberships/staff.service.ts";
+import { accountStatesFor } from "./platform-client-file.ts";
 import { newTenantData, type SupportedCountry } from "./new-clinic.ts";
 import { planFor, type PlanLine } from "./plan.ts";
 
@@ -42,6 +43,13 @@ export interface ClinicRow {
   plan: PlanLine;
   /** Who a temporary password may be issued to (0e). ADMIN and OWNER only, never a doctor. */
   admins: { userId: string; fullName: string; role: string }[];
+  /** TRIAL | ACTIVE | OVERDUE | SUSPENDED, from the client file. TRIAL for a clinic with no file. */
+  accountStatus: string;
+  renewalOn: string | null;
+  /** Whole days until the renewal, negative once it is past. Null when no date is recorded. */
+  renewalInDays: number | null;
+  /** Inside the 14-day window the founder asked the console to warn on, or already past it. */
+  renewalDue: boolean;
 }
 
 interface AdminRow {
@@ -69,7 +77,9 @@ interface CountsRow {
  * `tenants` is the one table an unbound session may read (D22): clinic directory data, which every
  * clinic already prints on its own letterhead.
  */
-export async function listClinics(actor: ActorContext): Promise<ClinicRow[]> {
+export async function listClinics(actor: ActorContext, today: Date = new Date()): Promise<ClinicRow[]> {
+  const accounts = await accountStatesFor(actor, today);
+
   return withPlatformActor(actor, async (tx) => {
     const [tenants, counts, admins] = await Promise.all([
       tx.tenant.findMany({ orderBy: { createdAt: "asc" } }),
@@ -82,7 +92,15 @@ export async function listClinics(actor: ActorContext): Promise<ClinicRow[]> {
     return tenants.map((tenant) => {
       const count = byTenant.get(tenant.id);
       const doctors = count?.doctors ?? 0;
+      // A clinic with no client file yet reads as a trial with no renewal date, which is what it is.
+      const account = accounts.get(tenant.id) ?? {
+        accountStatus: "TRIAL",
+        renewalOn: null,
+        renewalInDays: null,
+        renewalDue: false,
+      };
       return {
+        ...account,
         tenantId: tenant.id,
         name: tenant.name,
         slug: tenant.slug,

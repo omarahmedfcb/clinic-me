@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Module, ValidationPipe } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { ThrottlerModule } from "@nestjs/throttler";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
+import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import { AuthController } from "../../src/modules/auth/auth.controller.ts";
 import { hashPassword } from "../../src/modules/auth/password.ts";
 import { PlatformClinicsController } from "../../src/modules/platform/platform-clinics.controller.ts";
@@ -14,7 +15,14 @@ import { issuePlatformToken } from "../../src/modules/platform/platform-token.ts
 import { prisma } from "../../src/prisma/client.ts";
 import { withPlatformActor, withTenant } from "../../src/prisma/with-tenant.ts";
 import { injected } from "../../src/prisma/injected.ts";
-import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import {
+  actorFor,
+  createTestUser,
+  makeOperator,
+  seedClinic,
+  teardownClinic,
+  type ClinicFixture,
+} from "./fixtures.ts";
 
 /**
  * The platform console — pilot-readiness 0b–0g.
@@ -128,17 +136,13 @@ describe("the platform console", () => {
     });
 
     operatorId = await createTestUser();
-    const hashed = await hashPassword(OPERATOR_PASSWORD);
-    await withPlatformActor(actorFor(operatorId), (tx) =>
-      tx.user.update({
-        where: { id: operatorId },
-        data: { isPlatformAdmin: true, status: "ACTIVE", passwordHash: hashed },
-      }),
-    );
+    await makeOperator(operatorId, { passwordHash: await hashPassword(OPERATOR_PASSWORD) });
     token = await issuePlatformToken(operatorId);
 
     app = await NestFactory.create<NestExpressApplication>(ConsoleTestModule, { logger: false });
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+    // The production pipe, not a lookalike: its exceptionFactory is what turns a DTO rejection into
+    // a refusal code, and a test module with a plain one would assert a shape the app never sends.
+    app.useGlobalPipes(refusingValidationPipe());
     await app.listen(0, "127.0.0.1");
     baseUrl = `http://127.0.0.1:${((app.getHttpServer() as Server).address() as AddressInfo).port}`;
   });
