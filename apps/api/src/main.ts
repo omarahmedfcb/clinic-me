@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.ts";
 import { assertTimezoneDataAvailable } from "./common/timezone-support.ts";
+import { refusingValidationPipe } from "./common/validation-pipe.ts";
 
 /**
  * Reads a boolean-ish environment variable. Anything other than an explicit truthy value is false,
@@ -86,16 +87,9 @@ async function bootstrap(): Promise<void> {
    * `transform` turns a plain body into an instance of the DTO class, so declared types are real at
    * runtime rather than whatever JSON.parse produced.
    */
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      // Without this, every numeric or boolean field arriving as a string from a query parameter
-      // needs its own @Type decorator, and the one that is forgotten fails at the database instead.
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  );
+  // The settings moved to `common/validation-pipe.ts` with the `exceptionFactory` that gives a
+  // rejection a refusal code — see that file for why `message` is kept alongside it.
+  app.useGlobalPipes(refusingValidationPipe());
 
   /**
    * Graceful shutdown. Without this, SIGTERM kills the process with the Prisma pool still holding

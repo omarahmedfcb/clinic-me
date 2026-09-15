@@ -37,9 +37,11 @@ export class CreateClinicDto {
   @IsIn(["EG", "SA", "AE"]) country!: "EG" | "SA" | "AE";
   @IsString() @Matches(/^[A-Z]{3}$/) currency!: string;
   @IsString() @MinLength(2) @MaxLength(300) address!: string;
-  @IsString() @MinLength(4) @MaxLength(40) phone!: string;
+  // No minimum length on either number: `normalisePhone` is the one authority on what a phone is,
+  // and a second opinion here answers INVALID_FIELD where INVALID_PHONE is the true sentence.
+  @IsString() @MaxLength(40) phone!: string;
   @IsString() @MinLength(2) @MaxLength(200) adminFullName!: string;
-  @IsString() @MinLength(4) @MaxLength(40) adminPhone!: string;
+  @IsString() @MaxLength(40) adminPhone!: string;
 }
 
 export class SuspendClinicDto {

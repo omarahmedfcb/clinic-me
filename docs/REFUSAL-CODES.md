@@ -132,6 +132,14 @@ the code.
 | `INVALID_PERIOD` | — | A report period that is neither a day nor a month. Ask for a real one | 422 |
 | `SLUG_TAKEN` | `name` | That short name is already a clinic's. Choose another | 400 |
 | `ALREADY_IN_THAT_STATE` | `status` | Suspending a suspended clinic, or reactivating a live one | 422 |
+| `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |
+| `NOT_OPERATOR_OWNER` | — | Seating an operator, changing a seat, or clearing a second factor. The platform OWNER alone. Different action from `NOT_PERMITTED`: ask the owner | 422 |
+| `TOTP_ENROLMENT_REQUIRED` | — | The operator has no confirmed authenticator. The action is to enrol, and nothing else works until they do | 403 |
+| `TOTP_INVALID` | — | Six digits that are not the current code. Different action: read the app again | 422 |
+| `TOTP_ALREADY_ENROLLED` | — | An authenticator is confirmed already; re-enrolling would lock the old one out. It is reset, not replaced quietly | 422 |
+| `INVALID_DATE_RANGE` | `field` | A contract that ends before it starts, or a date that is not one | 422 |
+| `INVALID_AMOUNT` | `field` | A discount outside 0–100, or an agreed price below zero | 422 |
+| `CLIENT_FILE_EXISTS` | — | A clinic has one client file. It is edited, not created twice | 422 |
 | `DUPLICATE_PHONE` | — | That number is already somebody's login. It parses; it is taken | 409 |
 | `NOT_EDITABLE_HERE` | `name` | A doctor's record belongs to the Doctors tab, not the users list | 422 |
 | `OWNER_ROLE_FIXED` | — | The owner's role is not changed from the users list; ownership transfer needs its own screen | 422 |
