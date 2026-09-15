@@ -182,8 +182,16 @@ export function LoginPage({
           // Below the form in importance: the form is what the page is for.
           fetchPriority="low"
         />
-        {/* A wash in the brand navy, so white type stays readable over whatever the photo does. */}
-        <div className="absolute inset-0 bg-ink/55" />
+        {/*
+          A scrim, not a flat wash.
+
+          The first version was `bg-ink/55` across the whole panel, and the screenshot showed why
+          that is not enough: the photograph is a bright glass interior, and 55% navy over its
+          palest region still left white type sitting on something close to white. A gradient puts
+          the darkness where the type is and leaves the top of the image bright, which is both more
+          readable and a better use of the photo.
+        */}
+        <div className="absolute inset-0 bg-linear-to-t from-ink/90 via-ink/55 to-ink/20" />
         <div className="relative flex h-full flex-col justify-end gap-3 p-10">
           <BrandLockup width={200} className="opacity-95" />
           <p className="max-w-sm text-sm text-white/85">{t("login.panel.tagline")}</p>
