@@ -36,6 +36,8 @@ export interface NewClinicInput {
   name: string;
   slug: string;
   timezone: string;
+  /** ISO 3166-1 alpha-2. The clinic's own phone-parsing hint (ARCHITECTURE.md §18b). */
+  country: "EG" | "SA" | "AE";
   currency: string;
   address: string;
   phone: string;

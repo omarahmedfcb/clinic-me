@@ -31,6 +31,7 @@ const BLANK: NewClinicInput = {
   name: "",
   slug: "",
   timezone: "Africa/Cairo",
+  country: "EG",
   currency: "EGP",
   address: "",
   phone: "",
@@ -378,6 +379,13 @@ function NewClinicForm({
         <TextInput label={t("platform.address")} value={draft.address} data-testid="clinic-address" onChange={(e) => set("address")(e.target.value)} />
         <TextInput label={t("platform.phone")} numeric value={draft.phone} data-testid="clinic-phone" onChange={(e) => set("phone")(e.target.value)} />
         <TextInput label={t("platform.timezone")} value={draft.timezone} data-testid="clinic-timezone" onChange={(e) => set("timezone")(e.target.value)} />
+        <Select
+          label={t("platform.country")}
+          value={draft.country}
+          data-testid="clinic-country"
+          options={["EG", "SA", "AE"].map((value) => ({ value, label: t(`platform.country.${value}` as TranslationKey) }))}
+          onChange={(e) => onChange({ ...draft, country: e.target.value as "EG" | "SA" | "AE" })}
+        />
         <Select
           label={t("platform.currency")}
           value={draft.currency}

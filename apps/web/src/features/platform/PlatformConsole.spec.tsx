@@ -89,6 +89,41 @@ describe("the platform console", () => {
     expect(screen.queryByTestId("clinic-list")).toBeNull();
   });
 
+  /** **The clinic's own country is the phone-parsing hint** — §18b, and a column since 0b. */
+  test("the country travels with the creation", async () => {
+    const fetchMock = renderConsole(async (path, init) => {
+      if (init?.method === "POST" && path.endsWith("/platform/clinics")) {
+        return json({ tenantId: "t1", adminUserId: "u1", temporaryPassword: "Temp1234abcd" });
+      }
+      return json({ clinics: [CLINIC] });
+    });
+    await signIn();
+
+    fireEvent.click(await screen.findByTestId("new-clinic"));
+    fireEvent.change(screen.getByTestId("clinic-country"), { target: { value: "SA" } });
+    for (const [id, value] of [
+      ["clinic-name", "عيادة الرياض"],
+      ["clinic-slug", "riyadh-clinic"],
+      ["clinic-address", "شارع"],
+      ["clinic-phone", "+966500000001"],
+      ["admin-name", "مديرة"],
+      ["admin-phone", "+966500000002"],
+    ] as const) {
+      fireEvent.change(screen.getByTestId(id), { target: { value } });
+    }
+    fireEvent.click(screen.getByTestId("create-clinic"));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        ([path, init]) =>
+          String(path).endsWith("/platform/clinics") && (init as RequestInit | undefined)?.method === "POST",
+      );
+      expect(call).toBeDefined();
+      // A Saudi clinic parses its own numbers as SA, not against one process-wide default.
+      expect(JSON.parse((call as [string, RequestInit])[1].body as string)).toMatchObject({ country: "SA" });
+    });
+  });
+
   test("creating a clinic shows the password once, and it is dismissible", async () => {
     renderConsole(async (path, init) => {
       if (init?.method === "POST" && path.endsWith("/platform/clinics")) {

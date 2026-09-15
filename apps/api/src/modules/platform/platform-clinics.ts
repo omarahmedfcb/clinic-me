@@ -9,7 +9,7 @@ import { withPlatformActor, withTenant, type ActorContext } from "../../prisma/w
 import { hashPassword } from "../auth/password.ts";
 import { normalisePhone } from "../auth/phone.ts";
 import { generateTemporaryPassword } from "../memberships/staff.service.ts";
-import { newTenantData } from "./new-clinic.ts";
+import { newTenantData, type SupportedCountry } from "./new-clinic.ts";
 import { planFor, type PlanLine } from "./plan.ts";
 
 export type ClinicRefusal =
@@ -86,7 +86,7 @@ export async function listClinics(actor: ActorContext): Promise<ClinicRow[]> {
         tenantId: tenant.id,
         name: tenant.name,
         slug: tenant.slug,
-        country: tenant.timezone.split("/")[0] ?? "",
+        country: tenant.country,
         currency: tenant.currency,
         timezone: tenant.timezone,
         status: tenant.status,
@@ -110,6 +110,7 @@ export interface NewClinic {
   name: string;
   slug: string;
   timezone: string;
+  country: SupportedCountry;
   currency: string;
   address: string;
   phone: string;
@@ -132,12 +133,13 @@ export interface NewClinic {
 export async function createClinic(
   actor: ActorContext,
   input: NewClinic,
-  country: "EG" | "SA" | "AE",
 ): Promise<ClinicResult<{ tenantId: string; adminUserId: string; temporaryPassword: string }>> {
-  const adminPhone = normalisePhone(input.adminPhone, country);
+  // **The clinic's own country**, not `DEFAULT_PHONE_COUNTRY`: two clinics in one deployment can
+  // be in two countries, which is what §18b means by the tenant's country being the hint.
+  const adminPhone = normalisePhone(input.adminPhone, input.country);
   if (adminPhone === null) return { ok: false, code: "INVALID_PHONE", params: {} };
 
-  const clinicPhone = normalisePhone(input.phone, country);
+  const clinicPhone = normalisePhone(input.phone, input.country);
   if (clinicPhone === null) return { ok: false, code: "INVALID_PHONE", params: {} };
 
   const slugTaken = await prisma.tenant.findFirst({ where: { slug: input.slug }, select: { id: true } });

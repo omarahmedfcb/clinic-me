@@ -360,6 +360,9 @@ model Tenant {
   /// a caller to hand the object to a browser and make the capability gate decoration.
   logoStorageKey           String?      @map("logo_storage_key")
   timezone                 String       @default("Africa/Cairo")
+  /// ISO 3166-1 alpha-2, and the parsing hint §18b has always assumed: `libphonenumber` reads a
+  /// typed number against **this clinic's** country, not one process-wide environment variable.
+  country                  String
   locale                   LocaleCode
   currency                 String // ISO 4217, e.g. "EGP" — §18b
   status                   TenantStatus

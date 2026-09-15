@@ -15,7 +15,6 @@ import {
 import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
-import { loginCountry } from "../auth/phone.ts";
 import { recordOperatorAction } from "./platform-audit.ts";
 import {
   createClinic,
@@ -35,6 +34,7 @@ export class CreateClinicDto {
   @IsString() @Matches(SLUG) @MaxLength(60) slug!: string;
   /** An IANA zone. Never a literal here — `CLAUDE.md` allows `Africa/Cairo` in seed data only. */
   @IsString() @MaxLength(60) timezone!: string;
+  @IsIn(["EG", "SA", "AE"]) country!: "EG" | "SA" | "AE";
   @IsString() @Matches(/^[A-Z]{3}$/) currency!: string;
   @IsString() @MinLength(2) @MaxLength(300) address!: string;
   @IsString() @MinLength(4) @MaxLength(40) phone!: string;
@@ -83,7 +83,7 @@ export class PlatformClinicsController {
   @HttpCode(201)
   async create(@Req() request: PlatformRequest, @Body() body: CreateClinicDto) {
     const actor = actorContext.getOrThrow();
-    const created = this.unwrap(await createClinic(actor, body, loginCountry()));
+    const created = this.unwrap(await createClinic(actor, body));
 
     await recordOperatorAction(actor, {
       tenantId: created.tenantId,

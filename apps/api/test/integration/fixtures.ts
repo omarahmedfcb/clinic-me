@@ -45,6 +45,8 @@ export async function createTestTenant(): Promise<string> {
       slug: `test-tenant-${id}`,
       phone: "+201000000000",
       address: "Cairo",
+      // The phone-parsing hint §18b has always assumed, and now a column (pilot-readiness 0b).
+      country: "EG",
       locale: "ar",
       currency: "EGP",
       status: "ACTIVE",

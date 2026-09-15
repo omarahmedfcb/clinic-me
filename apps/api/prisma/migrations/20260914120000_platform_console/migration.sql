@@ -13,6 +13,26 @@
 
 SELECT set_config('app.current_actor_id', system_actor_id()::text, false);
 
+/*
+ * The clinic's country — the parsing hint `ARCHITECTURE.md` §18b already assumes exists.
+ *
+ * "Phone numbers: libphonenumber with **the tenant's country** as the parsing hint" has been the
+ * written rule since Phase 1, and there was no column to read it from: every caller fell back to
+ * `DEFAULT_PHONE_COUNTRY`, one process-wide value, which is exactly the "never assume +20" that
+ * `CLAUDE.md` forbids — it just assumed it in one place instead of many. Creating clinics from a
+ * console is what makes that unsurvivable: two clinics in one deployment can be in two countries.
+ *
+ * Backfilled to EG explicitly rather than by DEFAULT, so the value is a statement about the two
+ * existing Egyptian clinics rather than a default that silently applies to the next row.
+ */
+ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "country" TEXT;
+UPDATE "tenants" SET "country" = 'EG' WHERE "country" IS NULL;
+ALTER TABLE "tenants" ALTER COLUMN "country" SET NOT NULL;
+
+ALTER TABLE "tenants" DROP CONSTRAINT IF EXISTS "tenants_country_is_supported";
+ALTER TABLE "tenants" ADD CONSTRAINT "tenants_country_is_supported"
+  CHECK ("country" IN ('EG', 'SA', 'AE'));
+
 -- A reason is required to suspend, and it is kept. "Why is this clinic switched off" is the
 -- question somebody asks months later, and `tenants.status` alone cannot answer it.
 ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "suspension_reason" TEXT;

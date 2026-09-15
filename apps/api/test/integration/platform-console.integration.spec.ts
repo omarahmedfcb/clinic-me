@@ -83,6 +83,7 @@ describe("the platform console", () => {
       name: `عيادة الاختبار ${suffix}`,
       slug: `test-clinic-${suffix}`,
       timezone: "Africa/Cairo",
+      country: "EG",
       currency: "EGP",
       address: "شارع الاختبار",
       phone: `+2010${suffix.replace(/\D/g, "").padEnd(8, "1").slice(0, 8)}`,
@@ -183,6 +184,49 @@ describe("the platform console", () => {
       const clash = await call("POST", "/platform/clinics", newClinic({ slug: first["slug"] }));
       expect(clash.status).toBe(400);
       expect(JSON.parse(clash.text)).toMatchObject({ code: "SLUG_TAKEN" });
+    });
+
+    /**
+     * **The clinic's own country is the parsing hint** — §18b, and a column since 0b.
+     *
+     * Asserted on the **stored E.164**, not on the status code. `0500000123` is valid in both
+     * countries — `+20500000123` as EG and `+966500000123` as SA — so a test that only checked for
+     * 201 passed with the parser hard-coded to EG. It was written that way first, and found by
+     * hard-coding it and watching nothing fail.
+     */
+    test("a Saudi clinic's numbers are stored as +966, not +20", async () => {
+      // Unique per run: the test database persists, and a repeated number is DUPLICATE_PHONE — which
+      // is how this test failed the first time it was written correctly.
+      const tail = Math.floor(Math.random() * 10_000_000).toString().padStart(7, "0");
+      const adminPhone = `05${tail}1`;
+      const clinicPhone = `05${tail}2`;
+
+      const saudi = await call(
+        "POST",
+        "/platform/clinics",
+        newClinic({ country: "SA", currency: "SAR", adminPhone, phone: clinicPhone }),
+      );
+      expect(saudi.status).toBe(201);
+
+      const body = JSON.parse(saudi.text) as { tenantId: string; adminUserId: string };
+      created.push(body.tenantId);
+
+      const stored = await withPlatformActor(actorFor(operatorId), async (tx) => ({
+        admin: await tx.user.findFirstOrThrow({
+          where: { id: body.adminUserId },
+          select: { phoneE164: true },
+        }),
+        clinic: await tx.tenant.findFirstOrThrow({
+          where: { id: body.tenantId },
+          select: { phone: true, country: true },
+        }),
+      }));
+
+      // `+966…`, and specifically **not** the `+20…` the same digits produce under EG.
+      expect(stored.admin.phoneE164).toBe(`+966${adminPhone.slice(1)}`);
+      expect(stored.clinic.phone).toBe(`+966${clinicPhone.slice(1)}`);
+      expect(stored.admin.phoneE164.startsWith("+20")).toBe(false);
+      expect(stored.clinic.country).toBe("SA");
     });
 
     test("an unparseable admin phone is refused", async () => {

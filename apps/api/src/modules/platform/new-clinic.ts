@@ -4,12 +4,17 @@
 import { uuidv7 } from "uuidv7";
 import type { LocaleCode } from "../../generated/prisma/enums.ts";
 
+/** The three §18b names. A fourth is a migration to the CHECK, not a string somebody types. */
+export type SupportedCountry = "EG" | "SA" | "AE";
+
 export interface NewTenantFields {
   name: string;
   slug: string;
   phone: string;
   address: string;
   timezone: string;
+  /** ISO 3166-1 alpha-2. The phone-parsing hint for this clinic (ARCHITECTURE.md §18b). */
+  country: SupportedCountry;
   currency: string;
   locale?: LocaleCode;
   /** The blueprint carries these; the console does not ask for them. Absent is not empty. */
@@ -37,6 +42,7 @@ export function newTenantData(input: NewTenantFields): {
   address: string;
   addressEn: string | null;
   timezone: string;
+  country: SupportedCountry;
   locale: LocaleCode;
   currency: string;
   status: "ACTIVE";
@@ -51,6 +57,7 @@ export function newTenantData(input: NewTenantFields): {
     address: input.address,
     addressEn: input.addressEn ?? null,
     timezone: input.timezone,
+    country: input.country,
     // Arabic default, RTL first — the locked decision in CLAUDE.md. A console that asked would be
     // offering a choice the product has already made.
     locale: input.locale ?? "ar",
