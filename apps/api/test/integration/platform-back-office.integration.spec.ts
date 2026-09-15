@@ -544,4 +544,84 @@ describe("the platform back office", () => {
       expect(file.text.includes(SENTINEL) || clinics.text.includes(SENTINEL)).toBe(false);
     });
   });
+
+  /**
+   * `OPERATOR_TOTP=off` — the review lever, and what it does and does not change.
+   *
+   * The second factor blocked a review on 2026-09-15: the seeded operator had a confirmed
+   * authenticator, so the console asked for a code the reviewer could not produce and the enrolment
+   * screen sat behind it. This is the escape, and the boot check in `totp-policy.ts` is what keeps
+   * it out of production — asserted there, because a unit spec can construct a production
+   * environment and an integration one cannot without refusing to start.
+   */
+  describe("the second factor can be turned off for development", () => {
+    const original = process.env["OPERATOR_TOTP"];
+    let ownerPhone = "";
+
+    beforeAll(async () => {
+      ownerPhone = (
+        await withPlatformActor(actorFor(ownerId), (tx) =>
+          tx.user.findFirstOrThrow({ where: { id: ownerId }, select: { phoneE164: true } }),
+        )
+      ).phoneE164;
+    });
+
+    afterEach(() => {
+      if (original === undefined) delete process.env["OPERATOR_TOTP"];
+      else process.env["OPERATOR_TOTP"] = original;
+    });
+
+    test("with it on, the password buys a pending token and nothing else", async () => {
+      delete process.env["OPERATOR_TOTP"];
+      const response = await call("POST", "/platform/login", undefined, {
+        identifier: ownerPhone,
+        password: OPERATOR_PASSWORD,
+      });
+      const body = JSON.parse(response.text) as Record<string, unknown>;
+      expect({
+        status: response.status,
+        pending: typeof body["pendingToken"] === "string",
+        access: "accessToken" in body,
+        required: body["totpRequired"],
+      }).toEqual({ status: 200, pending: true, access: false, required: true });
+    });
+
+    test("with it off, the same password opens the console directly", async () => {
+      process.env["OPERATOR_TOTP"] = "off";
+      const response = await call("POST", "/platform/login", undefined, {
+        identifier: ownerPhone,
+        password: OPERATOR_PASSWORD,
+      });
+      const body = JSON.parse(response.text) as { accessToken?: string; totpRequired?: boolean };
+      expect({ status: response.status, required: body.totpRequired }).toEqual({ status: 200, required: false });
+
+      // And the token it issued really opens the surface, rather than merely being returned.
+      expect((await call("GET", "/platform/me", body.accessToken)).status).toBe(200);
+    });
+
+    test("and an operator with no authenticator at all is let in when it is off", async () => {
+      // The case that matters for review: the seed enrols nobody, so this is the state the console
+      // is actually reached in. With the flag on, the same account is refused every route.
+      const fresh = await createTestUser();
+      await withPlatformActor(actorFor(fresh), (tx) =>
+        tx.user.update({
+          where: { id: fresh },
+          data: {
+            isPlatformAdmin: true,
+            platformRole: "SUPPORT",
+            status: "ACTIVE",
+            totpSecret: null,
+            totpConfirmedAt: null,
+          },
+        }),
+      );
+      const token = await issuePlatformToken(fresh, "full");
+
+      process.env["OPERATOR_TOTP"] = "off";
+      expect((await call("GET", "/platform/me", token)).status).toBe(200);
+
+      delete process.env["OPERATOR_TOTP"];
+      expect((await call("GET", "/platform/me", token)).status).toBe(401);
+    });
+  });
 });

@@ -18,6 +18,7 @@ import { normalisePhone, loginCountry } from "../auth/phone.ts";
 import { verifyCredentials } from "../auth/user-lookup.ts";
 import { beginTotpEnrolment, confirmTotpEnrolment, verifySecondFactor } from "./platform-operators.ts";
 import { issuePlatformToken } from "./platform-token.ts";
+import { operatorTotpRequired } from "./totp-policy.ts";
 import { PendingPlatformGuard, type PendingPlatformRequest } from "./platform-pending.guard.ts";
 import { PlatformAuthGuard, type PlatformRequest } from "./platform.guard.ts";
 
@@ -53,7 +54,13 @@ export class PlatformController {
   @UseGuards(ThrottlerGuard)
   async login(
     @Body() body: LoginDto,
-  ): Promise<{ pendingToken: string; fullName: string; totpEnrolled: boolean }> {
+  ): Promise<{
+    pendingToken?: string;
+    accessToken?: string;
+    fullName: string;
+    totpEnrolled: boolean;
+    totpRequired: boolean;
+  }> {
     // No early return, matching the clinic login: an unparseable identifier costs the same verify
     // as a real one, so timing does not distinguish them.
     const identifier = normalisePhone(body.identifier, loginCountry()) ?? body.identifier;
@@ -64,12 +71,31 @@ export class PlatformController {
     // exists and merely lacks the flag is not something an unauthenticated caller should learn.
     if (!user || !user.isPlatformAdmin) throw new UnauthorizedException(INVALID_CREDENTIALS);
 
-    // Never a `full` token from here. The password alone opens nothing, which is what "2FA required
-    // for every operator" means when it is enforced rather than configured.
+    /*
+     * **The only path that mints a `full` token from a password alone**, and it cannot exist in
+     * production: `assertOperatorTotpAllowed` refuses to boot with `OPERATOR_TOTP=off` when
+     * `NODE_ENV=production`, so this branch is unreachable on a live deployment by construction
+     * rather than by a check somebody has to remember here.
+     *
+     * It exists because the second factor blocked a review on 2026-09-15: a reviewer with no
+     * authenticator could not satisfy the code prompt, and the enrolment screen sat behind it.
+     */
+    if (!operatorTotpRequired()) {
+      return {
+        accessToken: await issuePlatformToken(user.id, "full"),
+        fullName: user.fullName,
+        totpEnrolled: user.totpConfirmedAt !== null,
+        totpRequired: false,
+      };
+    }
+
+    // Otherwise never a `full` token from here. The password alone opens nothing, which is what
+    // "2FA required for every operator" means when it is enforced rather than configured.
     return {
       pendingToken: await issuePlatformToken(user.id, "pending"),
       fullName: user.fullName,
       totpEnrolled: user.totpConfirmedAt !== null,
+      totpRequired: true,
     };
   }
 

@@ -145,7 +145,7 @@ let pendingToken: string | null = null;
 export async function platformLogin(
   identifier: string,
   password: string,
-): Promise<{ ok: true; fullName: string; totpEnrolled: boolean } | Refused> {
+): Promise<{ ok: true; fullName: string; totpEnrolled: boolean; totpRequired: boolean } | Refused> {
   const response = await fetch("/api/platform/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -153,11 +153,29 @@ export async function platformLogin(
   });
   if (!response.ok) return refusal(response);
 
-  const body = (await response.json()) as { pendingToken: string; fullName: string; totpEnrolled: boolean };
-  pendingToken = body.pendingToken;
+  const body = (await response.json()) as {
+    pendingToken?: string;
+    accessToken?: string;
+    fullName: string;
+    totpEnrolled: boolean;
+    totpRequired: boolean;
+  };
+
+  /*
+   * `OPERATOR_TOTP=off` — a development and review build. The server has already decided, and it is
+   * the only thing that can: the API refuses to boot with that flag when `NODE_ENV=production`, so
+   * a screen reading `totpRequired` cannot be talked into skipping the step on a live deployment.
+   */
+  if (body.totpRequired === false && typeof body.accessToken === "string") {
+    token = body.accessToken;
+    pendingToken = null;
+    return { ok: true, fullName: body.fullName, totpEnrolled: body.totpEnrolled, totpRequired: false };
+  }
+
+  pendingToken = body.pendingToken ?? null;
   // Deliberately not set as `token`: it opens nothing, and treating it as a session would put the
   // console into a state where every read fails with a 401 that looks like a bug.
-  return { ok: true, fullName: body.fullName, totpEnrolled: body.totpEnrolled };
+  return { ok: true, fullName: body.fullName, totpEnrolled: body.totpEnrolled, totpRequired: true };
 }
 
 async function withPending(path: string, body?: unknown): Promise<Response> {

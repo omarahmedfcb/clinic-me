@@ -6,6 +6,7 @@ import type { Request } from "express";
 import { prisma } from "../../prisma/client.ts";
 import { AccessTokenExpiredError } from "../auth/jwt.ts";
 import { verifyPlatformToken } from "./platform-token.ts";
+import { operatorTotpRequired } from "./totp-policy.ts";
 
 export interface PlatformRequest extends Request {
   platformAdmin: { userId: string; fullName: string; platformRole: string };
@@ -56,7 +57,13 @@ export class PlatformAuthGuard implements CanActivate {
 
     // Re-read, like the flag above: an authenticator reset between requests must take effect now,
     // and a `full` token whose account no longer has a second factor is not one.
-    if (user.totpConfirmedAt === null) throw new UnauthorizedException("Platform token is invalid.");
+    //
+    // Skipped entirely when `OPERATOR_TOTP=off`, which `assertOperatorTotpAllowed` makes impossible
+    // in production — so this cannot become a way to hold a session without a second factor on a
+    // live deployment.
+    if (operatorTotpRequired() && user.totpConfirmedAt === null) {
+      throw new UnauthorizedException("Platform token is invalid.");
+    }
 
     request.platformAdmin = {
       userId: user.id,

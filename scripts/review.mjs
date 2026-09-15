@@ -282,6 +282,18 @@ const api = spawn(process.execPath, ["-r", "dotenv/config", path.join(API, "dist
     DATABASE_URL: reviewSuper,
     PORT: String(PORT_API),
     ATTACHMENTS_STORAGE_ROOT: attachments,
+    /*
+     * The operator's second factor is off in a review build — 2026-09-15.
+     *
+     * A reviewer has no authenticator loaded with the seeded operator's secret, so the code prompt
+     * cannot be satisfied and the console is unreachable. `assertOperatorTotpAllowed` refuses to
+     * boot with this set when `NODE_ENV=production`, so it is a review convenience that physically
+     * cannot follow a build to a server.
+     *
+     * The enrolment screen is still reachable for review: unset this, reseed, and the first sign-in
+     * shows the QR — the seed deliberately enrols no authenticator.
+     */
+    OPERATOR_TOTP: "off",
   },
 });
 
