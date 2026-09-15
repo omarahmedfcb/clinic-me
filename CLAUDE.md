@@ -216,6 +216,29 @@ Backend correctness is proven by tests, not by the founder's eyes. Frontend corr
 
 **Changes reach `develop` through a pull request whose CI has already passed — never a local merge.** Work on a `feature/*` or `fix/*` branch, push it, let CI run on the branch, then open the PR. The point is the order: the check has to be able to say no while saying no is still cheap. CI used to trigger only on pushes to `develop`, which meant its first word on any change arrived after `develop` was already carrying it — a report, not a gate. `.github/workflows/ci.yml` now runs on `feature/**` and `fix/**` too, and can be started by hand with `workflow_dispatch`.
 
+**Nothing is pushed without `npm run verify` at the repository root.** It runs, in order: the API
+typecheck, the API unit suite, the API integration suite, **both suites again without `dotenv`**, the
+web typecheck and the web suite. One command, and it is the whole gate — not a selection of it.
+
+The `no-dotenv` pair is the reason this exists rather than being a habit. `apps/api/.env` makes the
+local environment richer than CI's, and **five separate CI failures in this project have had that one
+root cause** — the fifth on 2026-09-14, when a spec that boots the real `AppModule` passed locally
+and failed on CI because `ATTACHMENTS_STORAGE_ROOT` is set here and not there. The rule already said
+to run those two commands "before pushing anything that touches imports or environment handling",
+which requires knowing in advance that a change touches them. It did not; the author did not think it
+did; that judgement is the part that keeps failing. So the condition is removed: run it every time.
+
+**A pre-push hook refuses text that looks mangled by a shell.** `.githooks/pre-push`, installed with
+`npm run hooks:install`, greps the pushed diff for **U+FFFD** and for **runs of question marks inside
+a quoted string** — the residue of `curl -d` with an Arabic payload, which on 2026-09-13 stored a
+clinic owner's name as a row of question marks.
+
+What it cannot see is the other half of that story: `فireEvent`, one ASCII letter replaced by one
+Arabic letter, leaves behind neither of the two things it looks for. **The hook narrows the blast
+radius of breaking the editor rule; it does not make the rule optional.** Its false positives — any legitimate `???` inside
+a string — are listed in `check-encoding.spec.ts`, and the escape is `--no-verify` with the reason
+stated in the commit.
+
 **Merging a pull request is the founder's action, and is never inferred from intent.** Open it, say
 it is ready, and stop. `gh pr merge` is not a step in any workflow here — not when CI is green, not
 when the branch is trivial, not when the next piece of work depends on it, and not when a message
