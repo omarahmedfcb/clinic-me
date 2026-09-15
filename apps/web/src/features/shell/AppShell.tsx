@@ -3,6 +3,8 @@ import { CircleHelp } from "lucide-react";
 import { BRAND } from "../../brand/brand.ts";
 import { BrandMark } from "../../brand/Logo.tsx";
 import { NavIcon, NAV_ICON_SIZE, NAV_ICON_STROKE } from "./nav-icons.tsx";
+import { ClinicBadge } from "./ClinicBadge.tsx";
+import { useClinicLogo } from "./use-clinic-logo.ts";
 import { BUILD_VERSION } from "../auth/BuildStamp.tsx";
 import { HelpPage } from "./HelpPage.tsx";
 import { Avatar } from "../../design-system/Avatar.tsx";
@@ -99,6 +101,8 @@ export function AppShell() {
   // literal segment cannot be read as a malformed id.
   const myPatientId = /^\/visits\/patients\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const myPhoto = useUserPhoto(me.membershipId);
+  // Re-fetched when the clinic switches, which is what makes the switcher change the mark too.
+  const clinicLogo = useClinicLogo(me.tenantId);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
 
@@ -226,29 +230,27 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
-          {/* The signed-in person's own face, beside their name. No `hasPhoto` hint exists here —
-              the shell knows a membership and nothing else — so a 404 is an ordinary answer. */}
-          <Avatar name={me.user.fullName} src={myPhoto} />
-          <div className="min-w-0">
-            {/* The clinic name is what must visibly change when the clinic switches. The role
-                beneath it says who you are here, which is one role per clinic since 2026-09-09. */}
-            <p className="truncate text-sm font-semibold">{current?.tenantName ?? "—"}</p>
-            {/* The account menu, reachable by every role since 2026-09-13: «بياناتي» holds a
-                person's own name, phone and photo, and a doctor's print fields only if there is a
-                doctor record. A person's own row is not a section of the clinic, so it is the name
-                rather than a sidebar entry. */}
-            <button
-              type="button"
-              data-testid="account-menu"
-              aria-label={t("shell.accountMenu")}
-              onClick={() => navigate("/me")}
-              className="truncate text-xs text-ink-muted underline decoration-border-strong underline-offset-2 hover:decoration-ink"
-            >
-              {me.user.fullName} · {roleLabel(me.role, t)} · {t("shell.myProfile")}
-            </button>
-          </div>
+          {/*
+            **The clinic leads the top bar** — ruled 2026-09-15. Its own mark, then its name as the
+            page's heading, with who you are here beneath it. The NOMED mark is not used as the
+            fallback: a clinic with no logo shows its own initials, so none of them looks like ours.
+          */}
+          <ClinicBadge
+            clinicName={current?.tenantName ?? "—"}
+            logoUrl={clinicLogo}
+            userName={me.user.fullName}
+            roleText={roleLabel(me.role, t)}
+            onAccount={() => navigate("/me")}
+          />
 
           <div className="ms-auto flex items-center gap-2">
+            {/*
+              The signed-in person's own face, moved here with the clinic badge: it belongs with the
+              account controls rather than competing with the clinic's mark at the start of the bar.
+              No `hasPhoto` hint exists — the shell knows a membership and nothing else — so a 404 is
+              an ordinary answer.
+            */}
+            <Avatar name={me.user.fullName} src={myPhoto} size="sm" />
             {others.length > 0 && (
               <div className="flex items-center gap-2">
                 <span className="hidden text-xs text-ink-muted sm:inline">{t("shell.switchClinic")}</span>

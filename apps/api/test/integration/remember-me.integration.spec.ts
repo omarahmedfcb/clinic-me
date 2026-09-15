@@ -41,6 +41,7 @@ const THIRTY_DAYS = 30 * 24 * 60 * 60;
 class AuthTestModule {}
 
 interface Seat {
+  userId: string;
   phone: string;
   role: string;
 }
@@ -87,7 +88,7 @@ describe("remember me", () => {
           data: injected({ id: randomUUID(), userId, role: role as "DOCTOR", status: "ACTIVE" }),
         }),
       );
-      seats.set(role, { phone, role });
+      seats.set(role, { userId, phone, role });
     }
 
     app = await NestFactory.create<NestExpressApplication>(AuthTestModule, { logger: false });
@@ -99,6 +100,30 @@ describe("remember me", () => {
 
   afterAll(async () => {
     await app?.close();
+
+    /*
+     * Clean up after itself, like every other fixture here.
+     *
+     * The first version of this spec created a tenant and four users and left them, which is untidy
+     * rather than harmful — the test database is disposable — but every login in this file is an
+     * `auth_throttle` bucket and a `refresh_tokens` family, and leaving those to accumulate across
+     * runs is exactly the kind of shared state that makes a suite fail once in four runs and pass
+     * when anybody looks at it.
+     *
+     * Best-effort for the reason `teardownClinic` documents at length: the append-only triggers make
+     * some rows undeletable by design, and one failed statement poisons the whole transaction.
+     */
+    for (const seat of seats.values()) {
+      await prisma.refreshToken.deleteMany({ where: { userId: seat.userId } }).catch(() => undefined);
+    }
+    await withTenant(tenantId, actorFor(seats.get("DOCTOR")?.userId ?? ""), (tx) =>
+      tx.membership.deleteMany({}),
+    ).catch(() => undefined);
+    for (const seat of seats.values()) {
+      await prisma.user.delete({ where: { id: seat.userId } }).catch(() => undefined);
+    }
+    await prisma.tenant.delete({ where: { id: tenantId } }).catch(() => undefined);
+
     await prisma.$disconnect();
   });
 
