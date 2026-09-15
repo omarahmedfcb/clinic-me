@@ -466,6 +466,23 @@ export const PLATFORM_ADMIN = {
   fullName: "مشغّل المنصة",
   phoneE164: "+201000000000",
   email: "operator@clinic-os.example",
+  platformRole: "OWNER",
+} as const;
+
+/**
+ * A fixed authenticator seed for the seeded operator, **review builds only**.
+ *
+ * Every operator needs a second factor from 2026-09-15, and a reviewer signing in for the first time
+ * would otherwise have to enrol one before seeing a screen. This secret is in the repository and is
+ * therefore not a secret: `create-platform-admin.ts` never passes one, so a real operator always
+ * enrols their own, and `seed-is-not-production.spec.ts` keeps the seed out of a live database.
+ *
+ * Fixed rather than generated, for the same reason everything else in this file is: a seed whose
+ * output changes between runs is one nobody can write a document about.
+ */
+export const SEED_TOTP = {
+  secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+  confirmedAt: SEED_REFERENCE_DATE,
 } as const;
 
 // Removed 2026-09-09 with the membership it named: one person holds one role per clinic, so the

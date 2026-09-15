@@ -34,7 +34,11 @@ export class ActorContextInterceptor implements NestInterceptor {
     // populated by AuthGuard; `platformAdmin` is the operator, populated by PlatformAuthGuard — who
     // holds no membership and therefore no claims, but whose every write is audited (0f).
     const platform = (request as { platformAdmin?: { userId: string } }).platformAdmin;
-    const userId = request.authClaims?.sub ?? platform?.userId;
+    // A third kind, added 2026-09-15: an operator who has passed the password and not yet the second
+    // factor. They act on their own account only (enrol, confirm), and `users_audit` refuses a write
+    // with no actor bound — so enrolment needs one exactly as much as any other write does.
+    const pending = (request as { pendingOperator?: { userId: string } }).pendingOperator;
+    const userId = request.authClaims?.sub ?? platform?.userId ?? pending?.userId;
     if (userId === undefined) {
       return next.handle();
     }

@@ -301,7 +301,13 @@ describe("audit triggers", () => {
     // which could only be recovered by decoding a UUIDv7 out of a storage key.
     // 45 as of 2026-09-13: `patient_credits` (ruling 5). Money that outlives the appointment it came
     // from is exactly the kind of row an audit trail is kept for.
-    expect(Number(counted[0]?.n)).toBe(45);
+    // 48 as of 2026-09-15: the three back-office tables. They carry RLS, so this test's own rule
+    // demanded a trigger — and they could not use `audit_row_change()`, which stamps the row with
+    // `NEW.tenant_id` and would have put the vendor's agreed discount and sales notes into the
+    // clinic's own audit trail, readable on the screen shipped in #107.
+    // `audit_platform_row_change()` writes `tenant_id = NULL` instead, which the D17 policy makes
+    // visible to no tenant session at all.
+    expect(Number(counted[0]?.n)).toBe(48);
   });
 
   /**

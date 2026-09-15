@@ -68,6 +68,8 @@ describe("audit_logs row-level security", () => {
         passwordHash: "test-hash-not-real",
         fullName: "Platform Admin",
         isPlatformAdmin: true,
+        // A CHECK refuses the flag without a seat, from 2026-09-15.
+        platformRole: "OWNER",
         status: "ACTIVE",
       },
     });

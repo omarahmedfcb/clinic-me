@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
-import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
+import { type ActorContext, withPlatformActor, withTenant } from "../../src/prisma/with-tenant.ts";
 
 /** withTenant() now requires an actor (D16); this is the one place tests build that value, always
  * from a real, already-created user id -- the row exists once the audit trigger's FK constraint
@@ -72,6 +72,40 @@ export async function createTestUser(): Promise<string> {
     },
   });
   return id;
+}
+
+/**
+ * A fixed authenticator seed for fixtures, so a spec can produce a live code for a known instant.
+ *
+ * Not a secret in any sense that matters: it exists only in `clinic_os_test`, which the integration
+ * suite recreates, and the production path (`create-platform-admin.ts`) never supplies one.
+ */
+export const FIXTURE_TOTP_SECRET = "KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU";
+
+/**
+ * Turns an existing user into an operator that can actually sign in.
+ *
+ * All three of role, flag and a **confirmed second factor** are required from 2026-09-15: a CHECK
+ * refuses the flag without a role, and `PlatformAuthGuard` refuses an operator with no confirmed
+ * authenticator. Written once here because three specs were each setting two of the three.
+ */
+export async function makeOperator(
+  userId: string,
+  options: { platformRole?: string; passwordHash?: string } = {},
+): Promise<void> {
+  await withPlatformActor(actorFor(userId), (tx) =>
+    tx.user.update({
+      where: { id: userId },
+      data: {
+        isPlatformAdmin: true,
+        platformRole: options.platformRole ?? "OWNER",
+        status: "ACTIVE",
+        totpSecret: FIXTURE_TOTP_SECRET,
+        totpConfirmedAt: new Date("2026-09-15T00:00:00.000Z"),
+        ...(options.passwordHash === undefined ? {} : { passwordHash: options.passwordHash }),
+      },
+    }),
+  );
 }
 
 export async function deleteTestUser(userId: string): Promise<void> {

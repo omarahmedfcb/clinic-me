@@ -7,6 +7,7 @@ import {
   PLATFORM_ADMIN,
   resolveReferenceDate,
   SEED_PASSWORD,
+  SEED_TOTP,
   SHARED_STAFF_PHONE,
 } from "./blueprint.ts";
 import { ensurePlatformAdmin } from "./platform-admin.ts";
@@ -87,11 +88,18 @@ async function main(): Promise<void> {
 
   // The operator, before any clinic: they belong to none, and 0a's whole point is that the console
   // is reachable without a membership anywhere.
-  const operator = await ensurePlatformAdmin({ ...PLATFORM_ADMIN, password: SEED_PASSWORD });
+  const operator = await ensurePlatformAdmin({
+    ...PLATFORM_ADMIN,
+    password: SEED_PASSWORD,
+    // Pre-enrolled so a review build is signable-into. A real operator enrols their own — the
+    // creation script passes no secret at all.
+    totp: { secret: SEED_TOTP.secret, confirmedAt: SEED_TOTP.confirmedAt },
+  });
   console.log(
     `Platform operator ${PLATFORM_ADMIN.phoneE164} ${operator.created ? "created" : "already present"} ` +
       "-- no membership in any clinic.",
   );
+  console.log(`  authenticator secret (review builds only): ${SEED_TOTP.secret}`);
 
   console.log(`Reference date: ${referenceDate.toISOString()}`);
 

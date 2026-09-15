@@ -1,8 +1,8 @@
-// Every operator action is audited — pilot-readiness 0f. `platform-audit.spec.ts` fails the build
-// when a `/platform/*` write route exists without one.
+// Every operator action is audited — 0f. `platform-audit.spec.ts` names each `/platform/*` write
+// route and how it is audited, and fails when one appears that is in neither list.
 
 import { injectedIdOnly } from "../../prisma/injected.ts";
-import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
+import { withPlatformActor, withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
 
 /**
  * Writes one `audit_logs` row for an operator action.
@@ -52,5 +52,39 @@ export async function recordOperatorAction(
         userAgent: actor.userAgent,
       }),
     });
+  });
+}
+
+/**
+ * One audit row for an operator action that belongs to **no clinic** — seating an operator,
+ * changing a seat, clearing a lost second factor.
+ *
+ * `recordOperatorAction` above cannot be used for these: it names a tenant, because the point of it
+ * is that the clinic's own administrator can read what was done to them. Who we hire is not theirs
+ * to read, and there is no tenant to bind in the first place.
+ *
+ * The write goes through `record_platform_audit()` rather than Prisma. `audit_logs` carries
+ * `WITH CHECK (tenant_id = <bound tenant>)` and `clinic_os_app` is NOBYPASSRLS, so an unbound insert
+ * of a NULL-tenant row is refused from the application — correctly. That function is the one narrow,
+ * named exception, and it cannot write a row belonging to a tenant even if asked to.
+ */
+export async function recordPlatformAction(
+  actor: ActorContext,
+  input: {
+    action: "CREATE" | "UPDATE" | "BREAK_GLASS_ACCESS";
+    entityType: string;
+    entityId: string;
+    /** Scalars only, for the reason `recordOperatorAction` gives: never a password, never a secret. */
+    detail: Record<string, string | number | boolean | null>;
+  },
+): Promise<void> {
+  await withPlatformActor(actor, async (tx) => {
+    await tx.$executeRaw`
+      SELECT record_platform_audit(
+        ${input.action}::"AuditAction",
+        ${input.entityType},
+        ${input.entityId}::uuid,
+        ${JSON.stringify(input.detail)}::jsonb
+      )`;
   });
 }
