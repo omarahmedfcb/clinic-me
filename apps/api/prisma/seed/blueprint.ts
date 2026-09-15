@@ -469,21 +469,9 @@ export const PLATFORM_ADMIN = {
   platformRole: "OWNER",
 } as const;
 
-/**
- * A fixed authenticator seed for the seeded operator, **review builds only**.
- *
- * Every operator needs a second factor from 2026-09-15, and a reviewer signing in for the first time
- * would otherwise have to enrol one before seeing a screen. This secret is in the repository and is
- * therefore not a secret: `create-platform-admin.ts` never passes one, so a real operator always
- * enrols their own, and `seed-is-not-production.spec.ts` keeps the seed out of a live database.
- *
- * Fixed rather than generated, for the same reason everything else in this file is: a seed whose
- * output changes between runs is one nobody can write a document about.
- */
-export const SEED_TOTP = {
-  secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
-  confirmedAt: SEED_REFERENCE_DATE,
-} as const;
+// A fixed authenticator secret lived here until 2026-09-15, so a review build would be
+// signable-into. It did the opposite — a pre-enrolled operator put the console behind a code prompt
+// the reviewer could not answer — and `OPERATOR_TOTP=off` replaced it. The seed now enrols nobody.
 
 // Removed 2026-09-09 with the membership it named: one person holds one role per clinic, so the
 // seed no longer creates an owner who is also the receptionist. The schema still permits several.
