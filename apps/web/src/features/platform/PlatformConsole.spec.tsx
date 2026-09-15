@@ -59,15 +59,21 @@ function json(body: unknown, status = 200): Response {
  */
 function renderConsole(
   handler: (path: string, init?: RequestInit) => Promise<Response>,
-  options: { totpEnrolled?: boolean; role?: string } = {},
+  options: { totpEnrolled?: boolean; role?: string; totpRequired?: boolean } = {},
 ) {
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     const url = String(path);
     if (url.endsWith("/platform/login")) {
+      // `totpRequired` is the server's decision, and the harness must carry it: without it every
+      // test here would exercise the OPERATOR_TOTP=off path and none would cover the second factor.
+      if (options.totpRequired === false) {
+        return json({ accessToken: "operator-token", fullName: "مشغّل المنصة", totpEnrolled: false, totpRequired: false });
+      }
       return json({
         pendingToken: "pending-token",
         fullName: "مشغّل المنصة",
         totpEnrolled: options.totpEnrolled ?? true,
+        totpRequired: true,
       });
     }
     if (url.endsWith("/platform/totp/enrol")) {
@@ -151,7 +157,28 @@ describe("the platform console", () => {
     fireEvent.click(screen.getByTestId("operator-sign-in"));
 
     expect((await screen.findByTestId("totp-secret")).textContent).toBe("JBSWY3DPEHPK3PXP");
-    expect((screen.getByTestId("totp-uri").textContent ?? "").startsWith("otpauth://totp/")).toBe(true);
+    // And the QR beside it, drawn from the same URI — one <svg>, no raster.
+    const qr = screen.getByTestId("totp-qr");
+    expect(qr.querySelector("svg")).not.toBeNull();
+    expect(qr.innerHTML.includes("<image")).toBe(false);
+  });
+
+  /**
+   * `OPERATOR_TOTP=off` — a development and review build.
+   *
+   * The screen does not decide this and must not: the server answers `totpRequired: false` and has
+   * already issued a usable token, and the API refuses to boot with that flag when
+   * `NODE_ENV=production`. What this asserts is that the console honours the answer rather than
+   * showing a code prompt nobody can satisfy — which is the thing that blocked a review.
+   */
+  test("when the server says the second factor is off, the password alone opens the console", async () => {
+    renderConsole(async () => json({ clinics: [CLINIC] }), { totpRequired: false });
+    fireEvent.change(await screen.findByTestId("operator-identifier"), { target: { value: "+201000000000" } });
+    fireEvent.change(screen.getByTestId("operator-password"), { target: { value: "x" } });
+    fireEvent.click(screen.getByTestId("operator-sign-in"));
+
+    expect(await screen.findByTestId("clinic-list")).toBeTruthy();
+    expect(screen.queryByTestId("operator-second-factor")).toBeNull();
   });
 
   test("the list shows size, plan and last activity", async () => {

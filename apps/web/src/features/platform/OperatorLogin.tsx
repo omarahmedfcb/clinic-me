@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { PasswordField, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { answerSecondFactor, beginEnrolment, platformLogin } from "./platform-api.ts";
+import { qrSvg } from "./qr.ts";
 import { refusalText } from "./refusal-text.ts";
 
 type Step =
@@ -36,6 +37,14 @@ export function OperatorLogin({ onSignedIn }: { onSignedIn: (name: string) => vo
     if (!result.ok) {
       setBusy(false);
       setFailed(t("login.error.invalid"));
+      return;
+    }
+
+    // `OPERATOR_TOTP=off`: the server already issued a usable token. Development and review only —
+    // the API will not boot with that flag when NODE_ENV=production.
+    if (!result.totpRequired) {
+      setBusy(false);
+      onSignedIn(result.fullName);
       return;
     }
 
@@ -105,16 +114,30 @@ export function OperatorLogin({ onSignedIn }: { onSignedIn: (name: string) => vo
           {step.kind === "enrol" && (
             <div className="rounded-lg border border-border bg-surface-sunken p-3">
               <p className="text-sm text-ink">{t("platform.totp.enrolHint")}</p>
+
               {/*
-                The secret as text, and the `otpauth://` URI beside it. No QR code: rendering one
-                needs a library, and every authenticator accepts a pasted key — see `totp.ts` on
-                why the whole of RFC 6238 is thirty lines here rather than a dependency.
+                The QR, and the key underneath it.
+
+                Both, because either one alone fails somebody: a phone camera is the fast path, and
+                an operator setting up a desktop authenticator — or holding the phone the console is
+                running on — needs something to paste. `qr.ts` encodes it here rather than through a
+                dependency; the guard that matters is the Reed-Solomon syndrome check, since a QR
+                with wrong error-correction bytes still looks exactly like a right one.
               */}
-              <p className="numeric mt-2 select-all break-all rounded bg-surface px-2 py-1 text-sm" data-testid="totp-secret">
+              <div
+                className="mx-auto mt-3 w-44 rounded bg-white p-2"
+                data-testid="totp-qr"
+                // The SVG is generated from the URI on this machine and contains no markup from it:
+                // `qrSvg` emits a fixed shape whose only variable is a path of rectangles.
+                dangerouslySetInnerHTML={{ __html: qrSvg(step.otpauthUri, { scale: 4 }) }}
+              />
+
+              <p className="mt-3 text-xs text-ink-muted">{t("platform.totp.manualKey")}</p>
+              <p
+                className="numeric mt-1 select-all break-all rounded bg-surface px-2 py-1 text-sm"
+                data-testid="totp-secret"
+              >
                 {step.secretBase32}
-              </p>
-              <p className="mt-2 select-all break-all text-xs text-ink-subtle" data-testid="totp-uri">
-                {step.otpauthUri}
               </p>
             </div>
           )}
