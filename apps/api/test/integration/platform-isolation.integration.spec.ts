@@ -180,7 +180,20 @@ describe("the platform console reads no clinic data", () => {
       identifier: phone,
       password: OPERATOR_PASSWORD,
     });
-    expect(refusedByClinic.status).toBe(401);
+    /**
+     * The status **and the body**, because this assertion failed once on 2026-09-15 in a full-suite
+     * run and passed alone and in three subsequent full runs. A bare `toBe(401)` says only
+     * "received 200" or "received 429", and those are different faults: 200 would mean the operator
+     * somehow holds a membership, 429 that an earlier spec exhausted the per-IP login limit —
+     * `throttle-isolation` sends 61 logins from 127.0.0.1 against a limit of 60.
+     *
+     * Unreproduced, so not diagnosed and not claimed fixed. What this does is make the next
+     * occurrence name itself instead of costing another three runs.
+     */
+    expect({ status: refusedByClinic.status, body: refusedByClinic.text.slice(0, 120) }).toEqual({
+      status: 401,
+      body: expect.stringContaining("Invalid credentials"),
+    });
   });
 
   /**

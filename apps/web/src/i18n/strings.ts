@@ -168,6 +168,7 @@ const AR = {
   // with the users screen in Phase 2, and the OTP path in D21 waits on WhatsApp in Phase 6. A
   // link to a flow that does not exist is worse than a sentence telling you who to ask.
   "login.forgotPassword": "نسيت كلمة المرور؟ تواصل مع مسؤول العيادة",
+  "login.operatorConsole": "دخول فريق التشغيل",
 
   "language.toggle.toEnglish": "EN",
   "language.toggle.toArabic": "ع",
@@ -1389,6 +1390,7 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "login.error.passwordRequired": "Enter your password",
   "login.success": "Signed in",
   "login.forgotPassword": "Forgotten your password? Contact your clinic administrator",
+  "login.operatorConsole": "Operations team sign-in",
 
   "language.toggle.toEnglish": "EN",
   "language.toggle.toArabic": "ع",

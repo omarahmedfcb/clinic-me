@@ -24,6 +24,9 @@ import { AppShell } from "./features/shell/AppShell.tsx";
  * invisible to her, which is the entire point of having a refresh token at all.
  */
 
+/** The operator's console. One definition, because two checks would drift the first time one moved. */
+export const isPlatformPath = (): boolean => window.location.pathname.startsWith("/platform");
+
 type Screen =
   | { kind: "loading" }
   | { kind: "login" }
@@ -48,6 +51,11 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+
+    // The operator's console is not a clinic session, and asking for one on its behalf produces a
+    // 401 in the browser console on every load — noise that reads as a fault during a review. The
+    // early return below cannot prevent this: hooks run before it.
+    if (isPlatformPath()) return;
 
     void (async () => {
       try {
@@ -80,7 +88,7 @@ export function App() {
    * sidebar it never appears in — a link to it from a clinic's navigation would be describing a
    * person the product does not have.
    */
-  if (window.location.pathname.startsWith("/platform")) return <PlatformConsole />;
+  if (isPlatformPath()) return <PlatformConsole />;
 
   if (screen.kind === "loading") {
     return (
