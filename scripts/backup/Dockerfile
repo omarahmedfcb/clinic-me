@@ -12,7 +12,7 @@ RUN apk add --no-cache \
       ca-certificates
 
 WORKDIR /opt/backup
-COPY plan.mjs plan.d.mts backup.mjs ./
+COPY plan.mjs plan.d.mts backup.mjs verify.mjs verify.d.mts restore-drill.mjs ./
 
 # Unprivileged: this container reads the database and the attachments volume and writes to a bucket.
 RUN addgroup -g 10001 backup && adduser -D -u 10001 -G backup backup

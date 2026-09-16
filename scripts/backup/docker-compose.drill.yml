@@ -40,6 +40,30 @@ services:
     volumes:
       - ./drill-attachments:/attachments:ro
 
+  drill:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: ["node", "/opt/backup/restore-drill.mjs"]
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      BACKUP_S3_ENDPOINT: http://minio:9000
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-clinic-os-backups}
+      BACKUP_S3_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: drilluser
+      AWS_SECRET_ACCESS_KEY: drillpassword
+      BACKUP_AGE_IDENTITY_FILE: /identity/key.txt
+      DRILL_DATABASE_URL: ${DRILL_DATABASE_URL}
+      SOURCE_DATABASE_URL: ${SOURCE_DATABASE_URL}
+      DRILL_APP_DATABASE_URL: ${DRILL_APP_DATABASE_URL}
+      SOURCE_ATTACHMENTS_ROOT: /attachments
+      DRILL_WORK_DIR: /tmp
+    volumes:
+      - ./drill-attachments:/attachments:ro
+      - ./drill-identity.txt:/identity/key.txt:ro
+
 volumes:
   drill_objects:
 
