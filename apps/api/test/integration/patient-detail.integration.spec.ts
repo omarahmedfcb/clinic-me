@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { generateFixturePhone } from "../fixture-phone.ts";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Module, ValidationPipe } from "@nestjs/common";
@@ -78,7 +79,7 @@ describe("patient detail — Q18", () => {
       // A household contact, because a policy hangs off `contacts` rather than `patients`.
       const contactId = randomUUID();
       await tx.contact.create({
-        data: injected({ id: contactId, phoneE164: `+2010${contactId.replace(/-/g, "").slice(0, 7)}` }),
+        data: injected({ id: contactId, phoneE164: generateFixturePhone("+2011") }),
       });
 
       patientId = randomUUID();
