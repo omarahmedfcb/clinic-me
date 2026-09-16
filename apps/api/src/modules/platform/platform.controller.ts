@@ -1,6 +1,7 @@
 import { Controller, Get, HttpCode, Post, Req, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { Body } from "@nestjs/common";
-import { ThrottlerGuard } from "@nestjs/throttler";
+import { SkipThrottle, ThrottlerGuard } from "@nestjs/throttler";
+import { SKIP_PASSWORD_THROTTLER } from "../auth/auth-throttle.ts";
 import { LoginDto } from "../auth/auth.dto.ts";
 import { normalisePhone, loginCountry } from "../auth/phone.ts";
 import { verifyCredentials } from "../auth/user-lookup.ts";
@@ -32,6 +33,7 @@ export class PlatformController {
   @Post("login")
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
+  @SkipThrottle(SKIP_PASSWORD_THROTTLER)
   async login(@Body() body: LoginDto): Promise<{ accessToken: string; fullName: string }> {
     // No early return, matching the clinic login: an unparseable identifier costs the same verify
     // as a real one, so timing does not distinguish them.
