@@ -213,7 +213,7 @@ export function ClientFilePanel({
       <div className="mt-2 grid gap-2 sm:grid-cols-4">
         <TextInput label={t("platform.contactName")} value={contactName} data-testid="contact-name" onChange={(e) => setContactName(e.target.value)} />
         <TextInput label={t("platform.contactRole")} value={contactRole} data-testid="contact-role" onChange={(e) => setContactRole(e.target.value)} />
-        <TextInput label={t("platform.contactPhone")} numeric value={contactPhone} data-testid="contact-phone" onChange={(e) => setContactPhone(e.target.value)} />
+        <TextInput label={t("platform.contactPhone")} numeric type="tel" inputMode="tel" value={contactPhone} data-testid="contact-phone" onChange={(e) => setContactPhone(e.target.value)} />
         <TextInput label={t("platform.contactEmail")} value={contactEmail} data-testid="contact-email" onChange={(e) => setContactEmail(e.target.value)} />
       </div>
       <div className="mt-2">

@@ -108,6 +108,8 @@ export function EditPatientCard({ authFetch, patient, onSaved, onCancel }: Props
         <TextInput
           label={t("intake.field.phone")}
           numeric
+          type="tel"
+          inputMode="tel"
           required
           value={phoneE164}
           error={fieldError("phoneE164")}
@@ -116,6 +118,8 @@ export function EditPatientCard({ authFetch, patient, onSaved, onCancel }: Props
         <TextInput
           label={t("intake.field.secondaryPhone")}
           numeric
+          type="tel"
+          inputMode="tel"
           value={secondaryPhone}
           error={fieldError("secondaryPhone")}
           onChange={(event) => setSecondaryPhone(event.target.value)}

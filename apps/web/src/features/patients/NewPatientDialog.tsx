@@ -238,6 +238,8 @@ export function NewPatientDialog({
           label={t("intake.field.phone")}
           required
           numeric
+          type="tel"
+          inputMode="tel"
           value={phoneE164}
           error={fieldError("phoneE164") ?? required(phoneE164)}
           onChange={(e) => setPhone(e.target.value)}
@@ -342,6 +344,8 @@ export function NewPatientDialog({
             <TextInput
               label={t("intake.field.secondaryPhone")}
               numeric
+              type="tel"
+              inputMode="tel"
               value={secondaryPhone}
               error={fieldError("secondaryPhone")}
               onChange={(e) => setSecondaryPhone(e.target.value)}

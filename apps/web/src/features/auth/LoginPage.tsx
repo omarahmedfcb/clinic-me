@@ -26,7 +26,8 @@ import { fetchMe, type CurrentUser } from "./session.tsx";
  * rewrites the input as the user types: watching your own digits change under the cursor is
  * alarming, and it would fight an IME mid-composition.
  *
- * `inputMode="numeric"` raises a keypad on mobile. `numeric` on TextInput forces the *value*
+ * `inputMode="tel"` raises a telephone keypad on mobile — one with a `+`. `numeric` on TextInput
+ * is unrelated and purely visual: it forces the *value*
  * left-to-right while the label and hint stay right-to-left — a phone number reads LTR even inside
  * Arabic text, and without it the leading `+` lands on the wrong end.
  *
@@ -170,7 +171,9 @@ export function LoginPage({
             // tel, not number: a number input strips the leading zero of 01001234567 and offers
             // spinners on a phone number, which is nonsense.
             type="tel"
-            inputMode="numeric"
+            // tel, not numeric: a digits-only keypad has no `+`, so a Gulf number or one pasted
+            // from WhatsApp cannot be typed on a phone. Normalising is the server's job.
+            inputMode="tel"
             autoComplete="username"
             numeric
             required
