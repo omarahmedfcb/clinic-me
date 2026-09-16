@@ -6,7 +6,13 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { compareAttachments, compareDigests, compareRowCounts, newestCompletePair } from "./verify.mjs";
+import {
+  compareDigests,
+  compareRowCounts,
+  compareStorageKeys,
+  newestCompletePair,
+  storageKeyProblems,
+} from "./verify.mjs";
 
 const REQUIRED = [
   "BACKUP_S3_BUCKET",
@@ -20,9 +26,17 @@ const REQUIRED = [
 
 const log = (message) => process.stdout.write(`drill: ${message}\n`);
 
+/**
+ * Throws rather than exiting, so the `finally` that drops the scratch database always runs.
+ *
+ * It called `process.exit(1)` until 2026-09-16, which skips `finally` outright: a failed drill left
+ * `clinic_os_restore_drill` behind on the server. The next run recreates it, so nothing broke — it
+ * simply left a database nobody could account for, which on a server is its own small alarm.
+ */
+class DrillFailure extends Error {}
+
 const fail = (message) => {
-  process.stderr.write(`drill: ${message}\n`);
-  process.exit(1);
+  throw new DrillFailure(message);
 };
 
 function run(command, args, options = {}) {
@@ -69,6 +83,39 @@ async function rowCounts(url) {
     counts[table] = Number(answer.trim());
   }
   return counts;
+}
+
+/**
+ * Every storage key the restored database references, from every column that holds one.
+ *
+ * The column list is discovered rather than written down. Six columns reference the storage root
+ * today — `attachments`, two on `doctors`, `tenants`, `users` and `platform_clinic_contracts` —
+ * and the last of those arrived with the platform console after this drill was written. A column
+ * nobody lists is a file nobody checks.
+ */
+async function referencedStorageKeys(url) {
+  const columns = await psql(
+    url,
+    "select table_name || '.' || column_name from information_schema.columns " +
+      "where table_schema = 'public' and column_name like '%storage_key%' order by 1",
+  );
+  const pairs = columns
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => line.split("."));
+
+  if (pairs.length === 0) return [];
+
+  const union = pairs
+    .map(([table, column]) => `select "${column}" as key from public."${table}" where "${column}" is not null`)
+    .join(" union all ");
+
+  const keys = await psql(url, union);
+  return keys
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 }
 
 /** Every file under `root`, relative path to sha256. Directories are walked, not counted. */
@@ -152,15 +199,17 @@ async function main() {
       await digestTree(process.env["SOURCE_ATTACHMENTS_ROOT"]),
       await digestTree(restoredFiles),
     ];
+
+    const referenced = await referencedStorageKeys(restoredUrl);
+    const { orphans } = compareStorageKeys({ referenced, restoredFiles: Object.keys(restoredDigests) });
     problems.push(
-      ...compareAttachments({
-        sourceFiles: Object.keys(sourceDigests).length,
-        restoredFiles: Object.keys(restoredDigests).length,
-        rowsInRestore: restoredCounts["attachments"] ?? 0,
-      }),
+      ...storageKeyProblems({ referenced, restoredFiles: Object.keys(restoredDigests) }),
       ...compareDigests(sourceDigests, restoredDigests),
     );
-    log(`attachments: ${Object.keys(restoredDigests).length} files restored`);
+    log(
+      `files: ${Object.keys(restoredDigests).length} restored, ${referenced.length} referenced by the ` +
+        `database, ${orphans.length} orphaned (tolerated — §7 takes the dump first)`,
+    );
 
     // Opened, not merely counted: a file of the right name and zero bytes restores a download that
     // still fails. The digest above already compared bytes; this proves one is readable end to end.
@@ -195,4 +244,9 @@ async function main() {
   }
 }
 
-main().catch((error) => fail(error instanceof Error ? error.message : String(error)));
+// The only place the process exits non-zero. `main`'s `finally` has already dropped the scratch
+// database by the time this runs, which is the whole reason `fail` throws instead of exiting.
+main().catch((error) => {
+  process.stderr.write(`drill: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
+});
