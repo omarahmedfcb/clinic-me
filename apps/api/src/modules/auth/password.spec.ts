@@ -1,3 +1,12 @@
+// swc compiles named exports as non-configurable getters, so jest.spyOn on an imported namespace
+// throws. jest.mock + requireActual replaces the module in Jest's registry before password.ts
+// imports it, wrapping only `verify` — the same pattern auth-endpoints.integration.spec.ts uses.
+jest.mock("@node-rs/argon2", () => {
+  const actual = jest.requireActual("@node-rs/argon2");
+  return { ...actual, verify: jest.fn(actual.verify) };
+});
+
+import { verify } from "@node-rs/argon2";
 import { hashPassword, verifyPasswordHash } from "./password.ts";
 
 describe("password hashing", () => {
@@ -39,12 +48,20 @@ describe("password hashing", () => {
     });
 
     test("a resource failure THROWS rather than reporting a wrong password", async () => {
-      // The password is correct and the hash is well-formed; only the encoded memory cost cannot be
-      // allocated — 2^30 KiB is 1 TiB. Before the change this resolved to `false`.
-      const stored = await hashPassword(PASSWORD);
-      const starved = stored.replace(/m=\d+/, "m=1073741824");
+      /*
+       * The error is injected, not provoked.
+       *
+       * Asking argon2 for an unallocatable 1 TiB does reproduce it on a developer machine — it
+       * answers "Memory allocation error" at once — but on a CI runner the allocator thrashes
+       * instead of refusing, and the unit suite hung until the job was cancelled after seventeen
+       * minutes. What is under test is the branch, not the allocator.
+       */
+      const resourceFailure = Object.assign(new Error("Memory allocation error"), {
+        code: "GenericFailure",
+      });
+      (verify as jest.Mock).mockRejectedValueOnce(resourceFailure);
 
-      await expect(verifyPasswordHash(starved, PASSWORD)).rejects.toMatchObject({
+      await expect(verifyPasswordHash("$argon2id$anything", PASSWORD)).rejects.toMatchObject({
         code: "GenericFailure",
       });
     });
