@@ -1,0 +1,4 @@
+# Artefacts the drill creates locally. The age identity in particular must never reach the repository.
+drill-attachments/
+drill-identity.txt
+*.age
