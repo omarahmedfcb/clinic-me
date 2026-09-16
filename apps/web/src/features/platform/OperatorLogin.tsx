@@ -161,7 +161,9 @@ export function OperatorLogin({ onSignedIn }: { onSignedIn: (name: string) => vo
             </div>
           )}
           <p className="text-sm text-ink-muted">
-            {step.kind === "recovery" ? t("recovery.shownOnce") : t("platform.totp.codeHint")}
+            {/* Its own string: `recovery.shownOnce` belongs to the codes panel and says the codes
+                will not be shown again, which is the wrong sentence in front of a code entry box. */}
+            {step.kind === "recovery" ? t("recovery.enterCode") : t("platform.totp.codeHint")}
           </p>
           <TextInput
             label={step.kind === "recovery" ? t("recovery.codeLabel") : t("platform.totp.code")}
