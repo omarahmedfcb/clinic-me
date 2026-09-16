@@ -32,16 +32,15 @@ describe("fixture phone numbers", () => {
   });
 
   test("the shape this replaces does NOT round-trip — 2026-09-16, one suite run in five", () => {
-    // `+2010` + the first eight hex characters of a UUID. libphonenumber parses the numeric prefix
-    // and discards the trailing letters, so the login looked up a number that was never stored.
+    // `+2010` + the first eight hex characters of a UUID. It truncated to `+2010128538` until the
+    // normaliser stopped rewriting non-phones; either way it is not what was stored, which is the
+    // property that made the fixture user unreachable through their own login.
     const stored = "+2010128538ff";
-    expect(normalisePhone(stored, loginCountry())).toBe("+2010128538");
     expect(normalisePhone(stored, loginCountry())).not.toBe(stored);
   });
 
-  test("a hex suffix the parser rejects outright was always harmless", () => {
-    // The other 95% of the old generator's output: unparseable, so the controller fell back to the
-    // raw string and the lookup matched. Only the truncating minority ever failed.
+  test("a hex suffix is now rejected outright rather than truncated", () => {
     expect(normalisePhone("+2010a1b2c3d4", loginCountry())).toBeNull();
+    expect(normalisePhone("+2010128538ff", loginCountry())).toBeNull();
   });
 });
