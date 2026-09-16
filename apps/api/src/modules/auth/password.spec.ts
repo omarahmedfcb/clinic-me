@@ -20,4 +20,33 @@ describe("password hashing", () => {
     const hash = await hashPassword("correct-horse-battery-staple");
     await expect(verifyPasswordHash(hash, "wrong-password")).resolves.toBe(false);
   });
+
+  /**
+   * "Does not match" and "could not check" are different claims, and only one of them is a 401.
+   *
+   * The catch here was unqualified until 2026-09-16, so a resource failure came back as a wrong
+   * password: a correct credential refused, with no log line and no 500 to find afterwards.
+   */
+  describe("only an unparseable hash counts as a wrong password", () => {
+    const PASSWORD = "correct-horse-battery-staple";
+
+    test("the system-actor sentinel still returns false, not an error", async () => {
+      // D16: prisma/sql/06-system-actor.sql stores a deliberate non-hash so that no password can
+      // ever verify against it. This is the case the catch exists for and it must not change.
+      await expect(verifyPasswordHash("no-password-can-ever-match-this", PASSWORD)).resolves.toBe(false);
+      await expect(verifyPasswordHash("", PASSWORD)).resolves.toBe(false);
+      await expect(verifyPasswordHash("$argon2id$v=19$m=19456,t=2,p=1$!!!!$!!!!", PASSWORD)).resolves.toBe(false);
+    });
+
+    test("a resource failure THROWS rather than reporting a wrong password", async () => {
+      // The password is correct and the hash is well-formed; only the encoded memory cost cannot be
+      // allocated — 2^30 KiB is 1 TiB. Before the change this resolved to `false`.
+      const stored = await hashPassword(PASSWORD);
+      const starved = stored.replace(/m=\d+/, "m=1073741824");
+
+      await expect(verifyPasswordHash(starved, PASSWORD)).rejects.toMatchObject({
+        code: "GenericFailure",
+      });
+    });
+  });
 });
