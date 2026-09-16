@@ -360,9 +360,16 @@ model Tenant {
   /// a caller to hand the object to a browser and make the capability gate decoration.
   logoStorageKey           String?      @map("logo_storage_key")
   timezone                 String       @default("Africa/Cairo")
+  /// ISO 3166-1 alpha-2, and the parsing hint §18b has always assumed: `libphonenumber` reads a
+  /// typed number against **this clinic's** country, not one process-wide environment variable.
+  country                  String
   locale                   LocaleCode
   currency                 String // ISO 4217, e.g. "EGP" — §18b
   status                   TenantStatus
+  /// Why a clinic is switched off, and when. Set together with SUSPENDED and cleared together with
+  /// it — a CHECK enforces both halves, because `status` alone cannot answer "why" months later.
+  suspensionReason         String?      @map("suspension_reason")
+  suspendedAt              DateTime?    @map("suspended_at") @db.Timestamptz(6)
   settings                 Json
   createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -432,6 +439,9 @@ model Tenant {
   visitChargeLines         VisitChargeLine[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
+  platformClinicFile       PlatformClinicFile?
+  platformClinicContacts   PlatformClinicContact[]
+  platformClinicContracts  PlatformClinicContract[]
 
   @@map("tenants")
 }
@@ -448,6 +458,15 @@ model User {
   /// are different facts, and the D20 resolution chain depends on telling them apart.
   locale             LocaleCode?
   isPlatformAdmin    Boolean     @default(false) @map("is_platform_admin")
+  /// Which of the vendor's people this is. NULL for everyone who is not an operator, and never NULL
+  /// for one — a CHECK keeps it and `is_platform_admin` from disagreeing. Not a `MembershipRole`:
+  /// an operator holds no membership, and reusing that enum would let one of these be written into
+  /// a `memberships` row where nothing would refuse it.
+  platformRole       String?     @map("platform_role")
+  /// The base32 seed of the operator's authenticator, and when they proved they had it. A
+  /// credential: `platform_operator_directory()` cannot return either, by return type.
+  totpSecret         String?     @map("totp_secret")
+  totpConfirmedAt    DateTime?   @map("totp_confirmed_at") @db.Timestamptz(6)
   /// Set when an admin issues a temporary password. Every route except the change refuses until it
   /// is cleared, so "forced at next login" is enforced rather than asked for by a screen.
   mustChangePassword Boolean     @default(false) @map("must_change_password")
@@ -484,8 +503,77 @@ model User {
   clinicalProfileEntries    PatientClinicalProfileEntry[]
   patientRelationsCreated   PatientRelation[]
   visitProceduresRecorded   VisitProcedure[]
+  clientFilesOwned          PlatformClinicFile[]          @relation("ClientFileSalesOwner")
+  contractsUploaded         PlatformClinicContract[]
 
   @@map("users")
+}
+
+/// The vendor's commercial file on a clinic — one row per clinic, readable by an operator and by
+/// nobody else. Carries `tenantId` and is deliberately NOT tenant-scoped: see the `platform`
+/// policy in `tenant-scoped-models.ts`.
+model PlatformClinicFile {
+  id                 String    @id @db.Uuid
+  tenantId           String    @unique @map("tenant_id") @db.Uuid
+  salesOwnerUserId   String?   @map("sales_owner_user_id") @db.Uuid
+  /// What was sold, in the words used on the call. The plan line itself stays computed from
+  /// PRICING.md; this is the human agreement it is read against.
+  agreedPlan         String?   @map("agreed_plan")
+  agreedMonthlyMinor Int?      @map("agreed_monthly_minor")
+  discountPercent    Int?      @map("discount_percent")
+  /// TRIAL | ACTIVE | OVERDUE | SUSPENDED. Not `tenants.status`: a clinic can be live and overdue
+  /// at once, and switching it off is a separate act with its own reason.
+  accountStatus      String    @default("TRIAL") @map("account_status")
+  trialEndsOn        DateTime? @map("trial_ends_on") @db.Date
+  renewalOn          DateTime? @map("renewal_on") @db.Date
+  notes              String?
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id])
+  salesOwner User?  @relation("ClientFileSalesOwner", fields: [salesOwnerUserId], references: [id])
+
+  @@map("platform_clinic_files")
+}
+
+/// Who we talk to at a clinic. Free-text `role`, because "the owner's brother who pays the bills"
+/// is a real answer and no enum this project could write would have it.
+model PlatformClinicContact {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  fullName  String   @map("full_name")
+  role      String?
+  phoneE164 String?  @map("phone_e164")
+  email     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("platform_clinic_contacts")
+}
+
+/// A signed contract and its term. `storageKey`, never a URL — the same rule
+/// `tenants.logoStorageKey` follows, and for the same reason.
+model PlatformClinicContract {
+  id                String   @id @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  fileName          String   @map("file_name")
+  storageKey        String   @unique @map("storage_key")
+  mimeType          String   @map("mime_type")
+  sizeBytes         Int      @map("size_bytes")
+  startsOn          DateTime @map("starts_on") @db.Date
+  endsOn            DateTime @map("ends_on") @db.Date
+  uploadedByUserId  String   @map("uploaded_by_user_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant         Tenant @relation(fields: [tenantId], references: [id])
+  uploadedByUser User   @relation(fields: [uploadedByUserId], references: [id])
+
+  @@index([tenantId])
+  @@map("platform_clinic_contracts")
 }
 
 // The multi-clinic join.

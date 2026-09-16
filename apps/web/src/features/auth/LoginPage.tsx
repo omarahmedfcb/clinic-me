@@ -210,6 +210,23 @@ export function LoginPage({
             call about a broken page instead of a conversation with the person who can actually help.
           */}
           <p className="text-center text-xs text-ink-muted">{t("login.forgotPassword")}</p>
+
+          {/*
+            The operator's console — the only thing that says it exists. An operator holds no
+            membership, so this page refuses them with the same sentence as a wrong password, and
+            that is deliberate: an unauthenticated caller must not learn which accounts exist. The
+            cost is that somebody on the wrong page cannot tell. A link leaks no account and no
+            credential — only that the vendor has an operations console, which is not a secret.
+          */}
+          <p className="text-center text-xs">
+            <a
+              href="/platform"
+              data-testid="platform-console-link"
+              className="text-ink-subtle underline decoration-border-strong underline-offset-2 hover:text-ink"
+            >
+              {t("login.operatorConsole")}
+            </a>
+          </p>
           <BuildStamp />
         </form>
       </div>
