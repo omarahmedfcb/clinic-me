@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { generateFixturePhone } from "../fixture-phone.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { type ActorContext, withPlatformActor, withTenant } from "../../src/prisma/with-tenant.ts";
@@ -65,7 +66,7 @@ export async function createTestUser(): Promise<string> {
   await prisma.user.create({
     data: {
       id,
-      phoneE164: `+2010${shortDigits(id)}`,
+      phoneE164: generateFixturePhone(),
       passwordHash: "test-hash-not-real",
       fullName: "Test User",
       status: "ACTIVE",
@@ -151,7 +152,7 @@ export async function seedClinic(): Promise<ClinicFixture> {
       data: injected({
         id: patientId,
         fullNameAr: "Test Patient",
-        phoneE164: `+2011${shortDigits(patientId)}`,
+        phoneE164: generateFixturePhone("+2011"),
         relationshipToContact: "SELF",
         status: "ACTIVE",
       }),
