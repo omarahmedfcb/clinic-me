@@ -1,4 +1,6 @@
-# Artefacts the drill creates locally. The age identity in particular must never reach the repository.
+# Artefacts the drill creates locally. An age identity in particular must never reach the repository,
+# so the pattern is by shape rather than by the one filename a script happened to use.
 drill-attachments/
-drill-identity.txt
+*-identity.txt
+*identity*.key
 *.age

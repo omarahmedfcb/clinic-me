@@ -45,18 +45,34 @@ export function compareRowCounts(source, restored) {
  * The row count is the half DEPLOY.md §7 records as the old drill's blind spot: every `attachments`
  * row restores from the dump whether or not a single file came back with it.
  */
-export function compareAttachments({ sourceFiles, restoredFiles, rowsInRestore }) {
-  const problems = [];
-  if (restoredFiles !== sourceFiles) {
-    problems.push(`attachment files: source ${sourceFiles}, restored ${restoredFiles}`);
-  }
-  if (restoredFiles !== rowsInRestore) {
-    problems.push(
-      `attachment files (${restoredFiles}) do not match attachments rows (${rowsInRestore}) — ` +
-        "a restore that brings back records whose downloads fail",
-    );
-  }
-  return problems;
+/**
+ * Every storage key the restored database references must exist as a file. Extra files must not.
+ *
+ * **The asymmetry is DEPLOY.md §7's ordering choice, not an oversight.** The dump is taken before
+ * the attachment archive, so a file uploaded between the two is in the archive and not in the
+ * dump: an orphan file, which nothing in the product ever looks for. The reverse — a row whose
+ * download fails — is the one a doctor sees, so only that direction fails the drill.
+ *
+ * Counting files against the `attachments` table alone was wrong and said so out loud on real
+ * data: `clinic_os_review` has zero attachment rows and ten files, because the same storage root
+ * also holds logos, signatures, stamps, profile photos and contracts. Six columns reference it.
+ */
+export function compareStorageKeys({ referenced, restoredFiles }) {
+  const present = new Set(restoredFiles);
+  const wanted = new Set(referenced);
+
+  return {
+    missing: [...wanted].filter((key) => !present.has(key)).sort(),
+    orphans: restoredFiles.filter((file) => !wanted.has(file)).sort(),
+  };
+}
+
+/** The problems that fail a drill. Orphans are reported by the caller, never failed on. */
+export function storageKeyProblems({ referenced, restoredFiles }) {
+  const { missing } = compareStorageKeys({ referenced, restoredFiles });
+  return missing.map(
+    (key) => `${key}: referenced by the restored database and absent from the attachment archive`,
+  );
 }
 
 /** Digests that disagree, named by the path whose bytes changed. */

@@ -11,11 +11,11 @@ describe("the restore drill's checks", () => {
   let verify: {
     newestCompletePair: (keys: string[]) => { stamp: string; dump: string; attachments: string } | null;
     compareRowCounts: (source: Record<string, number>, restored: Record<string, number>) => string[];
-    compareAttachments: (input: {
-      sourceFiles: number;
-      restoredFiles: number;
-      rowsInRestore: number;
-    }) => string[];
+    compareStorageKeys: (input: { referenced: string[]; restoredFiles: string[] }) => {
+      missing: string[];
+      orphans: string[];
+    };
+    storageKeyProblems: (input: { referenced: string[]; restoredFiles: string[] }) => string[];
     compareDigests: (source: Record<string, string>, restored: Record<string, string>) => string[];
   };
 
@@ -84,26 +84,41 @@ describe("the restore drill's checks", () => {
     });
   });
 
-  describe("attachments — the half the old drill could not see", () => {
-    test("passes when files match the source and the rows that point at them", () => {
-      expect(verify.compareAttachments({ sourceFiles: 42, restoredFiles: 42, rowsInRestore: 42 })).toEqual([]);
+  describe("stored files — every referenced key, not the attachments table", () => {
+    const scan = "tenant-a/scans/s1.pdf";
+    const logo = "tenant-a/branding/logo/t/logo.png";
+
+    test("passes when every referenced key has a file", () => {
+      expect(verify.storageKeyProblems({ referenced: [scan, logo], restoredFiles: [scan, logo] })).toEqual([]);
     });
 
     test("fails a restore that brought back every row and not one file", () => {
-      // DEPLOY.md §7's stated blind spot, and the reason this script replaces that procedure: the
-      // rows are all there, so a count-only drill reports success.
-      const problems = verify.compareAttachments({ sourceFiles: 42, restoredFiles: 0, rowsInRestore: 42 });
+      // DEPLOY.md §7's stated blind spot: the rows are all there, so a count-only drill reports
+      // success while every download fails.
+      const problems = verify.storageKeyProblems({ referenced: [scan, logo], restoredFiles: [] });
       expect(problems).toHaveLength(2);
-      expect(problems.join(" ")).toContain("downloads fail");
+      expect(problems.join(" ")).toContain("absent from the attachment archive");
     });
 
-    test("fails when a single file is missing from the archive", () => {
-      const problems = verify.compareAttachments({ sourceFiles: 42, restoredFiles: 41, rowsInRestore: 42 });
-      expect(problems[0]).toBe("attachment files: source 42, restored 41");
+    test("fails when a single referenced file is missing", () => {
+      const problems = verify.storageKeyProblems({ referenced: [scan, logo], restoredFiles: [scan] });
+      expect(problems).toEqual([`${logo}: referenced by the restored database and absent from the attachment archive`]);
     });
 
-    test("fails when files restored but the rows did not", () => {
-      expect(verify.compareAttachments({ sourceFiles: 42, restoredFiles: 42, rowsInRestore: 0 })).toHaveLength(1);
+    test("a logo with ZERO attachment rows is NOT a mismatch — the 2026-09-16 false positive", () => {
+      // Run against clinic_os_review the drill failed on healthy data: the `attachments` table is
+      // empty there and the storage root holds ten files, because logos, signatures, stamps,
+      // profile photos and contracts live under it too. Six columns reference that root.
+      expect(verify.storageKeyProblems({ referenced: [logo], restoredFiles: [logo] })).toEqual([]);
+    });
+
+    test("an orphan file is tolerated, not failed — §7 takes the dump first", () => {
+      // A file uploaded between the dump and the tar is in the archive and not in the dump. That is
+      // the inconsistency §7 deliberately chose, because nothing in the product looks for it.
+      const split = verify.compareStorageKeys({ referenced: [scan], restoredFiles: [scan, logo] });
+      expect(split.missing).toEqual([]);
+      expect(split.orphans).toEqual([logo]);
+      expect(verify.storageKeyProblems({ referenced: [scan], restoredFiles: [scan, logo] })).toEqual([]);
     });
   });
 
