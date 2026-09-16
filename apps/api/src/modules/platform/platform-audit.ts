@@ -71,7 +71,12 @@ export async function recordOperatorAction(
 export async function recordPlatformAction(
   actor: ActorContext,
   input: {
-    action: "CREATE" | "UPDATE" | "BREAK_GLASS_ACCESS";
+    action:
+      | "CREATE"
+      | "UPDATE"
+      | "BREAK_GLASS_ACCESS"
+      | "OPERATOR_RECOVERY_CODE_USED"
+      | "OPERATOR_TOTP_REPLACED";
     entityType: string;
     entityId: string;
     /** Scalars only, for the reason `recordOperatorAction` gives: never a password, never a secret. */

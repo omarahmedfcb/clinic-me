@@ -137,6 +137,7 @@ the code.
 | `TOTP_ENROLMENT_REQUIRED` | — | The operator has no confirmed authenticator. The action is to enrol, and nothing else works until they do | 403 |
 | `TOTP_INVALID` | — | Six digits that are not the current code. Different action: read the app again | 422 |
 | `TOTP_ALREADY_ENROLLED` | — | An authenticator is confirmed already; re-enrolling would lock the old one out. It is reset, not replaced quietly | 422 |
+| `NOT_RECOVERY_SESSION` | — | Replacing the authenticator is only for a session a recovery code opened. An operator who still has theirs wants `recovery-codes/regenerate`, which demands it | 403 |
 | `INVALID_DATE_RANGE` | `field` | A contract that ends before it starts, or a date that is not one | 422 |
 | `INVALID_AMOUNT` | `field` | A discount outside 0–100, or an agreed price below zero | 422 |
 | `CLIENT_FILE_EXISTS` | — | A clinic has one client file. It is edited, not created twice | 422 |

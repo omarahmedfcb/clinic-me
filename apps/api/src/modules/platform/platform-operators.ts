@@ -5,9 +5,14 @@ import { uuidv7 } from "uuidv7";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { prisma } from "../../prisma/client.ts";
 import { withPlatformActor, type ActorContext } from "../../prisma/with-tenant.ts";
-import { hashPassword } from "../auth/password.ts";
+import { hashPassword, verifyPasswordHash } from "../auth/password.ts";
 import { normalisePhone, loginCountry } from "../auth/phone.ts";
 import { generateTemporaryPassword } from "../memberships/staff.service.ts";
+import {
+  generateRecoveryCodes,
+  isWellFormedRecoveryCode,
+  normaliseRecoveryCode,
+} from "./recovery-codes.ts";
 import { generateTotpSecret, otpauthUri, verifyTotp } from "./totp.ts";
 
 /**
@@ -248,8 +253,175 @@ export async function resetOperatorTotp(
   });
   if (user === null) return { ok: false, code: "NOT_FOUND", params: {} };
 
-  await withPlatformActor(actor, (tx) =>
-    tx.user.update({ where: { id: userId }, data: { totpSecret: null, totpConfirmedAt: null } }),
-  );
+  await withPlatformActor(actor, async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { totpSecret: null, totpConfirmedAt: null } });
+    // The codes go with the authenticator. Leaving them would mean a reset that revokes the factor
+    // an operator has and keeps the eight credentials that bypass it.
+    await tx.operatorRecoveryCode.deleteMany({ where: { userId } });
+  });
   return { ok: true, value: { fullName: user.fullName } };
+}
+
+/** How many unused codes an operator has left. The count of rows, because consuming one deletes it. */
+export async function countRecoveryCodes(userId: string): Promise<number> {
+  return prisma.operatorRecoveryCode.count({ where: { userId } });
+}
+
+/**
+ * Replaces an operator's recovery codes and returns the plaintext once.
+ *
+ * Atomic: the old set is deleted and the new one written in one transaction, so there is no instant
+ * at which an operator holds both, and none at which they hold neither.
+ */
+async function issueRecoveryCodes(actor: ActorContext, userId: string): Promise<string[]> {
+  const codes = generateRecoveryCodes();
+  const hashed = await Promise.all(codes.map((code) => hashPassword(code)));
+
+  await withPlatformActor(actor, async (tx) => {
+    await tx.operatorRecoveryCode.deleteMany({ where: { userId } });
+    await tx.operatorRecoveryCode.createMany({
+      data: hashed.map((codeHash) => ({ id: uuidv7(), userId, codeHash })),
+    });
+  });
+
+  return codes;
+}
+
+/** Issues the first set, at enrolment. Separate from regeneration, which demands both factors. */
+export async function issueRecoveryCodesAtEnrolment(actor: ActorContext, userId: string): Promise<string[]> {
+  return issueRecoveryCodes(actor, userId);
+}
+
+/**
+ * Regenerates an operator's codes — current password **and** a live authenticator code.
+ *
+ * Both, because either alone is a credential the operator might have lost control of: a stolen
+ * session should not be able to mint eight new bypasses, and neither should someone holding the
+ * phone alone.
+ */
+export async function regenerateRecoveryCodes(
+  actor: ActorContext,
+  input: { password: string; totpCode: string },
+  at: Date,
+): Promise<OperatorResult<{ codes: string[] }>> {
+  const user = await prisma.user.findFirst({
+    where: { id: actor.userId, isPlatformAdmin: true, status: "ACTIVE" },
+    select: { passwordHash: true },
+  });
+  if (user === null) return { ok: false, code: "NOT_FOUND", params: {} };
+
+  if (!(await verifyPasswordHash(user.passwordHash, input.password))) {
+    return { ok: false, code: "TOTP_INVALID", params: {} };
+  }
+  if (!(await verifySecondFactor(actor.userId, input.totpCode, at))) {
+    return { ok: false, code: "TOTP_INVALID", params: {} };
+  }
+
+  return { ok: true, value: { codes: await issueRecoveryCodes(actor, actor.userId) } };
+}
+
+/**
+ * Starts replacing a lost authenticator: proves the password, mints a candidate secret.
+ *
+ * The candidate is held in `totpPendingSecret`, never in `totpSecret`. A replacement abandoned
+ * half-way — the browser closed, the new phone dropped — must leave the operator exactly as they
+ * were, still able to sign in with the codes they have left.
+ */
+export async function beginTotpReplacement(
+  actor: ActorContext,
+  password: string,
+): Promise<OperatorResult<{ secretBase32: string; otpauthUri: string }>> {
+  const user = await prisma.user.findFirst({
+    where: { id: actor.userId, isPlatformAdmin: true, status: "ACTIVE" },
+    select: { passwordHash: true, phoneE164: true },
+  });
+  if (user === null) return { ok: false, code: "NOT_FOUND", params: {} };
+  if (!(await verifyPasswordHash(user.passwordHash, password))) {
+    return { ok: false, code: "TOTP_INVALID", params: {} };
+  }
+
+  const secretBase32 = generateTotpSecret();
+  await withPlatformActor(actor, (tx) =>
+    tx.user.update({ where: { id: actor.userId }, data: { totpPendingSecret: secretBase32 } }),
+  );
+
+  return {
+    ok: true,
+    value: {
+      secretBase32,
+      // The same issuer the first enrolment uses, so the replacement lands beside it in the app.
+      otpauthUri: otpauthUri({ secretBase32, account: user.phoneE164, issuer: "clinic-os" }),
+    },
+  };
+}
+
+/**
+ * Finishes the replacement: the new authenticator answers, and everything old dies at once.
+ *
+ * One transaction, because the halves are only safe together. The old secret is replaced AND every
+ * recovery code is reissued — the device that held the authenticator very likely held the code file
+ * beside it, so leaving the old codes alive would leave the lost device holding working credentials.
+ */
+export async function confirmTotpReplacement(
+  actor: ActorContext,
+  code: string,
+  at: Date,
+): Promise<OperatorResult<{ codes: string[] }>> {
+  const user = await prisma.user.findFirst({
+    where: { id: actor.userId, isPlatformAdmin: true, status: "ACTIVE" },
+    select: { totpPendingSecret: true },
+  });
+  if (user === null || user.totpPendingSecret === null) return { ok: false, code: "NOT_FOUND", params: {} };
+  if (!verifyTotp(user.totpPendingSecret, code, Math.floor(at.getTime() / 1000))) {
+    return { ok: false, code: "TOTP_INVALID", params: {} };
+  }
+
+  const codes = generateRecoveryCodes();
+  const hashed = await Promise.all(codes.map((plain) => hashPassword(plain)));
+
+  await withPlatformActor(actor, async (tx) => {
+    await tx.user.update({
+      where: { id: actor.userId },
+      data: {
+        totpSecret: user.totpPendingSecret,
+        totpConfirmedAt: at,
+        totpPendingSecret: null,
+      },
+    });
+    await tx.operatorRecoveryCode.deleteMany({ where: { userId: actor.userId } });
+    await tx.operatorRecoveryCode.createMany({
+      data: hashed.map((codeHash) => ({ id: uuidv7(), userId: actor.userId, codeHash })),
+    });
+  });
+
+  return { ok: true, value: { codes } };
+}
+
+/**
+ * Spends one recovery code, or refuses.
+ *
+ * Every refusal is the same value and costs the same work. A wrong code, a code already spent and a
+ * malformed one are indistinguishable to the caller — and each still pays one full Argon2 verify
+ * against every stored hash, so the shape of the code cannot be read off the response time.
+ */
+export async function consumeRecoveryCode(userId: string, submitted: string): Promise<boolean> {
+  const normalised = normaliseRecoveryCode(submitted);
+  const stored = await prisma.operatorRecoveryCode.findMany({
+    where: { userId },
+    select: { id: true, codeHash: true },
+  });
+
+  let matched: string | null = null;
+  for (const row of stored) {
+    // No early exit: a match found first must not be cheaper than a match found last, and a
+    // malformed code must cost what a well-formed one costs.
+    const candidate = isWellFormedRecoveryCode(normalised) ? normalised : normalised.padEnd(10, "-");
+    if (await verifyPasswordHash(row.codeHash, candidate)) matched = row.id;
+  }
+  if (matched === null || !isWellFormedRecoveryCode(normalised)) return false;
+
+  // Single-use: the row is the code, so spending it is a delete. `deleteMany` with the id rather
+  // than `delete` so a race that already removed it is a refusal, not an exception.
+  const removed = await prisma.operatorRecoveryCode.deleteMany({ where: { id: matched, userId } });
+  return removed.count === 1;
 }

@@ -24,7 +24,8 @@ describe("tenant-scoped-models registry", () => {
     // same reason `visit_charge_balances` is, so it is not a model either.
     // 52 as of 2026-09-15: PlatformClinicFile, PlatformClinicContact and PlatformClinicContract
     // joined with the back office, under the new "platform" classification.
-    expect(allModelNames).toHaveLength(52);
+    // 53 as of 2026-09-16: OperatorRecoveryCode joined, classified "none".
+    expect(allModelNames).toHaveLength(53);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -63,7 +64,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 44 scoped, 2 nullable, 3 none and 3 platform models (44 + 2 + 3 + 3 = 52)", () => {
+  test("has exactly 44 scoped, 2 nullable, 4 none and 3 platform models (44 + 2 + 4 + 3 = 53)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -82,6 +83,9 @@ describe("tenant-scoped-models registry", () => {
     // naming the clinic they are ABOUT, on tables that belong to the vendor. Classifying them
     // "scoped" would have been the silent mistake: the extension would inject a filter on a tenant
     // the operator never binds, and every read would answer nothing while looking correct.
-    expect(counts).toEqual({ scoped: 44, nullable: 2, none: 3, platform: 3 });
+    // 2026-09-16: operator_recovery_codes joined as "none". An operator holds no membership in any
+    // clinic, so there is no tenant for a policy to compare against — the same reasoning as `User`
+    // and `RefreshToken`, and the reason that table carries no RLS either.
+    expect(counts).toEqual({ scoped: 44, nullable: 2, none: 4, platform: 3 });
   });
 });

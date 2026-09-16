@@ -199,15 +199,70 @@ export async function beginEnrolment(): Promise<{ ok: true; secretBase32: string
 export async function answerSecondFactor(
   totpCode: string,
   what: "confirm" | "verify",
-): Promise<{ ok: true; fullName: string } | Refused> {
+): Promise<{ ok: true; fullName: string; recoveryCodes: string[] | null } | Refused> {
   const response = await withPending(`/platform/totp/${what}`, { totpCode });
   if (!response.ok) return refusal(response);
 
-  const body = (await response.json()) as { accessToken: string; fullName: string };
+  const body = (await response.json()) as {
+    accessToken: string;
+    fullName: string;
+    recoveryCodes?: string[];
+  };
   token = body.accessToken;
   pendingToken = null;
-  return { ok: true, fullName: body.fullName };
+  // Present only on "confirm": the first set of recovery codes, shown once and never readable again.
+  return { ok: true, fullName: body.fullName, recoveryCodes: body.recoveryCodes ?? null };
 }
+
+/**
+ * Signs in with a recovery code when the authenticator is gone.
+ *
+ * The session it opens is marked `via: "recovery"` on the server, which is the only session allowed
+ * to replace the authenticator — so the console must send the operator there next.
+ */
+export async function signInWithRecoveryCode(
+  recoveryCode: string,
+): Promise<{ ok: true; fullName: string; remaining: number } | Refused> {
+  const response = await withPending("/platform/totp/recovery", { recoveryCode });
+  if (!response.ok) return refusal(response);
+
+  const body = (await response.json()) as {
+    accessToken: string;
+    fullName: string;
+    recoveryCodesRemaining: number;
+  };
+  token = body.accessToken;
+  pendingToken = null;
+  return { ok: true, fullName: body.fullName, remaining: body.recoveryCodesRemaining };
+}
+
+/** Starts replacing a lost authenticator. Refused outside a recovery session. */
+export const beginTotpReplacement = (
+  password: string,
+): Promise<{ ok: true; secretBase32: string; otpauthUri: string } | Refused> =>
+  post("/platform/totp/replace", { password });
+
+/** Proves the new authenticator. Returns reissued codes — the lost device likely held the old file. */
+export async function confirmTotpReplacement(
+  totpCode: string,
+): Promise<{ ok: true; recoveryCodes: string[] } | Refused> {
+  const result = await post<{ accessToken: string; recoveryCodes: string[] }>(
+    "/platform/totp/replace/confirm",
+    { totpCode },
+  );
+  if (!result.ok) return result;
+
+  // The new token has no `via`, so the session stops being a recovery session here.
+  token = result.accessToken;
+  return { ok: true, recoveryCodes: result.recoveryCodes };
+}
+
+/** Replaces the whole set, for an operator who still holds their authenticator. */
+export const regenerateRecoveryCodes = (
+  password: string,
+  totpCode: string,
+): Promise<{ ok: true; recoveryCodes: string[] } | Refused> =>
+  post("/platform/recovery-codes/regenerate", { password, totpCode });
 
 /**
  * Which seat the signed-in operator holds.
@@ -216,10 +271,26 @@ export async function answerSecondFactor(
  * OWNER-only controls from it, and `/platform/me` re-reads the row on every request, so a seat
  * revoked a minute ago is reflected here.
  */
-export async function loadMe(): Promise<{ userId: string; fullName: string; platformRole: string } | null> {
+export interface Me {
+  userId: string;
+  fullName: string;
+  platformRole: string;
+  /** Unused recovery codes. Drives the banner; zero is the state of every operator enrolled before
+   *  2026-09-16, for whom "0 left — regenerate" is the path rather than a backfill. */
+  recoveryCodesRemaining: number;
+  /**
+   * "recovery" when a recovery code opened this session.
+   *
+   * Read from the server rather than remembered in the client, so a reload still knows and still
+   * insists on the replacement — the whole point is that it cannot be clicked away.
+   */
+  via: "recovery" | null;
+}
+
+export async function loadMe(): Promise<Me | null> {
   const response = await send("/platform/me");
   if (!response.ok) return null;
-  return (await response.json()) as { userId: string; fullName: string; platformRole: string };
+  return (await response.json()) as Me;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -272,8 +343,12 @@ export const setOperatorRole = (
   operatorRole: string,
 ): Promise<{ ok: true; platformRole: string } | Refused> => post(`/platform/operators/${userId}/role`, { operatorRole });
 
-export const resetOperatorTotp = (userId: string): Promise<{ ok: true; fullName: string } | Refused> =>
-  post(`/platform/operators/${userId}/totp/reset`);
+/** OWNER only. The reason is required — clearing somebody's second factor is a break-glass act. */
+export const resetOperatorTotp = (
+  userId: string,
+  reason: string,
+): Promise<{ ok: true; fullName: string } | Refused> =>
+  post(`/platform/operators/${userId}/totp/reset`, { reason });
 
 // ---------------------------------------------------------------------------------------------
 // The client file — 2b and 2c

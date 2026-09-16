@@ -37,6 +37,14 @@ export interface PlatformTokenClaims {
   kind: typeof PLATFORM_TOKEN_KIND;
   /** `pending` until the second factor is answered. Only `full` opens the console. */
   stage: PlatformTokenStage;
+  /**
+   * How this session was opened. Absent means the authenticator answered.
+   *
+   * "recovery" means a recovery code did — a session that has NOT proved possession of the second
+   * factor, only that somebody holds the paper. It is the only session allowed to replace the
+   * authenticator, because the device that held it is the one that is gone.
+   */
+  via?: "recovery";
 }
 
 function getSecretKey(): Uint8Array {
@@ -45,9 +53,13 @@ function getSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export async function issuePlatformToken(userId: string, stage: PlatformTokenStage = "full"): Promise<string> {
+export async function issuePlatformToken(
+  userId: string,
+  stage: PlatformTokenStage = "full",
+  via?: "recovery",
+): Promise<string> {
   const ttl = stage === "full" ? PLATFORM_TOKEN_TTL_SECONDS : PENDING_TOKEN_TTL_SECONDS;
-  return new SignJWT({ kind: PLATFORM_TOKEN_KIND, stage })
+  return new SignJWT({ kind: PLATFORM_TOKEN_KIND, stage, ...(via === undefined ? {} : { via }) })
     .setProtectedHeader({ alg: ALGORITHM })
     .setSubject(userId)
     .setIssuedAt()
@@ -71,7 +83,10 @@ export async function verifyPlatformToken(token: string): Promise<PlatformTokenC
     // A token minted before `stage` existed has none. Treated as `pending`, not `full`: the
     // conservative reading of a missing claim is the one that opens nothing.
     const stage: PlatformTokenStage = payload["stage"] === "full" ? "full" : "pending";
-    return { sub: payload.sub, kind: PLATFORM_TOKEN_KIND, stage };
+    // Only the exact marker counts. Anything else is an ordinary session, which is the reading that
+    // grants less: an unrecognised value must not open the authenticator-replacement route.
+    const via = payload["via"] === "recovery" ? ("recovery" as const) : undefined;
+    return { sub: payload.sub, kind: PLATFORM_TOKEN_KIND, stage, ...(via === undefined ? {} : { via }) };
   } catch (err) {
     if (err instanceof joseErrors.JWTExpired) {
       throw new AccessTokenExpiredError("Platform token has expired.");

@@ -34,6 +34,8 @@ export function OperatorsPanel({
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState<string>("SUPPORT");
+  /** The operator whose factor is being cleared, and the reason the trail will carry. */
+  const [resetting, setResetting] = useState<{ userId: string; reason: string } | null>(null);
 
   const isOwner = me.platformRole === "OWNER";
 
@@ -107,7 +109,9 @@ export function OperatorsPanel({
             variant="ghost"
             loading={busy}
             data-testid={`reset-totp-${row.userId}`}
-            onClick={() => void act(() => resetOperatorTotp(row.userId))}
+            // Opens the reason form rather than acting. Clearing somebody's only second factor is a
+            // break-glass act, and the trail records why under the resetter's name.
+            onClick={() => setResetting({ userId: row.userId, reason: "" })}
           >
             {t("platform.totp.reset")}
           </Button>
@@ -164,6 +168,39 @@ export function OperatorsPanel({
               }
             >
               {t("platform.seatOperator")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {resetting !== null && (
+        <div className="mt-3 grid gap-2 rounded-lg border border-warning p-3" data-testid="reset-totp-form">
+          <TextInput
+            label={t("recovery.resetReason")}
+            hint={t("recovery.resetReasonHint")}
+            value={resetting.reason}
+            data-testid="reset-totp-reason"
+            onChange={(event) => setResetting({ ...resetting, reason: event.target.value })}
+          />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              loading={busy}
+              // The server requires it too; this only stops a pointless round trip.
+              disabled={resetting.reason.trim().length < 3}
+              data-testid="reset-totp-confirm"
+              onClick={() =>
+                void act(async () => {
+                  const result = await resetOperatorTotp(resetting.userId, resetting.reason.trim());
+                  if (result.ok) setResetting(null);
+                  return result;
+                })
+              }
+            >
+              {t("recovery.resetConfirm")}
+            </Button>
+            <Button size="sm" variant="ghost" data-testid="reset-totp-cancel" onClick={() => setResetting(null)}>
+              {t("recovery.resetCancel")}
             </Button>
           </div>
         </div>
