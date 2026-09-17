@@ -87,7 +87,9 @@ export function PhoneField({
           // tel, not number: a number input strips the leading zero of 01001234567 and offers
           // spinners on a phone number, which is nonsense.
           type="tel"
-          inputMode="numeric"
+          // tel, not numeric: a digits-only keypad has no `+`, so a Gulf number or one pasted from
+          // WhatsApp cannot be typed on a phone. Normalising is the server's job.
+          inputMode="tel"
           autoComplete="username"
           numeric
           required
