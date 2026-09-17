@@ -9,7 +9,22 @@ estimate in minutes. Where an item is genuinely several shippable pieces — ite
 into sub-lines, each of which is one pull request, because "the platform console" is not a thing
 that can be reviewed in one sitting.
 
-**Nothing here is built yet.** This document is the plan, and the estimates are for building it.
+This document is the plan, and the estimates are for building it. **What has merged against it is
+recorded per item below as a PR number**, which does not go stale the way a status sentence does;
+anything without one has not merged. Checked against the repository on 2026-09-17.
+
+| Item | Merged in | Note |
+|---|---|---|
+| 0a operator identity and the RLS wall | #111 | |
+| 0b–0e create, list, suspend, reset | #113 | Operator seats, TOTP and client files went in too (§8); recovery codes in #125 |
+| 0f every operator action audited | #113 | **Guard narrower than planned:** the test checks the create, suspend and reset rows, not an enumeration of every write route |
+| 0g seed and console share one clinic definition | #113 | `newTenantData` in `new-clinic.ts`, used by both |
+| 1a backup script, encrypted, off-machine | #116 | `scripts/backup/backup.mjs`. **No WAL archiving**, which §15 requires for production |
+| 1b restore drill as a script | #117, #124 | `scripts/backup/restore-drill.mjs`; #124 made it check every storage-key column and clean up on failure |
+| 4b rate limits | #118 | **Auth only so far:** change-password is limited. No route outside auth is |
+| 4c session lifetimes | #114 (remember me) | Lifetimes are in code and tested (`remember-me.integration.spec.ts`), but the "suspended membership's live token dies on its next request" guard has no test |
+| 1c, 1d, 2a–2c, 3a, 4a, 4d, 5a–5d, 6a–6d | — | Not started |
+| 7 (PDPL track) | — | Legal work; nothing in the repository can evidence it either way |
 
 ## Two rulings that landed as code rather than as plan
 
@@ -180,7 +195,7 @@ What does **not** exist: the script anywhere except inside that document, any au
 off-machine copy, any encryption at rest, WAL archiving, and any check that runs without a human.
 
 **1a. The backup script, in the repository, with WAL archiving and encryption. ~70 min.**
-`scripts/backup.sh` — the dump, the attachment archive, the size floors that refuse to keep a file
+`scripts/backup/backup.mjs` (built as `.mjs`, not the `.sh` first planned) — the dump, the attachment archive, the size floors that refuse to keep a file
 that is not a backup, `age` or `gpg` encryption, and upload to object storage in a different failure
 domain. A nightly dump on the same VM as the database is not a backup.
 
@@ -189,7 +204,7 @@ domain. A nightly dump on the same VM as the database is not a backup.
 > encrypted. Proven by breaking it: lower the floor to zero and watch an empty dump be retained.
 
 **1b. The restore drill, as a script rather than a procedure. ~60 min.**
-`scripts/restore-drill.sh`: fresh database, restore, compare row counts per table against the source,
+`scripts/backup/restore-drill.mjs`: fresh database, restore, compare row counts per table against the source,
 **open a restored attachment**, and assert RLS still refuses an unbound session. The drill in §7 is
 honest about its own gap — it counts rows, and the rows are all there even when every file is
 missing.

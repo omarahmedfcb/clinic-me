@@ -921,6 +921,37 @@ Every deferred module has a defined seam already present in the design:
 | **Total to pilot-ready** | | **12–16 weeks** | ≈ mid-November to mid-December 2026 |
 | **PILOT** | Deploy, seed, train, run 3–5 clinics | 4–6 wk | Daily active use; measured paper displacement |
 | 6+ | WhatsApp → AI → automation → reports → hardening | — | Sequenced after pilot findings |
+| After 6 | Specialty modules, dental first — see below | — | Order set by the first pilot clinics' specialties |
+
+### Specialty modules — after Phase 6, dental first (recorded 2026-09-17)
+
+Backlog, not scheduled work. **Dental first:** an interactive tooth chart in FDI notation, tied to
+`VisitProcedure` and the service catalogue (`Service`); treatment plans in phases, with cost and a
+printable quote; x-rays attached per tooth; lab orders; recall reminders.
+
+**Then, in an order the first pilot clinics' specialties decide:**
+
+| Specialty | Module |
+|---|---|
+| Dermatology / aesthetics | Before/after photo timeline on a body map; session packages |
+| Ophthalmology | Exam fields; optical prescription |
+| Paediatrics | WHO growth charts; the Egyptian vaccination schedule |
+| OB/GYN | Pregnancy timeline |
+| Internal medicine | Lab trend charts |
+| Physiotherapy | Session packages |
+
+**Two rules, fixed before any of it is built:**
+
+1. **Clinical parts are English-only.** Doctors chart in English, so a tooth chart, an exam form or a
+   growth chart is an LTR island inside the RTL screen — the same treatment as a phone number. The
+   surrounding screen stays Arabic-first.
+2. **A specialty is a property of the clinic that enables screens and fields, never a separate copy
+   of the product.** One codebase, one schema, one deploy; a dental clinic is a clinic with the
+   dental module switched on.
+
+**What exists today, because it changes the design:** specialty is `doctors.specialty`, free text on
+the doctor, and nothing on `tenants` records it. The clinic-level property in rule 2 does not exist
+yet, and a polyclinic (dental and dermatology under one roof) means it is a set, not a single value.
 
 ### Working rules that protect this timeline
 
