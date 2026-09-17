@@ -76,6 +76,8 @@ export function NewClinicForm({
           label={t("platform.phone")}
           hint={t("platform.phoneHint")}
           numeric
+          type="tel"
+          inputMode="tel"
           value={draft.phone}
           data-testid="clinic-phone"
           onChange={(e) => set("phone")(e.target.value)}
@@ -100,6 +102,8 @@ export function NewClinicForm({
           label={t("platform.adminPhone")}
           hint={t("platform.phoneHint")}
           numeric
+          type="tel"
+          inputMode="tel"
           value={draft.adminPhone}
           data-testid="admin-phone"
           onChange={(e) => set("adminPhone")(e.target.value)}

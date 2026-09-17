@@ -10,9 +10,10 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { IsString, Matches } from "class-validator";
-import { ThrottlerGuard } from "@nestjs/throttler";
+import { SkipThrottle, ThrottlerGuard } from "@nestjs/throttler";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
+import { SKIP_PASSWORD_THROTTLER } from "../auth/auth-throttle.ts";
 import { LoginDto } from "../auth/auth.dto.ts";
 import { normalisePhone, loginCountry } from "../auth/phone.ts";
 import { verifyCredentials } from "../auth/user-lookup.ts";
@@ -52,6 +53,7 @@ export class PlatformController {
   @Post("login")
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
+  @SkipThrottle(SKIP_PASSWORD_THROTTLER)
   async login(
     @Body() body: LoginDto,
   ): Promise<{
