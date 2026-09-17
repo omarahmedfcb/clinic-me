@@ -10,10 +10,13 @@ import { waitForHealth } from "./wait-for-health.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const API = path.join(ROOT, "apps", "api");
 const WEB = path.join(ROOT, "apps", "web");
+const MARKETING = path.join(ROOT, "apps", "marketing");
 
 const REVIEW_DB = "clinic_os_review";
 const PORT_API = 3100;
 const PORT_WEB = 4173;
+// The marketing site's own `npm run preview` port, so both URLs are the ones its README names.
+const PORT_MARKETING = 4180;
 
 /**
  * `allowFailure` returns the output instead of throwing.
@@ -155,6 +158,10 @@ console.log(`\n  develop is current. Review target: ${REVIEW_DB}\n`);
 step("npm", ["ci"], { cwd: API, shell: true });
 step("npm", ["ci"], { cwd: WEB, shell: true });
 
+// Decided after any checkout, because `--pr` may bring the marketing app in or leave it out.
+const hasMarketing = existsSync(path.join(MARKETING, "package.json"));
+if (hasMarketing) step("npm", ["ci"], { cwd: MARKETING, shell: true });
+
 // --- the review database -----------------------------------------------------------------------
 // Created if absent. Nothing else in the project migrates it, which is how it was once found two
 // migrations behind -- every transfers screen would have failed at the database, looking like a UI bug.
@@ -265,6 +272,7 @@ step("npm", ["run", "build"], {
     VITE_BUILD_BRANCH: builtBranch,
   },
 });
+if (hasMarketing) step("npm", ["run", "build"], { cwd: MARKETING, shell: true });
 
 // --- serve -------------------------------------------------------------------------------------
 // Outside the repository, per CLAUDE.md: a storage root inside it gets committed by a later `git add -A`.
@@ -304,9 +312,19 @@ const web = spawn("npx", ["vite", "preview", "--port", String(PORT_WEB), "--stri
   env: { ...process.env, VITE_API_TARGET: `http://localhost:${PORT_API}` },
 });
 
+// A separate app with no API client, so it needs nothing from the stack above and is started beside it.
+const marketing = hasMarketing
+  ? spawn("npx", ["vite", "preview", "--port", String(PORT_MARKETING), "--strictPort"], {
+      cwd: MARKETING,
+      stdio: "inherit",
+      shell: true,
+    })
+  : null;
+
 const shutdown = () => {
   api.kill();
   web.kill();
+  marketing?.kill();
   process.exit(0);
 };
 process.on("SIGINT", shutdown);
@@ -321,6 +339,7 @@ const unhealthy = await waitForHealth({
 if (unhealthy !== null) {
   api.kill();
   web.kill();
+  marketing?.kill();
   refuse(
     "the API never became healthy",
     `${unhealthy}\n\nThe web build is fine; nothing behind it is answering. The API's own output is\n` +
@@ -328,10 +347,30 @@ if (unhealthy !== null) {
   );
 }
 
+// Waited for too, and for the same reason as the API: READY must not print over a site not answering.
+if (marketing !== null) {
+  const deadline = Date.now() + 60_000;
+  let answered = false;
+  while (!answered && Date.now() < deadline && marketing.exitCode === null) {
+    answered = await fetch(`http://localhost:${PORT_MARKETING}`).then((r) => r.ok, () => false);
+    if (!answered) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  if (!answered) {
+    api.kill();
+    web.kill();
+    marketing.kill();
+    refuse(
+      `the marketing site never answered on :${PORT_MARKETING}`,
+      "Its own output is above this line. Another process holding the port is the usual cause.",
+    );
+  }
+}
+
 {
   const rule = "─".repeat(72);
+  const marketingLine = marketing === null ? "" : `      http://localhost:${PORT_MARKETING}   (marketing site)\n`;
   console.log(
-    `\n${rule}\n  REVIEW BUILD READY\n\n      http://localhost:${PORT_WEB}\n\n` +
+    `\n${rule}\n  REVIEW BUILD READY\n\n      http://localhost:${PORT_WEB}\n${marketingLine}\n` +
       `  branch ${builtBranch}${prLabel}\n` +
       `  commit ${commit}   built ${builtAt}\n  database ${REVIEW_DB}   api :${PORT_API}\n\n` +
       `  The login footer shows that branch and commit. If it shows anything else you are\n` +
