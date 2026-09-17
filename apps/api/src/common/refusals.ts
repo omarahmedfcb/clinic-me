@@ -100,6 +100,10 @@ export const FIELD_NAMES = [
   "operatorRole",
   "fullName",
   "totpCode",
+  // Patient intake, 2026-09-16: the first non-console surface here, because a phone that does not
+  // parse is now refused rather than stored as typed.
+  "phoneE164",
+  "secondaryPhone",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];

@@ -136,7 +136,7 @@ export function OperatorsPanel({
         <div className="border-t border-border p-4">
           <div className="grid gap-2 sm:grid-cols-3">
             <TextInput label={t("platform.operatorName")} value={fullName} data-testid="operator-name" onChange={(e) => setFullName(e.target.value)} />
-            <TextInput label={t("platform.operatorPhone")} numeric value={phone} data-testid="operator-phone" onChange={(e) => setPhone(e.target.value)} />
+            <TextInput label={t("platform.operatorPhone")} numeric type="tel" inputMode="tel" value={phone} data-testid="operator-phone" onChange={(e) => setPhone(e.target.value)} />
             <Select
               label={t("platform.operatorRole")}
               value={role}
