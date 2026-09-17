@@ -104,6 +104,8 @@ export function OperatorLogin({ onSignedIn }: { onSignedIn: (name: string) => vo
           <TextInput
             label={t("login.phone.label")}
             numeric
+            type="tel"
+            inputMode="tel"
             value={identifier}
             data-testid="operator-identifier"
             onChange={(event) => setIdentifier(event.target.value)}
