@@ -290,10 +290,10 @@ const api = spawn(process.execPath, ["-r", "dotenv/config", path.join(API, "dist
      * boot with this set when `NODE_ENV=production`, so it is a review convenience that physically
      * cannot follow a build to a server.
      *
-     * The enrolment screen is still reachable for review: unset this, reseed, and the first sign-in
-     * shows the QR — the seed deliberately enrols no authenticator.
+     * `OPERATOR_TOTP=on npm run preview -- --reseed` turns it on without editing this file: the seed
+     * enrols no authenticator, so the first operator sign-in lands on enrolment, then recovery codes.
      */
-    OPERATOR_TOTP: "off",
+    OPERATOR_TOTP: process.env["OPERATOR_TOTP"] ?? "off",
   },
 });
 
