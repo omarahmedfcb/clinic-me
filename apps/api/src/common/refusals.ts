@@ -263,6 +263,9 @@ export const REFUSAL_CODES = [
   "TOTP_INVALID",
   // An authenticator is already confirmed for this account; re-enrolling would lock the old one out.
   "TOTP_ALREADY_ENROLLED",
+  // Replacing the authenticator is only for a session a recovery code opened. An operator who still
+  // has their authenticator wants `recovery-codes/regenerate`, which demands it and keeps the secret.
+  "NOT_RECOVERY_SESSION",
   // A contract whose end is not after its start, or a renewal before the contract begins.
   "INVALID_DATE_RANGE",
   // A discount outside 0-100, or an agreed price below zero. Different action: correct the number.

@@ -294,6 +294,14 @@ enum AuditAction {
   LOGOUT
   PERMISSION_CHANGE
   BREAK_GLASS_ACCESS
+  /// A console sign-in that used a recovery code instead of the authenticator. Distinct from LOGIN
+  /// on purpose: it is the one path that opens the console without the second factor, so "how often
+  /// does that happen, and to whom" must be answerable without parsing a detail blob.
+  OPERATOR_RECOVERY_CODE_USED
+  /// The operator replaced their authenticator after a recovery login. Its own action for the same
+  /// reason as the one above: a second-factor change on the console must be filterable by column,
+  /// not found by reading a detail blob out of every row.
+  OPERATOR_TOTP_REPLACED
 }
 
 /**
@@ -467,6 +475,10 @@ model User {
   /// credential: `platform_operator_directory()` cannot return either, by return type.
   totpSecret         String?     @map("totp_secret")
   totpConfirmedAt    DateTime?   @map("totp_confirmed_at") @db.Timestamptz(6)
+  /// A candidate authenticator, held while it is being proved, during a replacement after a
+  /// recovery login. Separate from `totpSecret` so the working factor is never destroyed before the
+  /// new one has answered — a half-finished replacement must leave the operator able to sign in.
+  totpPendingSecret  String?     @map("totp_pending_secret")
   /// Set when an admin issues a temporary password. Every route except the change refuses until it
   /// is cleared, so "forced at next login" is enforced rather than asked for by a screen.
   mustChangePassword Boolean     @default(false) @map("must_change_password")
@@ -505,8 +517,27 @@ model User {
   visitProceduresRecorded   VisitProcedure[]
   clientFilesOwned          PlatformClinicFile[]          @relation("ClientFileSalesOwner")
   contractsUploaded         PlatformClinicContract[]
+  recoveryCodes             OperatorRecoveryCode[]
 
   @@map("users")
+}
+
+/// One unused recovery code for one operator. Single-use: consuming it deletes the row, so the
+/// count of rows IS the number of codes left and there is no "used" flag to read stale.
+///
+/// Hashed with the same Argon2id settings as a password, because that is what it is — a credential
+/// that opens the console on its own when the authenticator is gone. The plaintext exists only in
+/// the response that issued it.
+model OperatorRecoveryCode {
+  id        String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  codeHash  String   @map("code_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("operator_recovery_codes")
 }
 
 /// The vendor's commercial file on a clinic — one row per clinic, readable by an operator and by

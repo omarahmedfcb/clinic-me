@@ -1,3 +1,4 @@
+import { Client } from "pg";
 import { randomUUID } from "node:crypto";
 import { generateFixturePhone } from "../fixture-phone.ts";
 import { prisma } from "../../src/prisma/client.ts";
@@ -111,6 +112,41 @@ export async function makeOperator(
 
 export async function deleteTestUser(userId: string): Promise<void> {
   await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+}
+
+/**
+ * Reads `audit_logs` as the **superuser**, for rows a tenant session can never see.
+ *
+ * **Do not assert an operator's audit rows through `prisma`.** An operator holds no membership, so
+ * their rows carry `tenant_id = NULL`, and D17's policy shows a NULL-tenant row to no tenant
+ * session at all — which is the point: the vendor's trail is deliberately absent from every
+ * clinic's audit screen. `clinic_os_app` is NOBYPASSRLS, so a query through the application client
+ * returns an empty array and the assertion passes a far weaker claim than it appears to.
+ *
+ * That is exactly what happened on 2026-09-16: two assertions on
+ * `OPERATOR_RECOVERY_CODE_USED` found nothing, and the rows were there the whole time. This helper
+ * exists so the next person does not rediscover it.
+ *
+ * `where` is a SQL fragment with `$1`-style placeholders, so the caller still parameterises.
+ */
+export async function readPlatformAuditRows(
+  where: string,
+  params: readonly unknown[],
+): Promise<Record<string, unknown>[]> {
+  const client = new Client({ connectionString: process.env["TEST_DATABASE_URL"] });
+  await client.connect();
+  try {
+    const result = await client.query(
+      `SELECT action, entity_type, entity_id, tenant_id, actor_user_id, actor_role, new_state
+         FROM audit_logs
+        WHERE ${where}
+        ORDER BY created_at ASC`,
+      [...params],
+    );
+    return result.rows as Record<string, unknown>[];
+  } finally {
+    await client.end();
+  }
 }
 
 /** Seeds one tenant with a doctor (and the user/membership behind it), a service, and a patient. */

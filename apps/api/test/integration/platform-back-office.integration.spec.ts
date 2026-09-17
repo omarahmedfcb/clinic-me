@@ -327,7 +327,11 @@ describe("the platform back office", () => {
       const again = await call("POST", "/platform/totp/enrol", pending);
       expect((JSON.parse(again.text) as { code: string }).code).toBe("TOTP_ALREADY_ENROLLED");
 
-      const bySupport = await call("POST", `/platform/operators/${ownerId}/totp/reset`, supportToken);
+      // A reason is required from 2026-09-16 — supplied here so the refusal under test is the seat
+      // check and not the DTO, which would pass for the wrong reason.
+      const bySupport = await call("POST", `/platform/operators/${ownerId}/totp/reset`, supportToken, {
+        reason: "not my call to make",
+      });
       expect((JSON.parse(bySupport.text) as { code: string }).code).toBe("NOT_OPERATOR_OWNER");
     });
 

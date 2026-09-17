@@ -13,6 +13,8 @@ import { ClientFilePanel } from "./ClientFilePanel.tsx";
 import { NewClinicForm, BLANK_CLINIC } from "./NewClinicForm.tsx";
 import { OperatorLogin } from "./OperatorLogin.tsx";
 import { OperatorsPanel } from "./OperatorsPanel.tsx";
+import { RecoveryCodesBanner } from "./RecoveryCodesBanner.tsx";
+import { ReplaceAuthenticator } from "./ReplaceAuthenticator.tsx";
 import {
   createClinic,
   loadClinics,
@@ -22,6 +24,7 @@ import {
   setSuspension,
   type Clinic,
   type NewClinicInput,
+  type Me,
   type Operator,
 } from "./platform-api.ts";
 import { refusalText } from "./refusal-text.ts";
@@ -37,7 +40,9 @@ type Tab = "clinics" | "operators";
 
 export function PlatformConsole() {
   const { t, locale } = useLocale();
-  const [me, setMe] = useState<{ fullName: string; userId: string; platformRole: string } | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  /** Postponed until the next sign-in. Deliberately not persisted — a reload asks again. */
+  const [replacePostponed, setReplacePostponed] = useState(false);
   const [tab, setTab] = useState<Tab>("clinics");
   const [clinics, setClinics] = useState<Clinic[] | null>(null);
   const [operators, setOperators] = useState<Operator[]>([]);
@@ -75,7 +80,23 @@ export function PlatformConsole() {
             const who = await loadMe();
             // SUPPORT on a failed read: the narrower seat, so a hiccup hides controls rather than
             // offering ones the server will refuse.
-            setMe(who ?? { userId: "", fullName, platformRole: "SUPPORT" });
+            setMe(who ?? { userId: "", fullName, platformRole: "SUPPORT", recoveryCodesRemaining: 0, via: null });
+          })();
+        }}
+      />
+    );
+  }
+
+  // A recovery code opened this session, so the authenticator is gone. The console opens here until
+  // it is replaced or postponed — postponed until the next sign-in, and there is no way to dismiss it.
+  if (me.via === "recovery" && !replacePostponed) {
+    return (
+      <ReplaceAuthenticator
+        onPostpone={() => setReplacePostponed(true)}
+        onReplaced={() => {
+          void (async () => {
+            setMe((await loadMe()) ?? me);
+            setReplacePostponed(false);
           })();
         }}
       />
@@ -298,6 +319,15 @@ export function PlatformConsole() {
           </Card>
         </div>
       )}
+
+      {/* Above the tabs' content, on every tab: it is not a task on one screen, it is a standing
+          state of the account, and it stays until the supply is replenished. */}
+      <RecoveryCodesBanner
+        remaining={me.recoveryCodesRemaining}
+        onRegenerated={() => {
+          void (async () => setMe((await loadMe()) ?? me))();
+        }}
+      />
 
       {tab === "operators" ? (
         <OperatorsPanel

@@ -38,6 +38,15 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   { route: "POST /platform/totp/enrol", audited: "own-account" },
   { route: "POST /platform/totp/confirm", audited: "own-account" },
   { route: "POST /platform/totp/verify", audited: "own-account" },
+  // Recovery, 2026-09-16. `vendor-trail`, not `own-account`, and that is the whole point: it is the
+  // one path that opens the console without the authenticator, so it writes its own audit action
+  // rather than passing silently the way enrolling a phone does.
+  { route: "POST /platform/totp/recovery", audited: "vendor-trail" },
+  // Regenerating acts only on the caller's own credential, and demands both factors to do it.
+  { route: "POST /platform/recovery-codes/regenerate", audited: "own-account" },
+  // Beginning a replacement writes nothing; confirming it does, on the operator themselves.
+  { route: "POST /platform/totp/replace", audited: "own-account" },
+  { route: "POST /platform/totp/replace/confirm", audited: "vendor-trail" },
   { route: "POST /platform/clinics", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/suspension", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/admins/:userId/password", audited: "clinic-trail" },

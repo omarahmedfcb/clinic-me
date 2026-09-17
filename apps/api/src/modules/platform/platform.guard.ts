@@ -9,7 +9,13 @@ import { verifyPlatformToken } from "./platform-token.ts";
 import { operatorTotpRequired } from "./totp-policy.ts";
 
 export interface PlatformRequest extends Request {
-  platformAdmin: { userId: string; fullName: string; platformRole: string };
+  platformAdmin: {
+    userId: string;
+    fullName: string;
+    platformRole: string;
+    /** "recovery" when a recovery code opened this session rather than the authenticator. */
+    via?: "recovery";
+  };
 }
 
 /**
@@ -70,6 +76,9 @@ export class PlatformAuthGuard implements CanActivate {
       fullName: user.fullName,
       // A CHECK guarantees an operator has one; the fallback exists so a read never widens a role.
       platformRole: user.platformRole ?? "SUPPORT",
+      // Carried through from the token: a session a recovery code opened has not proved possession
+      // of the authenticator, and only that session may replace it.
+      ...(claims.via === undefined ? {} : { via: claims.via }),
     };
     return true;
   }

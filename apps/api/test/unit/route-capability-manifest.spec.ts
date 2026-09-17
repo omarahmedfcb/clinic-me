@@ -287,8 +287,15 @@ describe("the manifest itself is legible", () => {
       // The three second-factor routes. `PendingPlatformGuard` governs the first two and they act
       // only on the account in the token — a capability would be asking which clinic a person may
       // enrol their own authenticator in, which is the same non-question as `POST /auth/password`.
+      // 2026-09-16, recovery codes. `regenerate` is behind `PlatformAuthGuard` and demands the
+      // password and a live code again; `recovery` is behind `PendingPlatformGuard` and is the
+      // lost-authenticator path. Both act only on the account in the token.
+      "POST /platform/recovery-codes/regenerate",
       "POST /platform/totp/confirm",
       "POST /platform/totp/enrol",
+      "POST /platform/totp/recovery",
+      "POST /platform/totp/replace",
+      "POST /platform/totp/replace/confirm",
       "POST /platform/totp/verify",
     ]);
   });

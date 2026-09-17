@@ -38,6 +38,11 @@ export class OperatorRoleDto {
   @IsIn([...OPERATOR_ROLES]) operatorRole!: OperatorRole;
 }
 
+export class ResetTotpDto {
+  /** Required. Clearing somebody's second factor is a break-glass act and the trail must say why. */
+  @IsString() @MinLength(3) @MaxLength(500) reason!: string;
+}
+
 /**
  * The vendor's own people — 2a.
  *
@@ -114,15 +119,27 @@ export class PlatformOperatorsController {
   /** The lost-phone path. OWNER only, and the operator must enrol again before anything works. */
   @Post(":userId/totp/reset")
   @HttpCode(200)
-  async resetTotp(@Req() request: PlatformRequest, @Param("userId", ParseUUIDPipe) userId: string) {
+  async resetTotp(
+    @Req() request: PlatformRequest,
+    @Param("userId", ParseUUIDPipe) userId: string,
+    @Body() body: ResetTotpDto,
+  ) {
     const actor = actorContext.getOrThrow();
     const reset = this.unwrap(await resetOperatorTotp(actor, userId));
 
+    // The reason is required rather than optional: this clears the only factor standing between a
+    // password and a console that can reset a clinic administrator's password, and "why" is the
+    // first question anybody reading the trail afterwards will ask.
     await recordPlatformAction(actor, {
       action: "BREAK_GLASS_ACCESS",
       entityType: "users",
       entityId: userId,
-      detail: { what: "second factor cleared", who: reset.fullName, by: request.platformAdmin.fullName },
+      detail: {
+        what: "second factor and recovery codes cleared",
+        who: reset.fullName,
+        by: request.platformAdmin.fullName,
+        reason: body.reason,
+      },
     });
 
     return reset;
