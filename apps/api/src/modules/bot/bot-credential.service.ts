@@ -1,11 +1,12 @@
 // Issuing, revoking and authenticating one clinic's bot credential. docs/WHATSAPP-BOT-CONTRACT.md §2.
 
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { uuidv7 } from "uuidv7";
 import { prisma } from "../../prisma/client.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { hashPassword, verifyPasswordHash } from "../auth/password.ts";
+import { botUserIdentifier } from "./bot-identifier.ts";
 import type { CallerContext } from "../patients/patients.service.ts";
 
 /** What the clinic sees. Never the secret, which exists in plaintext only in the issue response. */
@@ -50,10 +51,9 @@ export async function issueBotCredential(ctx: CallerContext, now: Date): Promise
       await prisma.user.create({
         data: {
           id: botUserId,
-          // The row needs a phone and the bot never signs in with one. Random rather than derived
-          // from the clock: two clinics issuing in the same millisecond collided on the unique
-          // index, and the clinic that lost saw a 500 rather than anything true.
-          phoneE164: `+2010${String(randomInt(0, 100_000_000)).padStart(8, "0")}`,
+          // Not a phone number: the reserved +999 range, which no person can hold and no login can
+          // resolve. See bot-identifier.ts for why a plausible mobile was the wrong thing to store.
+          phoneE164: botUserIdentifier(),
           passwordHash: "bot-credentials-do-not-use-a-password",
           fullName: "WhatsApp bot",
           status: "ACTIVE",
