@@ -88,6 +88,14 @@ jobs:
 
       - run: npm run typecheck
 
+      # The compose file the server runs from, checked against the list of variables the API needs.
+      # Before this, `docker-compose.server.yml` passed neither SLOT_TOKEN_SECRET nor any attachment
+      # setting: the container started and the API refused, which is a deploy that fails on the
+      # server rather than here. Nothing in this step needs Docker or a database.
+      - name: The server compose file passes what the API requires
+        run: node scripts/check-server-compose.mjs
+        working-directory: .
+
       - run: npm test
 
       # A literal, not a repo secret, for the same reason POSTGRES_PASSWORD above is one: it signs
