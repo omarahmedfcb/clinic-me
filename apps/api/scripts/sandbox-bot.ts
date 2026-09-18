@@ -35,7 +35,29 @@ async function main(): Promise<void> {
   const url = await setWebhookUrl(ctx, WEBHOOK_URL);
   if (!url.ok) throw new Error("sandbox-bot: issued a credential and then could not find it.");
 
-  // A live token as well, so the acceptance suite and a first curl need no second step.
+  // The ids a conversation needs. The bot has no list endpoint by design, so a developer is given
+  // these the way a real clinic would give them — and the acceptance suite takes the same four.
+  const fixtures = await withTenant(tenant.id, actor, async (tx) => {
+    const patient = await tx.patient.findFirst({
+      where: { status: "ACTIVE" },
+      select: { phoneE164: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const doctor = await tx.doctor.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
+    const service = await tx.service.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
+    return { phone: patient?.phoneE164 ?? null, doctorId: doctor?.id ?? null, serviceId: service?.id ?? null };
+  });
+
+  // An appointment belonging to a *different* clinic, for the 404-not-403 check. Read by binding
+  // that clinic in turn rather than by querying across both: an unbound read of a scoped table is
+  // refused by the tenant extension, which is the rule this id exists to demonstrate.
+  const others = await prisma.tenant.findMany({ where: { NOT: { id: tenant.id } }, select: { id: true } });
+  let foreign: { id: string } | null = null;
+  for (const other of others) {
+    foreign = await withTenant(other.id, actor, async (tx) => tx.appointment.findFirst({ select: { id: true } }));
+    if (foreign !== null) break;
+  }
+
   process.stdout.write(
     JSON.stringify({
       clinicId: tenant.id,
@@ -44,6 +66,8 @@ async function main(): Promise<void> {
       secret: issued.secret,
       webhookSecret: issued.webhookSecret,
       webhookUrl: WEBHOOK_URL,
+      ...fixtures,
+      foreignAppointmentId: foreign?.id ?? null,
     }),
   );
 }
