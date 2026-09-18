@@ -11,6 +11,7 @@ import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import { generateFixturePhone } from "../fixture-phone.ts";
 
 /**
  * The patient book — `PHASE-4.md`, ruled by the founder on 2026-09-03.
@@ -186,7 +187,7 @@ describe("the patient book", () => {
         await tx.contact.create({
           data: injected({
             id: contactId,
-            phoneE164: `+2015${contactId.replace(/-/g, "").slice(0, 7)}`,
+            phoneE164: generateFixturePhone(),
             whatsappOptIn: false,
           }),
         });

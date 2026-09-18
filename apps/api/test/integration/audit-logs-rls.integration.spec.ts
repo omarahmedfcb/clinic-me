@@ -11,6 +11,7 @@ import {
   seedClinic,
   teardownClinic,
 } from "./fixtures.ts";
+import { generateFixturePhone } from "../fixture-phone.ts";
 
 /**
  * SCHEMA-DECISIONS.md D17: RLS on audit_logs.
@@ -68,7 +69,7 @@ describe("audit_logs row-level security", () => {
     await prisma.user.create({
       data: {
         id: platformAdminId,
-        phoneE164: `+2016${platformAdminId.replace(/-/g, "").slice(0, 8)}`,
+        phoneE164: generateFixturePhone(),
         passwordHash: "test-hash-not-real",
         fullName: "Platform Admin",
         isPlatformAdmin: true,
@@ -120,7 +121,7 @@ describe("audit_logs row-level security", () => {
         data: injected({
           id: patientId,
           fullNameAr: "Written Under RLS",
-          phoneE164: `+2015${patientId.replace(/-/g, "").slice(0, 8)}`,
+          phoneE164: generateFixturePhone(),
           relationshipToContact: "SELF",
           status: "ACTIVE",
         }),
@@ -280,7 +281,7 @@ describe("audit_logs row-level security", () => {
           data: injected({
             id: patientId,
             fullNameAr: "Registered Then Removed",
-            phoneE164: `+2014${patientId.replace(/-/g, "").slice(0, 8)}`,
+            phoneE164: generateFixturePhone(),
             relationshipToContact: "SELF",
             status: "ACTIVE",
           }),

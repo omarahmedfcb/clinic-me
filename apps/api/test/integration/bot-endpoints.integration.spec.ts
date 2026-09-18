@@ -8,18 +8,8 @@ import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
+import { generateFixturePhone } from "../fixture-phone.ts";
 import { actorFor, type ClinicFixture, seedClinic, teardownClinic } from "./fixtures.ts";
-
-/**
- * Digits only, and a fresh one each call.
- *
- * Slicing a UUID gives hex, and hex contains letters: #119 was exactly that — fixture phones the
- * login normaliser then truncated, producing an intermittent 401 nobody could reproduce. Writing it
- * again here cost four failing tests before the penny dropped.
- */
-let phoneCounter = 0;
-const nextPhone = (prefix: string): string =>
-  `+20${prefix}${String(Date.now() % 100000).padStart(5, "0")}${String(phoneCounter++).padStart(2, "0")}`;
 
 /**
  * The bot's surface, and — mostly — what it is refused.
@@ -65,7 +55,7 @@ describe("the WhatsApp bot's endpoints", () => {
     await prisma.user.create({
       data: {
         id: botUserId,
-        phoneE164: nextPhone("17"),
+        phoneE164: generateFixturePhone(),
         passwordHash: "bot-has-no-password",
         fullName: "WhatsApp bot",
         status: "ACTIVE",
@@ -86,7 +76,7 @@ describe("the WhatsApp bot's endpoints", () => {
     });
 
     // A household: a mother and her child on one number, which is the case the lookup exists for.
-    householdPhone = nextPhone("15");
+    householdPhone = generateFixturePhone();
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       const contact = await tx.contact.create({ data: injected({ id: randomUUID(), phoneE164: householdPhone }) });
       for (const [name, relationship] of [
@@ -155,7 +145,7 @@ describe("the WhatsApp bot's endpoints", () => {
     });
 
     test("another clinic's patient is not on this clinic's number", async () => {
-      const strangerPhone = nextPhone("16");
+      const strangerPhone = generateFixturePhone();
       await withTenant(otherClinic.tenantId, actorFor(otherClinic.userId), async (tx) => {
         const contact = await tx.contact.create({ data: injected({ id: randomUUID(), phoneE164: strangerPhone }) });
         await tx.patient.create({
@@ -178,7 +168,7 @@ describe("the WhatsApp bot's endpoints", () => {
 
   describe("creating a provisional patient", () => {
     test("a name and a phone is enough, and the record is marked as the bot's", async () => {
-      const phone = nextPhone("14");
+      const phone = generateFixturePhone();
       const response = await call(botToken, "POST", "/bot/patients", {
         fullNameAr: "مريض جديد من واتساب",
         phoneE164: phone,
@@ -210,7 +200,7 @@ describe("the WhatsApp bot's endpoints", () => {
     ])("%s in the body is refused, not ignored", async (_field, extra) => {
       const response = await call(botToken, "POST", "/bot/patients", {
         fullNameAr: "مريض",
-        phoneE164: nextPhone("13"),
+        phoneE164: generateFixturePhone(),
         ...extra,
       });
       expect(response.status).toBe(400);
@@ -308,7 +298,7 @@ describe("the WhatsApp bot's endpoints", () => {
     test("the lookup leaves a row naming AI_AGENT", async () => {
       await call(botToken, "POST", "/bot/patients", {
         fullNameAr: "مريضة للتدقيق",
-        phoneE164: nextPhone("12"),
+        phoneE164: generateFixturePhone(),
       });
 
       const rows = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
