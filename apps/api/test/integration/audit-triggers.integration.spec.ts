@@ -311,7 +311,9 @@ describe("audit triggers", () => {
     // 49 as of 2026-09-18: `bot_credentials`. Its trigger is `audit_bot_credential_change()`, which
     // redacts `secret_hash` and fires on the columns that change the credential — never on
     // `last_used_at`, or every call the bot makes would write an audit row.
-    expect(Number(counted[0]?.n)).toBe(49);
+    // 50 as of 2026-09-19: `webhook_deliveries`. Its trigger fires only when a delivery is given up
+    // on — an audit row per retry would bury the clinic history under our retry schedule.
+    expect(Number(counted[0]?.n)).toBe(50);
   });
 
   /**

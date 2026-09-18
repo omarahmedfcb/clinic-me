@@ -285,6 +285,17 @@ describe("the WhatsApp bot's endpoints", () => {
       expect(consent.evidence).toMatchObject({ channel: "whatsapp", externalMessageId: "wamid.TEST123" });
     });
 
+    test("a booking with no message id to hang consent on is refused before it books", async () => {
+      // Ruled 2026-09-18: a booking in chat is where consent is given, and consent with no evidence
+      // is an assertion. The DTO refuses the body, so nothing is booked and nothing is sent later.
+      const response = await call(botToken, "POST", "/bot/appointments", {
+        slotToken: "not-a-real-token",
+        patientId: createdPatients[0] ?? "",
+      });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain("consentMessageId");
+    });
+
     test("a purpose the desk owns is refused", async () => {
       const response = await call(botToken, "POST", `/bot/patients/${createdPatients[0] ?? ""}/consent`, {
         purpose: "TREATMENT",
