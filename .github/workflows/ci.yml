@@ -139,6 +139,61 @@ jobs:
   # `preview:fresh`, `start:fresh` and `PHASE-4.md` §0 are what address it. This job closes a
   # different and previously uncovered class: code that does not build at all, and type errors in a
   # tree nothing was typechecking.
+  # The schema, proven to work with no superuser anywhere — the shape every managed PostgreSQL has.
+  #
+  # FORCE ROW LEVEL SECURITY subjects a table's owner to its own policies, and locally that owner is
+  # a superuser, which bypasses RLS unconditionally and hides the difference. Measured before the
+  # fix: 134 of 734 integration tests failed against a non-superuser-owned database, 156 errors of
+  # them "new row violates row-level security policy for table audit_logs". This job is what stops
+  # that returning; it also refuses a SECURITY DEFINER function left owned by the migration role.
+  rls-ownership:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: clinic_os
+          POSTGRES_PASSWORD: ci-only-password-not-a-secret
+          POSTGRES_DB: clinic_os_ci
+          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+          POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clinic_os -d clinic_os_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://clinic_os:ci-only-password-not-a-secret@localhost:5432/clinic_os_ci?schema=public
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: apps/api/package-lock.json
+
+      - run: npm ci
+        working-directory: apps/api
+
+      - run: npx prisma generate
+        working-directory: apps/api
+
+      # Creates its own database and roles, migrates as a NOSUPERUSER NOBYPASSRLS owner, then runs
+      # the whole integration suite against it. The suite's own requirements are the `ci` job's,
+      # for the same reasons stated there: the two literal secrets, and the heap ceiling --runInBand
+      # needs (without it this aborts with status 134, which reads as a flake rather than a limit).
+      - run: node scripts/rls-ownership-drill.mjs
+        env:
+          JWT_SECRET: ci-only-jwt-secret-not-a-secret
+          SLOT_TOKEN_SECRET: ci-only-slot-token-secret-not-a-secret
+          NODE_OPTIONS: --max-old-space-size=4096
+
   web:
     runs-on: ubuntu-latest
 
