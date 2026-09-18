@@ -214,6 +214,10 @@ export async function teardownClinic(fixture: ClinicFixture): Promise<void> {
   // rather than trying to catch and continue past individual statements within one transaction.
   try {
     await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
+      // First, and the reason it is here: the dispatcher's due-list is cross-tenant by design, so a
+      // delivery left behind by a torn-down clinic is a row every later run finds and tries to send.
+      await tx.webhookDelivery.deleteMany();
+      await tx.botCredential.deleteMany();
       await tx.payment.deleteMany();
       await tx.visitProcedure.deleteMany();
       await tx.visit.deleteMany();
