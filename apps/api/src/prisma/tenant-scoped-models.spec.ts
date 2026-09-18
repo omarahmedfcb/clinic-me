@@ -26,7 +26,7 @@ describe("tenant-scoped-models registry", () => {
     // joined with the back office, under the new "platform" classification.
     // 53 as of 2026-09-16: OperatorRecoveryCode joined, classified "none".
     // 54 as of 2026-09-18: BotCredential joined, scoped — a credential belongs to one clinic.
-    // 55 as of 2026-09-19: WebhookDelivery joined, scoped — one clinic's outbox.
+    // 55 as of 2026-09-18: WebhookDelivery joined, scoped — one clinic's outbox.
     expect(allModelNames).toHaveLength(55);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
@@ -90,7 +90,7 @@ describe("tenant-scoped-models registry", () => {
     // and `RefreshToken`, and the reason that table carries no RLS either.
     // 2026-09-18: bot_credentials joined as "scoped". The bot authenticates before any tenant is
     // bound, which is why `resolve_bot_credential` exists — not a reason to loosen the model.
-    // 2026-09-19: webhook_deliveries joined as "scoped". Its rows name one clinic's appointments.
+    // 2026-09-18: webhook_deliveries joined as "scoped". Its rows name one clinic's appointments.
     expect(counts).toEqual({ scoped: 46, nullable: 2, none: 4, platform: 3 });
   });
 });
