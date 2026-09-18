@@ -19,7 +19,7 @@ import { MAX_SIGNATURE_AGE_MS, signWebhookBody, verifyWebhookSignature } from ".
 const SOURCE: EventSource = {
   eventId: "01a0b514-c525-7652-a24f-c5e63298a96d",
   eventType: "appointment.reminder",
-  occurredAt: new Date("2026-09-19T08:00:00.000Z"),
+  occurredAt: new Date("2026-09-18T08:00:00.000Z"),
   clinicId: "15b3937e-2bb0-4b13-b36d-9bbac97b10d1",
   appointmentId: "6f1d9a2c-8d2f-4d35-9d0f-0c1d2e3f4a5b",
   patientId: "9c8b7a65-4321-4f0e-9d8c-7b6a5f4e3d2c",
@@ -71,7 +71,7 @@ describe("an outbound event carries the minimum and nothing else", () => {
 describe("a delivery is signed so it cannot be forged or replayed", () => {
   const secret = "a-signing-secret";
   const body = JSON.stringify(buildWebhookEvent(SOURCE));
-  const now = new Date("2026-09-19T08:00:00.000Z");
+  const now = new Date("2026-09-18T08:00:00.000Z");
   const timestamp = String(now.getTime());
 
   test("the signature verifies, and a changed body does not", () => {
