@@ -316,6 +316,27 @@ non-zero. A restore job nobody has seen fail is a cron entry, not a backup.
 
 ---
 
+## 9b. The WhatsApp webhook dispatcher
+
+Only needed once a clinic has a bot: it queues tomorrow's reminders and delivers everything owed to
+the clinic's registered webhook (`docs/WHATSAPP-BOT-CONTRACT.md` §6). Every minute, because a
+confirmation the patient reads ten minutes after booking is not a confirmation:
+
+```cron
+* * * * * docker compose -f /srv/clinic-os/docker-compose.server.yml exec -T api npm run webhook:dispatch >> /var/log/clinic-os-webhook.log 2>&1
+```
+
+Overlapping runs are safe: one reminder per appointment and one delivery per act are both database
+constraints, not application checks. The log line names what happened —
+`reminders_queued=3 delivered=2 skipped:NO_CONSENT=1` — and `skipped:NO_CONSENT` is normal, not a
+fault: nothing is sent to a patient who has not agreed to be messaged on WhatsApp.
+
+A delivery that never succeeds is retried at 1m, 5m, 15m, 1h, 3h, 6h and 12h, then given up on and
+written to that clinic's own audit trail. **Nothing at the desk waits for any of this**, so a bot
+whose endpoint is down never slows a receptionist down.
+
+---
+
 ## 10. Alerting: Cloud Eye and SMN
 
 1. In **SMN** (AF-Cairo), confirm the topic Amir created and that his number is subscribed.

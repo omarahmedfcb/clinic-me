@@ -39,6 +39,16 @@ export class BotSlotsQueryDto {
 }
 
 export class BotBookDto {
+  /**
+   * The chat message the patient booked from, recorded as the evidence for their WhatsApp consent.
+   *
+   * Required, ruled 2026-09-18: a booking made in chat is where consent is given, and a consent
+   * with no evidence is an assertion. Nothing is ever sent to a patient who has none.
+   */
+  @IsString()
+  @Length(1, 200)
+  consentMessageId!: string;
+
   @IsString()
   @MaxLength(4096)
   slotToken!: string;

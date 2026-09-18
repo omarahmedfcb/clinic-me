@@ -39,6 +39,7 @@ import {
   createProvisionalPatient,
   findPatientsByPhone,
   readAppointmentStatus,
+  ensureWhatsAppConsent,
   recordBotConsent,
 } from "./bot.service.ts";
 
@@ -125,7 +126,12 @@ export class BotController {
       bookingNotes: null,
       now: new Date(),
     });
-    if (result.ok) return result;
+    if (result.ok) {
+      // Consent where it is actually given: in the chat this booking came from. Recorded after the
+      // booking succeeds, so a refused booking never leaves a consent nobody gave behind it.
+      await ensureWhatsAppConsent(this.caller(request), body.patientId, body.consentMessageId, new Date());
+      return result;
+    }
     return this.refuse(result.code, result.params);
   }
 

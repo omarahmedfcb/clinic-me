@@ -1,11 +1,13 @@
 // Issuing, revoking and authenticating one clinic's bot credential. docs/WHATSAPP-BOT-CONTRACT.md §2.
 
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { uuidv7 } from "uuidv7";
 import { prisma } from "../../prisma/client.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { hashPassword, verifyPasswordHash } from "../auth/password.ts";
+import { botUserIdentifier } from "./bot-identifier.ts";
+import { generateWebhookSecret } from "./webhook-signing.ts";
 import type { CallerContext } from "../patients/patients.service.ts";
 
 /** What the clinic sees. Never the secret, which exists in plaintext only in the issue response. */
@@ -15,11 +17,19 @@ export interface BotCredentialSummary {
   issuedByUserId: string;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
+  /** Where we call. The signing secret is never part of this, or of any other read. */
+  webhookUrl: string | null;
 }
 
 export type IssueResult =
-  | { ok: true; credentialId: string; secret: string }
+  | { ok: true; credentialId: string; secret: string; webhookSecret: string }
   | { ok: false; code: "ALREADY_ISSUED" };
+
+function isDuplicateLiveCredential(error: unknown): boolean {
+  const code = (error as { code?: unknown }).code;
+  const meta = JSON.stringify((error as { meta?: unknown }).meta ?? null);
+  return code === "P2002" && meta.includes("bot_credentials_one_active_per_tenant");
+}
 
 /**
  * A new credential, and the only moment its secret exists outside the caller's hands.
@@ -32,15 +42,11 @@ export type IssueResult =
  * two have no separate life: the capability set lives on the membership, and a credential without
  * one would authenticate as nothing.
  */
-function isDuplicateLiveCredential(error: unknown): boolean {
-  const code = (error as { code?: unknown }).code;
-  const meta = JSON.stringify((error as { meta?: unknown }).meta ?? null);
-  return code === "P2002" && meta.includes("bot_credentials_one_active_per_tenant");
-}
-
 export async function issueBotCredential(ctx: CallerContext, now: Date): Promise<IssueResult> {
   const secret = randomBytes(32).toString("base64url");
   const secretHash = await hashPassword(secret);
+  // Issued together and revoked together: one act gives the bot its voice and its ears.
+  const webhookSecret = generateWebhookSecret();
   const credentialId = uuidv7();
 
   try {
@@ -50,10 +56,9 @@ export async function issueBotCredential(ctx: CallerContext, now: Date): Promise
       await prisma.user.create({
         data: {
           id: botUserId,
-          // The row needs a phone and the bot never signs in with one. Random rather than derived
-          // from the clock: two clinics issuing in the same millisecond collided on the unique
-          // index, and the clinic that lost saw a 500 rather than anything true.
-          phoneE164: `+2010${String(randomInt(0, 100_000_000)).padStart(8, "0")}`,
+          // Not a phone number: the reserved +999 range, which no person can hold and no login can
+          // resolve. See bot-identifier.ts for why a plausible mobile was the wrong thing to store.
+          phoneE164: botUserIdentifier(),
           passwordHash: "bot-credentials-do-not-use-a-password",
           fullName: "WhatsApp bot",
           status: "ACTIVE",
@@ -72,6 +77,7 @@ export async function issueBotCredential(ctx: CallerContext, now: Date): Promise
           secretHash,
           issuedByUserId: ctx.actor.userId,
           issuedAt: now,
+          webhookSecret,
         }),
       });
     });
@@ -87,7 +93,7 @@ export async function issueBotCredential(ctx: CallerContext, now: Date): Promise
     throw error;
   }
 
-  return { ok: true, credentialId, secret };
+  return { ok: true, credentialId, secret, webhookSecret };
 }
 
 /**
@@ -124,7 +130,9 @@ export async function describeBotCredential(ctx: CallerContext): Promise<BotCred
   return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
     const live = await tx.botCredential.findFirst({
       where: { revokedAt: null },
-      select: { id: true, issuedAt: true, issuedByUserId: true, lastUsedAt: true, revokedAt: true },
+      select: {
+        id: true, issuedAt: true, issuedByUserId: true, lastUsedAt: true, revokedAt: true, webhookUrl: true,
+      },
     });
     if (live === null) return null;
     return {
@@ -133,6 +141,7 @@ export async function describeBotCredential(ctx: CallerContext): Promise<BotCred
       issuedByUserId: live.issuedByUserId,
       lastUsedAt: live.lastUsedAt,
       revokedAt: live.revokedAt,
+      webhookUrl: live.webhookUrl,
     };
   });
 }
@@ -191,4 +200,21 @@ export async function authenticateBotCredential(
     membershipId: credential.membershipId,
     userId: credential.userId,
   };
+}
+
+/**
+ * Where the clinic's bot listens. HTTPS only, and a CHECK constraint says the same thing in the
+ * database — a URL is configuration a person types, and this one carries a patient's first name.
+ */
+export async function setWebhookUrl(
+  ctx: CallerContext,
+  url: string,
+): Promise<{ ok: true } | { ok: false; code: "NOT_FOUND" }> {
+  return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    const live = await tx.botCredential.findFirst({ where: { revokedAt: null }, select: { id: true } });
+    if (live === null) return { ok: false as const, code: "NOT_FOUND" as const };
+
+    await tx.botCredential.update({ where: { id: live.id }, data: { webhookUrl: url } });
+    return { ok: true as const };
+  });
 }

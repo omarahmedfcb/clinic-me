@@ -9,7 +9,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
-import { IsString, IsUUID, Length } from "class-validator";
+import { IsString, IsUUID, Length, Matches } from "class-validator";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
@@ -23,7 +23,17 @@ import {
   describeBotCredential,
   issueBotCredential,
   revokeBotCredential,
+  setWebhookUrl,
 } from "./bot-credential.service.ts";
+
+export class BotWebhookDto {
+  // HTTPS, and the database says so too: a reminder over plain HTTP carries a patient's first name
+  // and appointment time past every hop between us and them.
+  @IsString()
+  @Matches(/^https:\/\/\S+$/)
+  @Length(8, 2048)
+  url!: string;
+}
 
 export class BotTokenDto {
   @IsUUID()
@@ -70,12 +80,24 @@ export class BotCredentialController {
       return {
         credentialId: result.credentialId,
         secret: result.secret,
+        // The webhook's signing secret, issued with the credential and dying with it. Shown here
+        // and nowhere else: `GET` returns the URL we call, never the secret we sign with.
+        webhookSecret: result.webhookSecret,
         shownOnce: "This secret is not stored and cannot be shown again. Revoke and re-issue if it is lost.",
       };
     }
     throw new ConflictException(
       refusal("ALREADY_ISSUED", { resource: "botCredential" }),
     );
+  }
+
+  /** Where the clinic's bot listens for reminders and confirmations. HTTPS only, by the DTO and a CHECK. */
+  @Post("webhook")
+  @RequirePermission("clinicSettings.manage")
+  async webhook(@Req() request: AuthenticatedRequest, @Body() body: BotWebhookDto) {
+    const result = await setWebhookUrl(this.caller(request), body.url);
+    if (result.ok) return { url: body.url };
+    throw new NotFoundException(refusal("NOT_FOUND", { resource: "botCredential" }));
   }
 
   /** Revokes the live credential and suspends the bot's membership, so a live token dies too. */

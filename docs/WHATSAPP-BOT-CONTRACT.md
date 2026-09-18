@@ -175,17 +175,59 @@ a conversation layer actually has.
 
 For reminders and confirmations, we call the bot rather than the bot polling us.
 
-- **Transport**: HTTPS `POST` to one URL the developer registers per clinic.
-- **Payload**: event type, clinic id, appointment id, patient id, the time, and nothing clinical.
-- **Signature**: `X-Clinic-Signature`, an HMAC-SHA256 of the raw body with a per-clinic shared
-  secret, plus a timestamp header. The bot **must** verify it and reject anything older than five
-  minutes. An unsigned endpoint is an appointment reminder anyone on the internet can forge.
-- **Idempotency**: every delivery carries an `X-Idempotency-Key`. Retries reuse it. The bot must not
-  send a patient two messages for one key.
-- **Retries**: on a non-2xx or a timeout, we retry with backoff for up to 24 hours, then stop and
-  record the failure. The bot returns 2xx **on receipt**, not after the message is delivered.
+- **Transport**: HTTPS `POST` to one URL per clinic, registered through
+  `POST /clinic/bot-credential/webhook`. **HTTPS only** — refused by the DTO and by a database
+  CHECK, because a reminder carries a patient's first name past every hop on the way.
+- **Signature**: `X-Clinic-Signature`, an HMAC-SHA256 of `<timestamp>.<raw body>` with a per-clinic
+  signing secret, plus `X-Clinic-Timestamp`. The bot **must** verify it and reject anything older
+  than five minutes. The timestamp is inside the signed string, not merely beside it: signing the
+  body alone lets anyone who has seen one delivery replay it forever with a fresh timestamp.
+- **The signing secret is issued with the credential and dies with it.** It is shown once, in the
+  issue response, beside the credential's own secret; revoking the credential revokes it, and
+  re-issuing rotates both. No read route ever returns it — `GET /clinic/bot-credential` returns the
+  URL we call and never the secret we sign with.
+- **Idempotency**: every delivery carries an `X-Idempotency-Key`, which is the delivery's own id.
+  Retries reuse it. The bot must not send a patient two messages for one key.
+- **Retries**: on a non-2xx or a timeout we retry at 1m, 5m, 15m, 1h, 3h, 6h and 12h — seven
+  attempts inside the 24 hours — then stop, record the failure, and **write it to the clinic's own
+  audit trail**. The bot returns 2xx **on receipt**, not after the message is delivered.
+- **Nothing at the desk waits for the bot.** Deliveries are queued by a database trigger on the act
+  that caused them and sent by a separate dispatcher, so a screen never blocks on somebody else's
+  endpoint being up.
 - **Events**: `appointment.reminder`, `appointment.confirmed`, `appointment.cancelled`,
   `appointment.rescheduled`.
+
+### Consent gates every delivery — ruled 2026-09-18
+
+Nothing is sent to a patient with no recorded `WHATSAPP_COMMS` consent, and consent is read **at
+send time**, not when the event was queued: a patient who withdraws between booking and the reminder
+must not be messaged. A booking made through the bot records that consent at booking time, with the
+chat message id as its evidence (`consentMessageId`, required on `bot.bookAppointment`). A booking
+made at the desk sends nothing until the desk records consent through the flow it already has.
+
+A delivery that is not sent is not discarded: the row records `NO_CONSENT`, `NO_WEBHOOK` or
+`PATIENT_GONE`, so "we never told the bot" is a fact somebody can look up rather than an absence.
+
+### The body, and the whole of it — ruled 2026-09-18
+
+The minimum: a first name, a time, who or what the visit is with, the status, and our ids. Never a
+full name, a diagnosis, a note or an invoice. `test/unit/webhook-event-shape.spec.ts` pins the key
+set as an exact set — the failure worth guarding against is an added key, and no list of
+fields-not-to-add anticipates the next one.
+
+| Key | What it is |
+|---|---|
+| `eventId` | The delivery id, and the idempotency key |
+| `eventType` | One of the four above |
+| `occurredAt` | When the act happened, ISO 8601 |
+| `clinicId` | Our id for the clinic |
+| `appointmentId` | Our id for the appointment |
+| `patientId` | Our id for the patient |
+| `patientFirstName` | The first token of the name, so the bot can greet them |
+| `scheduledStart` | The appointment time, ISO 8601 |
+| `doctorName` | The doctor, as the clinic writes it |
+| `serviceName` | The service, as the clinic writes it |
+| `appointmentStatus` | `BOOKED`, `CONFIRMED`, `CANCELLED`, … |
 
 ---
 

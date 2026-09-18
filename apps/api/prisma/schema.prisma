@@ -457,6 +457,7 @@ model Tenant {
   platformClinicContacts   PlatformClinicContact[]
   platformClinicContracts  PlatformClinicContract[]
   botCredentials           BotCredential[]
+  webhookDeliveries        WebhookDelivery[]
 
   @@map("tenants")
 }
@@ -1077,6 +1078,7 @@ model Appointment {
   payments              Payment[]
   followupTasksResolved FollowupTask[]
   notifications         Notification[]
+  webhookDeliveries     WebhookDelivery[]
 
   @@index([tenantId, doctorId, scheduledStart])
   @@index([tenantId, scheduledStart, status])
@@ -1097,9 +1099,10 @@ model AppointmentEvent {
   actorUserId        String               @map("actor_user_id") @db.Uuid
   createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant      Tenant      @relation(fields: [tenantId], references: [id])
-  appointment Appointment @relation(fields: [appointmentId], references: [id])
-  actorUser   User        @relation(fields: [actorUserId], references: [id])
+  tenant            Tenant            @relation(fields: [tenantId], references: [id])
+  appointment       Appointment       @relation(fields: [appointmentId], references: [id])
+  actorUser         User              @relation(fields: [actorUserId], references: [id])
+  webhookDeliveries WebhookDelivery[]
 
   @@index([tenantId, appointmentId, createdAt])
   @@map("appointment_events")
@@ -1445,6 +1448,10 @@ model BotCredential {
   revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
   revokedByUserId String?   @map("revoked_by_user_id") @db.Uuid
   lastUsedAt      DateTime? @map("last_used_at") @db.Timestamptz(6)
+  /// HTTPS only, enforced by a CHECK: a reminder over plain HTTP is readable by every hop.
+  webhookUrl      String?   @map("webhook_url")
+  /// Stored as it is used, like a TOTP secret: we sign with it, so there is nothing to compare to.
+  webhookSecret   String?   @map("webhook_secret")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1454,6 +1461,37 @@ model BotCredential {
 
   @@index([tenantId])
   @@map("bot_credentials")
+}
+
+/// One thing the bot is owed. docs/WHATSAPP-BOT-CONTRACT.md §6.
+///
+/// Written by a database trigger on `appointment_events`, delivered later by
+/// `scripts/webhook-dispatch.mjs`. The id is the idempotency key the delivery carries.
+model WebhookDelivery {
+  id            String    @id @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  appointmentId String    @map("appointment_id") @db.Uuid
+  eventType     String    @map("event_type")
+  occurredAt    DateTime  @map("occurred_at") @db.Timestamptz(6)
+  /// The act that caused it. Null for a reminder, which no act causes.
+  sourceEventId String?   @map("source_event_id") @db.Uuid
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @map("next_attempt_at") @db.Timestamptz(6)
+  deliveredAt   DateTime? @map("delivered_at") @db.Timestamptz(6)
+  failedAt      DateTime? @map("failed_at") @db.Timestamptz(6)
+  /// NO_CONSENT, NO_WEBHOOK or PATIENT_GONE: why nothing was sent, when nothing was sent.
+  skippedReason String?   @map("skipped_reason")
+  lastStatus    Int?      @map("last_status")
+  lastError     String?   @map("last_error")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id])
+  appointment Appointment       @relation(fields: [appointmentId], references: [id])
+  sourceEvent AppointmentEvent? @relation(fields: [sourceEventId], references: [id])
+
+  @@index([tenantId])
+  @@map("webhook_deliveries")
 }
 
 model AccessGrant {

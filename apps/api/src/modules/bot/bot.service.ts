@@ -106,6 +106,32 @@ export async function createProvisionalPatient(
   return { patientId: id, displayName: input.fullNameAr };
 }
 
+/**
+ * The consent a booking in chat carries, recorded once.
+ *
+ * Only when the patient has none: consent is evidence, and a row per booking would turn the
+ * evidence trail into a booking log. A withdrawal is respected — the patient said no since, and a
+ * new booking does not overturn that on their behalf.
+ */
+export async function ensureWhatsAppConsent(
+  ctx: CallerContext,
+  patientId: string,
+  externalMessageId: string,
+  now: Date,
+): Promise<void> {
+  const needed = await withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+    const latest = await tx.consent.findFirst({
+      where: { patientId, purpose: "WHATSAPP_COMMS" },
+      orderBy: { grantedAt: "desc" },
+      select: { granted: true, withdrawnAt: true },
+    });
+    return latest === null;
+  });
+  if (!needed) return;
+
+  await recordBotConsent(ctx, patientId, { purpose: "WHATSAPP_COMMS", granted: true, externalMessageId }, now);
+}
+
 /** Consent the patient gave in chat, with the message as its evidence. */
 export async function recordBotConsent(
   ctx: CallerContext,
