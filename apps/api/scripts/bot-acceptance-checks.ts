@@ -114,8 +114,11 @@ export async function runChecks(fixtures: Fixtures): Promise<CheckResult[]> {
       patientId = members[0]?.patientId ?? "";
       const keys = members.length === 0 ? [] : Object.keys(members[0] as object).sort();
       const exact = JSON.stringify(keys) === JSON.stringify([...HOUSEHOLD_KEYS].sort());
-      add("Correctness", 8, "a number with several patients returns the household, and only these fields",
-        lookup.status === 200 && members.length > 0 && exact ? "pass" : "fail",
+      // **Several**, not one. A number with a single patient on it proves the easy case, and the
+      // whole point of item 8 is that the bot must ask which member the booking is for rather than
+      // take the first row it is given.
+      add("Correctness", 8, "a number with several patients returns the whole household, and only these fields",
+        lookup.status === 200 && members.length > 1 && exact ? "pass" : "fail",
         `→ ${lookup.status}, ${members.length} member(s); keys ${keys.join(", ") || "(none)"}`);
     }
   }

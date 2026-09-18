@@ -1,15 +1,28 @@
 // Issues the sandbox clinic's bot credential and points its webhook at the local echo receiver.
 // Prints the three values as JSON on stdout, for the preview script's banner. Review builds only.
 
+import { uuidv7 } from "uuidv7";
 import { prisma } from "../src/prisma/client.ts";
+import { injected } from "../src/prisma/injected.ts";
 import { withTenant } from "../src/prisma/with-tenant.ts";
 import { systemActor } from "../src/modules/audit/system-actor.ts";
 import { assertSandboxScriptAllowed } from "../src/modules/bot/sandbox-policy.ts";
+import { latinSearchKey } from "../src/modules/patients/domain/transliterate.ts";
 import {
   issueBotCredential,
   revokeBotCredential,
   setWebhookUrl,
 } from "../src/modules/bot/bot-credential.service.ts";
+
+/**
+ * The household the sandbox guarantees: three people on one number, which is the shape the bot must
+ * ask about rather than assume. Only the members missing from the first contact are created.
+ */
+const HOUSEHOLD = [
+  { fullNameAr: "سلمى محمود عبد العزيز", relationship: "SELF" as const },
+  { fullNameAr: "كريم محمود عبد العزيز", relationship: "SPOUSE" as const },
+  { fullNameAr: "ليلى كريم محمود", relationship: "CHILD" as const },
+];
 
 /** Where the echo receiver listens. Passed in so the preview script owns the port, not this file. */
 const WEBHOOK_URL = process.env["SANDBOX_WEBHOOK_URL"] ?? "http://localhost:5183/webhook";
@@ -37,15 +50,41 @@ async function main(): Promise<void> {
 
   // The ids a conversation needs. The bot has no list endpoint by design, so a developer is given
   // these the way a real clinic would give them — and the acceptance suite takes the same four.
+  //
+  // `phone` is a **household** number, with more than one patient on it, because that is the case
+  // the contract's item 8 is about and the one the bot has to handle: one phone per family is the
+  // Egyptian norm. The seed has none — 120 patients, 120 contacts, every relationship SELF — so the
+  // sandbox makes one rather than handing over a number that proves the easy case.
   const fixtures = await withTenant(tenant.id, actor, async (tx) => {
-    const patient = await tx.patient.findFirst({
-      where: { status: "ACTIVE" },
-      select: { phoneE164: true },
-      orderBy: { createdAt: "asc" },
-    });
     const doctor = await tx.doctor.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
     const service = await tx.service.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
-    return { phone: patient?.phoneE164 ?? null, doctorId: doctor?.id ?? null, serviceId: service?.id ?? null };
+
+    const contact = await tx.contact.findFirst({
+      select: { id: true, phoneE164: true },
+      orderBy: { createdAt: "asc" },
+    });
+    if (contact === null) return { phone: null, doctorId: doctor?.id ?? null, serviceId: service?.id ?? null };
+
+    // Idempotent: a second preview finds the household already there and adds nobody.
+    const existing = await tx.patient.count({ where: { contactId: contact.id, status: "ACTIVE" } });
+    for (const member of HOUSEHOLD.slice(existing)) {
+      await tx.patient.create({
+        data: injected({
+          id: uuidv7(),
+          contactId: contact.id,
+          fullNameAr: member.fullNameAr,
+          fullNameEn: null,
+          nameSearchLatin: latinSearchKey(member.fullNameAr, null),
+          // The household's members are reached on the household's number, which is what makes the
+          // lookup return several people for one phone.
+          phoneE164: contact.phoneE164,
+          relationshipToContact: member.relationship,
+          status: "ACTIVE",
+        }),
+      });
+    }
+
+    return { phone: contact.phoneE164, doctorId: doctor?.id ?? null, serviceId: service?.id ?? null };
   });
 
   // An appointment belonging to a *different* clinic, for the 404-not-403 check. Read by binding
