@@ -12,6 +12,7 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
+import { SkipThrottle, Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -33,6 +34,7 @@ import {
   BotRescheduleDto,
   BotSlotsQueryDto,
 } from "./bot.dto.ts";
+import { BOT_CREATE_PATIENT_THROTTLER, BOT_WRITE_THROTTLER } from "./bot-throttle.ts";
 import {
   createProvisionalPatient,
   findPatientsByPhone,
@@ -53,7 +55,10 @@ import {
  * somewhere we do not control.
  */
 @Controller("bot")
-@UseGuards(AuthGuard, TenantGuard, PermissionGuard)
+@UseGuards(AuthGuard, TenantGuard, PermissionGuard, ThrottlerGuard)
+// 60 requests a minute per credential across the whole surface; the two write limits are narrower
+// and sit on the routes they protect.
+@SkipThrottle({ [BOT_WRITE_THROTTLER]: true, [BOT_CREATE_PATIENT_THROTTLER]: true })
 export class BotController {
   private caller(request: AuthenticatedRequest) {
     return {

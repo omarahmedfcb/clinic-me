@@ -25,7 +25,8 @@ describe("tenant-scoped-models registry", () => {
     // 52 as of 2026-09-15: PlatformClinicFile, PlatformClinicContact and PlatformClinicContract
     // joined with the back office, under the new "platform" classification.
     // 53 as of 2026-09-16: OperatorRecoveryCode joined, classified "none".
-    expect(allModelNames).toHaveLength(53);
+    // 54 as of 2026-09-18: BotCredential joined, scoped — a credential belongs to one clinic.
+    expect(allModelNames).toHaveLength(54);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -86,6 +87,8 @@ describe("tenant-scoped-models registry", () => {
     // 2026-09-16: operator_recovery_codes joined as "none". An operator holds no membership in any
     // clinic, so there is no tenant for a policy to compare against — the same reasoning as `User`
     // and `RefreshToken`, and the reason that table carries no RLS either.
-    expect(counts).toEqual({ scoped: 44, nullable: 2, none: 4, platform: 3 });
+    // 2026-09-18: bot_credentials joined as "scoped". The bot authenticates before any tenant is
+    // bound, which is why `resolve_bot_credential` exists — not a reason to loosen the model.
+    expect(counts).toEqual({ scoped: 45, nullable: 2, none: 4, platform: 3 });
   });
 });

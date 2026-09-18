@@ -62,9 +62,9 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 | `NO_VISIT_YET` | — | The appointment exists; no visit has been recorded against it. Different action: wait | 404 |
 | `NO_CONTACT_RECORD` | — | No household to attach a policy to. Different action: add contact details first | 422 |
 
-`resource` is one of: `appointment`, `attachment`, `charge`, `clinic`, `coverage`, `doctor`,
-`exception`, `insuranceCompany`, `membership`, `patient`, `policy`, `procedure`, `service`,
-`transfer`, `visit`.
+`resource` is one of: `appointment`, `attachment`, `botCredential`, `charge`, `clinic`,
+`coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `patient`, `policy`,
+`procedure`, `service`, `transfer`, `visit`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -81,6 +81,13 @@ noun rather than leaving a hole in the sentence.
 | Code | params | What it means | HTTP |
 |---|---|---|---|
 | `ALREADY_LINKED` | — | These two patients are already linked as kin (Q30). Different action: remove the link, or pick another patient | 409 |
+
+### The clinic's bot credential
+
+| Code | params | What it means | HTTP |
+|---|---|---|---|
+| `ALREADY_ISSUED` | — | This clinic already has a live bot credential, and it may hold only one. Different action: revoke the one that exists, then issue | 409 |
+| `INVALID_CREDENTIAL` | `resource` | What `POST /bot/auth/token` answers to a wrong secret, a revoked credential and an id that never existed alike — which of the three it was is not the caller's business | 401 |
 
 ### Permission and the care relationship
 

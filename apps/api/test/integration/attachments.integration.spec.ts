@@ -24,6 +24,7 @@ import {
   teardownClinic,
   type ClinicFixture,
 } from "./fixtures.ts";
+import { generateFixturePhone } from "../fixture-phone.ts";
 
 /**
  * Attachments end to end — `PHASE-4.md` Q10, Q11, and the "Attachments" block of the Definition of
@@ -278,7 +279,7 @@ describe("attachments", () => {
           data: injected({
             id: strangerId,
             fullNameAr: "مريض آخر",
-            phoneE164: `+2012${strangerId.replace(/-/g, "").slice(0, 7)}`,
+            phoneE164: generateFixturePhone(),
             relationshipToContact: "SELF",
             status: "ACTIVE",
           }),

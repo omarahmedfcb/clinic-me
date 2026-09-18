@@ -52,6 +52,7 @@ const TENANT_POLICY = {
   Payment: "scoped",
   PaymentAdjustment: "scoped",
   Consent: "scoped",
+  BotCredential: "scoped",
   AccessGrant: "scoped",
   TreatmentPlan: "scoped",
   TreatmentPlanSession: "scoped",
