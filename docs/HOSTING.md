@@ -170,20 +170,39 @@ failure mode this project keeps finding: it looks like "no orphaned audit rows" 
 break.
 
 **This is not a Huawei problem** — it is true of AWS RDS, Azure and any managed PostgreSQL, and it is
-a reason to know about it before the pilot rather than during it. The fixes are known and each needs
-proving on a real instance: grant `BYPASSRLS` to the owning role if the provider allows it; or give
-each `SECURITY DEFINER` function's role an explicit policy; or keep PostgreSQL in a container on ECS,
-where we still own the superuser. **A guard belongs with whichever is chosen, and it must derive the
-list of affected functions from the catalogue rather than from a list typed into a test.**
+a reason to know about it before the pilot rather than during it.
+
+### Closed, 2026-09-18
+
+The schema no longer needs a superuser. Migration `20260918080000_definer_role_portability` gives the
+`SECURITY DEFINER` helpers their own owner, `clinic_os_definer` (`NOLOGIN NOSUPERUSER NOBYPASSRLS`),
+which holds explicit policies for exactly what their bodies read and write — narrower than the
+superuser bypass it replaces, since that bypassed every policy on every table. One separate
+portability defect was found on the way: the app-role migration wrote `ALTER DEFAULT PRIVILEGES FOR
+ROLE clinic_os`, hardcoding this machine's `POSTGRES_USER`, which a managed instance refuses outright.
+
+Measured against a database owned by a `NOSUPERUSER NOBYPASSRLS` role, migrated by it:
+
+| | Integration suite |
+|---|---|
+| Before | **134 failed**, 600 passed — 156 errors on `new row violates row-level security policy for table audit_logs` |
+| After | **734 passed**, 0 failed, with all 11 `SECURITY DEFINER` functions owned by `clinic_os_definer` |
+
+`scripts/rls-ownership-drill.mjs` is that run, and the `rls-ownership` CI job is what stops it
+regressing. The drill derives the function list from the catalogue and refuses any helper left owned
+by the migration role — proven by adding a stray one: 0 strays green, 1 stray refused by name.
 
 ---
 
 ## 7. What a one-day trial must prove before we commit
 
 1. `prisma migrate deploy` runs to completion against a Cairo RDS PostgreSQL 16 instance, as `root`.
+   *(Proven locally against a non-superuser owner — 53 migrations — but not against RDS itself.)*
 2. `clinic_os_app` exists afterwards with `rolsuper = false` and `rolbypassrls = false`.
-3. The tenant-isolation integration suite passes against that instance, unchanged.
-4. `read_orphaned_audit_logs()` returns rows — the §6 finding, closed on the real thing.
+3. The tenant-isolation integration suite passes against that instance, unchanged. *(Passes locally
+   under the §6 drill; RDS may still differ — `root` there may lack privileges this drill's owner
+   holds, `CREATEROLE` in particular.)*
+4. `read_orphaned_audit_logs()` returns rows — the §6 finding, closed locally, to be confirmed there.
 5. `scripts/backup/backup.mjs` writes both artefacts to an OBS bucket through the S3 endpoint, and
    `restore-drill.mjs` restores them. The `aws` CLI's multipart upload against OBS is the specific
    risk.
