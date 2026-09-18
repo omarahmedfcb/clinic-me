@@ -64,7 +64,8 @@ Exactly these, and each one is an endpoint, not a query:
 
 | Capability | What it does | Shape of what comes back |
 |---|---|---|
-| `bot.findPatientByPhone` | Exact match on a full **E.164** number, in this clinic only | Patient id, display name, and whether a file exists. **No** clinical or financial fields. No partial match, no name search, no listing |
+| `bot.findPatientByPhone` | Exact match on a full **E.164** number, in this clinic only | **Every patient on that number** — id, display name, relationship to the contact, and whether the file is incomplete. Nothing else. No partial match, no name search, no listing |
+| `bot.createProvisionalPatient` | Creates a patient from **name and phone only**, marked as created over WhatsApp | The new patient's id and display name |
 | `bot.listSlots` | Bookable slots for a doctor or service, within a window | Times and a slot token. Nothing about other patients |
 | `bot.book` | Books one of those slots for the identified patient | The appointment's id, time, doctor, status |
 | `bot.reschedule` | Moves an appointment the bot's clinic owns | Same |
@@ -75,6 +76,37 @@ Exactly these, and each one is an endpoint, not a query:
 Consent is a first-class record here already (`consents`: purpose, granted, timestamp, who captured
 it, and an `evidence` JSON). A bot recording `WHATSAPP_COMMS` writes the message id and timestamp
 into `evidence`, so the clinic can show what the patient agreed to and when.
+
+### One phone, several patients — ruled 2026-09-18
+
+**A lookup returns the whole household on that number, not one patient.** Sharing a number across a
+family is the Egyptian norm, not an edge case: a mother books for a child on her own phone. The bot
+gets each member's **display name and relationship to the contact** and asks which of them the
+booking is for. Those two fields and the id are all it gets — no date of birth, no national id, no
+history, and nothing that would let it assemble a family's records.
+
+The schema already carries this: patients hang off a `Contact`, each with a `relationship_to_contact`
+of `SELF`, `SPOUSE`, `CHILD`, `PARENT`, `SIBLING` or `OTHER`.
+
+### Provisional patients — ruled 2026-09-18
+
+A patient the bot has never seen must be bookable without a receptionist, so
+`bot.createProvisionalPatient` takes **a name and a phone, and nothing else**. Three properties, each
+of which is a test:
+
+1. **Any other field in the body is refused.** Not ignored — refused, naming the field. A bot that
+   could pass `dateOfBirth` could pass `notes`, and free text from a chat is how clinical content
+   arrives in a record nobody reviewed.
+2. **It is marked as created over WhatsApp, and the bot cannot set or clear that mark.** It is
+   derived from who is calling, server-side. A provenance flag a caller can choose is not provenance.
+3. **It arrives incomplete, and the desk already knows what to do with it.** Intake completeness is
+   *derived*, never stored (`intake-completeness.ts`, D26): a record with only a name and a phone is
+   missing date of birth, gender and nationality, so it carries «ملف ناقص» in the patient book and
+   in search the moment it exists — through the flow reception already uses, with no new screen.
+
+**The bot can never edit an existing patient.** There is no update capability, so a wrong name typed
+into a chat cannot overwrite a record the desk has already completed. Correcting a patient is desk
+work, and a duplicate is `patients.merge`, which the bot also does not hold.
 
 ### Never readable by the bot, under any capability
 
@@ -93,6 +125,11 @@ endpoints join that sweep.
 Every capability above takes an identified patient or an appointment the bot already knows. **There
 is no list endpoint**, no "today's patients", no export. A bot that has been talking to one patient
 can reach that patient; a compromised bot cannot walk the clinic's book.
+
+The household lookup is not an exception to that, and the distinction is the point: it returns the
+patients on **one number the caller already had**, never a page of the clinic's patients. A bot
+holding a thousand numbers learns a thousand households and no more, which is the same thing it would
+learn by asking each of them.
 
 **A patient the bot cannot see returns 404, never 403** — the same rule the rest of the system
 follows, because 403 confirms the record exists.
@@ -125,6 +162,7 @@ tuned against the first weeks of real traffic:
 | Per credential | 60 requests/minute |
 | Per patient phone | 10 booking-changing calls/hour (`book`, `reschedule`, `cancel`) |
 | `findPatientByPhone` per credential | 30/minute |
+| `createProvisionalPatient` per credential | 10/hour — a bot that can create patients is a bot that can fill a clinic's book with them |
 
 Over the limit is **429 with `Retry-After`**. The bot backs off and tells the patient it will try
 again — it never retries in a tight loop, and it never presents the failure as the clinic being
@@ -201,19 +239,22 @@ stays a sandbox credential.
 5. A full booking conversation: find patient → list slots → book → confirm, with the audit rows that resulted.
 6. A double-booking race: two bookings of the same slot, one 409, no double booking in the clinic's book.
 7. Reschedule and cancel, each leaving the clinic's day correct.
-8. A patient who does not exist is handled without inventing one.
-9. Consent recorded, with the message id in the evidence.
+8. A number with **several patients on it**: the bot asks which member the booking is for, and books
+   for the one the patient named — not the first in the list.
+9. A patient who does not exist: a provisional record created from name and phone, then booked for.
+   Their own log shows the create body carried **only** those two fields.
+10. Consent recorded, with the message id in the evidence.
 
 **Resilience**
-10. 429 handled with backoff, shown in their logs.
-11. A webhook with a bad signature is **rejected**; a valid one is accepted; a replayed delivery sends no second message.
-12. A 5xx from us does not produce a duplicate appointment.
-13. Credential revoked mid-conversation: the bot stops and hands over to a human within one exchange.
+11. 429 handled with backoff, shown in their logs.
+12. A webhook with a bad signature is **rejected**; a valid one is accepted; a replayed delivery sends no second message.
+13. A 5xx from us does not produce a duplicate appointment.
+14. Credential revoked mid-conversation: the bot stops and hands over to a human within one exchange.
 
 **Operational**
-14. A named contact and an escalation path for when the bot misbehaves at 9am in a clinic.
-15. Their own monitoring alerts them — not us — when their side is down.
-16. A statement of what they log, where it lives, and for how long. **Message content is the clinic's patient data**: it must stay in Egypt and must not be used to train anything.
+15. A named contact and an escalation path for when the bot misbehaves at 9am in a clinic.
+16. Their own monitoring alerts them — not us — when their side is down.
+17. A statement of what they log, where it lives, and for how long. **Message content is the clinic's patient data**: it must stay in Egypt and must not be used to train anything.
 
 ---
 
