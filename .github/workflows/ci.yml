@@ -185,8 +185,14 @@ jobs:
         working-directory: apps/api
 
       # Creates its own database and roles, migrates as a NOSUPERUSER NOBYPASSRLS owner, then runs
-      # the whole integration suite against it.
+      # the whole integration suite against it. The suite's own requirements are the `ci` job's,
+      # for the same reasons stated there: the two literal secrets, and the heap ceiling --runInBand
+      # needs (without it this aborts with status 134, which reads as a flake rather than a limit).
       - run: node scripts/rls-ownership-drill.mjs
+        env:
+          JWT_SECRET: ci-only-jwt-secret-not-a-secret
+          SLOT_TOKEN_SECRET: ci-only-slot-token-secret-not-a-secret
+          NODE_OPTIONS: --max-old-space-size=4096
 
   web:
     runs-on: ubuntu-latest
