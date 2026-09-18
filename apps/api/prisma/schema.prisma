@@ -112,6 +112,12 @@ enum PatientStatus {
   MERGED
 }
 
+/// How a patient record came to exist. Provenance, derived from the caller, never sent by one.
+enum PatientOrigin {
+  DESK
+  WHATSAPP_BOT
+}
+
 enum PatientRelationship {
   SELF
   SPOUSE
@@ -840,6 +846,9 @@ model Patient {
   emergencyContact      Json?               @map("emergency_contact")
   notes                 String?
   relationshipToContact PatientRelationship @map("relationship_to_contact")
+  /// DESK unless the WhatsApp bot created it. Set server-side from the authenticated actor: a
+  /// provenance field a caller can choose is not provenance (docs/WHATSAPP-BOT-CONTRACT.md §3).
+  createdVia            PatientOrigin       @default(DESK) @map("created_via")
   status                PatientStatus
   mergedIntoPatientId   String?             @map("merged_into_patient_id") @db.Uuid
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)

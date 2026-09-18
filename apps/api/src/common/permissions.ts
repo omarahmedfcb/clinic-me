@@ -66,6 +66,15 @@ export const CAPABILITIES = [
   "payments.adjust",
   "reports.financial",
   "auditLog.read",
+  // The bot set, ruled 2026-09-18 (docs/WHATSAPP-BOT-CONTRACT.md §3). Held by AI_AGENT alone.
+  "bot.findPatientByPhone",
+  "bot.createProvisionalPatient",
+  "bot.listSlots",
+  "bot.book",
+  "bot.reschedule",
+  "bot.cancel",
+  "bot.readAppointmentStatus",
+  "bot.recordConsent",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -258,6 +267,27 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "payments.adjust": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "reports.financial": { OWNER: FULL, ADMIN: FULL, DOCTOR: OWN, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "auditLog.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+
+  /**
+   * The bot set — `AI_AGENT` and nobody else, ruled 2026-09-18.
+   *
+   * **Not reused staff capabilities, and that is the decision.** `patients.read` would have covered
+   * the lookup, and it also grants name search and any patient by id; the contract forbids both, so
+   * the bot gets a capability that does one thing. Every row below is `NONE` for every human role
+   * for the same reason in reverse: a receptionist reaching a bot endpoint would be a second path
+   * to the same act with different refusals, and two paths drift.
+   *
+   * What the bot cannot hold is enforced by these rows being the only ones it has: no
+   * `visits.readContent`, no `prescriptions.*`, no `payments.*`, no `patients.browse`.
+   */
+  "bot.findPatientByPhone": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
+  "bot.createProvisionalPatient": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
+  "bot.listSlots": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
+  "bot.book": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
+  "bot.reschedule": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
+  "bot.cancel": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
+  "bot.readAppointmentStatus": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
+  "bot.recordConsent": { OWNER: NONE, ADMIN: NONE, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: FULL },
 };
 
 export function permissionLevel(role: MembershipRole, capability: Capability): PermissionLevel {
