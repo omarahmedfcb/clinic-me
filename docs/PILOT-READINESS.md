@@ -246,7 +246,9 @@ dump is in.
 `ARCHITECTURE.md` §14 still carries 'Decision required'."* `docker-compose.server.yml` exists and
 Caddy already terminates HTTPS, so this item is narrower than it looks.
 
-**2a. Provider comparison, written down. ~60 min.** *Not code.*
+**2a. Provider comparison, written down. ~60 min.** *Not code.* **The comparison is
+`docs/HOSTING.md`** (Huawei Cloud AF-Cairo against LightNode Cairo, 2026-09-18); the decision, the
+signature and the written residency answers are still open.
 Two or three providers with data centres physically in Egypt, each with: monthly price for the
 shape §14 needs, what they will sign (a Data Processing Agreement is the one that matters), whether
 they can produce a data-residency attestation, and what PDPL needs from each given Decree 816/2025

@@ -561,7 +561,9 @@ them. Acceptable for staging; name it now so it is not mistaken for done.
 which this provides. A service worker can serve stale application code, which in a clinical system
 is a design decision rather than a plugin default.
 
-**The provider is not chosen.** ARCHITECTURE.md §14 still carries "Decision required", and PDPL
+**The provider is not chosen.** `docs/HOSTING.md` holds the comparison and a recommendation
+(Huawei Cloud AF-Cairo, with LightNode Cairo as the fallback); nothing is contracted.
+ARCHITECTURE.md §14 still carries "Decision required", and PDPL
 residency (§2, §5) constrains production to Egypt while staging with synthetic data is unconstrained.
 §18b's portability requirement is what makes that a deploy change rather than a rewrite: nothing
 here is provider-specific except the DNS record and the object storage the backup script writes to.
