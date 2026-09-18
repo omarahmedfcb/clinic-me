@@ -134,7 +134,7 @@ under Law 151/2020; and whether support staff outside Egypt can access data in t
 | Today (`docker-compose.server.yml`) | Managed equivalent | Code change |
 |---|---|---|
 | `postgres:16` container | RDS for PostgreSQL 16, Primary/Standby | **Yes — see §6.** Connection strings move to the RDS endpoint; the app role must be created through `root` |
-| Attachments on a local volume (`ATTACHMENTS_STORAGE_ROOT`) | OBS bucket | **Yes.** `local-filesystem.provider.ts` is one implementation behind a storage interface; an OBS/S3 provider is new code |
+| Attachments on a local volume (`ATTACHMENTS_STORAGE_ROOT`) | OBS bucket | **Built 2026-09-18.** `ATTACHMENTS_STORAGE_BACKEND=s3` selects `s3.provider.ts` (SigV4 by hand, no SDK); the backup copies the bucket down so a restore still brings the files back. Proven against MinIO by `scripts/backup/s3-attachments-drill.mjs` |
 | Backup target (MinIO in testing) | OBS, same region | **No.** `scripts/backup/backup.mjs` already drives the `aws` CLI with `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET` — OBS exposes an S3-compatible endpoint, so this is configuration |
 | Caddy terminating TLS | Keep Caddy on the ECS instance (SCM is not in Cairo), or ELB with an uploaded certificate | **No** if Caddy stays |
 | Nothing watches `/health` | Cloud Eye alarm → SMN topic → SMS to an Egyptian number | **No** code change; this is `PILOT-READINESS.md` 2c |

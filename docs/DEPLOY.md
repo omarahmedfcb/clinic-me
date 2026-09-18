@@ -254,6 +254,12 @@ intended: `depends_on: service_completed_successfully` is the gate.
 **This is the section that did not exist before, and the one to get right.** ARCHITECTURE.md §15
 sets the requirements; this is the concrete implementation for a single-host deployment.
 
+> **Attachments may live in object storage rather than on the disk** (2026-09-18). With
+> `ATTACHMENTS_STORAGE_BACKEND=s3` the API writes them to a bucket, and both `backup.mjs` and
+> `restore-drill.mjs` read that bucket instead of the volume — the artefact and the per-key check are
+> unchanged, so the §7 reasoning below holds either way. A backup left on `local` while the API
+> writes to a bucket is caught by the size floor: it archives an empty directory and is refused.
+>
 > **Use `scripts/backup/`, not the inline scripts below** (#116, #117, #124). `backup.mjs` encrypts
 > the dump and the attachment archive to an age public key and uploads both off-machine;
 > `restore-drill.mjs` restores into a scratch database and checks every file each storage-key

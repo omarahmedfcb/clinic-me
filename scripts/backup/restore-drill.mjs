@@ -20,9 +20,46 @@ const REQUIRED = [
   "BACKUP_AGE_IDENTITY_FILE",
   "DRILL_DATABASE_URL",
   "SOURCE_DATABASE_URL",
-  "SOURCE_ATTACHMENTS_ROOT",
   "DRILL_APP_DATABASE_URL",
 ];
+
+/**
+ * The files the restore is compared against: a directory, or the bucket the API writes to.
+ *
+ * Mirrors `backup.mjs`. Comparing a bucket-backed deployment against a local directory would
+ * compare the restore against nothing and pass, which is the shape of drill this project keeps
+ * finding: green, and proving less than it claims.
+ */
+async function sourceAttachments(work) {
+  const backend = (process.env["ATTACHMENTS_STORAGE_BACKEND"] ?? "local").trim().toLowerCase();
+  if (backend === "local") {
+    const root = (process.env["SOURCE_ATTACHMENTS_ROOT"] ?? "").trim();
+    if (root === "") fail("missing environment: SOURCE_ATTACHMENTS_ROOT");
+    return root;
+  }
+  if (backend !== "s3") fail(`ATTACHMENTS_STORAGE_BACKEND must be "local" or "s3"; received "${backend}"`);
+
+  const endpoint = (process.env["ATTACHMENTS_S3_ENDPOINT"] ?? "").trim();
+  const bucket = (process.env["ATTACHMENTS_S3_BUCKET"] ?? "").trim();
+  if (endpoint === "" || bucket === "") {
+    fail("missing environment: ATTACHMENTS_S3_ENDPOINT, ATTACHMENTS_S3_BUCKET");
+  }
+  const prefix = (process.env["ATTACHMENTS_S3_PREFIX"] ?? "").replace(/^\/+|\/+$/g, "");
+  const region = process.env["ATTACHMENTS_S3_REGION"] ?? process.env["BACKUP_S3_REGION"];
+  const mirror = join(work, "source-attachments");
+  await mkdir(mirror, { recursive: true });
+  await run("aws", [
+    "--endpoint-url",
+    endpoint,
+    ...(region ? ["--region", region] : []),
+    "s3",
+    "sync",
+    prefix.length > 0 ? `s3://${bucket}/${prefix}` : `s3://${bucket}`,
+    mirror,
+  ]);
+  log(`source attachments mirrored from s3://${bucket}${prefix ? `/${prefix}` : ""}`);
+  return mirror;
+}
 
 const log = (message) => process.stdout.write(`drill: ${message}\n`);
 
@@ -196,7 +233,7 @@ async function main() {
     log(`rows: ${Object.keys(restoredCounts).length} tables, ${rowTotal} rows`);
 
     const [sourceDigests, restoredDigests] = [
-      await digestTree(process.env["SOURCE_ATTACHMENTS_ROOT"]),
+      await digestTree(await sourceAttachments(work)),
       await digestTree(restoredFiles),
     ];
 
