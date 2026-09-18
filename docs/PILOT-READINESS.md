@@ -257,7 +257,10 @@ becomes enforceable on **31 October 2026**.
 > **Guard: each row cites a source the founder can re-check.** A price with no link is a
 > recollection, and this project has a rule about those.
 
-**2b. Production compose, HTTPS, secrets outside the repo. ~50 min.**
+**2b. Production compose, HTTPS, secrets outside the repo. ~50 min.** The step-by-step for the
+AF-Cairo shape is `docs/SERVER-SETUP.md`, written for an ops developer with SSH and no write access.
+It opens with the blocker this item has to close: `docker-compose.server.yml` passes the `api`
+service neither `SLOT_TOKEN_SECRET` nor any attachment setting, and mounts no attachments volume.
 Hardening what `docker-compose.server.yml` already does, plus the `clinic_os_app` password trap
 `DEPLOY.md` §3 documents at length, as a scripted step rather than a paragraph somebody follows.
 
