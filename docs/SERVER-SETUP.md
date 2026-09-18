@@ -16,14 +16,13 @@ different region, you are on the wrong page.
 
 ## 0. Before you start, and a blocker to read first
 
-> ### ⚠ Blocked until a code change lands
+> ### The blocker this document opened with is closed
 >
-> `docker-compose.server.yml` does not yet pass the attachment settings or `SLOT_TOKEN_SECRET` to
-> the `api` service, and mounts no attachments volume. The API asserts its storage backend is usable
-> at boot, so **§6 will fail at `docker compose up` until that is fixed**. It is a one-file change
-> that belongs to whoever has write access; ask Amir for its PR number before you begin, and check
-> that the file you have carries `ATTACHMENTS_STORAGE_BACKEND`, `ATTACHMENTS_S3_*` and
-> `SLOT_TOKEN_SECRET` under `api:`. Everything before §6 is unaffected.
+> `docker-compose.server.yml` now passes the `api` service `SLOT_TOKEN_SECRET` and every attachment
+> setting, and mounts a named volume for the local backend (2026-09-18). `node
+> scripts/check-server-compose.mjs` re-checks that against the API's own list and runs in CI, so the
+> file cannot quietly lose one again. If that command fails on the checkout you were given, stop and
+> tell Amir: it means the file and the code disagree, and §6 would fail at `docker compose up`.
 
 **What Amir provides before you start.** None of it can be derived from this document:
 

@@ -259,8 +259,10 @@ becomes enforceable on **31 October 2026**.
 
 **2b. Production compose, HTTPS, secrets outside the repo. ~50 min.** The step-by-step for the
 AF-Cairo shape is `docs/SERVER-SETUP.md`, written for an ops developer with SSH and no write access.
-It opens with the blocker this item has to close: `docker-compose.server.yml` passes the `api`
-service neither `SLOT_TOKEN_SECRET` nor any attachment setting, and mounts no attachments volume.
+The compose file's half landed on 2026-09-18: it passes `SLOT_TOKEN_SECRET` and the attachment
+settings, mounts the attachments volume, and `scripts/check-server-compose.mjs` guards it in CI.
+What remains here is the part only a real host can answer — TLS against a real hostname, and the run
+on the eventual provider.
 Hardening what `docker-compose.server.yml` already does, plus the `clinic_os_app` password trap
 `DEPLOY.md` §3 documents at length, as a scripted step rather than a paragraph somebody follows.
 
