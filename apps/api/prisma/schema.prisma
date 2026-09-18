@@ -456,6 +456,7 @@ model Tenant {
   platformClinicFile       PlatformClinicFile?
   platformClinicContacts   PlatformClinicContact[]
   platformClinicContracts  PlatformClinicContract[]
+  botCredentials           BotCredential[]
 
   @@map("tenants")
 }
@@ -512,6 +513,7 @@ model User {
   patientCreditsActed       PatientCredit[]
   auditLogsActed            AuditLog[]
   consentsCaptured          Consent[]
+  botCredentialsIssued      BotCredential[]               @relation("BotCredentialIssuer")
   accessGrantsReceived      AccessGrant[]                 @relation("AccessGrantGrantedTo")
   accessGrantsApproved      AccessGrant[]                 @relation("AccessGrantApprovedBy")
   conversationsAssigned     Conversation[]
@@ -594,17 +596,17 @@ model PlatformClinicContact {
 /// A signed contract and its term. `storageKey`, never a URL — the same rule
 /// `tenants.logoStorageKey` follows, and for the same reason.
 model PlatformClinicContract {
-  id                String   @id @db.Uuid
-  tenantId          String   @map("tenant_id") @db.Uuid
-  fileName          String   @map("file_name")
-  storageKey        String   @unique @map("storage_key")
-  mimeType          String   @map("mime_type")
-  sizeBytes         Int      @map("size_bytes")
-  startsOn          DateTime @map("starts_on") @db.Date
-  endsOn            DateTime @map("ends_on") @db.Date
-  uploadedByUserId  String   @map("uploaded_by_user_id") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  fileName         String   @map("file_name")
+  storageKey       String   @unique @map("storage_key")
+  mimeType         String   @map("mime_type")
+  sizeBytes        Int      @map("size_bytes")
+  startsOn         DateTime @map("starts_on") @db.Date
+  endsOn           DateTime @map("ends_on") @db.Date
+  uploadedByUserId String   @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant         Tenant @relation(fields: [tenantId], references: [id])
   uploadedByUser User   @relation(fields: [uploadedByUserId], references: [id])
@@ -636,6 +638,8 @@ model Membership {
   /// desk holds a second membership as RECEPTIONIST and switches to it, so the audit trail records
   /// the role that actually acted. `doctors.membershipId` stays unique, which is what keeps "which
   /// doctor is this caller" answerable by construction.
+  botCredentials BotCredential[]
+
   @@index([tenantId])
   @@map("memberships")
 }
@@ -879,8 +883,8 @@ model Patient {
   /// When a clinician last confirmed the allergy list. NULL means nobody has asked, which the
   /// safety summary must show differently from "no known allergies" — an empty list alone is
   /// ambiguous, and a blank box reads as reassurance it has not earned.
-  allergiesReviewedAt DateTime?     @map("allergies_reviewed_at") @db.Timestamptz(6)
-  allergiesReviewedBy String?       @map("allergies_reviewed_by") @db.Uuid
+  allergiesReviewedAt DateTime?       @map("allergies_reviewed_at") @db.Timestamptz(6)
+  allergiesReviewedBy String?         @map("allergies_reviewed_by") @db.Uuid
   visitCharges        VisitCharge[]
   patientCredits      PatientCredit[]
 
@@ -1426,6 +1430,30 @@ model Consent {
 
   @@index([tenantId])
   @@map("consents")
+}
+
+/// One clinic's WhatsApp bot credential. docs/WHATSAPP-BOT-CONTRACT.md §2.
+model BotCredential {
+  id              String    @id @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  /// The AI_AGENT membership this credential authenticates as: the capability set lives there.
+  membershipId    String    @map("membership_id") @db.Uuid
+  /// Argon2id of the secret. The secret is shown once, at issue, and is never stored.
+  secretHash      String    @map("secret_hash")
+  issuedByUserId  String    @map("issued_by_user_id") @db.Uuid
+  issuedAt        DateTime  @default(now()) @map("issued_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedByUserId String?   @map("revoked_by_user_id") @db.Uuid
+  lastUsedAt      DateTime? @map("last_used_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+  issuedBy   User       @relation("BotCredentialIssuer", fields: [issuedByUserId], references: [id])
+
+  @@index([tenantId])
+  @@map("bot_credentials")
 }
 
 model AccessGrant {

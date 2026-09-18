@@ -122,6 +122,9 @@ export const RESOURCE_NAMES = [
   "doctor",
   "exception",
   "insuranceCompany",
+  // The clinic's WhatsApp bot credential (2026-09-18). One live one per clinic, so both "already
+  // issued" and "not found" need to be able to name it.
+  "botCredential",
   "membership",
   "patient",
   "policy",
@@ -183,6 +186,12 @@ export const REFUSAL_CODES = [
   "ALREADY_OPEN",
   // Two patients are already linked as kin (Q30). Different action: remove the link or pick another.
   "ALREADY_LINKED",
+  // ---- the clinic's bot credential -------------------------------------------------------
+  // One live credential per clinic: the next action is to revoke the one that exists.
+  "ALREADY_ISSUED",
+  // A wrong secret, a revoked credential and an id that never existed, deliberately as one code:
+  // which of the three it was is not the caller's business, and a code says so without a sentence.
+  "INVALID_CREDENTIAL",
   // One code for every way a transfer request is no longer answerable, with `status` saying which:
   // ACCEPTED and REJECTED were answered by a person, LAPSED closed itself when the appointment
   // ended. Ruled 2026-09-07, folding in the former NO_LONGER_OPEN.

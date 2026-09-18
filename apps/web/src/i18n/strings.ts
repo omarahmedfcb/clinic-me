@@ -65,6 +65,8 @@ const AR = {
   "refusal.VISIT_MISMATCH": "هذه الزيارة تخص مريضًا آخر.",
   "refusal.ALREADY_OPEN": "لهذا المريض طلب تحويل في انتظار الرد بالفعل.",
   "refusal.ALREADY_LINKED": "هذان الملفان مرتبطان بالفعل.",
+  "refusal.ALREADY_ISSUED": "للعيادة بيانات اعتماد فعّالة بالفعل. ألغِ الحالية قبل إصدار غيرها.",
+  "refusal.INVALID_CREDENTIAL": "بيانات الاعتماد غير صالحة.",
   "refusal.ALREADY_DECIDED": "لم يعد بالإمكان الرد على هذا الطلب: {status}. الشاشة التي عملت عليها كانت قديمة.",
   // The three ways a transfer request settles. Substituted into refusal.ALREADY_DECIDED, which
   // since the 2026-09-07 merge is the only code for all three -- so these labels carry the whole
@@ -215,6 +217,7 @@ const AR = {
   "platform.addContract": "رفع العقد",
   "platform.download": "تنزيل",
   "resource.attachment": "مرفق",
+  "resource.botCredential": "بيانات اعتماد الروبوت",
   "resource.charge": "فاتورة",
   "resource.coverage": "تغطية تأمينية",
   "resource.doctor": "طبيب",
@@ -1447,6 +1450,8 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "refusal.VISIT_MISMATCH": "That visit belongs to a different patient.",
   "refusal.ALREADY_OPEN": "This patient already has a transfer request waiting for an answer.",
   "refusal.ALREADY_LINKED": "These two records are already linked.",
+  "refusal.ALREADY_ISSUED": "This clinic already has a live credential. Revoke it before issuing another.",
+  "refusal.INVALID_CREDENTIAL": "Those credentials are not valid.",
   "refusal.ALREADY_DECIDED": "This request can no longer be answered: {status}. The screen you acted on was out of date.",
   "transfer.status.ACCEPTED": "it was accepted",
   "transfer.status.REJECTED": "it was rejected",
@@ -1593,6 +1598,7 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "platform.addContract": "Upload contract",
   "platform.download": "Download",
   "resource.attachment": "attachment",
+  "resource.botCredential": "bot credential",
   "resource.charge": "bill",
   "resource.coverage": "insurance coverage",
   "resource.doctor": "doctor",
