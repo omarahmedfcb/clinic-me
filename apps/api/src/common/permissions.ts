@@ -28,10 +28,14 @@ import type { MembershipRole } from "../generated/prisma/client.ts";
  * failing test is the point: the first person to grant AI_AGENT anything has to delete an
  * assertion that says why they should not, which is where the conversation belongs.
  *
- * Note also that `patients.write` is too coarse for that eventual conversation. §12's registry
- * needs `find_patient_by_phone()` -- a read -- but this capability currently guards search, create
- * and read together, so granting the read would grant creation. Splitting it is Phase 7's problem,
- * recorded here because that is where someone will hit it.
+ * **This paragraph used to say `patients.write` guards search, create and read together, and it has
+ * been wrong since bbdabe1 (2026-09-06)** — the split it asked for happened then. Search and single
+ * patient reads are `patients.read`; `patients.write` is desk work: create, edit, relations,
+ * insurance. The stale note was read as current on 2026-09-18 and nearly bought a second split.
+ *
+ * What is still true is the reason it was written. A bot needs `find_patient_by_phone` and must not
+ * get `patients.read`, which also grants name search and any patient by id. That is a capability of
+ * its own, not a loosening of these — `patients-capability-boundary.spec.ts` pins the shape.
  */
 export const CAPABILITIES = [
   "clinicSettings.manage",

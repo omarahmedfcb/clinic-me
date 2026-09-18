@@ -41,8 +41,13 @@ conversation about each capability belongs.
 
 Two known pieces of work that fall out of that, recorded here because they are not obvious:
 
-- **`patients.write` is too coarse.** It currently guards search, create and read together, so
-  granting the bot a phone lookup would also grant it patient creation. It has to be split first.
+- **The bot's lookup is its own capability, not a `patients.*` grant.** An earlier draft of this
+  document repeated a comment in `permissions.ts` saying `patients.write` guards search, create and
+  read together — that comment was stale, and the split it asked for happened on 2026-09-06 (commit
+  `bbdabe1`). Today `patients.read` covers search and reading any patient by id, which is still
+  wider than §3 allows the bot: it must not be able to search the book by name. So
+  `bot.findPatientByPhone` is a capability of its own, exact-match only, and
+  `patients-capability-boundary.spec.ts` pins the surrounding shape.
 - **The booking channel is derived from the caller's role, never accepted from the request** — a
   staff lead time of zero is right for a receptionist and wrong for a remote channel. The bot gets
   its own channel with its own lead time, and cannot ask for a different one.
