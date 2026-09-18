@@ -10,11 +10,40 @@ import { artefactNames, checkSize, selectForRetention, stampFor } from "./plan.m
 
 const REQUIRED = [
   "BACKUP_DATABASE_URL",
-  "ATTACHMENTS_STORAGE_ROOT",
   "BACKUP_AGE_RECIPIENT",
   "BACKUP_S3_BUCKET",
   "BACKUP_S3_ENDPOINT",
 ];
+
+/**
+ * Where the attachments are: a directory, or the bucket the API writes them to.
+ *
+ * Both produce the same artefact — a tar of the files, keyed exactly as the database references
+ * them — so the restore drill checks one shape whichever backend the server runs. A backup that
+ * covered the disk while the API wrote to a bucket would restore rows whose every download fails,
+ * which is the failure DEPLOY.md §7 exists to prevent, one backend further along.
+ */
+function attachmentsSource(env = process.env) {
+  const backend = (env["ATTACHMENTS_STORAGE_BACKEND"] ?? "local").trim().toLowerCase();
+  if (backend === "local") {
+    const root = (env["ATTACHMENTS_STORAGE_ROOT"] ?? "").trim();
+    if (root === "") fail("missing environment: ATTACHMENTS_STORAGE_ROOT");
+    return { kind: "local", root };
+  }
+  if (backend !== "s3") fail(`ATTACHMENTS_STORAGE_BACKEND must be "local" or "s3"; received "${backend}"`);
+
+  const missing = ["ATTACHMENTS_S3_ENDPOINT", "ATTACHMENTS_S3_BUCKET"].filter(
+    (name) => (env[name] ?? "").trim() === "",
+  );
+  if (missing.length > 0) fail(`missing environment: ${missing.join(", ")}`);
+  const prefix = (env["ATTACHMENTS_S3_PREFIX"] ?? "").replace(/^\/+|\/+$/g, "");
+  return {
+    kind: "s3",
+    endpoint: env["ATTACHMENTS_S3_ENDPOINT"],
+    region: env["ATTACHMENTS_S3_REGION"] ?? env["BACKUP_S3_REGION"],
+    uri: prefix.length > 0 ? `s3://${env["ATTACHMENTS_S3_BUCKET"]}/${prefix}` : `s3://${env["ATTACHMENTS_S3_BUCKET"]}`,
+  };
+}
 
 const fail = (message) => {
   process.stderr.write(`backup: ${message}\n`);
@@ -140,7 +169,7 @@ async function main() {
 
   const databaseUrl = process.env["BACKUP_DATABASE_URL"];
   const recipient = process.env["BACKUP_AGE_RECIPIENT"];
-  const attachmentsRoot = process.env["ATTACHMENTS_STORAGE_ROOT"];
+  const attachments = attachmentsSource();
 
   await assertDumpRoleSeesEverything(databaseUrl);
 
@@ -166,9 +195,27 @@ async function main() {
     if (dumpProblem !== null) fail(dumpProblem);
     log(`dump ${dumpSize} bytes`);
 
+    // An S3 backend is copied down first, so the tar below is byte-identical in shape to the local
+    // one: keys become paths, and the drill's per-key check needs to know nothing about backends.
+    let tarRoot = attachments.root;
+    if (attachments.kind === "s3") {
+      tarRoot = join(work, "attachments-source");
+      await mkdir(tarRoot, { recursive: true });
+      await run("aws", [
+        "--endpoint-url",
+        attachments.endpoint,
+        ...(attachments.region ? ["--region", attachments.region] : []),
+        "s3",
+        "sync",
+        attachments.uri,
+        tarRoot,
+      ]);
+      log(`synced attachments from ${attachments.uri}`);
+    }
+
     const attachmentsPath = join(work, names.attachments);
     await encryptTo(
-      { command: "tar", args: ["-czf", "-", "-C", attachmentsRoot, "."] },
+      { command: "tar", args: ["-czf", "-", "-C", tarRoot, "."] },
       recipient,
       attachmentsPath,
     );

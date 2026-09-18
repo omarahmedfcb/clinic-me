@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
-import { LocalFilesystemStorageProvider } from "../attachments/storage/local-filesystem.provider.ts";
 import { STORAGE_PROVIDER, type StorageProvider } from "../attachments/storage/storage-provider.ts";
-import { storageRootFromEnv } from "../attachments/storage/storage.config.ts";
+import { createStorageProvider } from "../attachments/storage/storage.factory.ts";
 import { PlatformClientFileController } from "./platform-client-file.controller.ts";
 import { PlatformClinicsController } from "./platform-clinics.controller.ts";
 import { PlatformOperatorsController } from "./platform-operators.controller.ts";
@@ -23,7 +22,7 @@ import { PlatformController } from "./platform.controller.ts";
   providers: [
     {
       provide: STORAGE_PROVIDER,
-      useFactory: (): StorageProvider => new LocalFilesystemStorageProvider(storageRootFromEnv()),
+      useFactory: (): StorageProvider => createStorageProvider(),
     },
   ],
 })
