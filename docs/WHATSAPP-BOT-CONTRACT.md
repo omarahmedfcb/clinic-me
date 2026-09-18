@@ -1,0 +1,224 @@
+# WhatsApp bot — the contract
+
+For an external developer building the WhatsApp conversation layer, and for whoever builds our half.
+It defines the boundary: what the bot may do, what it may never see, how it authenticates, how it is
+audited, and what it must pass before it is pointed at a real clinic.
+
+**The bot is a client of the API. It is never a client of the database.** No direct connection, no
+read replica, no export, no shared volume. Every capability it has is an endpoint someone reviewed,
+and everything it can reach is decided by the same row-level security that governs a receptionist —
+not by the bot's own good behaviour.
+
+---
+
+## 1. Two halves, two repositories
+
+| Ours (this repository, Phase 6) | Theirs (their repository) |
+|---|---|
+| The bot credential and its capability set | The WhatsApp Business integration: numbers, templates, Meta review |
+| Every endpoint listed in §3, with its refusals | The conversation: Arabic and English wording, menus, retries, fallbacks to a human |
+| The outbound webhook for reminders and confirmations | Receiving that webhook and sending the message |
+| Rate limits, audit rows, the sandbox and its test credential | Their own logging, their own uptime, their own deployment |
+| This document | An implementation that passes §9 |
+
+**Neither half ships without the other's half of §9.** The developer cannot test against a real
+clinic, and we cannot accept a bot we have not watched fail.
+
+---
+
+## 2. Identity: one credential per clinic
+
+A bot credential is a **membership in one clinic**, with the role `AI_AGENT` — a role the schema has
+carried since Phase 2 for exactly this. One credential, one clinic: a bot serving three clinics
+holds three credentials and cannot use one clinic's to reach another's data, because `tenantId`
+comes from the validated token and never from the request.
+
+**What `AI_AGENT` can do today is nothing, deliberately.** Every cell in its column of the permission
+matrix is `NONE`, and `apps/api/test/unit/permissions-ai-agent-holds-nothing.spec.ts` asserts it for
+every capability, with a comment saying why: a capability granted to a role nobody holds is a
+capability nobody reviews. Whoever implements §3 has to delete that assertion, which is where the
+conversation about each capability belongs.
+
+Two known pieces of work that fall out of that, recorded here because they are not obvious:
+
+- **`patients.write` is too coarse.** It currently guards search, create and read together, so
+  granting the bot a phone lookup would also grant it patient creation. It has to be split first.
+- **The booking channel is derived from the caller's role, never accepted from the request** — a
+  staff lead time of zero is right for a receptionist and wrong for a remote channel. The bot gets
+  its own channel with its own lead time, and cannot ask for a different one.
+
+Credentials are issued by the clinic's ADMIN or by the operator, are revocable in one action, and a
+revoked credential stops working on its **next request** — the membership-freshness check already
+re-reads on every authenticated call.
+
+---
+
+## 3. The capability set: `BOT`
+
+Exactly these, and each one is an endpoint, not a query:
+
+| Capability | What it does | Shape of what comes back |
+|---|---|---|
+| `bot.findPatientByPhone` | Exact match on a full **E.164** number, in this clinic only | Patient id, display name, and whether a file exists. **No** clinical or financial fields. No partial match, no name search, no listing |
+| `bot.listSlots` | Bookable slots for a doctor or service, within a window | Times and a slot token. Nothing about other patients |
+| `bot.book` | Books one of those slots for the identified patient | The appointment's id, time, doctor, status |
+| `bot.reschedule` | Moves an appointment the bot's clinic owns | Same |
+| `bot.cancel` | Cancels one, with a reason | Same |
+| `bot.readAppointmentStatus` | Status of one appointment by id | Status, time, doctor. **Not** the visit, and not what happened in it |
+| `bot.recordConsent` | Records a consent the patient gave in chat | Acknowledgement only |
+
+Consent is a first-class record here already (`consents`: purpose, granted, timestamp, who captured
+it, and an `evidence` JSON). A bot recording `WHATSAPP_COMMS` writes the message id and timestamp
+into `evidence`, so the clinic can show what the patient agreed to and when.
+
+### Never readable by the bot, under any capability
+
+Clinical notes, diagnoses, examinations, plans, prescriptions and attachments; invoices, payments,
+balances and receipts; any other patient's data; staff lists, schedules beyond bookable slots,
+reports and the audit log.
+
+This is not a filter over a wider response. **Clinical content lives behind separate endpoints and
+separate DTOs**, which is a standing rule of the codebase: there is no shape of request the bot can
+send that returns a diagnosis, because no endpoint it can reach has one in its response type. A
+sweep in CI asserts that clinical sentinels never appear in non-clinical payloads, and the bot's
+endpoints join that sweep.
+
+### One patient at a time
+
+Every capability above takes an identified patient or an appointment the bot already knows. **There
+is no list endpoint**, no "today's patients", no export. A bot that has been talking to one patient
+can reach that patient; a compromised bot cannot walk the clinic's book.
+
+**A patient the bot cannot see returns 404, never 403** — the same rule the rest of the system
+follows, because 403 confirms the record exists.
+
+---
+
+## 4. Audit
+
+Every call the bot makes writes an audit row with the bot as actor: `actor_role = AI_AGENT`, the
+credential's user id, and the clinic's `tenant_id`.
+
+The trail reaches the conversation through `audit_logs.message_id`, which is a foreign key to our own
+`messages` row — and that row carries WhatsApp's `external_message_id`. So a clinic asking "who moved
+this appointment?" gets the bot, the message, and the id the developer's own logs use. Note what
+`messages` deliberately does **not** hold: its `body_preview` is capped at 280 characters and is
+commented "never clinical content". The message log is a delivery record, not a second patient file.
+
+Audit rows are append-only and tenant-scoped: the bot cannot read them, and nobody can edit them.
+When a clinic asks "who moved this appointment?", the answer names the bot and the message.
+
+---
+
+## 5. Rate limits
+
+Per clinic, and keyed so one clinic's traffic cannot exhaust another's. Starting numbers, to be
+tuned against the first weeks of real traffic:
+
+| Scope | Limit |
+|---|---|
+| Per credential | 60 requests/minute |
+| Per patient phone | 10 booking-changing calls/hour (`book`, `reschedule`, `cancel`) |
+| `findPatientByPhone` per credential | 30/minute |
+
+Over the limit is **429 with `Retry-After`**. The bot backs off and tells the patient it will try
+again — it never retries in a tight loop, and it never presents the failure as the clinic being
+closed. These limits protect the clinic's database from a runaway script, which is the failure mode
+a conversation layer actually has.
+
+---
+
+## 6. The webhook: our side calling theirs
+
+For reminders and confirmations, we call the bot rather than the bot polling us.
+
+- **Transport**: HTTPS `POST` to one URL the developer registers per clinic.
+- **Payload**: event type, clinic id, appointment id, patient id, the time, and nothing clinical.
+- **Signature**: `X-Clinic-Signature`, an HMAC-SHA256 of the raw body with a per-clinic shared
+  secret, plus a timestamp header. The bot **must** verify it and reject anything older than five
+  minutes. An unsigned endpoint is an appointment reminder anyone on the internet can forge.
+- **Idempotency**: every delivery carries an `X-Idempotency-Key`. Retries reuse it. The bot must not
+  send a patient two messages for one key.
+- **Retries**: on a non-2xx or a timeout, we retry with backoff for up to 24 hours, then stop and
+  record the failure. The bot returns 2xx **on receipt**, not after the message is delivered.
+- **Events**: `appointment.reminder`, `appointment.confirmed`, `appointment.cancelled`,
+  `appointment.rescheduled`.
+
+---
+
+## 7. Error semantics
+
+Refusals are codes, not prose: the API answers with a stable code and the bot decides the wording, in
+the patient's language. `docs/REFUSAL-CODES.md` is the register.
+
+| Situation | HTTP | What the bot should do |
+|---|---|---|
+| Slot taken between listing and booking | 409 | Re-list and offer the nearest alternatives |
+| Outside the booking window for this channel | 422 | Say the earliest time it can book, and offer the desk |
+| Unknown patient / appointment / other clinic's row | 404 | Offer to register or to hand over to a human. Never say "that belongs to another clinic" |
+| Rate limited | 429 | Back off per `Retry-After` |
+| Credential revoked or expired | 401 | Stop, alert the developer's own monitoring, hand over to a human |
+| Our fault | 5xx | Apologise, hand over to a human, and do not retry a booking blindly — a retried `book` can double-book |
+
+**A refusal says only what it can justify.** The bot must not translate a 404 into "you have no file
+at this clinic" when it may equally mean the phone number differs by one digit.
+
+---
+
+## 8. The sandbox
+
+Before any real clinic, the developer works against a review build with seeded synthetic clinics:
+two clinics, doctors with real schedules, ~200 synthetic patients, and a bot credential issued for
+one of them. No real patient data has ever been in it.
+
+- Amir starts it with `npm run preview` and hands over the URL, the bot credential and the test
+  phone numbers.
+- The seed is deterministic from a reference date, so "the 10:00 slot on Tuesday" means the same
+  thing on both sides of a conversation about a bug.
+- The database is disposable and gets reset; the bot must tolerate its data disappearing.
+- **Nothing in the sandbox is a promise about production limits**: rate limits there are the same
+  numbers, but the machine is a laptop.
+
+---
+
+## 9. Acceptance checklist
+
+Every line is evidence the developer hands over, not a claim. Until all of it passes, the credential
+stays a sandbox credential.
+
+**Boundary**
+1. The bot's code contains no database driver, connection string or SQL. Shown by the dependency list.
+2. Attempting a clinical endpoint with the bot credential returns 403, and the attempt is in the audit log.
+3. Asking for another clinic's appointment id returns **404**, not 403.
+4. No response the bot has ever received contains a diagnosis, prescription, invoice or another patient's name — shown from their own logs of a full test conversation.
+
+**Correctness**
+5. A full booking conversation: find patient → list slots → book → confirm, with the audit rows that resulted.
+6. A double-booking race: two bookings of the same slot, one 409, no double booking in the clinic's book.
+7. Reschedule and cancel, each leaving the clinic's day correct.
+8. A patient who does not exist is handled without inventing one.
+9. Consent recorded, with the message id in the evidence.
+
+**Resilience**
+10. 429 handled with backoff, shown in their logs.
+11. A webhook with a bad signature is **rejected**; a valid one is accepted; a replayed delivery sends no second message.
+12. A 5xx from us does not produce a duplicate appointment.
+13. Credential revoked mid-conversation: the bot stops and hands over to a human within one exchange.
+
+**Operational**
+14. A named contact and an escalation path for when the bot misbehaves at 9am in a clinic.
+15. Their own monitoring alerts them — not us — when their side is down.
+16. A statement of what they log, where it lives, and for how long. **Message content is the clinic's patient data**: it must stay in Egypt and must not be used to train anything.
+
+---
+
+## 10. Open questions, for Amir rather than for the developer
+
+- **Meta's verification and template approval** are on their own timeline. Guiding Decision 4 exists
+  precisely so pilot timing never depends on it.
+- **Consent wording** for `WHATSAPP_COMMS`, in Arabic, is a legal question under Law 151/2020, not a
+  copy question. It needs the same review as the DPA.
+- **Who is Controller** for messages held on the bot's side is a contract question. The clinic is
+  Controller of the record; the bot developer is a sub-processor, and the DPA has to say so.
+- **What the bot may say about a visit** is a clinical-safety boundary. Today it may say nothing —
+  the contract above gives it no visit content at all, and that is the safe default to start from.
