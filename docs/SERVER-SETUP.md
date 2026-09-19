@@ -369,6 +369,11 @@ git fetch --all --tags
 git checkout <new tag or commit>
 git log -1 --oneline
 
+# The release gate, first and always: the clinical leak sweep, the compose configuration check and
+# the server-environment check. It exits non-zero on the first failure and names what failed.
+# A release that cannot pass this does not go out — see docs/SECURITY-REVIEW.md §4d.
+npm run release:gate
+
 # Build and run migrations, then the new containers. `migrate` gates `api` in the compose file:
 # if it fails, the API does not start and the previous container keeps serving.
 docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env up -d --build
