@@ -282,6 +282,15 @@ one of them. No real patient data has ever been in it.
 Every line is evidence the developer hands over, not a claim. Until all of it passes, the credential
 stays a sandbox credential.
 
+**Twelve of these run as a script.** `npm run bot:acceptance` (in `apps/api`) exercises our side
+against the sandbox and prints a pass/fail report, `--json <path>` writes it out to hand back, and a
+failure exits non-zero so it can gate a hand-over rather than be read charitably. The exact command,
+with the sandbox's own ids filled in, is printed by `npm run preview`.
+
+The lines it cannot run are marked **EVIDENCE** rather than passed: 1, 4, 13, 14, 15, 16 and 17 are
+about the developer's own repository, their own logs, and statements only they can make. A script
+that claimed those had passed would be worse than one that skipped them.
+
 **Boundary**
 1. The bot's code contains no database driver, connection string or SQL. Shown by the dependency list.
 2. Attempting a clinical endpoint with the bot credential returns 403, and the attempt is in the audit log.

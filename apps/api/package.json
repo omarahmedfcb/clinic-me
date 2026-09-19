@@ -25,7 +25,8 @@
     "platform:admin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-platform-admin.ts",
     "webhook:dispatch": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/webhook-dispatch.ts",
     "webhook:echo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/webhook-echo.ts",
-    "sandbox:bot": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sandbox-bot.ts"
+    "sandbox:bot": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sandbox-bot.ts",
+    "bot:acceptance": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bot-acceptance.ts"
   },
   "dependencies": {
     "@nestjs/common": "11.2.1",

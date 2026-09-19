@@ -433,7 +433,14 @@ if (marketing !== null) {
         `      webhook secret  ${sandbox.webhookSecret}\n` +
         `      webhook         ${sandbox.webhookUrl}   (echo receiver, verifies each signature)\n` +
         `      token           POST http://localhost:${PORT_API}/bot/auth/token {credentialId, secret}\n` +
-        `\n` +
+        `      test phone      ${sandbox.phone ?? "(none seeded)"}\n` +
+        `\n      The acceptance suite of WHATSAPP-BOT-CONTRACT.md §9, for the developer to run:\n\n` +
+        `      cd apps/api && npm run bot:acceptance -- \\\n` +
+        `        --base-url http://localhost:${PORT_API} --credential-id ${sandbox.credentialId} \\\n` +
+        `        --secret ${sandbox.secret} --phone ${sandbox.phone ?? ""} \\\n` +
+        `        --doctor-id ${sandbox.doctorId ?? ""} --service-id ${sandbox.serviceId ?? ""} \\\n` +
+        `        --foreign-appointment-id ${sandbox.foreignAppointmentId ?? ""} \\\n` +
+        `        --webhook-secret ${sandbox.webhookSecret} --json acceptance.json\n\n` +
         `      Shown once. The next preview revokes this credential and issues another.\n`;
   console.log(
     `\n${rule}\n  REVIEW BUILD READY\n\n      http://localhost:${PORT_WEB}\n${marketingLine}${sandboxBlock}\n` +
