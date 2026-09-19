@@ -15,8 +15,9 @@ import {
 } from "../src/modules/bot/bot-credential.service.ts";
 
 /**
- * The household the sandbox guarantees: three people on one number, which is the shape the bot must
- * ask about rather than assume. Only the members missing from the first contact are created.
+ * The household the sandbox falls back to, for a database seeded before the seed made households
+ * of its own. Three people on one number, which is the shape the bot must ask about rather than
+ * assume; only the members missing from the first contact are created.
  */
 const HOUSEHOLD = [
   { fullNameAr: "سلمى محمود عبد العزيز", relationship: "SELF" as const },
@@ -59,13 +60,35 @@ async function main(): Promise<void> {
     const doctor = await tx.doctor.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
     const service = await tx.service.findFirst({ select: { id: true }, orderBy: { createdAt: "asc" } });
 
+    // A household the seed already made, preferred over one manufactured here: the developer and
+    // the founder should be looking at the same data, and the seed's families are the review
+    // build's families. Grouped in SQL because Prisma has no group-by-having on a relation count.
+    const seeded = await tx.$queryRaw<{ contactId: string }[]>`
+      SELECT contact_id AS "contactId"
+      FROM patients
+      WHERE tenant_id = ${tenant.id}::uuid AND status = 'ACTIVE'
+      GROUP BY contact_id
+      HAVING count(*) > 1
+      ORDER BY count(*) DESC
+      LIMIT 1
+    `;
+    const seededContactId = seeded[0]?.contactId;
+    if (seededContactId !== undefined) {
+      const head = await tx.patient.findFirstOrThrow({
+        where: { contactId: seededContactId },
+        select: { phoneE164: true },
+      });
+      return { phone: head.phoneE164, doctorId: doctor?.id ?? null, serviceId: service?.id ?? null };
+    }
+
+    // Fallback, for a database seeded before households existed: make one. Idempotent — a second
+    // preview finds it already there and adds nobody.
     const contact = await tx.contact.findFirst({
       select: { id: true, phoneE164: true },
       orderBy: { createdAt: "asc" },
     });
     if (contact === null) return { phone: null, doctorId: doctor?.id ?? null, serviceId: service?.id ?? null };
 
-    // Idempotent: a second preview finds the household already there and adds nobody.
     const existing = await tx.patient.count({ where: { contactId: contact.id, status: "ACTIVE" } });
     for (const member of HOUSEHOLD.slice(existing)) {
       await tx.patient.create({
