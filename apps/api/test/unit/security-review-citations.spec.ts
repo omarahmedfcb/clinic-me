@@ -40,8 +40,18 @@ describe("the security review cites files that exist", () => {
     for (let item = 1; item <= 10; item += 1) {
       expect(text).toContain(`## A${String(item).padStart(2, "0")} —`);
     }
-    // The document's own claim: an item nobody can point a test at is listed as unanswered. If that
-    // count ever reaches zero, it is because somebody deleted the honesty rather than the gaps.
-    expect((text.match(/\*\*Unanswered:/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    /*
+     * The stated count of open items matches the notes that carry them.
+     *
+     * The five gaps this document opened with were closed on 2026-09-19, so a floor of three
+     * `Unanswered` notes would now fail for the right reason in the wrong direction. What has to
+     * stay true is narrower and more durable: the number the closing section claims is the number
+     * of notes actually present — so an item cannot be closed by deleting its note, and cannot be
+     * hidden by keeping the note and quietly editing the summary.
+     */
+    const open = (text.match(/\*\*Still open:/g) ?? []).length;
+    const stated = /\*\*Open items: (\d+)\.\*\*/.exec(text);
+    expect(stated).not.toBeNull();
+    expect(Number(stated?.[1])).toBe(open);
   });
 });

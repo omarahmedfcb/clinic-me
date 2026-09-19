@@ -7,6 +7,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { systemActor } from "../audit/system-actor.ts";
 import { buildWebhookEvent, type WebhookEventType } from "./webhook-event.ts";
+import { checkWebhookAddress, resolveHostname } from "./webhook-address.ts";
 import { webhookHeaders } from "./webhook-signing.ts";
 
 /**
@@ -32,11 +33,17 @@ export type DeliveryOutcome =
   | { result: "delivered"; deliveryId: string }
   | { result: "retrying"; deliveryId: string; attempts: number }
   | { result: "failed"; deliveryId: string; attempts: number }
-  | { result: "skipped"; deliveryId: string; reason: "NO_CONSENT" | "NO_WEBHOOK" | "PATIENT_GONE" };
+  | {
+      result: "skipped";
+      deliveryId: string;
+      reason: "NO_CONSENT" | "NO_WEBHOOK" | "PATIENT_GONE" | "PRIVATE_ADDRESS";
+    };
 
 /** Injected so a test can assert what was sent without a network, and a script can pass `fetch`. */
 export interface DispatchDeps {
   fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number }>;
+  /** Injected like `fetch`, so a test can exercise the address rule without touching DNS. */
+  resolve?: (hostname: string) => Promise<string[]>;
   timeoutMs?: number;
 }
 
@@ -124,12 +131,21 @@ export async function dispatchOne(delivery: DueDelivery, now: Date, deps: Dispat
       select: { webhookUrl: true, webhookSecret: true },
     });
 
-    const skip = async (reason: "NO_CONSENT" | "NO_WEBHOOK" | "PATIENT_GONE"): Promise<DeliveryOutcome> => {
+    const skip = async (
+      reason: "NO_CONSENT" | "NO_WEBHOOK" | "PATIENT_GONE" | "PRIVATE_ADDRESS",
+    ): Promise<DeliveryOutcome> => {
       await tx.webhookDelivery.update({ where: { id: row.id }, data: { skippedReason: reason } });
       return { result: "skipped", deliveryId: row.id, reason };
     };
 
     if (credential?.webhookUrl == null || credential.webhookSecret == null) return skip("NO_WEBHOOK");
+
+    // A10, at send time: DNS is not a promise. The URL passed this check when it was set; whether
+    // it still points outward is a question only answerable now.
+    const address = await checkWebhookAddress(credential.webhookUrl, {
+      resolve: deps.resolve ?? resolveHostname,
+    });
+    if (!address.ok) return skip("PRIVATE_ADDRESS");
 
     const appointment = await tx.appointment.findFirst({
       where: { id: row.appointmentId },

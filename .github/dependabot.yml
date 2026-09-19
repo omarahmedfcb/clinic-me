@@ -1,0 +1,59 @@
+# A06: something watches for new advisories. Ruled 2026-09-19.
+#
+# Four ecosystems, because a gap is whichever one nobody listed: the two apps that ship, the
+# marketing site, and the Actions this repository's CI is built from. A supply-chain problem in a
+# workflow action reaches the same secrets the pipeline holds.
+#
+# Weekly rather than daily: a pull request nobody reads is worse than none, and this repository has
+# one reviewer with ten to fifteen hours a week. Grouped, so a quiet week is one pull request per
+# ecosystem rather than nine.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /apps/api
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      api-dependencies:
+        patterns: ["*"]
+    # Prisma's version is pinned by SCHEMA-DECISIONS.md D10 and a major bump is a decision, not an
+    # update. Security advisories still arrive — those come through the audit job, which does not
+    # propose a downgrade the way `npm audit fix --force` does.
+    ignore:
+      - dependency-name: prisma
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      web-dependencies:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /apps/marketing
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      marketing-dependencies:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
