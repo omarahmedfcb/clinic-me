@@ -38,6 +38,8 @@ updates:
       web-dependencies:
         patterns: ["*"]
 
+  # Written now, working when the marketing app lands on develop (#115). Dependabot skips a
+  # directory it cannot find rather than failing, which is why this can be here before the app is.
   - package-ecosystem: npm
     directory: /apps/marketing
     schedule:

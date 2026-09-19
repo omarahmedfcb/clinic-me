@@ -23,7 +23,10 @@ jobs:
       # not hide "the web app has two".
       fail-fast: false
       matrix:
-        workspace: [apps/api, apps/web, apps/marketing]
+        workspace: [apps/api, apps/web]
+        # apps/marketing joins this list when that app lands on develop (#115). Listing a directory
+        # that is not in the repository would fail the job for a reason that is not an advisory,
+        # which is how a security job gets muted.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

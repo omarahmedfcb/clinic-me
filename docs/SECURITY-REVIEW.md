@@ -132,10 +132,12 @@ The design decisions that carry security weight are written down and tested, not
 - `apps/api/test/unit/web-dev-only-packages.spec.ts` keeps development-only packages out of the
   shipped bundle.
 
-- **Dependabot watches four ecosystems** — `apps/api`, `apps/web`, `apps/marketing` and the
+- **Dependabot watches four ecosystems** — `apps/api`, `apps/web`, the marketing site, and the
   GitHub Actions this pipeline is built from (`.github/dependabot.yml`). Weekly and grouped: one
-  pull request per ecosystem, because a pull request nobody reads is worse than none.
-- **A weekly audit job** runs `npm audit --audit-level=high` across the three workspaces
+  pull request per ecosystem, because a pull request nobody reads is worse than none. The marketing
+  entry is written now and starts working when that app lands on `develop` (#115); Dependabot
+  ignores a directory it cannot find.
+- **A weekly audit job** runs `npm audit --audit-level=high` across the workspaces
   (`.github/workflows/audit.yml`), separate from CI so a new advisory cannot turn an unrelated pull
   request red and teach people to merge past it.
 
