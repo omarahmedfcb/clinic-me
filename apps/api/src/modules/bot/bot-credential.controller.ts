@@ -10,7 +10,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { IsString, IsUUID, Length, Matches } from "class-validator";
-import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
+import { Throttle } from "@nestjs/throttler";
+import { RetryAfterThrottlerGuard } from "../../common/throttlers.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -121,7 +122,7 @@ export class BotCredentialController {
 @Controller("bot/auth")
 export class BotAuthController {
   @Post("token")
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(RetryAfterThrottlerGuard)
   @Throttle({ "bot-credential": { limit: 10, ttl: 60_000 } })
   async token(@Body() body: BotTokenDto) {
     const bot = await authenticateBotCredential(body.credentialId, body.secret, new Date());

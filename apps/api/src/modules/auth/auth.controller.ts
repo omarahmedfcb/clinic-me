@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { SkipThrottle, ThrottlerGuard } from "@nestjs/throttler";
+import { skipAllExcept } from "../../common/throttlers.ts";
 import type { Request, Response } from "express";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
@@ -7,7 +8,7 @@ import { permissionSummary } from "../../common/permissions.ts";
 import { prisma } from "../../prisma/client.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
-import { CREDENTIAL_THROTTLERS, SKIP_PASSWORD_THROTTLER } from "./auth-throttle.ts";
+import { IDENTIFIER_THROTTLER, IP_THROTTLER, PASSWORD_THROTTLER } from "./auth-throttle.ts";
 import { ChangePasswordDto, LoginDto, SwitchTenantDto } from "./auth.dto.ts";
 import { hashPassword, verifyPasswordHash } from "./password.ts";
 import { loginCountry, normalisePhone } from "./phone.ts";
@@ -136,7 +137,7 @@ export class AuthController {
   @Post("login")
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle(SKIP_PASSWORD_THROTTLER)
+  @SkipThrottle(skipAllExcept(IDENTIFIER_THROTTLER, IP_THROTTLER))
   async login(
     @Body() body: LoginDto,
     @Req() request: Request,
@@ -184,7 +185,7 @@ export class AuthController {
   @Post("password")
   @HttpCode(200)
   @UseGuards(AuthGuard, ThrottlerGuard)
-  @SkipThrottle(CREDENTIAL_THROTTLERS)
+  @SkipThrottle(skipAllExcept(PASSWORD_THROTTLER))
   @AllowsPasswordChange()
   async changePassword(
     @Req() request: AuthenticatedRequest,
@@ -220,7 +221,7 @@ export class AuthController {
   @Post("refresh")
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle(SKIP_PASSWORD_THROTTLER)
+  @SkipThrottle(skipAllExcept(IDENTIFIER_THROTTLER, IP_THROTTLER))
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -267,7 +268,7 @@ export class AuthController {
   @Post("switch-tenant")
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle(SKIP_PASSWORD_THROTTLER)
+  @SkipThrottle(skipAllExcept(IDENTIFIER_THROTTLER, IP_THROTTLER))
   async switchTenant(
     @Body() body: SwitchTenantDto,
     @Req() request: Request,

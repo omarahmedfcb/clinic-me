@@ -1,3 +1,4 @@
+import { ThrottlingModule } from "../../src/common/throttling.module.ts";
 import { randomUUID } from "node:crypto";
 import { generateFixturePhone } from "../fixture-phone.ts";
 import type { Server } from "node:http";
@@ -30,6 +31,8 @@ import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixtur
  * shown to be unable to reach it.
  */
 @Module({
+  // A rate-limited route lives here (4b), so its guard needs the throttler options in scope.
+  imports: [ThrottlingModule],
   controllers: [PatientsController, InsuranceController, ClinicalController],
   providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }],
 })

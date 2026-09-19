@@ -1,3 +1,4 @@
+import { ThrottlingModule } from "../../src/common/throttling.module.ts";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { ThrottlerModule } from "@nestjs/throttler";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { apiRoutes } from "../../scripts/route-capabilities.ts";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
@@ -50,7 +52,10 @@ import {
  */
 
 @Module({
-  imports: [ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 1_000 }])],
+  // The patients controller is mounted here for the leak sweep, and its intake route is
+  // rate-limited (4b) — so this module needs the application's own throttler options, not a
+  // stand-in: a second `forRoot` is global and would erase every named bucket.
+  imports: [ThrottlingModule],
   controllers: [
     PlatformController,
     PlatformClinicsController,
@@ -75,21 +80,36 @@ const OPERATOR_PASSWORD = "operator-only-not-a-real-password";
 const SENTINEL = "SENTINEL-DIAGNOSIS-the-operator-must-never-see-this";
 
 /**
- * Every `/platform/*` route that **reads**. **Add one here when you add one to the product.**
+ * Every `/platform/*` route that reads, **derived from the controllers** rather than listed here.
  *
  * `:tenantId` is substituted with the seeded clinic's id — the clinic that holds the sentinel — so
- * each of these is asked the one question that could leak: give me everything you have about the
+ * each route is asked the one question that could leak: give me everything you have about the
  * clinic whose visit carries a diagnosis.
  *
- * Until 2026-09-15 this list held `/platform/me` alone while its own comment claimed to be every
- * route, which is precisely the shape of guard this project keeps finding: green, and checking
- * almost nothing.
+ * It was a hand-written list until 2026-09-19, and before 2026-09-15 that list held `/platform/me`
+ * alone while its own comment claimed to be every route. A list nobody updates is a sweep that
+ * passes while checking almost nothing, and the route that gets added is exactly the one nobody
+ * thinks to add here.
  */
-const PLATFORM_ROUTES: { name: string; path: string }[] = [
-  { name: "who the operator is", path: "/platform/me" },
-  { name: "the clinic list", path: "/platform/clinics" },
-  { name: "the operator directory", path: "/platform/operators" },
-  { name: "a clinic's client file", path: "/platform/clinics/:tenantId/file" },
+const PLATFORM_ROUTES: { name: string; path: string }[] = apiRoutes(
+  path.resolve(__dirname, "..", "..", "src"),
+  path.resolve(__dirname, "..", "..", "..", ".."),
+)
+  .filter((route) => route.method === "GET" && route.path.startsWith("/platform"))
+  .map((route) => ({ name: route.path, path: route.path }));
+
+/**
+ * The four this list held by hand, kept as the floor.
+ *
+ * Not as the list — as the proof that the derivation above found something. A scanner that quietly
+ * stopped matching would return an empty array, sweep nothing, and pass: the exact shape of green
+ * guard this project keeps finding.
+ */
+const ROUTES_THAT_MUST_BE_SWEPT = [
+  "/platform/me",
+  "/platform/clinics",
+  "/platform/operators",
+  "/platform/clinics/:tenantId/file",
 ];
 
 /** The tables an operator must be unable to read a single row of. */
@@ -291,13 +311,34 @@ describe("the platform console reads no clinic data", () => {
     expect(visible.visits).toBeGreaterThan(0);
   });
 
+  test("the sweep is derived from the route table, and covers the routes it used to list", () => {
+    // The list this replaced was maintained by hand, and its own comment claimed to be every route
+    // while holding one. Derived now — and asserted non-empty, because an empty sweep is silent.
+    expect(PLATFORM_ROUTES.length).toBeGreaterThanOrEqual(ROUTES_THAT_MUST_BE_SWEPT.length);
+    for (const path of ROUTES_THAT_MUST_BE_SWEPT) {
+      expect(PLATFORM_ROUTES.map((route) => route.path)).toContain(path);
+    }
+  });
+
   test("every /platform/* route answers, and none of them carries clinical content", async () => {
     const findings: { name: string; status: number; leaked: boolean }[] = [];
     for (const { name, path } of PLATFORM_ROUTES) {
-      const reply = await call("GET", path.replace(":tenantId", clinic.tenantId), operatorToken);
+      // Ids this fixture knows are substituted; anything else gets a well-formed id that exists
+      // nowhere, so the route is still *called* and its answer still read for a leak.
+      const url = path
+        .replace(":tenantId", clinic.tenantId)
+        .replace(":userId", operatorId)
+        .replace(/:[A-Za-z]+/g, randomUUID());
+      const reply = await call("GET", url, operatorToken);
       findings.push({ name, status: reply.status, leaked: reply.text.includes(SENTINEL) });
     }
-    expect(findings).toEqual(PLATFORM_ROUTES.map(({ name }) => ({ name, status: 200, leaked: false })));
+
+    // Nothing leaks, whatever it answers.
+    expect(findings.filter((finding) => finding.leaked)).toEqual([]);
+    // And the addressable ones answer, so "everything 404s" cannot pass this.
+    expect(
+      findings.filter((finding) => ROUTES_THAT_MUST_BE_SWEPT.includes(finding.name)).map((f) => f.status),
+    ).toEqual(ROUTES_THAT_MUST_BE_SWEPT.map(() => 200));
   });
 
   describe("the two tokens cannot be exchanged", () => {

@@ -1,3 +1,4 @@
+import { ThrottlingModule } from "../../src/common/throttling.module.ts";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import type { Server } from "node:http";
@@ -43,6 +44,8 @@ import { generateFixturePhone } from "../fixture-phone.ts";
 let storageRoot = "";
 
 @Module({
+  // The upload route is rate-limited (4b), so its guard needs the throttler options in scope.
+  imports: [ThrottlingModule],
   controllers: [ClinicalController, AttachmentsController],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },

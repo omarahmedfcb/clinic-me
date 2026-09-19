@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { ThrottlingModule } from "./common/throttling.module.ts";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
 import { MembershipFreshnessInterceptor } from "./common/membership-freshness.interceptor.ts";
@@ -35,6 +36,9 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
  */
 @Module({
   imports: [
+    // Every named throttler, once — see common/throttling.module.ts for why it is a wrapper.
+    ThrottlingModule,
+    
     PrismaModule,
     BillingModule,
     HealthModule,

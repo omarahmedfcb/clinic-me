@@ -25,6 +25,7 @@ import {
   type ClinicFixture,
 } from "./fixtures.ts";
 import { generateFixturePhone } from "../fixture-phone.ts";
+import { ThrottlingModule } from "../../src/common/throttling.module.ts";
 
 /**
  * Attachments end to end — `PHASE-4.md` Q10, Q11, and the "Attachments" block of the Definition of
@@ -42,6 +43,8 @@ import { generateFixturePhone } from "../fixture-phone.ts";
 let storageRoot = "";
 
 @Module({
+  // The upload route is rate-limited (4b), so its guard needs the throttler options in scope.
+  imports: [ThrottlingModule],
   controllers: [AttachmentsController, AttachmentsSummaryController],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },

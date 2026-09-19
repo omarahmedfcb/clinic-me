@@ -12,7 +12,8 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { SkipThrottle, Throttle, ThrottlerGuard } from "@nestjs/throttler";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
+import { RetryAfterThrottlerGuard, skipAllExcept } from "../../common/throttlers.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
@@ -34,7 +35,7 @@ import {
   BotRescheduleDto,
   BotSlotsQueryDto,
 } from "./bot.dto.ts";
-import { BOT_CREATE_PATIENT_THROTTLER, BOT_WRITE_THROTTLER } from "./bot-throttle.ts";
+import { BOT_CREATE_PATIENT_THROTTLER, BOT_CREDENTIAL_THROTTLER, BOT_WRITE_THROTTLER } from "./bot-throttle.ts";
 import {
   createProvisionalPatient,
   findPatientsByPhone,
@@ -56,10 +57,12 @@ import {
  * somewhere we do not control.
  */
 @Controller("bot")
-@UseGuards(AuthGuard, TenantGuard, PermissionGuard, ThrottlerGuard)
+@UseGuards(AuthGuard, TenantGuard, PermissionGuard, RetryAfterThrottlerGuard)
 // 60 requests a minute per credential across the whole surface; the two write limits are narrower
 // and sit on the routes they protect.
-@SkipThrottle({ [BOT_WRITE_THROTTLER]: true, [BOT_CREATE_PATIENT_THROTTLER]: true })
+// Only the bot buckets, and only the surface-wide one at class level: every other registered
+// throttler — the login limits, the desk write limits — is skipped rather than inherited.
+@SkipThrottle(skipAllExcept(BOT_CREDENTIAL_THROTTLER))
 export class BotController {
   private caller(request: AuthenticatedRequest) {
     return {
@@ -86,6 +89,7 @@ export class BotController {
    */
   @Post("patients")
   @RequirePermission("bot.createProvisionalPatient")
+  @SkipThrottle(skipAllExcept(BOT_CREDENTIAL_THROTTLER, BOT_CREATE_PATIENT_THROTTLER))
   async createProvisional(@Req() request: AuthenticatedRequest, @Body() body: BotProvisionalPatientDto) {
     return createProvisionalPatient(this.caller(request), {
       fullNameAr: body.fullNameAr,
@@ -117,6 +121,7 @@ export class BotController {
   /** Books a slot the bot was offered. `source: WHATSAPP`, which is what makes the channel true. */
   @Post("appointments")
   @RequirePermission("bot.book")
+  @SkipThrottle(skipAllExcept(BOT_CREDENTIAL_THROTTLER, BOT_WRITE_THROTTLER))
   async book(@Req() request: AuthenticatedRequest, @Body() body: BotBookDto) {
     const result = await bookAppointment(this.caller(request), {
       slotToken: body.slotToken,
@@ -137,6 +142,7 @@ export class BotController {
 
   @Post("appointments/:id/reschedule")
   @RequirePermission("bot.reschedule")
+  @SkipThrottle(skipAllExcept(BOT_CREDENTIAL_THROTTLER, BOT_WRITE_THROTTLER))
   async reschedule(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,
@@ -149,6 +155,7 @@ export class BotController {
 
   @Post("appointments/:id/cancel")
   @RequirePermission("bot.cancel")
+  @SkipThrottle(skipAllExcept(BOT_CREDENTIAL_THROTTLER, BOT_WRITE_THROTTLER))
   async cancel(
     @Req() request: AuthenticatedRequest,
     @Param("id", ParseUUIDPipe) id: string,

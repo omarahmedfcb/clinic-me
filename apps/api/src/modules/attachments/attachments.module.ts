@@ -1,9 +1,12 @@
 import { Module, type OnApplicationBootstrap } from "@nestjs/common";
 import { Inject } from "@nestjs/common";
+import { ThrottlerModule } from "@nestjs/throttler";
+import { WRITE_THROTTLERS } from "../../common/write-throttle.ts";
 import { AttachmentsController } from "./attachments.controller.ts";
 import { AttachmentsSummaryController } from "./attachments-summary.controller.ts";
 import { STORAGE_PROVIDER, type StorageProvider } from "./storage/storage-provider.ts";
 import { createStorageProvider } from "./storage/storage.factory.ts";
+import { ThrottlingModule } from "../../common/throttling.module.ts";
 
 /**
  * Wires the one `StorageProvider` implementation. `PHASE-4.md` Q11.
@@ -17,6 +20,7 @@ import { createStorageProvider } from "./storage/storage.factory.ts";
  * spec can import it without needing an environment (CLAUDE.md).
  */
 @Module({
+  imports: [ThrottlingModule],
   controllers: [AttachmentsController, AttachmentsSummaryController],
   providers: [
     {

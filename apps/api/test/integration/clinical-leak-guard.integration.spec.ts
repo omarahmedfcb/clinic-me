@@ -1,3 +1,4 @@
+import { ThrottlingModule } from "../../src/common/throttling.module.ts";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,6 +48,8 @@ import { generateFixturePhone } from "../fixture-phone.ts";
  * file — an endpoint nobody adds is an endpoint nobody sweeps.
  */
 @Module({
+  // A rate-limited route lives here (4b), so its guard needs the throttler options in scope.
+  imports: [ThrottlingModule],
   controllers: [
     AttachmentsController,
     AttachmentsSummaryController,
