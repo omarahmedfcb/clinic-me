@@ -4,9 +4,14 @@
 # marketing site, and the Actions this repository's CI is built from. A supply-chain problem in a
 # workflow action reaches the same secrets the pipeline holds.
 #
+# **Two groups per ecosystem, split by update type.** Ruled 2026-09-19, after the first week arrived
+# as one group of fifteen containing a NestJS major: a group merges as one commit and cannot be
+# half-taken, so a single major made fourteen safe bumps unmergeable. The `-safe` group carries
+# patch and minor and merges on green under the standing rule; the `-majors` group accumulates the
+# rest in one pull request that waits for a ruling, instead of a new one each Monday.
+#
 # Weekly rather than daily: a pull request nobody reads is worse than none, and this repository has
-# one reviewer with ten to fifteen hours a week. Grouped, so a quiet week is one pull request per
-# ecosystem rather than nine.
+# one reviewer with ten to fifteen hours a week.
 version: 2
 
 updates:
@@ -15,10 +20,14 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 4
     groups:
-      api-dependencies:
+      api-safe:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      api-majors:
+        patterns: ["*"]
+        update-types: ["major"]
     # Prisma's version is pinned by SCHEMA-DECISIONS.md D10 and a major bump is a decision, not an
     # update. Security advisories still arrive — those come through the audit job, which does not
     # propose a downgrade the way `npm audit fix --force` does.
@@ -33,10 +42,14 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 4
     groups:
-      web-dependencies:
+      web-safe:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      web-majors:
+        patterns: ["*"]
+        update-types: ["major"]
 
   # Written now, working when the marketing app lands on develop (#115). Dependabot skips a
   # directory it cannot find rather than failing, which is why this can be here before the app is.
@@ -45,17 +58,25 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     groups:
-      marketing-dependencies:
+      marketing-safe:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      marketing-majors:
+        patterns: ["*"]
+        update-types: ["major"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 3
     groups:
-      actions:
+      actions-safe:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+      actions-majors:
+        patterns: ["*"]
+        update-types: ["major"]
