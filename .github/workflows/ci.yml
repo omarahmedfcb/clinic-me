@@ -112,6 +112,17 @@ jobs:
           # rather than as a limit. The runner has 16 GB; 4 GB is headroom, not a workaround.
           NODE_OPTIONS: --max-old-space-size=4096
 
+      # 4d: the gate a release runs on the server, run here too — so a branch that could not be
+      # deployed fails before anybody tries. It re-runs the clinical sweep, which is cheap next to
+      # knowing a leak cannot reach a tag.
+      - name: The release gate
+        run: npm run release:gate
+        working-directory: .
+        env:
+          JWT_SECRET: ci-only-jwt-secret-not-a-secret
+          SLOT_TOKEN_SECRET: ci-only-slot-token-secret-not-a-secret
+          NODE_OPTIONS: --max-old-space-size=4096
+
       # The seed is not covered by any test suite, and on 2026-08-26 a migration that added a CHECK
       # constraint broke it -- `npm run seed` failed with 23514 on the first row, and nothing
       # noticed, because CI had never run it. It is the only exercise of the full write path
