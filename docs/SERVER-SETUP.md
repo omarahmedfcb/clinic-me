@@ -62,6 +62,30 @@ and alert. There is no load balancer and no managed database in the pilot shape 
 
 ---
 
+## 1b. Encrypt the disks — at creation, and only at creation
+
+**A02, ruled 2026-09-19.** Tick **encryption** on the system disk *and* on the EVS data volume in the
+ECS creation form, with the default KMS key for AF-Cairo. Patient data and every WAL segment live on
+that volume, and a disk that leaves a datacentre unencrypted is a copy of the clinic's records.
+
+This step has no second chance, which is why it has its own section: **an EVS volume cannot be
+encrypted after it is created.** Correcting it later means creating an encrypted volume, copying the
+data across and swapping them — during clinic hours, on a server already holding real records. Five
+seconds now, or an afternoon later.
+
+Confirm it before installing anything:
+
+```bash
+# Both volumes must report encrypted. From a shell with the Huawei CLI configured — or read the
+# same two fields in the console, under the instance's Disks tab.
+hcloud evs ListVolumes \
+  --cli-query "volumes[?attachments[0].server_id=='<INSTANCE_ID>'].{name:name,encrypted:encrypted}"
+```
+
+If either says `false`, rebuild the instance. Nothing below is worth doing on an unencrypted volume.
+
+---
+
 ## 2. The host: bare image to hardened
 
 SSH in as the image's default user, then:
@@ -350,6 +374,42 @@ whose endpoint is down never slows a receptionist down.
    that the host is gone.
 5. A small `/usr/local/bin/clinic-os-alert` that publishes a message to the SMN topic, so the cron
    entries above can call it.
+6. **The two alarms that are about the application rather than the machine — A09, ruled
+   2026-09-19.** Everything above notices a server in trouble; none of it notices a *person* in
+   trouble.
+
+   - **Refusal rate.** Caddy's access log is the source: alarm when 401, 403 and 429 responses
+     together exceed **30 in five minutes**. A run of 401s is somebody guessing a password; a run of
+     403s is a credential reaching for what it does not hold; a run of 429s is a script. Ship the
+     log to Cloud Eye's Log Tank Service, add a metric filter on the status field, alarm on its sum.
+   - **Break-glass access.** Alarm on **any** `BREAK_GLASS_ACCESS` row in `audit_logs`. Not a rate —
+     one is the threshold, because that row means somebody reached a patient's record through the
+     emergency path, and the clinic is owed the question "why".
+
+   ```bash
+   # Every five minutes, from cron. It keeps its own watermark, so a restart cannot replay
+   # yesterday's alerts into somebody's phone at 3am.
+   */5 * * * * /usr/local/bin/clinic-os-break-glass-watch >> /var/log/clinic-os-audit-watch.log 2>&1
+   ```
+
+   ```bash
+   #!/usr/bin/env bash
+   # /usr/local/bin/clinic-os-break-glass-watch
+   set -euo pipefail
+   mark=/var/lib/clinic-os/break-glass.at
+   mkdir -p "$(dirname "$mark")"
+   since=$(cat "$mark" 2>/dev/null || date -u -d '5 minutes ago' +%Y-%m-%dT%H:%M:%S)
+   rows=$(docker compose -f /srv/clinic-os/docker-compose.server.yml exec -T postgres \
+     psql -qtAX -U "$POSTGRES_USER" -d clinic_os \
+     -c "SELECT count(*) FROM audit_logs WHERE action = 'BREAK_GLASS_ACCESS' AND created_at > '$since'")
+   date -u +%Y-%m-%dT%H:%M:%S > "$mark"
+   [ "$rows" -gt 0 ] && /usr/local/bin/clinic-os-alert "break-glass access used $rows time(s) — ask why"
+   exit 0
+   ```
+
+   **Prove both before trusting either**: drive failed logins past the limit and watch the refusal
+   alarm fire; use the break-glass path once on the review build and watch the message arrive. An
+   alarm nobody has seen fire is a configuration screenshot.
 
 **Then break it on purpose and time it**: `docker compose ... stop api`, wait for the message to
 arrive on the phone, note how long it took, start it again. Record that number in your hand-back.
@@ -372,6 +432,13 @@ git log -1 --oneline
 # The release gate, first and always: the clinical leak sweep, the compose configuration check and
 # the server-environment check. It exits non-zero on the first failure and names what failed.
 # A release that cannot pass this does not go out — see docs/SECURITY-REVIEW.md §4d.
+# A08: what CI recorded this commit's API image to be. Download it from the `image-digest` job's
+# artefact for this exact commit and drop it beside the checkout, then build the image under the
+# name the gate compares. The gate refuses a mismatch — the tag you are deploying would not be the
+# artefact CI checked — and says so plainly when either number is missing.
+gh run download --repo <owner>/clinic-os --name "image-digest-$(git rev-parse HEAD)" --dir .
+docker build -f docker/Dockerfile.api -t clinic-os-api:local .
+
 npm run release:gate
 
 # Build and run migrations, then the new containers. `migrate` gates `api` in the compose file:

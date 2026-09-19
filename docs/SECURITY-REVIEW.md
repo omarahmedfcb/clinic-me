@@ -63,9 +63,10 @@ gate runs (§4d below).
 - **No secret in code or Git**: environment variables only, `.env.example` current
   (`CLAUDE.md`), and `apps/api/src/config/server-env.ts` lists what the server must carry.
 
-> **Unanswered: encryption at rest for the database volume.** Postgres data sits on an EVS volume;
-> whether that volume is encrypted is a hosting decision recorded in `docs/HOSTING.md` and not yet
-> made. Nothing in this repository can assert it.
+- **At rest**: the EVS system disk and data volume are created **encrypted**, with the region's
+  default KMS key — ruled 2026-09-19 and given its own step, `docs/SERVER-SETUP.md` §1b, because an
+  EVS volume cannot be encrypted after it is created. The step ends with the command that reads the
+  flag back, and says to rebuild the instance if either answers `false`.
 
 ---
 
@@ -131,10 +132,16 @@ The design decisions that carry security weight are written down and tested, not
 - `apps/api/test/unit/web-dev-only-packages.spec.ts` keeps development-only packages out of the
   shipped bundle.
 
-> **Unanswered: nothing watches for new advisories.** There is no Dependabot, no scheduled
-> `npm audit` in CI, and no policy for how fast a critical advisory is acted on. This is the largest
-> gap in this document and it is a decision for Amir, not a code change: a weekly scheduled job that
-> nobody reads is worse than an honest blank.
+- **Dependabot watches four ecosystems** — `apps/api`, `apps/web`, `apps/marketing` and the
+  GitHub Actions this pipeline is built from (`.github/dependabot.yml`). Weekly and grouped: one
+  pull request per ecosystem, because a pull request nobody reads is worse than none.
+- **A weekly audit job** runs `npm audit --audit-level=high` across the three workspaces
+  (`.github/workflows/audit.yml`), separate from CI so a new advisory cannot turn an unrelated pull
+  request red and teach people to merge past it.
+
+> **The policy, ruled 2026-09-19: a critical advisory is acted on within 7 days, a high one within
+> 30.** "Acted on" means bumped, or written down here as accepted with the reason. A scheduled job
+> with no deadline attached is a notification, not a policy.
 
 ---
 
@@ -168,8 +175,14 @@ The design decisions that carry security weight are written down and tested, not
   (`apps/api/test/integration/audit-triggers.integration.spec.ts`).
 - Lockfiles are committed and CI installs with `npm ci`.
 
-> **Unanswered: no image signing or provenance.** The server builds from a git tag it checked out
-> (`docs/SERVER-SETUP.md` §11). Nothing verifies that the tag is the one that passed CI.
+- **The built image is compared against CI's record.** The `image-digest` job builds the API image
+  for every commit and records its digest as an artefact; `docs/SERVER-SETUP.md` §11 downloads that
+  artefact, builds the same image on the server, and `npm run release:gate` **refuses a mismatch** —
+  the tag being deployed would not be the artefact CI checked. When either number is missing the gate
+  says so rather than refusing, because refusing on a missing file teaches people to delete it.
+
+> **Still open: nothing is signed.** A digest comparison proves the two builds agree, not that either
+> is ours. Signing needs a registry and a key, and that is a decision nobody has taken.
 
 ---
 
@@ -184,9 +197,11 @@ The design decisions that carry security weight are written down and tested, not
 - The host alerts through Cloud Eye and SMN, and the nightly restore drill alerts on failure
   (`docs/SERVER-SETUP.md` §9, §10).
 
-> **Unanswered: nobody is paged for an application-level anomaly.** A spike of 429s, a run of failed
-> logins, or a bot credential used from a new address produce audit rows and no alert. The rows are
-> there to build it from; the alerting is not built.
+- **Two alarms about people rather than machines**, ruled 2026-09-19 and specified in
+  `docs/SERVER-SETUP.md` §10: the **refusal rate** — 401, 403 and 429 together above 30 in five
+  minutes, which is guessing, reaching, or a script — and **any** `BREAK_GLASS_ACCESS` row, where
+  one is the threshold because that row means somebody reached a patient's record through the
+  emergency path. Both are to be fired on purpose before they are trusted.
 
 ---
 
@@ -202,11 +217,17 @@ clinic registered.
 - Deliveries carry a ten-second timeout and a bounded retry, so a hostile endpoint cannot hold a
   connection open indefinitely (`apps/api/scripts/webhook-dispatch.ts`).
 
-> **Unanswered: no egress allowlist and no DNS rebinding protection.** A clinic administrator who
-> registers `https://10.0.0.5/` gets a delivery attempt to a private address. The blast radius is
-> small — the body carries a first name, a time and our ids, and the caller is already an
-> administrator of that clinic — but it is a real gap, and the fix (resolve and refuse private
-> ranges before sending) is not written.
+- **A webhook that resolves inward is refused**, at set time *and* at send time
+  (`apps/api/src/modules/bot/webhook-address.ts`). Loopback, link-local — including the cloud
+  metadata address — private, carrier-grade NAT and multicast ranges, in IPv4 and IPv6, and **every**
+  resolved address is checked rather than the first, which is the shape a rebinding attack takes.
+  Twice, because DNS is not a promise: a name that resolved publicly when it was registered can
+  resolve to `127.0.0.1` tomorrow.
+- The sandbox's loopback receiver survives and stays gated by `BOT_SANDBOX`, which the API refuses
+  to boot with under `NODE_ENV=production`.
+
+Proved by `apps/api/test/unit/webhook-address.spec.ts`, and at send time by
+`apps/api/test/integration/webhook-delivery.integration.spec.ts`.
 
 ---
 
@@ -223,6 +244,14 @@ reception-facing response, the gate refuses and names the endpoint that leaked.
 
 ## What this walk is not
 
-It is not a penetration test and does not claim to be. It records which mechanism answers which
-class of attack, and where the honest answer is "nothing does yet". Five items above carry an
-**Unanswered** note; those are the list to work from, in the order Amir decides.
+It is not a penetration test and does not claim to be. It records which mechanism answers which class
+of attack, and where the honest answer is still "nothing does yet".
+
+**Open items: 1.** A08 carries a `Still open` note — nothing is signed, and a digest comparison
+proves two builds agree rather than proving either is ours. The five items that were unanswered when
+this document was written on 2026-09-19 were closed the same day, and each now cites the mechanism
+and the test that answers it.
+
+`test/unit/security-review-citations.spec.ts` keeps that count honest: it fails when the number
+stated in this paragraph stops matching the `Still open` notes below it, so an item cannot be closed
+by deleting its note.

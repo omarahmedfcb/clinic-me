@@ -290,3 +290,33 @@ jobs:
       #
       # The server builds its own bundle before serving, so this can never test a stale `dist/`.
       - run: npm run smoke
+
+  # A08: what this tag's API image actually is.
+  #
+  # The server builds from a git tag it checked out (SERVER-SETUP.md §11) and nothing verified that
+  # the tag is the one CI passed. It still builds its own image — pushing a registry is a decision
+  # nobody has made — so the artefact here is the **digest**, recorded next to the commit that
+  # produced it. §11 compares the digest it builds against this one before `up`, and
+  # `release:gate` refuses a mismatch when both numbers are available.
+  #
+  # A digest is reproducible only because the Dockerfile is: the same base image, the same lockfile,
+  # the same build. When those differ, the mismatch is the report — not noise to explain away.
+  image-digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the API image
+        run: docker build -f docker/Dockerfile.api -t clinic-os-api:${{ github.sha }} .
+
+      - name: Record its digest
+        run: |
+          digest=$(docker image inspect clinic-os-api:${{ github.sha }} --format '{{index .Id}}')
+          printf '%s %s\n' "$digest" "${{ github.sha }}" | tee image-digest.txt
+          echo "The server compares this against its own build before \`up\` — SERVER-SETUP.md §11."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-digest-${{ github.sha }}
+          path: image-digest.txt
+          retention-days: 90

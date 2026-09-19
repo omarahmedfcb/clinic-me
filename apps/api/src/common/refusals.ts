@@ -104,6 +104,8 @@ export const FIELD_NAMES = [
   // parse is now refused rather than stored as typed.
   "phoneE164",
   "secondaryPhone",
+  // A10, 2026-09-19: a webhook URL that is not HTTPS, or that resolves into our own network.
+  "webhookUrl",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];

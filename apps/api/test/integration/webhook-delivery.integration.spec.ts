@@ -29,6 +29,9 @@ describe("the webhook outbox", () => {
   /** Everything the dispatcher sent, so a test can read the headers and the body it produced. */
   const sent: { url: string; headers: Record<string, string>; body: string }[] = [];
   let respondWith = 200;
+  /** A10: the dispatcher checks where a webhook resolves. This spec's host is fictional, so the
+   *  lookup is injected the way `fetch` is — and one test below points it inward on purpose. */
+  const publicResolve = async (): Promise<string[]> => ["93.184.216.34"];
   let throwWith: Error | null = null;
 
   const fakeFetch = async (
@@ -166,7 +169,7 @@ describe("the webhook outbox", () => {
     await bookAppointment(new Date(now.getTime() + 2 * 60 * 60_000));
 
     expect(await sweepReminders(now)).toBe(1);
-    const outcomes = await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch }));
+    const outcomes = await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch, resolve: publicResolve }));
 
     expect(outcomes).toEqual([expect.objectContaining({ result: "skipped", reason: "NO_CONSENT" })]);
     expect(sent).toEqual([]);
@@ -184,7 +187,7 @@ describe("the webhook outbox", () => {
     // The patient changes their mind after the reminder was queued.
     await grantConsent(false);
 
-    const outcomes = await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch }));
+    const outcomes = await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch, resolve: publicResolve }));
     expect(outcomes).toEqual([expect.objectContaining({ result: "skipped", reason: "NO_CONSENT" })]);
     expect(sent).toEqual([]);
   });
@@ -195,7 +198,7 @@ describe("the webhook outbox", () => {
     const appointmentId = await bookAppointment(new Date(now.getTime() + 2 * 60 * 60_000));
     await sweepReminders(now);
 
-    const outcomes = await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch }));
+    const outcomes = await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch, resolve: publicResolve }));
     expect(outcomes).toEqual([expect.objectContaining({ result: "delivered" })]);
     expect(sent).toHaveLength(1);
 
@@ -228,7 +231,7 @@ describe("the webhook outbox", () => {
     await grantConsent(true);
     await bookAppointment(new Date(now.getTime() + 2 * 60 * 60_000));
     await sweepReminders(now);
-    await dispatchDueDeliveries(now, { fetch: fakeFetch });
+    await dispatchDueDeliveries(now, { fetch: fakeFetch, resolve: publicResolve });
 
     const stored = await asClinic(async (tx) =>
       tx.patient.findFirstOrThrow({ where: { id: clinic.patientId }, select: { fullNameAr: true } }),
@@ -275,12 +278,12 @@ describe("the webhook outbox", () => {
     respondWith = 500;
     let at = now;
     for (let attempt = 1; attempt <= BACKOFF_MS.length; attempt += 1) {
-      const outcomes = await mine(await dispatchDueDeliveries(at, { fetch: fakeFetch }));
+      const outcomes = await mine(await dispatchDueDeliveries(at, { fetch: fakeFetch, resolve: publicResolve }));
       expect(outcomes).toEqual([expect.objectContaining({ result: "retrying", attempts: attempt })]);
       at = new Date(at.getTime() + (BACKOFF_MS[attempt - 1] ?? 0));
     }
 
-    const last = await mine(await dispatchDueDeliveries(at, { fetch: fakeFetch }));
+    const last = await mine(await dispatchDueDeliveries(at, { fetch: fakeFetch, resolve: publicResolve }));
     expect(last).toEqual([expect.objectContaining({ result: "failed", attempts: BACKOFF_MS.length + 1 })]);
     expect(sent).toHaveLength(BACKOFF_MS.length + 1);
 
@@ -304,7 +307,7 @@ describe("the webhook outbox", () => {
     await sweepReminders(now);
 
     throwWith = new Error("socket hang up");
-    expect(await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch }))).toEqual([
+    expect(await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch, resolve: publicResolve }))).toEqual([
       expect.objectContaining({ result: "retrying", attempts: 1 }),
     ]);
   });
@@ -347,6 +350,24 @@ describe("the webhook outbox", () => {
     expect(await sweepReminders(now)).toBe(1);
     expect(await sweepReminders(now)).toBe(0);
     expect((await deliveries()).filter((row) => row.eventType === "appointment.reminder")).toHaveLength(1);
+  });
+
+  test("A10: a URL that has started resolving inward is not called", async () => {
+    // Set-time validation cannot promise this — DNS is not a promise. The name passed when it was
+    // registered; today it answers 10.0.0.5, and the dispatcher must decline rather than deliver a
+    // patient's first name to something inside our own network.
+    const now = new Date();
+    await grantConsent(true);
+    await bookAppointment(new Date(now.getTime() + 2 * 60 * 60_000));
+    await sweepReminders(now);
+
+    const inward = async (): Promise<string[]> => ["10.0.0.5"];
+    const outcomes = await mine(await dispatchDueDeliveries(now, { fetch: fakeFetch, resolve: inward }));
+
+    expect(outcomes).toEqual([expect.objectContaining({ result: "skipped", reason: "PRIVATE_ADDRESS" })]);
+    expect(sent).toEqual([]);
+    // Recorded, like every other skip: "we did not call it" is a fact somebody can look up.
+    expect((await deliveries()).map((row) => row.skippedReason)).toEqual(["PRIVATE_ADDRESS"]);
   });
 
   test("another clinic's delivery is invisible, and unreachable", async () => {

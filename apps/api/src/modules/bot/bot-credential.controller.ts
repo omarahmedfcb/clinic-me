@@ -19,6 +19,7 @@ import { RequirePermission } from "../../common/require-permission.decorator.ts"
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { issueAccessToken } from "../auth/jwt.ts";
+import { checkWebhookAddress, resolveHostname } from "./webhook-address.ts";
 import {
   authenticateBotCredential,
   describeBotCredential,
