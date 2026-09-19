@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.ts";
 import { assertTimezoneDataAvailable } from "./common/timezone-support.ts";
+import { assertBotSandboxAllowed } from "./modules/bot/sandbox-policy.ts";
 import { assertOperatorTotpAllowed } from "./modules/platform/totp-policy.ts";
 import { refusingValidationPipe } from "./common/validation-pipe.ts";
 
@@ -37,6 +38,10 @@ async function bootstrap(): Promise<void> {
    * start is loud; an operator surface quietly accepting a password alone is not.
    */
   assertOperatorTotpAllowed();
+
+  // And for the same reason: a sandbox prints a bot credential and points a clinic's webhook at a
+  // logging receiver, which is fine on a laptop and is a data leak on a server.
+  assertBotSandboxAllowed();
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 

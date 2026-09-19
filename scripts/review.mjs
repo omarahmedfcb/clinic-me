@@ -17,6 +17,10 @@ const PORT_API = 3100;
 const PORT_WEB = 4173;
 // The marketing site's own `npm run preview` port, so both URLs are the ones its README names.
 const PORT_MARKETING = 4180;
+// Where the sandbox's webhook receiver listens, and how often the outbox is swept for it. A minute
+// is right for cron on a server and wrong for somebody watching a conversation.
+const PORT_WEBHOOK_ECHO = 5183;
+const WEBHOOK_INTERVAL_MS = 5000;
 
 /**
  * `allowFailure` returns the output instead of throwing.
@@ -290,6 +294,8 @@ const api = spawn(process.execPath, ["-r", "dotenv/config", path.join(API, "dist
     DATABASE_URL: reviewSuper,
     PORT: String(PORT_API),
     ATTACHMENTS_STORAGE_ROOT: attachments,
+    // The sandbox is a review-build fact, and the API refuses to boot with it under production.
+    BOT_SANDBOX: "on",
     /*
      * The operator's second factor is off in a review build — 2026-09-15.
      *
@@ -321,10 +327,55 @@ const marketing = hasMarketing
     })
   : null;
 
+/**
+ * The bot sandbox: a credential for the first seeded clinic, a receiver that logs and verifies each
+ * delivery, and a sweep often enough to watch. `BOT_SANDBOX=on` is what turns all three on, and the
+ * API and both scripts refuse it under `NODE_ENV=production` — so this cannot follow a build to a
+ * server.
+ */
+const sandboxEnv = { ...process.env, DATABASE_URL: reviewSuper, APP_DATABASE_URL: reviewApp, BOT_SANDBOX: "on" };
+let sandbox = null;
+try {
+  sandbox = JSON.parse(
+    run(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/sandbox-bot.ts"], {
+      cwd: API,
+      env: { ...sandboxEnv, SANDBOX_WEBHOOK_URL: `http://localhost:${PORT_WEBHOOK_ECHO}/webhook` },
+    }),
+  );
+} catch (error) {
+  // A review build without a bot is still a review build: the founder reviews screens here, and the
+  // sandbox is for the external developer. Say so and carry on rather than refusing the whole stack.
+  console.log(`\n  No bot sandbox this run: ${String(error.message ?? error).split("\n")[0]}\n`);
+}
+
+const webhookEcho =
+  sandbox === null
+    ? null
+    : spawn(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/webhook-echo.ts"], {
+        cwd: API,
+        stdio: "inherit",
+        env: {
+          ...sandboxEnv,
+          SANDBOX_WEBHOOK_PORT: String(PORT_WEBHOOK_ECHO),
+          SANDBOX_WEBHOOK_SECRET: sandbox.webhookSecret,
+        },
+      });
+
+const webhookDispatch =
+  sandbox === null
+    ? null
+    : spawn(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/webhook-dispatch.ts"], {
+        cwd: API,
+        stdio: "inherit",
+        env: { ...sandboxEnv, WEBHOOK_DISPATCH_INTERVAL_MS: String(WEBHOOK_INTERVAL_MS) },
+      });
+
 const shutdown = () => {
   api.kill();
   web.kill();
   marketing?.kill();
+  webhookEcho?.kill();
+  webhookDispatch?.kill();
   process.exit(0);
 };
 process.on("SIGINT", shutdown);
@@ -340,6 +391,8 @@ if (unhealthy !== null) {
   api.kill();
   web.kill();
   marketing?.kill();
+  webhookEcho?.kill();
+  webhookDispatch?.kill();
   refuse(
     "the API never became healthy",
     `${unhealthy}\n\nThe web build is fine; nothing behind it is answering. The API's own output is\n` +
@@ -369,8 +422,21 @@ if (marketing !== null) {
 {
   const rule = "─".repeat(72);
   const marketingLine = marketing === null ? "" : `      http://localhost:${PORT_MARKETING}   (marketing site)\n`;
+  // Printed once, because there is no second chance: the secrets are hashed at rest and the only
+  // way back to them is to revoke and re-issue, which is what the next `npm run preview` does.
+  const sandboxBlock =
+    sandbox === null
+      ? ""
+      : `\n  BOT SANDBOX  (${sandbox.clinicName})\n\n` +
+        `      credential id   ${sandbox.credentialId}\n` +
+        `      secret          ${sandbox.secret}\n` +
+        `      webhook secret  ${sandbox.webhookSecret}\n` +
+        `      webhook         ${sandbox.webhookUrl}   (echo receiver, verifies each signature)\n` +
+        `      token           POST http://localhost:${PORT_API}/bot/auth/token {credentialId, secret}\n` +
+        `\n` +
+        `      Shown once. The next preview revokes this credential and issues another.\n`;
   console.log(
-    `\n${rule}\n  REVIEW BUILD READY\n\n      http://localhost:${PORT_WEB}\n${marketingLine}\n` +
+    `\n${rule}\n  REVIEW BUILD READY\n\n      http://localhost:${PORT_WEB}\n${marketingLine}${sandboxBlock}\n` +
       `  branch ${builtBranch}${prLabel}\n` +
       `  commit ${commit}   built ${builtAt}\n  database ${REVIEW_DB}   api :${PORT_API}\n\n` +
       `  The login footer shows that branch and commit. If it shows anything else you are\n` +

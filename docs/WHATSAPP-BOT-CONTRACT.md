@@ -256,8 +256,19 @@ Before any real clinic, the developer works against a review build with seeded s
 two clinics, doctors with real schedules, ~200 synthetic patients, and a bot credential issued for
 one of them. No real patient data has ever been in it.
 
-- Amir starts it with `npm run preview` and hands over the URL, the bot credential and the test
-  phone numbers.
+- Amir starts it with `npm run preview`. The build **issues the credential itself** and prints it in
+  the READY banner, once: credential id, secret, webhook signing secret, and the webhook URL. There
+  is no second look — the secrets are hashed or unreadable at rest, and the next preview revokes that
+  credential and issues another.
+- The sandbox's webhook points at a **local echo receiver** started with the stack. It logs every
+  delivery and says whether the signature verified (`signature OK` / `SIGNATURE BAD`), and it
+  answers 401 to a delivery that does not verify — so the developer can see a correct one before
+  writing their own, and can see what a forged one looks like. The outbox is swept every five
+  seconds rather than every minute, because a confirmation nobody watches arrive proves nothing.
+- **None of this can exist in production.** `BOT_SANDBOX=on` is what turns it on; the API refuses to
+  boot with it under `NODE_ENV=production`, and both sandbox scripts refuse to run there too — the
+  same shape as `OPERATOR_TOTP=off`, and for the same reason: a flag that weakens a boundary is a
+  liability the moment it can reach a server by accident.
 - The seed is deterministic from a reference date, so "the 10:00 slot on Tuesday" means the same
   thing on both sides of a conversation about a bug.
 - The database is disposable and gets reset; the bot must tolerate its data disappearing.

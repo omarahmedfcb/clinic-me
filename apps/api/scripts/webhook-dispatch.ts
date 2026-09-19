@@ -35,11 +35,28 @@ async function main(): Promise<void> {
   );
 }
 
-main()
-  .catch((error: unknown) => {
-    console.error("webhook-dispatch failed:", error);
-    process.exitCode = 1;
-  })
-  .finally(() => {
-    void prisma.$disconnect();
-  });
+/**
+ * One pass, or a pass every `WEBHOOK_DISPATCH_INTERVAL_MS`.
+ *
+ * Cron runs the single pass on a server. The loop is for the sandbox, where there is no cron and a
+ * developer watching a conversation should not have to wait a minute to see a confirmation arrive.
+ */
+const interval = Number(process.env["WEBHOOK_DISPATCH_INTERVAL_MS"] ?? 0);
+
+if (Number.isFinite(interval) && interval > 0) {
+  const tick = (): void => {
+    void main()
+      .catch((error: unknown) => console.error("webhook-dispatch failed:", error))
+      .finally(() => setTimeout(tick, interval));
+  };
+  tick();
+} else {
+  main()
+    .catch((error: unknown) => {
+      console.error("webhook-dispatch failed:", error);
+      process.exitCode = 1;
+    })
+    .finally(() => {
+      void prisma.$disconnect();
+    });
+}
