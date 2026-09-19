@@ -53,6 +53,8 @@ const IDENTIFIER_LIMIT = 10;
 const IP_LIMIT = 60;
 
 export const PASSWORD_THROTTLER = "password-user";
+export const IDENTIFIER_THROTTLER = "auth-identifier";
+export const IP_THROTTLER = "auth-ip";
 
 /** Lower than the login bucket: a signed-in user knows their own password and does not guess at it. */
 const PASSWORD_LIMIT = 5;
@@ -98,13 +100,13 @@ export function passwordUserTracker(request: Record<string, unknown>): string {
 
 export const AUTH_THROTTLERS: ThrottlerOptions[] = [
   {
-    name: "auth-identifier",
+    name: IDENTIFIER_THROTTLER,
     ttl: WINDOW_MS,
     limit: IDENTIFIER_LIMIT,
     getTracker: (request: Record<string, unknown>, _context: ExecutionContext) => identifierTracker(request),
   },
   {
-    name: "auth-ip",
+    name: IP_THROTTLER,
     ttl: WINDOW_MS,
     limit: IP_LIMIT,
     getTracker: (request: Record<string, unknown>, _context: ExecutionContext) => ipTracker(request),
