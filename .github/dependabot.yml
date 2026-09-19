@@ -1,8 +1,8 @@
 # A06: something watches for new advisories. Ruled 2026-09-19.
 #
-# Four ecosystems, because a gap is whichever one nobody listed: the two apps that ship, the
-# marketing site, and the Actions this repository's CI is built from. A supply-chain problem in a
-# workflow action reaches the same secrets the pipeline holds.
+# Every ecosystem in the repository, because a gap is whichever one nobody listed: the two apps that
+# ship, and the Actions this repository's CI is built from. A supply-chain problem in a workflow
+# action reaches the same secrets the pipeline holds. (`/apps/marketing` when #115 lands — see below.)
 #
 # **Two groups per ecosystem, split by update type.** Ruled 2026-09-19, after the first week arrived
 # as one group of fifteen containing a NestJS major: a group merges as one commit and cannot be
@@ -51,21 +51,11 @@ updates:
         patterns: ["*"]
         update-types: ["major"]
 
-  # Written now, working when the marketing app lands on develop (#115). Dependabot skips a
-  # directory it cannot find rather than failing, which is why this can be here before the app is.
-  - package-ecosystem: npm
-    directory: /apps/marketing
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 3
-    groups:
-      marketing-safe:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-      marketing-majors:
-        patterns: ["*"]
-        update-types: ["major"]
+  # **`/apps/marketing` is deliberately absent, and goes back when #115 lands on develop.** It was
+  # listed here from the start on the belief that Dependabot skips a directory it cannot find; it
+  # does not — it aborts the job with "/apps/marketing/package.json not found", which it did on
+  # every run from the day this file was written. A scheduled job that is always red is a job
+  # nobody reads.
 
   - package-ecosystem: github-actions
     directory: /
