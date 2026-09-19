@@ -23,7 +23,9 @@ anything without one has not merged. Checked against the repository on 2026-09-1
 | 1b restore drill as a script | #117, #124 | `scripts/backup/restore-drill.mjs`; #124 made it check every storage-key column and clean up on failure |
 | 4b rate limits | #118 | **Auth only so far:** change-password is limited. No route outside auth is |
 | 4c session lifetimes | #114 (remember me) | Lifetimes are in code and tested (`remember-me.integration.spec.ts`), but the "suspended membership's live token dies on its next request" guard has no test |
-| 1c, 1d, 2a–2c, 3a, 4a, 4d, 5a–5d, 6a–6d | — | Not started |
+| 4a, 4d | #146 | `docs/SECURITY-REVIEW.md` walks the ten with citations and five honest gaps; `npm run release:gate` runs the clinical sweep before a deploy |
+| 5a–5d | #147 | `docs/ONBOARDING-KIT.md` — setup checklist in screen order, both ten-minute scripts, and the first-admin rule. **The scripts are untimed until the first pilot onboarding** |
+| 1c, 1d, 2a–2c, 3a, 6a–6d | — | Not started |
 | 7 (PDPL track) | — | Legal work; nothing in the repository can evidence it either way |
 
 ## Two rulings that landed as code rather than as plan
