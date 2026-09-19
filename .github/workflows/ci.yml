@@ -68,9 +68,9 @@ jobs:
         working-directory: apps/api
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: "npm"
@@ -189,9 +189,9 @@ jobs:
       DATABASE_URL: postgresql://clinic_os:ci-only-password-not-a-secret@localhost:5432/clinic_os_ci?schema=public
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: "npm"
@@ -221,9 +221,9 @@ jobs:
         working-directory: apps/web
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: "npm"
@@ -304,7 +304,7 @@ jobs:
   image-digest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the API image
         run: docker build -f docker/Dockerfile.api -t clinic-os-api:${{ github.sha }} .
@@ -315,7 +315,7 @@ jobs:
           printf '%s %s\n' "$digest" "${{ github.sha }}" | tee image-digest.txt
           echo "The server compares this against its own build before \`up\` — SERVER-SETUP.md §11."
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: image-digest-${{ github.sha }}
           path: image-digest.txt
