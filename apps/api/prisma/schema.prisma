@@ -1108,10 +1108,10 @@ model Appointment {
   followupTasksResolved FollowupTask[]
   notifications         Notification[]
   webhookDeliveries     WebhookDelivery[]
+  outboundMessageIntents OutboundMessageIntent[]
 
   @@index([tenantId, doctorId, scheduledStart])
   @@index([tenantId, scheduledStart, status])
-  outboundMessageIntents OutboundMessageIntent[]
 
   @@map("appointments")
 }
