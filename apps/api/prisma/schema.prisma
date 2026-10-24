@@ -1564,7 +1564,6 @@ model WhatsAppConnection {
   @@map("whatsapp_connections")
 }
 
-
 /// One thing the bot is owed. docs/WHATSAPP-BOT-CONTRACT.md §6.
 ///
 /// Written by a database trigger on `appointment_events`, delivered later by
