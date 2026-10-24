@@ -15,11 +15,14 @@ import {
 } from "./print-english.ts";
 
 /** A labelled cell. The label is small and grey on screen and prints as plain black text. */
-function Field({ label, value }: { label: string; value: string }) {
+function Field({ label, value, auto }: { label: string; value: string; auto?: boolean }) {
   return (
     <div className="print-line">
       <span className="block text-[10px] uppercase tracking-wide text-neutral-600">{label}</span>
-      <span className="block text-sm">{value === "" ? "—" : value}</span>
+      {/* dir="auto" keeps Arabic letters joined; the sheet is English, so the name is left-aligned under its label. */}
+      <span className="block text-left text-sm" /* rtl-allow-physical: print sheet is English, LTR */ {...(auto === true ? { dir: "auto" } : {})}>
+        {value === "" ? "—" : value}
+      </span>
     </div>
   );
 }
@@ -39,11 +42,14 @@ export function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; lo
     .join("  ·  ");
 
   return (
-    <header
+    // A <div>, not a <header>: index.css hides every <header> when printing (it is the app's top bar),
+    // which silently removed the clinic name and logo from the paper.
+    <div
       id="print-letterhead"
       className="print-letterhead flex items-start justify-between gap-6 border-b-2 border-black pb-3"
     >
-      <div className="min-w-0">
+      {/* LEFT: clinic name, tagline, address, phones. To move it, change this wrapper's classes. */}
+      <div className="min-w-0 text-left" /* rtl-allow-physical: print sheet is English, LTR */>
         <h1 className="text-2xl font-bold leading-tight">{name}</h1>
         {clinic?.tagline != null && clinic.tagline !== "" && (
           <p className="text-xs italic">{clinic.tagline}</p>
@@ -55,8 +61,9 @@ export function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; lo
           <p className="text-xs">{clinic.printedWorkingHours}</p>
         )}
       </div>
-      {logo !== null && <img src={logo} alt="" className="h-20 w-auto shrink-0" />}
-    </header>
+      {/* RIGHT: the clinic's logo (size: max-h-28 / max-w-[45mm]). `justify-between` above pins it right. */}
+      {logo !== null && <img src={logo} alt="" className="max-h-28 max-w-[45mm] w-auto shrink-0 object-contain" />}
+    </div>
   );
 }
 
@@ -68,7 +75,7 @@ export function PatientBlock({ patient }: { patient: PatientHeader }) {
   return (
     <section className="mt-4 grid grid-cols-3 gap-x-6 gap-y-2 border border-neutral-400 p-3">
       <div className="col-span-2">
-        <Field label={EN.name} value={name} />
+        <Field label={EN.name} value={name} auto />
       </div>
       <Field label={EN.fileNo} value={fileReference(patient)} />
       <Field label={EN.dob} value={printedDate(patient.dateOfBirth)} />

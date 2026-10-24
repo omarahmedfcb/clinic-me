@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "./design-system/Spinner.tsx";
 import { LoginPage } from "./features/auth/LoginPage.tsx";
-import { SessionProvider, fetchMe, type CurrentUser } from "./features/auth/session.tsx";
+import {
+  SessionProvider,
+  fetchMe,
+  type CurrentUser,
+} from "./features/auth/session.tsx";
 import { ChangePasswordScreen } from "./features/staff/ChangePasswordScreen.tsx";
 import { GalleryPage } from "./features/gallery/GalleryPage.tsx";
 import { PlatformConsole } from "./features/platform/PlatformConsole.tsx";
 import { AppShell } from "./features/shell/AppShell.tsx";
+import { WebchatPage } from "./features/webchat/WebchatPage.tsx";
+import { isDocumentsPath, VisitDocumentsPage } from "./features/documents/VisitDocumentsPage.tsx";
+import { refreshAccessToken } from "./features/auth/refresh-session.ts";
 
 /**
  * Which screen is on: the login page, or the authenticated shell.
@@ -25,7 +32,13 @@ import { AppShell } from "./features/shell/AppShell.tsx";
  */
 
 /** The operator's console. One definition, because two checks would drift the first time one moved. */
-export const isPlatformPath = (): boolean => window.location.pathname.startsWith("/platform");
+export const isPlatformPath = (): boolean =>
+  window.location.pathname.startsWith("/platform");
+
+/** The public booking chat prototype -- no login, reachable by a patient who has never heard of
+ *  this page. Same reasoning as isPlatformPath: one definition, checked before the session logic. */
+export const isWebchatPath = (): boolean =>
+  window.location.pathname.startsWith("/book");
 
 type Screen =
   | { kind: "loading" }
@@ -57,16 +70,23 @@ export function App() {
     // early return below cannot prevent this: hooks run before it.
     if (isPlatformPath()) return;
 
+    // The web chat has no session at all -- a patient here has never logged in and never will.
+    if (isWebchatPath()) return;
+
+    // Nor does the documents link a patient opens from WhatsApp: the address is the credential.
+    if (isDocumentsPath()) return;
+
     void (async () => {
       try {
-        const response = await fetch("/api/auth/refresh", { method: "POST", credentials: "include" });
-        if (!response.ok) throw new Error("no session");
-        const { accessToken } = (await response.json()) as { accessToken: string };
+        const accessToken = await refreshAccessToken();
+        if (accessToken === null) throw new Error("no session");
         const me = await fetchMe(accessToken);
         if (cancelled) return;
         // A refresh that succeeds but whose /auth/me fails is not a session -- fall to login rather
         // than render a shell with nothing in the header.
-        setScreen(me ? { kind: "shell", token: accessToken, me } : { kind: "login" });
+        setScreen(
+          me ? { kind: "shell", token: accessToken, me } : { kind: "login" },
+        );
       } catch {
         if (!cancelled) setScreen({ kind: "login" });
       }
@@ -79,6 +99,18 @@ export function App() {
 
   // Kept reachable for review; it is not part of the application's own navigation.
   if (window.location.pathname.startsWith("/gallery")) return <GalleryPage />;
+
+  /**
+   * **The public booking chat prototype, outside the clinic application entirely.**
+   *
+   * Checked before the session logic below, same as the platform console: a patient reaching
+   * `/book` has no membership, no token and no clinic yet -- the chat itself is how a clinic gets
+   * chosen. See docs/ARCHITECTURE.md §12 and apps/api/src/modules/webchat.
+   */
+  if (isWebchatPath()) return <WebchatPage />;
+
+  /** `/d/<token>`: a patient's documents, from the WhatsApp link. No membership, no session, no shell. */
+  if (isDocumentsPath()) return <VisitDocumentsPage />;
 
   /**
    * **The operator's console, outside the clinic application entirely** — pilot-readiness 0b–0f.
@@ -99,7 +131,12 @@ export function App() {
   }
 
   if (screen.kind === "login") {
-    return <LoginPage onSignedIn={signedIn} onMustChangePassword={mustChangePassword} />;
+    return (
+      <LoginPage
+        onSignedIn={signedIn}
+        onMustChangePassword={mustChangePassword}
+      />
+    );
   }
 
   if (screen.kind === "password") {
@@ -112,13 +149,20 @@ export function App() {
           fetch(path, {
             ...init,
             credentials: "include",
-            headers: { ...(init?.headers ?? {}), authorization: `Bearer ${token}` },
+            headers: {
+              ...(init?.headers ?? {}),
+              authorization: `Bearer ${token}`,
+            },
           })
         }
         onChanged={(accessToken) => {
           void (async () => {
             const me = await fetchMe(accessToken);
-            setScreen(me === null ? { kind: "login" } : { kind: "shell", token: accessToken, me });
+            setScreen(
+              me === null
+                ? { kind: "login" }
+                : { kind: "shell", token: accessToken, me },
+            );
           })();
         }}
       />
@@ -126,7 +170,11 @@ export function App() {
   }
 
   return (
-    <SessionProvider initialToken={screen.token} initialMe={screen.me} onSignedOut={signedOut}>
+    <SessionProvider
+      initialToken={screen.token}
+      initialMe={screen.me}
+      onSignedOut={signedOut}
+    >
       <AppShell />
     </SessionProvider>
   );

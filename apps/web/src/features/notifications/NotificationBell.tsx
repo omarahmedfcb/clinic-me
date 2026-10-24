@@ -7,6 +7,7 @@ import { useSession } from "../auth/session.tsx";
 import { setSoundEnabled, soundEnabled } from "./sound-preference.ts";
 import { notificationSound } from "./sound.ts";
 import { NOTIFICATION_POLL_MS } from "../../lib/polling.ts";
+import { Bell, Volume2, VolumeX } from "lucide-react";
 
 /**
  * The notification bell: an unread count, a dropdown of recent items, and mark-as-read.
@@ -37,19 +38,38 @@ import { NOTIFICATION_POLL_MS } from "../../lib/polling.ts";
 
 interface NotificationItem {
   id: string;
-  kind: "APPOINTMENT_BOOKED" | "APPOINTMENT_CANCELLED" | "APPOINTMENT_RESCHEDULED";
+  kind:
+    | "APPOINTMENT_BOOKED"
+    | "APPOINTMENT_CANCELLED"
+    | "APPOINTMENT_RESCHEDULED"
+    | "COMPLAINT_RECEIVED"
+    | "HANDOFF_REQUESTED"
+    | "WHATSAPP_MESSAGE_FAILED";
   occurredAt: string;
   source: string;
-  payload: { patientName?: string | null; start?: string; from?: string; reason?: string | null };
+  payload: {
+    patientName?: string | null;
+    start?: string;
+    from?: string;
+    reason?: string | null;
+    referenceNumber?: string;
+    phone?: string;
+  };
   read: boolean;
 }
 
+/** A WhatsApp chat the assistant is paused on, because a person has it. */
+interface PausedChat {
+  conversationId: string;
+  phone: string;
+  pausedUntil: string;
+}
 
 const POLL_MS = NOTIFICATION_POLL_MS;
 
 export function NotificationBell() {
   const { t, locale } = useLocale();
-  const { authFetch } = useSession();
+  const { authFetch, me } = useSession();
 
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -57,32 +77,54 @@ export function NotificationBell() {
   const [loading, setLoading] = useState(false);
   const [sound, setSound] = useState(() => soundEnabled(window.localStorage));
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [paused, setPaused] = useState<PausedChat[]>([]);
   const panel = useRef<HTMLDivElement>(null);
   /** The previous count, so a rise can be told from a first load or a mark-as-read. */
-  const lastCount = useRef<number | null>(null);
+  const firstPoll = useRef(true);
 
   const refreshCount = useCallback(async (): Promise<void> => {
     try {
       const response = await authFetch("/api/notifications/count");
       if (!response.ok) return;
-      const next = ((await response.json()) as { unread: number }).unread;
+      const body = (await response.json()) as {
+        unread: number;
+        latestId: string | null;
+      };
+      setUnread(body.unread);
 
-      // Only on a RISE, and never on the first poll of the session -- otherwise signing in with
-      // yesterday's unread items would chime for news that is not new.
-      const previous = lastCount.current;
-      lastCount.current = next;
-      setUnread(next);
+      const key = `clinic-os:last-chime:${me.membershipId}`;
+      let seen: string | null = null;
+      try {
+        seen = window.localStorage.getItem(key);
+      } catch {
+        /* storage unavailable */
+      }
+      const isNew = body.latestId !== null && body.latestId !== seen;
+      if (isNew) {
+        try {
+          window.localStorage.setItem(key, body.latestId as string);
+        } catch {
+          /* as above */
+        }
+      }
 
-      if (previous !== null && next > previous && soundEnabled(window.localStorage)) {
+      const wasFirst = firstPoll.current;
+      firstPoll.current = false;
+
+      if (
+        isNew &&
+        !wasFirst &&
+        seen !== null &&
+        body.unread > 0 &&
+        soundEnabled(window.localStorage)
+      ) {
         const played = await notificationSound.play();
-        // The rejection is surfaced, not swallowed. This is the branch that stops a clinic
-        // believing it will be alerted when it will not be.
         setAudioBlocked(!played);
       }
     } catch {
       // A failed poll is not worth telling anyone about; the next one is fifteen seconds away.
     }
-  }, [authFetch]);
+  }, [authFetch, me.membershipId]);
 
   useEffect(() => {
     void refreshCount();
@@ -94,7 +136,11 @@ export function NotificationBell() {
   useEffect(() => {
     if (!open) return;
     const onDown = (event: MouseEvent): void => {
-      if (panel.current !== null && !panel.current.contains(event.target as Node)) setOpen(false);
+      if (
+        panel.current !== null &&
+        !panel.current.contains(event.target as Node)
+      )
+        setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -107,8 +153,19 @@ export function NotificationBell() {
 
     setLoading(true);
     try {
-      const response = await authFetch("/api/notifications");
-      if (response.ok) setItems(((await response.json()) as { items: NotificationItem[] }).items);
+      const [response, pausedResponse] = await Promise.all([
+        authFetch("/api/notifications"),
+        // Chats the assistant is paused on. A failure here only hides that section.
+        authFetch("/api/whatsapp/handoffs").catch(() => null),
+      ]);
+      if (response.ok)
+        setItems(
+          ((await response.json()) as { items: NotificationItem[] }).items,
+        );
+      if (pausedResponse?.ok)
+        setPaused(
+          ((await pausedResponse.json()) as { items: PausedChat[] }).items,
+        );
     } finally {
       setLoading(false);
     }
@@ -129,6 +186,28 @@ export function NotificationBell() {
     await refreshCount();
   }
 
+  async function resumeBot(conversationId: string): Promise<void> {
+    const response = await authFetch(
+      `/api/whatsapp/handoffs/${conversationId}/resume`,
+      { method: "POST" },
+    );
+    if (response.ok)
+      setPaused((current) =>
+        current.filter((chat) => chat.conversationId !== conversationId),
+      );
+  }
+  function toggleSound(): void {
+    const next = !sound;
+    setSound(next);
+    setSoundEnabled(window.localStorage, next);
+    if (next) {
+      notificationSound.unlock();
+      void notificationSound.play().then((played) => setAudioBlocked(!played));
+    } else {
+      setAudioBlocked(false);
+    }
+  }
+
   const time = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: "Africa/Cairo",
     dateStyle: "short",
@@ -136,43 +215,37 @@ export function NotificationBell() {
     hour12: false,
   });
 
-  return (
-    <div className="relative flex items-center gap-1" ref={panel}>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-label={sound ? t("notifications.sound.on") : t("notifications.sound.off")}
-        title={sound ? t("notifications.sound.on") : t("notifications.sound.off")}
-        onClick={() => {
-          const next = !sound;
-          setSound(next);
-          setSoundEnabled(window.localStorage, next);
-          if (next) {
-            // Turning sound ON is itself a user gesture -- the best moment to unlock, and to find
-            // out immediately whether the browser will allow it rather than at the next booking.
-            notificationSound.unlock();
-            void notificationSound.play().then((played) => setAudioBlocked(!played));
-          } else {
-            setAudioBlocked(false);
-          }
-        }}
-      >
-        {sound ? "🔔" : "🔕"}
-      </Button>
+  const clock = new Intl.DateTimeFormat(intlLocale(locale), {
+    timeZone: "Africa/Cairo",
+    timeStyle: "short",
+    hour12: false,
+  });
 
-      <Button variant="ghost" size="sm" onClick={() => void toggle()}>
-        {t("notifications.open")}
+  return (
+    <div className="relative flex items-center" ref={panel}>
+      <button
+        type="button"
+        aria-label={
+          unread > 0
+            ? `${t("notifications.open")} (${unread})`
+            : t("notifications.open")
+        }
+        aria-expanded={open}
+        onClick={() => void toggle()}
+        className="relative inline-flex size-10 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-primary-soft hover:text-primary"
+      >
+        <Bell size={22} strokeWidth={1.75} aria-hidden="true" />
         {unread > 0 && (
-          <span className="ms-2 rounded-full bg-danger px-1.5 py-0.5 text-[11px] text-white">
-            {unread}
+          <span className="numeric absolute -top-0.5 -inset-e-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-medium text-white">
+            {unread > 99 ? "99+" : unread}
           </span>
         )}
-      </Button>
+      </button>
 
       {audioBlocked && (
         <div
           role="alert"
-          className="absolute end-0 top-full z-30 mt-1 w-72 rounded-lg border border-border bg-warning-soft px-3 py-2 text-xs text-warning"
+          className="absolute inset-e-0 top-full z-30 mt-1 w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-warning-soft px-3 py-2 text-xs text-warning"
         >
           {t("notifications.sound.blocked")}
           <button
@@ -180,7 +253,9 @@ export function NotificationBell() {
             className="ms-2 underline"
             onClick={() => {
               notificationSound.unlock();
-              void notificationSound.play().then((played) => setAudioBlocked(!played));
+              void notificationSound
+                .play()
+                .then((played) => setAudioBlocked(!played));
             }}
           >
             {t("notifications.sound.enable")}
@@ -195,16 +270,76 @@ export function NotificationBell() {
           build on a physical side, and a dropdown is exactly where a hardcoded one goes unnoticed:
           it is accidentally correct in whichever language it was written in.
         */
-        <div className="absolute end-0 top-full z-20 mt-2 w-80 rounded-xl border border-border bg-surface shadow-lg">
+        <div className="absolute inset-e-0 top-full z-20 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-border bg-surface shadow-lg">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-sm font-semibold">{t("notifications.title")}</span>
+            <span className="text-sm font-semibold">
+              {t("notifications.title")}
+            </span>
             {items.some((item) => !item.read) && (
-              <Button variant="ghost" size="sm" onClick={() => void markAllRead()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void markAllRead()}
+              >
                 {t("notifications.markAllRead")}
               </Button>
             )}
           </div>
 
+          <button
+            type="button"
+            role="switch"
+            aria-checked={sound}
+            onClick={toggleSound}
+            className="flex w-full items-center gap-2 border-b border-border px-3 py-2 text-sm text-ink-muted hover:bg-surface-sunken"
+          >
+            {sound ? (
+              <Volume2
+                size={16}
+                aria-hidden="true"
+                className="shrink-0 text-primary"
+              />
+            ) : (
+              <VolumeX size={16} aria-hidden="true" className="shrink-0" />
+            )}
+            {sound ? t("notifications.sound.on") : t("notifications.sound.off")}
+          </button>
+
+          {paused.length > 0 && (
+            <div className="border-b border-border">
+              <p className="px-3 pt-2 text-xs font-semibold text-ink-muted">
+                {t("notifications.handoff.title")}
+              </p>
+              <ul>
+                {paused.map((chat) => (
+                  <li
+                    key={chat.conversationId}
+                    className="flex items-center gap-2 px-3 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p
+                        dir="ltr"
+                        className="truncate text-start text-sm text-ink"
+                      >
+                        {chat.phone}
+                      </p>
+                      <p className="text-[11px] text-ink-muted">
+                        {t("notifications.handoff.until")}{" "}
+                        {clock.format(new Date(chat.pausedUntil))}
+                      </p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void resumeBot(chat.conversationId)}
+                    >
+                      {t("notifications.handoff.resume")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <ul className="max-h-96 overflow-y-auto">
             {loading && <li className="px-3 py-4 text-sm text-ink-muted">…</li>}
 
@@ -239,12 +374,17 @@ export function NotificationBell() {
                 </div>
 
                 <p className="mt-0.5 text-sm text-ink-subtle">
-                  {item.payload.patientName ?? ""}
-                  {item.payload.start !== undefined && ` · ${time.format(new Date(item.payload.start))}`}
+                  {item.payload.patientName ?? item.payload.phone ?? ""}
+                  {item.payload.start !== undefined &&
+                    ` · ${time.format(new Date(item.payload.start))}`}
+                  {item.payload.referenceNumber !== undefined &&
+                    ` · ${item.payload.referenceNumber}`}
                 </p>
 
                 {item.payload.reason != null && item.payload.reason !== "" && (
-                  <p className="text-xs text-ink-muted">{item.payload.reason}</p>
+                  <p className="text-xs text-ink-muted">
+                    {item.payload.reason}
+                  </p>
                 )}
               </li>
             ))}
