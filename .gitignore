@@ -16,6 +16,9 @@ out/
 .env
 .env.local
 .env.*.local
+**/.env
+**/.env.*
+**/*.env
 
 # Logs
 npm-debug.log*
@@ -46,3 +49,6 @@ Thumbs.db
 
 # Misc
 .cache/
+
+.vercel
+.env*

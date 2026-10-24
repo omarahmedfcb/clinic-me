@@ -3,6 +3,7 @@ import "dotenv/config";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import cookieParser from "cookie-parser";
+import { json, type NextFunction, type Request, type Response } from "express";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.ts";
 import { assertTimezoneDataAvailable } from "./common/timezone-support.ts";
@@ -43,7 +44,33 @@ async function bootstrap(): Promise<void> {
   // logging receiver, which is fine on a laptop and is a data leak on a server.
   assertBotSandboxAllowed();
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // `rawBody: true` keeps the exact bytes of every request body on `request.rawBody`, alongside
+  // Nest's normal parsed `request.body`. Only one route reads it (whatsapp.controller.ts): Meta
+  // signs the literal bytes it sent, and verifying against `JSON.stringify(request.body)` instead
+  // would fail on the first delivery whose re-serialization does not byte-for-byte match Meta's own
+  // (a reordered key, different whitespace) -- indistinguishable from a forged request if that
+  // happened, which is exactly the failure mode a signature check exists to rule out.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+
+  /**
+ * Meta's coexistence history webhook can carry thousands of messages in one delivery, far past the
+ * 100 kB default of the JSON parser. A 413 there is a failed delivery Meta retries and eventually
+ * counts against the webhook, so this one route parses a large body -- registered before Nest's own
+ * parser, which skips a body that is already parsed -- while every other route keeps the default.
+ * `rawBody` is kept by hand here because the signature is checked against the exact bytes.
+ */
+  const whatsappWebhookJson = json({
+    limit: "25mb",
+    verify: (request, _response, buffer) => {
+      (request as { rawBody?: Buffer }).rawBody = buffer;
+    },
+  });
+  // Wrapped in an arrow function on purpose. Nest skips registering ITS global JSON parser whenever it
+  // finds a middleware literally named `jsonParser` (which is what express's `json()` returns), and
+  // that would leave every other route without a parsed body. The wrapper has no such name.
+  app.use("/webhooks/whatsapp", (request: Request, response: Response, next: NextFunction) =>
+    whatsappWebhookJson(request, response, next),
+  );
 
   /**
    * TRUST_PROXY is a correctness setting, not a deployment convenience.

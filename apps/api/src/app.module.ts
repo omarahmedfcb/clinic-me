@@ -10,6 +10,7 @@ import { BillingModule } from "./modules/billing/billing.module.ts";
 import { HealthModule } from "./modules/health/health.module.ts";
 import { AppointmentsModule } from "./modules/appointments/appointments.module.ts";
 import { BotModule } from "./modules/bot/bot.module.ts";
+import { ComplaintsModule } from "./modules/complaints/complaints.module.ts";
 import { AttachmentsModule } from "./modules/attachments/attachments.module.ts";
 import { ClinicIdentityModule } from "./modules/clinic-identity/clinic-identity.module.ts";
 import { DoctorsModule } from "./modules/doctors/doctors.module.ts";
@@ -23,6 +24,9 @@ import { ClinicalModule } from "./modules/clinical/clinical.module.ts";
 import { QueueModule } from "./modules/queue/queue.module.ts";
 import { TransfersModule } from "./modules/transfers/transfers.module.ts";
 import { InsuranceModule } from "./modules/insurance/insurance.module.ts";
+import { VisitDocumentsModule } from "./modules/visit-documents/visit-documents.module.ts";
+import { WebchatModule } from "./modules/webchat/webchat.module.ts";
+import { WhatsAppModule } from "./modules/whatsapp/whatsapp.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
 
 /**
@@ -58,7 +62,11 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     ClinicIdentityModule,
     NotificationsModule,
     AuditModule,
+    ComplaintsModule,
     PlatformModule,
+    WebchatModule,
+    VisitDocumentsModule,
+    WhatsAppModule,
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor },

@@ -55,6 +55,34 @@ export class BotBookDto {
 
   @IsUUID()
   patientId!: string;
+
+  /**
+   * Why the patient is coming, in their own words. Optional on the wire so a bot built before this
+   * field existed keeps working; the clinic's WhatsApp flow always sends it. It is stored on the
+   * appointment and copied into the consultation's complaint field when the doctor opens the visit.
+   */
+  @IsOptional()
+  @IsString()
+  @Length(1, 2000)
+  complaintSummary?: string;
+}
+
+export class BotComplaintDto {
+  /** As the patient typed it, or the bot's faithful summary of a longer message. Free text only —
+   *  no category, no severity, the founder's call for this pass. */
+  @IsString()
+  @Length(1, 2000)
+  description!: string;
+
+  @IsUUID()
+  patientId!: string;
+
+  /** Same evidence shape as BotBookDto.consentMessageId, and required for the same reason: a
+   *  complaint filed in chat is where the patient can be reached back, and a channel with no
+   *  evidence of which message it came from is not one the desk can follow up against. */
+  @IsString()
+  @Length(1, 200)
+  consentMessageId!: string;
 }
 
 export class BotRescheduleDto {
