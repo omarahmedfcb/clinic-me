@@ -92,6 +92,7 @@ let calls: Call[] = [];
 let overrides: Record<string, () => Response> = {};
 let entries: unknown[] = ENTRIES;
 let candidates: unknown[] = CANDIDATES;
+let transfers: unknown[] = TRANSFERS;
 
 async function api(path: string, init?: RequestInit): Promise<Response> {
   const method = init?.method ?? "GET";
@@ -101,7 +102,7 @@ async function api(path: string, init?: RequestInit): Promise<Response> {
   if (path === "/api/doctors") return json(DOCTORS);
   if (path.startsWith("/api/queue/today")) return json({ date: "2026-10-26", entries });
   if (path.startsWith("/api/no-shows/pending")) return json({ candidates });
-  if (path.startsWith("/api/transfers")) return json({ transfers: TRANSFERS });
+  if (path.startsWith("/api/transfers")) return json({ transfers });
   return json({}, 200);
 }
 
@@ -169,6 +170,7 @@ beforeEach(() => {
   overrides = {};
   entries = ENTRIES;
   candidates = CANDIDATES;
+  transfers = TRANSFERS;
   me = RECEPTION;
   visibility = "visible";
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
@@ -308,6 +310,26 @@ describe("the queue board, characterised before the split", () => {
 
     fireEvent.click(within(row("Sara Ali")).getByRole("button", { name: label("transfer.action") }));
     expect(await screen.findByText(label("transfer.request.title"))).toBeTruthy();
+  });
+
+  test("a dismissed rejection stays dismissed when the board refreshes", async () => {
+    renderPage();
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: label("transfer.rejectedBanner.dismiss") }));
+    const before = queueLoads();
+    fireEvent.click(screen.getByRole("button", { name: "panel-changed" }));
+    await waitFor(() => expect(queueLoads()).toBe(before + 1));
+    await waitFor(() => expect(calls.filter((call) => call.path.startsWith("/api/transfers")).length).toBe(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("after a dismissal, a rejection that is new still reaches reception", async () => {
+    renderPage();
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: label("transfer.rejectedBanner.dismiss") }));
+    transfers = [...TRANSFERS, transfer("t3", "e1", "Sara Ali", "REJECTED", "no capacity")];
+    fireEvent.click(screen.getByRole("button", { name: "panel-changed" }));
+    const banner = await screen.findByRole("alert");
+    expect(banner.textContent).toContain("Sara Ali");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
   test("a no-show is confirmed one row at a time, and a candidate off the board cannot be", async () => {

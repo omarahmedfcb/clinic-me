@@ -65,6 +65,7 @@ export function useQueue() {
   // Kept in a ref so the poll effect does not restart every time a refresh lands. Restarting the
   // interval on each tick would make the real period drift with response time.
   const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const shownRejections = useRef(new Set<string>());
 
   const capabilities = queueCapabilities(me);
   const { canReadTransfers } = capabilities;
@@ -87,11 +88,10 @@ export function useQueue() {
       setTransfers(allTransfers);
       setNow(new Date());
 
-      setRejections((current) => {
-        const seen = new Set(current.map((item) => item.id));
-        const fresh = allTransfers.filter((item) => item.status === "REJECTED" && !seen.has(item.id));
-        return fresh.length === 0 ? current : [...current, ...fresh];
-      });
+      // Every rejection ever shown, not those still on screen: a dismissed one must not return.
+      const fresh = allTransfers.filter((item) => item.status === "REJECTED" && !shownRejections.current.has(item.id));
+      for (const item of fresh) shownRejections.current.add(item.id);
+      if (fresh.length > 0) setRejections((current) => [...current, ...fresh]);
       setFailed(false);
     } catch (err) {
       // Logged, not swallowed. The bare `catch {}` this replaced turned a wrong API path into a
