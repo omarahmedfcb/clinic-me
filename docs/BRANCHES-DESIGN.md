@@ -169,6 +169,18 @@ arrives as `X-Branch-Id` (a uuid or `all`): outside the allowed set → 404; abs
 one-branch scope → that branch; absent otherwise → all for reads, a named refusal for writes.
 `withTenant` binds `app.current_branch_id` for the audit trigger; RLS does not read it. (Q7)
 
+Rulings of 2026-10-28, as built in step 3:
+
+- **The selected branch travels in `X-Branch-Id`, never in the token.** Q7 is closed.
+- **A single-branch clinic resolves to its one branch, whatever the membership scope.** Nothing past the
+  branch list is read for it.
+- **SCHEDULED** means the branches holding one of the doctor's templates in force **today in the
+  clinic's time zone**, not UTC. A doctor with none falls back to the default branch, never to a
+  refusal: a new doctor who cannot work until a schedule is written would read as an outage.
+- The **named refusal for a write with no single branch** comes with its first consumer, the top-up in
+  step 4. A guard with no route to refuse cannot be proven by breaking it.
+- `/auth/me` returns the allowed `branches` and `isMultiBranch`, a display hint like `permissions`.
+
 ### 4.2 Writes take their branch from the data
 
 Booking: the template covering the slot, signed into the slot token. A visit: its appointment. A charge:
@@ -181,6 +193,23 @@ lock stays per doctor, which is what keeps one doctor out of two branches at onc
 Operational reads filter by branch explicitly, raw SQL included. A `BRANCH_ENFORCEMENT` registry keyed
 by route marks each one scoped or clinic-level, and a test fails when a route is missing. Rejected:
 filtering in the tenant extension — it cannot see raw SQL, and would filter the clinical file.
+
+The registry (`src/common/branch-enforcement.ts`) has four statuses:
+
+| Status | Meaning |
+|---|---|
+| `scoped` | Operational data that lives in a branch; step 5 filters it to the allowed branches |
+| `clinic-level` | Clinic-wide: the patient and the clinical file, catalogues, settings, staff |
+| `awaiting-write-path` | Creates a branch-stamped row through the interim fill (§2.2); step 4 gives it its branch |
+| `no-clinic` | No clinic membership behind the request: sign-in, the operator console, public links, webhooks |
+
+`test/unit/branch-enforcement.spec.ts` fails on a route with no entry, an entry with no route, or a
+clinical-file route marked anything but clinic-level. `branch-scope.integration.spec.ts` fails if any
+`awaiting-write-path` entry survives once step 4 drops `interim_sole_branch()`.
+
+Classified by ruling: notifications, `/visits/open` and transfers are clinic-level; the audit log is
+scoped. The doctors offered as a transfer's target are filtered to the branch by default, with a
+way to widen the list to the whole clinic. That screen is step 8, and the API keeps the list clinic-wide.
 
 ### 4.4 Schedules
 
@@ -243,6 +272,5 @@ screens wait for the founder's eyes.
 - **Q4** Branch working hours stay free text, as on the tenant?
 - **Q5** A patient's credit is clinic-wide, spent in any branch?
 - **Q6** May the clinic admin edit an existing branch's address, phone and hours directly, with only create and suspend going through the vendor?
-- **Q7** Selected branch in a header validated per request, or a `switch-branch` token reissue?
 - **Q8** Should the clinic's own trail also show that the vendor read its file?
 - **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?

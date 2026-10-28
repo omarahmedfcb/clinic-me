@@ -127,6 +127,7 @@ export type FieldName = (typeof FIELD_NAMES)[number];
 export const RESOURCE_NAMES = [
   "appointment",
   "attachment",
+  "branch",
   // A clinic, as the platform console names one. Distinct from "tenant", which is the schema's word
   // for it: the operator's screen says clinic, and so should the sentence they read.
   "clinic",
