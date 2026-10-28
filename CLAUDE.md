@@ -239,30 +239,23 @@ radius of breaking the editor rule; it does not make the rule optional.** Its fa
 a string — are listed in `check-encoding.spec.ts`, and the escape is `--no-verify` with the reason
 stated in the commit.
 
-**Merging a pull request is the founder's action, and is never inferred from intent.** Open it, say
-it is ready, and stop. `gh pr merge` is not a step in any workflow here — not when CI is green, not
-when the branch is trivial, not when the next piece of work depends on it, and not when a message
-looks like it must have meant that.
+**A pull request that is Claude's to land — a fix, a cleanup, or an already-agreed step — gets
+auto-merge enabled by Claude once its CI is green, and the report says what landed.** Its guards are
+proven by breaking them first, as everywhere. Squash, as `develop` already lands. **Anything carrying a
+screen waits for the founder:** open it, hand over a preview, and stop. So does a pull request he has
+reserved by name ("I will merge it"), even when it would otherwise qualify.
 
-Added 2026-09-06, after exactly that inference. The founder wrote *"Merge #59"* when #59 had already
+Ruled 2026-10-28, replacing "merging is the founder's action only" and the Phase 4 exception, after a
+one-line npm engine fix (#176) sat waiting on him while it blocked #175. His words: *"when a PR is
+yours to land — a fix, a cleanup, or a step we already agreed — enable auto-merge on it yourself once
+CI is green, and tell me what landed. Wait for me only on anything carrying a screen I should look at."*
+
+**A merge is never inferred from intent.** That half of the old rule stands. It was added 2026-09-06,
+after exactly that inference. The founder wrote *"Merge #59"* when #59 had already
 been merged an hour earlier and #60 was the only pull request open; #60 was merged on the reasoning
 that it was plainly what he meant. It probably was. That is not the point: **the reasoning that gets
 one merge right is the same reasoning that gets the next one wrong**, and the cost is asymmetric —
 an unmerged branch waits, a wrongly merged one is on `develop`.
-
-His ruling: *"merging a PR is the founder's action only, never inferred from intent."*
-
-**Standing exception, granted 2026-09-07 — the Phase 4 plan only.** A pull request that is one of
-the numbered PRs in `docs/PHASE-4-PLAN.md` may be merged without asking, when **both** hold: CI is
-green, and every guard it adds has been proven by breaking what it guards and watching the failure.
-**PRs 8 and 9 are excluded** — they carry screens, and a screen waits for the founder's eyes. PR 7 was
-excluded and has merged. **7a, 7b and 7c are covered**, by the founder's ruling of 2026-09-07: they
-carry screens too, and he reviews them on `develop` with `npm run preview` and files fixes as
-follow-ups rather than gating the merge. Report each merge after the fact.
-
-This narrows nothing about the rule above, which still governs everything else. The authorization is
-specific to a numbered, already-agreed list; a pull request that is not on that list is not covered
-by it, and neither is one whose guards were only observed passing.
 
 **In a stacked chain, never delete a branch until the whole stack has landed on `develop`.** Deleting a base branch does not retarget its child to `develop` — GitHub **closes** the child instead, and its own base then points at a branch that no longer exists. That happened on 2026-09-06: `--delete-branch` on #61 closed #62 and left it `CONFLICTING/DIRTY`. Nothing was lost, because the head branches survived, but recovering it took a replacement pull request. Merge the whole stack first, delete the branches afterwards.
 
