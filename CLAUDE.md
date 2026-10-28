@@ -24,7 +24,7 @@ Built by a solo non-developer founder with ~10–15 hours a week, working with C
 
 **Tenant isolation.** Every tenant-scoped query goes through the Prisma tenant extension. `tenantId` comes from the validated JWT only — never from a request body, query string, or header. A cross-tenant request returns **404, not 403** (403 confirms the record exists).
 
-**Money is integer minor units.** Never a float. Never a column named or formatted as EGP — currency lives in `tenants.currency`.
+**Money is integer minor units.** Never a float. Never a column named or formatted as EGP — currency lives in `tenants.currency`, and every ledger row (charges, charge lines, payments, adjustments, credits) snapshots it in its own `currency` column when written.
 
 **No timezone literals.** `Africa/Cairo` appears in seed data only. The slot engine takes timezone as a parameter.
 

@@ -100,11 +100,9 @@ describe("receipt numbering", () => {
   test("a failed transaction never burns a number", async () => {
     // **The gapless half.** A `SEQUENCE` passes every test above and fails this one: `nextval` is
     // not rolled back, so the number the failed receipt took is gone for good.
+    // The counter lives on the branch since docs/BRANCHES-DESIGN.md §2; this clinic has only its default.
     const before = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
-      tx.tenant.findUniqueOrThrow({
-        where: { id: clinic.tenantId },
-        select: { nextReceiptNumber: true },
-      }),
+      tx.branch.findFirstOrThrow({ where: { isDefault: true }, select: { nextReceiptNumber: true } }),
     );
 
     await expect(
@@ -116,10 +114,7 @@ describe("receipt numbering", () => {
     ).rejects.toThrow("abandoned");
 
     const after = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
-      tx.tenant.findUniqueOrThrow({
-        where: { id: clinic.tenantId },
-        select: { nextReceiptNumber: true },
-      }),
+      tx.branch.findFirstOrThrow({ where: { isDefault: true }, select: { nextReceiptNumber: true } }),
     );
     expect(after.nextReceiptNumber).toBe(before.nextReceiptNumber);
 

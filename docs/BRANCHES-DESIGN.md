@@ -1,0 +1,248 @@
+# Clinic branches — design
+
+A clinic becomes a container of one or more branches, and every operational record is stamped with
+the branch it happened in. A single-branch clinic sees no change. Sections 1 and 2 are the schema and
+the backfill as migrated by `20261027100000_branches`; sections 3–8 are the design the later steps
+build. Status is read from `gh pr list` and `git log`, not from here.
+
+## 0. What the code said before anything was designed
+
+| # | Assumed | The code had | Consequence |
+|---|---|---|---|
+| F1 | Invoice numbering exists and needs splitting | `Invoice` is the vendor's subscription invoice. The patient-facing invoice is `VisitCharge`, and `InvoiceSheet.tsx` printed its UUID as "Invoice No." | Per-branch invoice numbers are new, not a split (ruling 4) |
+| F2 | Receipts have a sequence | `tenants.next_receipt_number`, allocated by `allocate_receipt_number()` | The one real sequence to split |
+| F3 | Shifts and stock get stamped | Neither table exists | §1.5 gives the rule future tables follow |
+| F4 | Audit rows get stamped | `audit_logs` is append-only, as are `appointment_events`, `payment_adjustments`, `patient_credits`, `visit_revisions` | Old rows cannot be updated without disabling a guard (ruling 6) |
+| F5 | Every exported financial report | No export exists; reports render on screen | The rule applies to the report header, and to any export when built |
+| F6 | Branch picker only when multi-branch | The clinic switcher in `AppShell.tsx` renders only when there is another clinic | The pattern to copy |
+| F7 | A doctor's schedule per branch | `PUT /doctors/:id/schedule/templates` replaces the doctor's whole set | Must become replace-within-one-branch (§4.4) |
+| F8 | Branch scope enforced in the API | 25 service files use `$queryRaw`, which the tenant extension never sees | Every raw query needs an explicit filter; §4.3 adds a registry guard |
+| F9 | One WhatsApp channel per clinic | `whatsapp_phone_number_id` is unique per tenant | Fine: the bot derives the branch from the slot (§4.2) |
+| F10 | The letterhead shows the clinic | `print-blocks.tsx` prints `tenants.address` and phones | A second branch prints its own address (Q3) |
+
+## Rulings (2026-10-27)
+
+1. **One migration, one transaction.** The pilot has little data and deploys out of hours.
+2. **Composite foreign keys** `(tenant_id, branch_id) → branches(tenant_id, id)` on every branch
+   reference, so the database refuses a row pointing at another clinic's branch.
+3. **Patients are not branch-stamped.** A patient belongs to the clinic and keeps one file everywhere.
+4. **Invoice numbers:** charges are numbered per branch, replacing the printed UUID (Q1 option a).
+5. **Receipts:** a per-branch sequence; the default branch keeps a null prefix and continues the
+   clinic's counter, so printed numbers stay valid and the next one is the one that would have come next.
+6. **Audit rows:** old rows stay null and read as the default branch; the append-only guard is never disabled (Q2).
+7. **Membership scope** defaults: admin ALL, doctor SCHEDULED, reception SELECTED.
+8. **Every ledger row stores its currency code**, with no screen and no setting.
+9. **The down migration refuses** once a clinic has a second branch, or once any invoice number has
+   been issued after the migration: a printed invoice number is a financial record handed to a
+   patient, and dropping it is data loss, not a rollback.
+10. **Interim branch fill** (§2.2) is marked interim, removed in step 4, and a test fails while it remains once write paths set the branch.
+
+## 1. Schema
+
+### 1.1 `branches`
+
+Name and English name; address and English address; phone and secondary phone (E.164); paired
+latitude/longitude; free-text printed working hours; `receipt_prefix` and `invoice_prefix`;
+`next_receipt_number` and `next_invoice_number`; `is_default`; `status` ACTIVE or SUSPENDED with a
+required reason and date. A branch is never deleted, because financial records reference it.
+
+Constraints: `UNIQUE (tenant_id, id)` (the composite-key target); one default per clinic; at most one
+unprefixed branch per clinic for each sequence; prefixes unique within a clinic and never blank;
+counters positive; suspension explained; coordinates paired.
+
+RLS enabled and forced with a `tenant_isolation` policy on reads and writes, `SELECT, INSERT, UPDATE`
+to `clinic_os_app`, and the `audit_row_change()` trigger — the `complaints` pattern, as on the other two
+new tables. `tenant-rls-coverage.integration.spec.ts` asserts the RLS half for every scoped model.
+
+### 1.2 Columns gaining `branch_id`
+
+| Table | Column | Value | Integrity |
+|---|---|---|---|
+| `schedule_templates` | `branch_id NOT NULL` | Interim fill (§2.2); step 4: chosen by the scheduler | tenant-composite FK |
+| `schedule_exceptions` | `branch_id NULL` | Null means every branch | tenant-composite FK |
+| `appointments` | `branch_id NOT NULL` | Interim fill; step 4: the template covering the slot | tenant-composite FK |
+| `visits` | `branch_id NOT NULL` | Copied from the appointment by trigger | `(appointment_id, branch_id) → appointments(id, branch_id)` |
+| `visit_charges` | `branch_id NOT NULL`, `invoice_number NOT NULL` | Copied from the visit; number allocated per branch | `(visit_id, branch_id) → visits`; `UNIQUE (branch_id, invoice_number)` |
+| `payments` | `branch_id NOT NULL` | From the charge, else the visit, else the appointment; a top-up takes the interim fill | composite FKs through `charge_id`, `visit_id`, `appointment_id`; `UNIQUE (branch_id, receipt_number)` replaces `(tenant_id, receipt_number)` |
+| `audit_logs` | `branch_id NULL`, no FK | The audited row's own branch, else `app.current_branch_id` | Audit rows outlive what they describe |
+
+`tenants.branches_enabled_at` records when the migration ran: an audit row with no branch older than
+that belongs to the default branch, read at query time. `tenants.next_receipt_number` is kept, unused,
+for the down migration.
+
+Not stamped, deliberately: the patient and their clinical file (patients, allergies, clinical profile,
+relations, insurance, attachments, prescriptions, credits); the children that derive through a parent
+(`appointment_events`, `visit_revisions`, `visit_procedures`, `visit_investigations`,
+`visit_charge_lines`, `payment_adjustments`, `schedule_breaks`); catalogues (services, materials,
+insurers, doctors).
+
+### 1.3 Membership scope
+
+`memberships.branch_scope` is ALL, SELECTED or SCHEDULED, and `membership_branches` lists the branches
+of a SELECTED membership. A trigger sets the scope from the role when it is not given, and again when
+the role changes: OWNER, ADMIN and AI_AGENT get ALL, DOCTOR gets SCHEDULED (the branches holding one of
+the doctor's current templates, computed per request in step 3), RECEPTIONIST gets SELECTED. A
+SELECTED membership with no branch starts in the default branch. Scope never governs the clinical file.
+Rejected: scope in the JWT — scope edits are routine, and a per-request lookup cannot go stale.
+
+### 1.4 `branch_requests`
+
+A clinic asking the vendor for a branch: kind CREATE, a jsonb proposal, status PENDING, APPROVED,
+REJECTED or WITHDRAWN, who asked and who decided. CHECKs: decided exactly when not pending, a decision
+date with a decider, a reason for a rejection, an approval naming the branch it created. The operator's
+cross-clinic read function `platform_branch_requests()` comes with the routes that call it (step 6).
+
+### 1.5 The rule for tables not yet built
+
+`src/prisma/branch-stamped-models.ts` classifies every model as stamped, derived from a stamped parent,
+clinic-level, or not a clinic's at all, with `satisfies Record<Prisma.ModelName, …>`: a new model does
+not compile until classified. Its spec checks the classification against the schema's fields, and
+`branches.integration.spec.ts` checks every stamped table carries the tenant-composite FK.
+
+## 2. Backfill migration
+
+### 2.1 Order (`20261027100000_branches`, one file, one transaction)
+
+1. Refuse to run as a role that cannot bypass RLS while clinics exist: the backfill and every assertion
+   would otherwise pass on zero visible rows.
+2. Bind the system actor. Create the enums and the three tables with RLS, grants and audit triggers;
+   add `audit_logs.branch_id` and `tenants.branches_enabled_at`.
+3. Insert one default branch per clinic, copied from the tenant, prefixes null, receipt counter equal to the tenant's.
+4. Add the stamped columns nullable; backfill parents first (templates and appointments to the default
+   branch, visits from appointments, charges from visits, payments from charge, visit or appointment);
+   exceptions stay null. Assert no row is left without a branch.
+5. Number existing charges per branch, oldest first, and set each branch's invoice counter above them.
+6. Currency on the five ledger tables: updated from the clinic on the three ordinary ones; on the two
+   append-only ones a constant column default that writes no row, allowed only after asserting the
+   clinics owning rows there share one currency, then dropped.
+7. `NOT NULL`, the composite FKs, the per-branch unique indexes (the replacement exists before the
+   per-clinic receipt index goes), currency CHECKs.
+8. Triggers: the interim fill, visit and charge stamping, invoice allocation, receipt allocation from
+   the branch row, currency stamping, a default branch for every new clinic, membership scope.
+9. `audit_row_change()` records the branch.
+10. Assert: every clinic has exactly one branch, its default; each branch's receipt counter equals the
+    clinic's old one and is above its highest receipt; each invoice counter is above its highest
+    invoice; every SELECTED membership has a branch; every money row carries its clinic's currency.
+
+Each backfill `UPDATE` writes an ordinary audit row attributed to the system actor. Rejected:
+disabling the audit triggers for the backfill — D16 says it never happens.
+
+### 2.2 The interim branch fill
+
+Until write paths choose a branch (step 4), a new appointment, schedule template, or payment with no
+charge, visit or appointment takes the clinic's only active branch. It refuses when the clinic has more
+than one, and refuses any insert that names its own branch — so the first write path that sets the
+branch fails until the interim code is removed. Both refusals are asserted in `branches.integration.spec.ts`.
+
+### 2.3 The single-branch invariant
+
+After the backfill every clinic has one branch with null prefixes and a continued counter, so the
+receipt numbers already in patients' hands are unchanged and the next one is the one that would have
+come next. New clinics get their default branch from a trigger on `tenants`, whichever path creates them.
+
+### 2.4 Reversal
+
+`down.sql` beside the migration, run with `npm run migrate:down -- 20261027100000_branches` in one
+transaction. It refuses first, before changing anything, when a clinic has more than one branch or when
+any charge was created after the migration was applied. Otherwise it copies each default branch's
+receipt counter back to the clinic, restores `allocate_receipt_number()` and `audit_row_change()`
+byte for byte (asserted by `branches-down-migration.spec.ts`), drops what the migration added except
+`audit_logs.branch_id`, and deletes its own `_prisma_migrations` row so deploy re-applies it.
+`branches-migration.integration.spec.ts` runs up, down and up again in a throwaway database.
+
+## 3. Invoice and receipt sequences
+
+- Two counters per branch, each bumped in a `BEFORE INSERT` trigger under the branch row's lock inside
+  the writing transaction: a rollback takes the increment with it, so both stay gapless.
+- Printed form `{prefix}-{number}` when a prefix is set, `{number}` when not, formatted in one function
+  per side. The default branch's prefixes stay null, so a single-branch clinic prints as before.
+- Creating a second branch requires prefixes for it; a prefix is immutable once used.
+- Egyptian e-invoicing may need an issuer branch code: a nullable `eta_branch_code` when known.
+
+## 4. Branch scope in the API
+
+### 4.1 Request flow
+
+Tenant isolation is untouched and remains the hard boundary. A `BranchScopeInterceptor` after the
+membership freshness check resolves the allowed branches into a `branchContext`. The selected branch
+arrives as `X-Branch-Id` (a uuid or `all`): outside the allowed set → 404; absent with one branch or a
+one-branch scope → that branch; absent otherwise → all for reads, a named refusal for writes.
+`withTenant` binds `app.current_branch_id` for the audit trigger; RLS does not read it. (Q7)
+
+### 4.2 Writes take their branch from the data
+
+Booking: the template covering the slot, signed into the slot token. A visit: its appointment. A charge:
+its visit. A payment against a charge: the charge. A top-up: the selected branch, which must be single.
+A template or exception: the body's `branchId`, within scope. The slot engine stays pure; the doctor-day
+lock stays per doctor, which is what keeps one doctor out of two branches at once.
+
+### 4.3 Reads, and the guard
+
+Operational reads filter by branch explicitly, raw SQL included. A `BRANCH_ENFORCEMENT` registry keyed
+by route marks each one scoped or clinic-level, and a test fails when a route is missing. Rejected:
+filtering in the tenant extension — it cannot see raw SQL, and would filter the clinical file.
+
+### 4.4 Schedules
+
+A template belongs to one branch; a doctor may hold templates in several, never overlapping.
+`PUT …/schedule/templates?branchId=` replaces only that branch's set. Exceptions: doctor and branch both
+null closes the clinic; branch alone closes that branch; doctor alone means away everywhere; both means
+away in that branch.
+
+### 4.5 What scope never touches
+
+Patient search, the record, the clinical file, visit history, prescriptions, allergies and attachments
+stay clinic-wide for whoever holds the capability today, listed as clinic-level in the registry.
+
+## 5. Screens
+
+One hook, `useBranches()`, returns `{ branches, selected, setSelected, isMultiBranch }`; every branch
+element renders only when multi-branch. The picker copies the clinic switcher. Day view, booking, queue,
+desk and payments are scoped to the selected branch; sheets and the letterhead print the branch's
+address, phones and prefixed number; reports gain a branch filter and «كل الفروع»; a comparison report
+per branch; settings list branches and «طلب فرع جديد»; staff forms gain scope; schedules a branch select;
+the operator console creates, edits, suspends and approves. Operator reads of clinic data are audited
+`READ_SENSITIVE` on the vendor trail.
+
+## 6. The single-branch no-change rule
+
+Four layers, each able to fail a build: data (one default branch, null prefixes, continued counter);
+API (no new required parameter, `X-Branch-Id` absent means the only branch); UI (a single-branch DOM
+spec finds no branch string or picker); print (the receipt and invoice compared before and after).
+Multi-branch means more than one ACTIVE branch. (Q9)
+
+## 7. Risks
+
+1. Raw SQL: branch scope is manual in 25 files; the registry guard, not review, stops a missed one.
+2. Schedule replace-all: without the per-branch replace, a scoped receptionist deletes another branch's templates.
+3. Address in two places (Q3): the tenant keeps legal identity; address, phones and hours move to branches.
+4. The WhatsApp flow books through the slot token, whose format changes in step 4.
+5. Lock order: invoice and receipt now lock the same branch row, inside one transaction.
+6. Composite FKs need `UNIQUE (id, branch_id)` on appointments, visits and charges: index space on busy tables.
+
+## 8. Build order
+
+Each step is one pull request, merged before the next starts. Steps 1–6 are backend, proven by tests;
+screens wait for the founder's eyes.
+
+| # | Step | Proof |
+|---|---|---|
+| 1 | Split the four oversized screens, no behaviour change | Web suite unchanged, line counts |
+| 2 | Schema and backfill (§1–2) | Up → down → up; in-migration assertions broken; cross-tenant FK refused; receipt sequence continues; RLS and audit on new tables; gapless per branch under concurrency |
+| 3 | `BranchScopeInterceptor`, `branchContext`, `/auth/me`, `app.current_branch_id` | Unit tests; a guard failing on a removed entry |
+| 4 | Write paths: slot token, booking, visit, charge, payment, per-branch schedule replace; the interim fill removed | Two branches: a scoped receptionist cannot book, pay or edit schedules in the other (404) |
+| 5 | Read paths: every route in the registry, reports, `GET /reports/branches` | Integration per route; the registry complete |
+| 6 | Operator side: branch CRUD, suspension, requests, read auditing | Spec fails when one GET's audit call is removed |
+| 7 | Screens: picker, day view, booking, queue, desk, sheets, letterhead | Single-branch DOM spec, print e2e, then review |
+| 8 | Screens: settings, requests, staff scope, schedules, reports, comparison | Same, then review |
+| 9 | Console screens | Review |
+
+## Open questions
+
+- **Q3** Address and phone live on the branch; does the tenant keep its own for the legal letterhead?
+- **Q4** Branch working hours stay free text, as on the tenant?
+- **Q5** A patient's credit is clinic-wide, spent in any branch?
+- **Q6** May the clinic admin edit an existing branch's address, phone and hours directly, with only create and suspend going through the vendor?
+- **Q7** Selected branch in a header validated per request, or a `switch-branch` token reissue?
+- **Q8** Should the clinic's own trail also show that the vendor read its file?
+- **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?
