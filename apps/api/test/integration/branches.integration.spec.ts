@@ -31,6 +31,7 @@ async function appointment(tx: Tx, clinic: ClinicFixture, extra: Record<string, 
   await tx.appointment.create({
     data: injected({
       id,
+      branchId: clinic.branchId,
       patientId: clinic.patientId,
       doctorId: clinic.doctorId,
       serviceId: clinic.serviceId,
@@ -169,7 +170,7 @@ describe("branches", () => {
         select: { currency: true },
       });
       const payment = await tx.payment.create({
-        data: injected({ id: randomUUID(), patientId: other.patientId, amountMinor: 100, method: "CASH", status: "PAID" }),
+        data: injected({ id: randomUUID(), branchId: other.branchId, patientId: other.patientId, amountMinor: 100, method: "CASH", status: "PAID" }),
         select: { id: true, currency: true },
       });
       const adjustment = await tx.paymentAdjustment.create({
@@ -285,7 +286,8 @@ describe("branches", () => {
     });
 
     test("the interim fill refuses to guess once there are two active branches", async () => {
-      const message = await failure(as(clinic, (tx) => appointment(tx, clinic)));
+      // Names no branch on purpose: this is the fill's own refusal, retired with it in stage 5.
+      const message = await failure(as(clinic, (tx) => appointment(tx, clinic, { branchId: undefined })));
       expect(message).toContain("has 2 active branches");
     });
 

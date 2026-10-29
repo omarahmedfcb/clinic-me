@@ -3,9 +3,9 @@ import path from "node:path";
 import { sourceFiles } from "../../scripts/route-capabilities.ts";
 
 // A carriage return not ending a line makes git store a source file as non-text, so every later
-// change to it diffs as the whole file. Known exception, fixed when step 4b edits the seed.
+// change to it diffs as the whole file. KNOWN lists any exception still owed a fix; none remain.
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..", "..");
-const KNOWN = ["apps/api/prisma/seed/index.ts"];
+const KNOWN: string[] = [];
 const ROOTS = ["apps/api/src", "apps/api/test", "apps/api/prisma", "apps/api/scripts", "apps/web/src"];
 
 function strayCarriageReturns(): string[] {

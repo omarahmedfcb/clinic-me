@@ -71,6 +71,7 @@ describe("finishing a visit", () => {
       await tx.appointment.create({
         data: injected({
           id,
+          branchId: clinic.branchId,
           patientId: clinic.patientId,
           doctorId: clinic.doctorId,
           serviceId: clinic.serviceId,
@@ -105,6 +106,7 @@ describe("finishing a visit", () => {
       for (let weekday = 0; weekday < 7; weekday += 1) {
         await tx.scheduleTemplate.create({
           data: injected({
+            branchId: clinic.branchId,
             doctorId: clinic.doctorId,
             weekday,
             startTime: new Date(Date.UTC(1970, 0, 1, 0, 0, 0)),
@@ -283,6 +285,7 @@ describe("what was done at the visit", () => {
       await tx.appointment.create({
         data: injected({
           id,
+          branchId: clinic.branchId,
           patientId: clinic.patientId,
           doctorId: clinic.doctorId,
           serviceId: clinic.serviceId,
@@ -458,6 +461,7 @@ describe("what was done at the visit", () => {
       const start = nextFixtureSlot();
       await tx.appointment.create({
         data: injected({
+          branchId: clinic.branchId,
           patientId: clinic.patientId,
           doctorId: clinic.doctorId,
           serviceId: clinic.serviceId,
@@ -503,6 +507,7 @@ describe("correcting a finished visit", () => {
       await tx.appointment.create({
         data: injected({
           id: appointmentId,
+          branchId: clinic.branchId,
           patientId: clinic.patientId,
           doctorId: clinic.doctorId,
           serviceId: clinic.serviceId,
@@ -677,6 +682,7 @@ describe("correcting a finished visit", () => {
       await tx.appointment.create({
         data: injected({
           id: appointmentId,
+          branchId: clinic.branchId,
           patientId: clinic.patientId,
           doctorId: clinic.doctorId,
           serviceId: clinic.serviceId,

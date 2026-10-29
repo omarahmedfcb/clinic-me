@@ -63,11 +63,12 @@ describe("branch scope on the write paths (step 4a)", () => {
     clinic = await seedClinic();
     branchA = clinic.branchId;
 
-    // Written while the clinic has one branch, because the interim fill refuses to guess with two.
+    // Written in the default branch; both rows move to branch B below.
     const made = await as(async (tx) => {
       await tx.scheduleTemplate.create({
         data: injected({
           id: randomUUID(),
+          branchId: clinic.branchId,
           doctorId: clinic.doctorId,
           weekday: 3,
           startTime: new Date("1970-01-01T07:00:00Z"),
@@ -80,6 +81,7 @@ describe("branch scope on the write paths (step 4a)", () => {
       await tx.appointment.create({
         data: injected({
           id,
+          branchId: clinic.branchId,
           patientId: clinic.patientId,
           doctorId: clinic.doctorId,
           serviceId: clinic.serviceId,

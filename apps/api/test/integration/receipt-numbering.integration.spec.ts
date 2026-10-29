@@ -19,6 +19,7 @@ import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixt
 
 const receipt = (clinic: ClinicFixture, n: number) => ({
   id: randomUUID(),
+  branchId: clinic.branchId,
   patientId: clinic.patientId,
   amountMinor: 1_000 + n,
   method: "CASH" as const,

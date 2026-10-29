@@ -6,7 +6,8 @@ import {
   CLINICS,
   PLATFORM_ADMIN,
   resolveReferenceDate,
-  SEED_PASSWORD,  SHARED_STAFF_PHONE,
+  SEED_PASSWORD,
+  SHARED_STAFF_PHONE,
 } from "./blueprint.ts";
 import { ensurePlatformAdmin } from "./platform-admin.ts";
 

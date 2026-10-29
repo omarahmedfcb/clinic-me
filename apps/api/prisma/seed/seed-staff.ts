@@ -31,6 +31,8 @@ export interface SeededStaff {
   serviceDurations: number[];
   servicePrices: number[];
   receptionUserId: string;
+  /** The clinic's default branch, created with it by trigger. Every seeded row is written into it. */
+  branchId: string;
 }
 
 /**
@@ -100,8 +102,10 @@ export async function seedStaff(
   const serviceIds: string[] = [];
   const serviceDurations: number[] = [];
   const servicePrices: number[] = [];
+  let branchId = "";
 
   await withTenant(tenantId, actor, async (tx) => {
+    branchId = (await tx.branch.findFirstOrThrow({ where: { isDefault: true }, select: { id: true } })).id;
     for (const member of clinic.staff) {
       const userId = userIdByKey.get(member.key);
       if (userId === undefined) throw new Error(`seedStaff: no user seeded for "${member.key}".`);
@@ -135,6 +139,7 @@ export async function seedStaff(
         await tx.scheduleTemplate.create({
           data: injected({
             id: templateId,
+            branchId,
             doctorId,
             weekday,
             startTime: timeOnly(member.doctor.shift.startHour, member.doctor.shift.startMinute),
@@ -227,5 +232,6 @@ export async function seedStaff(
     serviceDurations,
     servicePrices,
     receptionUserId,
+    branchId,
   };
 }

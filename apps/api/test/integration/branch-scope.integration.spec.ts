@@ -23,6 +23,7 @@ async function appointment(tx: TransactionClient, clinic: ClinicFixture, hour: n
   await tx.appointment.create({
     data: injected({
       id,
+      branchId: clinic.branchId,
       patientId: clinic.patientId,
       doctorId: clinic.doctorId,
       serviceId: clinic.serviceId,
@@ -99,13 +100,14 @@ describe("branch scope is enforced by the API", () => {
       role: "DOCTOR",
     });
 
-    // Written while the clinic has one branch, because the interim fill refuses to guess with two.
+    // Written in the default branch; the second appointment and the template move to branch B below.
     const made = await as(clinic, async (tx) => {
       const a = await appointment(tx, clinic, 6);
       const b = await appointment(tx, clinic, 7);
       await tx.scheduleTemplate.create({
         data: injected({
           id: randomUUID(),
+          branchId: clinic.branchId,
           doctorId: clinic.doctorId,
           weekday: 3,
           startTime: new Date("1970-01-01T09:00:00Z"),

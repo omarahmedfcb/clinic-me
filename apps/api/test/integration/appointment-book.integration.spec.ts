@@ -30,6 +30,7 @@ async function bookAt(
     await tx.appointment.create({
       data: injected({
         id,
+        branchId: clinic.branchId,
         patientId: clinic.patientId,
         doctorId: doctorId ?? clinic.doctorId,
         serviceId: clinic.serviceId,
