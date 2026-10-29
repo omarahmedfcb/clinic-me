@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import {
   SLOT_TOKEN_TTL_MS,
   mintSlotToken,
@@ -28,6 +29,7 @@ const claims = {
   tenantId: TENANT,
   doctorId: "00000000-0000-7000-8000-0000000000d1",
   serviceId: "00000000-0000-7000-8000-0000000000s1",
+  branchId: "00000000-0000-7000-8000-0000000000b1",
   startMs: Date.parse("2026-09-02T07:00:00Z"),
   endMs: Date.parse("2026-09-02T07:30:00Z"),
 };
@@ -53,6 +55,24 @@ describe("slot token", () => {
     expect(result.claims.serviceId).toBe(claims.serviceId);
     expect(result.claims.startMs).toBe(claims.startMs);
     expect(result.claims.endMs).toBe(claims.endMs);
+    expect(result.claims.branchId).toBe(claims.branchId);
+  });
+
+  describe("the seven-field shape minted before branches", () => {
+    const legacy = (expiresAtMs: number): string => {
+      const body = [TENANT, claims.doctorId, claims.serviceId, claims.startMs, claims.endMs, expiresAtMs, "ab12"].join(".");
+      const signature = createHmac("sha256", SECRET).update(body).digest("base64url");
+      return `${Buffer.from(body).toString("base64url")}.${signature}`;
+    };
+
+    it("is still accepted, naming no branch, so a conversation in flight at deploy is not failed", () => {
+      const result = verifySlotToken(legacy(NOW.getTime() + 60_000), TENANT, NOW);
+      expect(result).toMatchObject({ ok: true, claims: { branchId: null, doctorId: claims.doctorId } });
+    });
+
+    it("expires as any token does, rather than reading as malformed", () => {
+      expect(verifySlotToken(legacy(NOW.getTime() - 1), TENANT, NOW)).toMatchObject({ ok: false, failure: "EXPIRED" });
+    });
   });
 
   /**

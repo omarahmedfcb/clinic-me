@@ -38,6 +38,7 @@ const NIGHT_CLINIC: ScheduleTemplateRow = {
   endTime: "02:00", // < startTime: crosses midnight, and is valid (PHASE-2.md Q8)
   validFrom: "2025-01-01",
   validTo: null,
+  branchId: "branch-1",
 };
 
 function input(date: string): GenerateSlotsInput {
@@ -53,6 +54,7 @@ function input(date: string): GenerateSlotsInput {
     granularityMinutes: 30,
     leadMinutes: 0,
     now: new Date("2026-01-01T00:00:00Z"),
+    defaultBranchId: "branch-1",
   };
 }
 

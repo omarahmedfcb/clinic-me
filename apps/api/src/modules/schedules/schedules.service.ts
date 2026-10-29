@@ -4,6 +4,7 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { findEmptyWindow, findOverlap } from "./template-rules.ts";
+import { refuseExceptionBranch } from "./exception-branch.ts";
 
 /**
  * Doctor schedules: recurring templates, breaks inside them, and one-off exceptions.
@@ -52,6 +53,8 @@ export interface ExceptionInput {
   startTime: string | null;
   endTime: string | null;
   reason: string | null;
+  /** `null` means every branch (BRANCHES-DESIGN §4.4). */
+  branchId: string | null;
 }
 
 export interface DoctorSchedule {
@@ -80,7 +83,7 @@ export type ScheduleWriteResult =
   | { ok: true }
   | {
       ok: false;
-      code: "NOT_FOUND" | "SCOPE_TOO_NARROW" | "OVERLAPPING_TEMPLATE" | "INVALID_WINDOW";
+      code: "NOT_FOUND" | "SCOPE_TOO_NARROW" | "OVERLAPPING_TEMPLATE" | "INVALID_WINDOW" | "BRANCH_REQUIRED";
       params: RefusalParams;
     };
 
@@ -259,8 +262,12 @@ export async function addException(
       };
     }
 
+    const outOfScope = await refuseExceptionBranch(tx, input.type, input.branchId);
+    if (outOfScope !== null) return outOfScope;
+
     await tx.scheduleException.create({
       data: injected({
+        branchId: input.branchId,
         doctorId: input.doctorId,
         date: dateOnly(input.date),
         type: input.type,
@@ -303,6 +310,13 @@ export async function removeException(
         code: "NOT_FOUND" as const,
         params: { resource: "exception" } as const,
       };
+    }
+
+    const outOfScope = await refuseExceptionBranch(tx, existing.type, existing.branchId);
+    if (outOfScope !== null) {
+      return outOfScope.code === "NOT_FOUND"
+        ? { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "exception" } as const }
+        : outOfScope;
     }
 
     await tx.scheduleException.delete({ where: { id: exceptionId } });

@@ -21,6 +21,8 @@ import { lapseOpenRequests } from "../transfers/transfers.service.ts";
 import { creditAbandonedPrePayments } from "../billing/patient-credit.ts";
 import { mintSlotToken, verifySlotToken, type SlotTokenResult } from "./slot-token.ts";
 import { lockDoctorDay } from "./slot-day-lock.ts";
+import { resolveSlotBranch } from "./slot-branch.ts";
+import { branchContext } from "../../common/branch-context.ts";
 
 /**
  * Appointments: availability, booking, rescheduling, cancellation.
@@ -210,11 +212,13 @@ export async function findAvailableSlots(
         start: slot.start,
         end: slot.end,
         utcOffsetMinutes: slot.utcOffsetMinutes,
+        branchId: slot.branchId,
         token: mintSlotToken(
           {
             tenantId: caller.tenantId,
             doctorId: slot.doctorId,
             serviceId: query.serviceId,
+            branchId: slot.branchId,
             startMs: slot.start.getTime(),
             endMs: slot.end.getTime(),
           },
@@ -395,6 +399,8 @@ export async function bookAppointment(
       withTenant(caller.tenantId, caller.actor, async (tx) => {
         const t0 = Date.now();
         const lap = (step: string) => console.log(`[book-timing] +${Date.now() - t0}ms ${step}`);
+        const branch = await resolveSlotBranch(tx, claims.branchId);
+        if (!branch.ok) return branch;
         const patient = await tx.patient.findFirst({ where: { id: input.patientId } });
         lap("patient read");
         if (patient === null) {
@@ -560,13 +566,15 @@ export async function rescheduleAppointment(
     return await retryOnDeadlock(() =>
       withTenant(caller.tenantId, caller.actor, async (tx) => {
         const existing = await tx.appointment.findFirst({ where: { id: appointmentId } });
-        if (existing === null) {
+        if (existing === null || !branchContext.allows(existing.branchId)) {
           return {
             ok: false as const,
             code: "NOT_FOUND" as const,
             params: { resource: "appointment" } as const,
           };
         }
+        const branch = await resolveSlotBranch(tx, claims.branchId);
+        if (!branch.ok) return branch;
 
         // Reschedule is not an event, so `transition()` never saw it and this check did not exist:
         // a COMPLETED appointment could be moved to a future slot, and COMPLETED still occupies
@@ -623,6 +631,7 @@ export async function rescheduleAppointment(
             scheduledEnd: new Date(claims.endMs),
             doctorId: claims.doctorId,
             serviceId: claims.serviceId,
+            branchId: branch.branchId,
             quotedPriceMinor: quotedService.priceMinor,
             rescheduleCount: { increment: 1 },
             updatedBy: caller.actor.userId,

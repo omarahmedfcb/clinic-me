@@ -70,4 +70,8 @@ export class CreateExceptionDto {
 
   @IsOptional() @IsString() @MaxLength(200)
   reason?: string | null;
+
+  /** Omit for every branch. Required for EXTRA_AVAILABILITY once the clinic has a second branch. */
+  @IsOptional() @IsUUID()
+  branchId?: string | null;
 }

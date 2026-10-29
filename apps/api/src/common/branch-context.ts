@@ -25,6 +25,12 @@ export const branchContext = {
     return storage.getStore();
   },
 
+  /** True outside a request: an unattended process (a job, a seed) acts for the whole clinic. */
+  allows(branchId: string): boolean {
+    const context = storage.getStore();
+    return context === undefined || context.allowed.includes(branchId);
+  },
+
   selectedSingle(): string | undefined {
     const context = storage.getStore();
     return context === undefined || context.selected === ALL_BRANCHES ? undefined : context.selected;

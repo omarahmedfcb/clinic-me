@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -8,6 +8,7 @@ import { awaitingWritePath, BRANCH_ENFORCEMENT } from "../../src/common/branch-e
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import type { MembershipRole } from "../../src/generated/prisma/enums.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
+import { verifySlotToken } from "../../src/modules/appointments/slot-token.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { type TransactionClient, withTenant } from "../../src/prisma/with-tenant.ts";
@@ -36,13 +37,25 @@ async function appointment(tx: TransactionClient, clinic: ClinicFixture, hour: n
   return id;
 }
 
-describe("awaiting-write-path entries live only as long as the interim fill", () => {
-  test("once the interim fill is dropped, no route may still be awaiting its write path", async () => {
+describe("what the interim fill excuses lives only as long as it does", () => {
+  const interimInstalled = async (): Promise<boolean> => {
     const [row] = await prisma.$queryRaw<{ installed: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'interim_sole_branch') AS installed
     `;
-    const survivors = row!.installed ? [] : awaitingWritePath(BRANCH_ENFORCEMENT);
+    return row!.installed;
+  };
+
+  test("once the interim fill is dropped, no route may still be awaiting its write path", async () => {
+    const survivors = (await interimInstalled()) ? [] : awaitingWritePath(BRANCH_ENFORCEMENT);
     expect(survivors).toEqual([]);
+  });
+
+  test("the seven-field slot token shape is accepted while the interim fill remains, and not after", async () => {
+    const tenantId = randomUUID();
+    const body = [tenantId, randomUUID(), randomUUID(), 1, 2, Date.now() + 60_000, "ab12"].join(".");
+    const signature = createHmac("sha256", process.env["SLOT_TOKEN_SECRET"]!).update(body).digest("base64url");
+    const legacy = verifySlotToken(`${Buffer.from(body).toString("base64url")}.${signature}`, tenantId, new Date());
+    expect(legacy.ok).toBe(await interimInstalled());
   });
 });
 

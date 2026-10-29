@@ -139,6 +139,7 @@ export async function loadDayInput(
       endTime: wall(t.endTime),
       validFrom: day(t.validFrom),
       validTo: t.validTo === null ? null : day(t.validTo),
+      branchId: t.branchId,
     })),
     breaks: breaks.map((b) => ({
       id: b.id,
@@ -153,7 +154,9 @@ export async function loadDayInput(
       type: e.type,
       startTime: e.startTime === null ? null : wall(e.startTime),
       endTime: e.endTime === null ? null : wall(e.endTime),
+      branchId: e.branchId,
     })),
+    defaultBranchId: await defaultBranchId(tx),
     existingAppointments: appointments.map((a) => ({
       id: a.id,
       doctorId: a.doctorId,
@@ -229,6 +232,7 @@ export async function loadWeekInput(
     endTime: wall(t.endTime),
     validFrom: day(t.validFrom),
     validTo: t.validTo === null ? null : day(t.validTo),
+    branchId: t.branchId,
   }));
   const mappedBreaks = breaks.map((b) => ({
     id: b.id,
@@ -243,7 +247,9 @@ export async function loadWeekInput(
     type: e.type,
     startTime: e.startTime === null ? null : wall(e.startTime),
     endTime: e.endTime === null ? null : wall(e.endTime),
+    branchId: e.branchId,
   }));
+  const fallbackBranchId = await defaultBranchId(tx);
   const mappedAppointments = appointments.map((a) => ({
     id: a.id,
     doctorId: a.doctorId,
@@ -262,5 +268,10 @@ export async function loadWeekInput(
     breaks: mappedBreaks,
     exceptions: mappedExceptions,
     existingAppointments: mappedAppointments,
+    defaultBranchId: fallbackBranchId,
   });
+}
+
+async function defaultBranchId(tx: TransactionClient): Promise<string> {
+  return (await tx.branch.findFirstOrThrow({ where: { isDefault: true }, select: { id: true } })).id;
 }

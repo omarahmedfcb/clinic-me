@@ -96,7 +96,8 @@ noun rather than leaving a hole in the sentence.
 | `NOT_A_DOCTOR` | — | Clinical content and attachments are doctor-only (CLAUDE.md) | 403 |
 | `NOT_PERMITTED` | — | This patient is not in your care | 403 |
 | `NOT_PRESENT` | — | The full record opens while the patient is with you, or under an accepted transfer (D24) | 403 |
-| `SCOPE_TOO_NARROW` | — | A clinic-wide action attempted with doctor-scoped permission. Different action: ask an admin | 403 |
+| `SCOPE_TOO_NARROW` | — | A clinic-wide action attempted with doctor-scoped permission, or across branches the caller's scope does not cover. Different action: ask an admin | 403 |
+| `BRANCH_REQUIRED` | — | The write belongs to one branch and none was named, in a clinic with more than one. Different action: choose the branch | 400 |
 
 ### Attachments
 

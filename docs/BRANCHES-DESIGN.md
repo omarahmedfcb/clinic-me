@@ -193,6 +193,26 @@ its visit. A payment against a charge: the charge. A top-up: the selected branch
 A template or exception: the body's `branchId`, within scope. The slot engine stays pure; the doctor-day
 lock stays per doctor, which is what keeps one doctor out of two branches at once.
 
+Step 4 is split (ruled 2026-10-29). **4a**, as built:
+
+- The engine plans each branch separately. A slot carries its template's branch, and the doctor's
+  appointments occupy him in every branch.
+- The slot token signs the branch as an eighth field. Booking and rescheduling refuse a branch outside
+  the caller's scope with 404, and an existing appointment outside it reads as not found. 4a checks
+  the branch but does not yet write it on insert: the interim fill still does.
+- **Old-shape tokens get a grace period.** A seven-field token, minted before 4a, still verifies with
+  no branch. It resolves to the clinic's sole active branch, and in a multi-branch clinic it is
+  refused (`INVALID_TOKEN`). A patient mid-conversation on WhatsApp at deploy is not failed. The shape
+  is accepted only while the interim fill exists, and `branch-scope.integration.spec.ts` fails if it
+  survives the fill's removal. So **4a must reach production before the 4b stage that drops the
+  interim fill**: a token minted before 4a lives ten minutes.
+- `BRANCH_REQUIRED` is the named refusal for a write with no branch. Its first consumer is extra
+  availability with no branch in a multi-branch clinic; the top-up follows in 4b.
+
+**4b** carries the rest: write paths setting the branch, the per-branch template replace, the
+existing-row checks on scoped writes (ruled to belong to step 4, being writes), and the interim
+fill's removal, as a staged sequence with proofs between stages.
+
 ### 4.3 Reads, and the guard
 
 Operational reads filter by branch explicitly, raw SQL included. A `BRANCH_ENFORCEMENT` registry keyed
@@ -222,6 +242,13 @@ A template belongs to one branch; a doctor may hold templates in several, never 
 `PUT …/schedule/templates?branchId=` replaces only that branch's set. Exceptions: doctor and branch both
 null closes the clinic; branch alone closes that branch; doctor alone means away everywhere; both means
 away in that branch.
+
+Ruled 2026-10-29, built in 4a:
+- An exception with no branch reaches every branch. In a multi-branch clinic, only a caller whose
+  scope covers every active branch may write or delete one; anyone else gets `SCOPE_TOO_NARROW`.
+- An exception naming a branch outside scope is 404.
+- Extra availability must name its branch once the clinic has two (`BRANCH_REQUIRED`), because it
+  says where the doctor will be. Rows written before branches, with no branch, land in the default branch.
 
 ### 4.5 What scope never touches
 
