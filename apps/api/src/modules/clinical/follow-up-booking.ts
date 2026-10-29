@@ -7,6 +7,8 @@ import type { CallerContext } from "../appointments/appointments.service.ts";
 import { loadContext, loadWeekInput } from "../appointments/appointments.fetch.ts";
 import { generateSlots } from "../appointments/domain/generate-slots.ts";
 import { addDays } from "../appointments/domain/zoned-time.ts";
+import type { DayPlanInput } from "../appointments/domain/types.ts";
+import { lockDoctorDay } from "../appointments/slot-day-lock.ts";
 import { recordNotification } from "../notifications/notifications.service.ts";
 
 export type FollowUpBooking =
@@ -25,16 +27,25 @@ export async function bookFollowUp(
   const horizonEnd = addDays(input.now.toISOString().slice(0, 10), context.tenant.bookingHorizonDays);
   if (input.from > horizonEnd) return { booked: false, branchId: input.branchId, searchedUntil: horizonEnd };
 
-  const dayInput = await loadWeekInput(tx, input.doctorId, input.from, horizonEnd, context.timezone);
-  let slot: { start: Date; end: Date; date: string } | undefined;
-  for (let date = input.from; date <= horizonEnd && slot === undefined; date = addDays(date, 1)) {
-    const found = generateSlots({
-      ...dayInput(date),
+  const firstIn = (day: DayPlanInput, utcDay?: string) =>
+    generateSlots({
+      ...day,
       service: { durationMinutes: context.durationMinutes, bufferMinutes: context.bufferMinutes },
       granularityMinutes: context.tenant.slotGranularityMinutes,
       leadMinutes: context.tenant.bookingLeadMinutesStaff,
       now: input.now,
-    }).find((s) => s.branchId === input.branchId);
+    }).find((s) => s.branchId === input.branchId && (utcDay === undefined || s.start.toISOString().startsWith(utcDay)));
+
+  // D25: a doctor-day is written only under its lock, and read again once the lock is held; days
+  // are tried in ascending order, so a second lock in this transaction is always taken in key order.
+  const dayInput = await loadWeekInput(tx, input.doctorId, input.from, horizonEnd, context.timezone);
+  let slot: { start: Date; end: Date; date: string } | undefined;
+  for (let date = input.from; date <= horizonEnd && slot === undefined; date = addDays(date, 1)) {
+    const candidate = firstIn(dayInput(date));
+    if (candidate === undefined) continue;
+    await lockDoctorDay(tx, { tenantId: caller.tenantId, doctorId: input.doctorId, at: candidate.start });
+    const fresh = await loadWeekInput(tx, input.doctorId, date, date, context.timezone);
+    const found = firstIn(fresh(date), candidate.start.toISOString().slice(0, 10));
     if (found !== undefined) slot = { start: found.start, end: found.end, date };
   }
   if (slot === undefined) return { booked: false, branchId: input.branchId, searchedUntil: horizonEnd };
