@@ -1,4 +1,4 @@
-import { currentTemplateBranches, selectBranch, type BranchFacts } from "../../src/common/branch-scope.ts";
+import { scheduledTemplateBranches, selectBranch, type BranchFacts } from "../../src/common/branch-scope.ts";
 import { todayInClinic } from "../../src/common/clinic-time.ts";
 
 const A = "0193a000-0000-7000-8000-00000000000a";
@@ -69,21 +69,21 @@ describe("X-Branch-Id", () => {
   });
 });
 
-describe("a current template is judged in the clinic's own calendar", () => {
+describe("SCHEDULED counts every template not yet ended, judged in the clinic's own calendar", () => {
   // 21:00 UTC on the 28th is already the 29th at UTC+4, a zone with no daylight saving.
   const instant = new Date("2026-10-28T21:00:00Z");
   const templates = [{ branchId: B, validFrom: "2026-01-01", validTo: "2026-10-28" }];
 
-  test("the template that ended on the 28th is no longer current in the clinic", () => {
+  test("the template that ended on the 28th no longer counts in the clinic", () => {
     expect(todayInClinic("Asia/Dubai", instant)).toBe("2026-10-29");
-    expect(currentTemplateBranches(templates, todayInClinic("Asia/Dubai", instant))).toEqual([]);
+    expect(scheduledTemplateBranches(templates, todayInClinic("Asia/Dubai", instant))).toEqual([]);
   });
 
   test("whereas judging by UTC would still have counted it", () => {
-    expect(currentTemplateBranches(templates, instant.toISOString().slice(0, 10))).toEqual([B]);
+    expect(scheduledTemplateBranches(templates, instant.toISOString().slice(0, 10))).toEqual([B]);
   });
 
-  test("a template that has not started yet is not current", () => {
-    expect(currentTemplateBranches([{ branchId: B, validFrom: "2026-10-30", validTo: null }], "2026-10-29")).toEqual([]);
+  test("a template starting next week counts now, so nobody's scope changes by itself on Monday", () => {
+    expect(scheduledTemplateBranches([{ branchId: B, validFrom: "2026-11-02", validTo: null }], "2026-10-29")).toEqual([B]);
   });
 });

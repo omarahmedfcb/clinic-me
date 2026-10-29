@@ -36,6 +36,8 @@ build. Status is read from `gh pr list` and `git log`, not from here.
    been issued after the migration: a printed invoice number is a financial record handed to a
    patient, and dropping it is data loss, not a rollback.
 10. **Interim branch fill** (§2.2) is marked interim, removed in step 4, and a test fails while it remains once write paths set the branch.
+11. **A patient's credit is clinic-wide** and spendable in any branch (Q5, decided 2026-10-29).
+    `patient_credits` stays unstamped, and the credit and refund routes are clinic-level.
 
 ## 1. Schema
 
@@ -81,7 +83,7 @@ insurers, doctors).
 `memberships.branch_scope` is ALL, SELECTED or SCHEDULED, and `membership_branches` lists the branches
 of a SELECTED membership. A trigger sets the scope from the role when it is not given, and again when
 the role changes: OWNER, ADMIN and AI_AGENT get ALL, DOCTOR gets SCHEDULED (the branches holding one of
-the doctor's current templates, computed per request in step 3), RECEPTIONIST gets SELECTED. A
+the doctor's templates not yet ended, computed per request in step 3), RECEPTIONIST gets SELECTED. A
 SELECTED membership with no branch starts in the default branch. Scope never governs the clinical file.
 Rejected: scope in the JWT — scope edits are routine, and a per-request lookup cannot go stale.
 
@@ -174,9 +176,12 @@ Rulings of 2026-10-28, as built in step 3:
 - **The selected branch travels in `X-Branch-Id`, never in the token.** Q7 is closed.
 - **A single-branch clinic resolves to its one branch, whatever the membership scope.** Nothing past the
   branch list is read for it.
-- **SCHEDULED** means the branches holding one of the doctor's templates in force **today in the
-  clinic's time zone**, not UTC. A doctor with none falls back to the default branch, never to a
-  refusal: a new doctor who cannot work until a schedule is written would read as an outage.
+- **SCHEDULED** means the branches holding one of the doctor's templates **not yet ended**, judged by
+  today's date **in the clinic's time zone**, not UTC. Future-dated templates count (ruled
+  2026-10-29): an admin writing next week's schedule must not leave the doctor on the default branch
+  until Monday, then have the scope change by itself with nobody having acted. A doctor with none
+  falls back to the default branch, never to a refusal: a new doctor who cannot work until a schedule
+  is written would read as an outage.
 - The **named refusal for a write with no single branch** comes with its first consumer, the top-up in
   step 4. A guard with no route to refuse cannot be proven by breaking it.
 - `/auth/me` returns the allowed `branches` and `isMultiBranch`, a display hint like `permissions`.
@@ -270,7 +275,6 @@ screens wait for the founder's eyes.
 
 - **Q3** Address and phone live on the branch; does the tenant keep its own for the legal letterhead?
 - **Q4** Branch working hours stay free text, as on the tenant?
-- **Q5** A patient's credit is clinic-wide, spent in any branch?
 - **Q6** May the clinic admin edit an existing branch's address, phone and hours directly, with only create and suspend going through the vendor?
 - **Q8** Should the clinic's own trail also show that the vendor read its file?
 - **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?

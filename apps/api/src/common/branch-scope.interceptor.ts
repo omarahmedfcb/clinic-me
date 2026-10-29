@@ -5,7 +5,7 @@ import { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "./auth.guard.ts";
 import { actorContext } from "./actor-context.ts";
 import { branchContext, type BranchSummary } from "./branch-context.ts";
-import { currentTemplateBranches, selectBranch, type BranchFacts } from "./branch-scope.ts";
+import { scheduledTemplateBranches, selectBranch, type BranchFacts } from "./branch-scope.ts";
 import { todayInClinic } from "./clinic-time.ts";
 import { refusal } from "./refusals.ts";
 import { withTenant } from "../prisma/with-tenant.ts";
@@ -50,7 +50,7 @@ async function loadFacts(
       ...base,
       scope: membership.branchScope,
       memberBranchIds: membership.branches.map((b) => b.branchId),
-      scheduledBranchIds: currentTemplateBranches(templates, todayInClinic(tenant.timezone)),
+      scheduledBranchIds: scheduledTemplateBranches(templates, todayInClinic(tenant.timezone)),
     };
     return { facts, branches };
   });

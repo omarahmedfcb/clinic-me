@@ -25,9 +25,9 @@ export interface BranchSelection {
   isMultiBranch: boolean;
 }
 
-export function currentTemplateBranches(templates: readonly TemplateSpan[], today: string): string[] {
-  const inForce = templates.filter((t) => t.validFrom <= today && (t.validTo === null || t.validTo >= today));
-  return [...new Set(inForce.map((t) => t.branchId))];
+export function scheduledTemplateBranches(templates: readonly TemplateSpan[], today: string): string[] {
+  const notEnded = templates.filter((t) => t.validTo === null || t.validTo >= today);
+  return [...new Set(notEnded.map((t) => t.branchId))];
 }
 
 export function allowedBranches(facts: BranchFacts): string[] {
