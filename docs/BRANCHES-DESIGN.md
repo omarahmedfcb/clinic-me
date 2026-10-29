@@ -29,7 +29,8 @@ build. Status is read from `gh pr list` and `git log`, not from here.
 4. **Invoice numbers:** charges are numbered per branch, replacing the printed UUID (Q1 option a).
 5. **Receipts:** a per-branch sequence; the default branch keeps a null prefix and continues the
    clinic's counter, so printed numbers stay valid and the next one is the one that would have come next.
-6. **Audit rows:** old rows stay null and read as the default branch; the append-only guard is never disabled (Q2).
+6. **Audit rows:** the append-only guard is never disabled (Q2). Old rows reading as the default branch
+   was superseded 2026-10-29: they say `BEFORE_BRANCHES`, because nobody recorded their branch (§4.6).
 7. **Membership scope** defaults: admin ALL, doctor SCHEDULED, reception SELECTED.
 8. **Every ledger row stores its currency code**, with no screen and no setting.
 9. **The down migration refuses** once a clinic has a second branch, or once any invoice number has
@@ -66,11 +67,12 @@ new tables. `tenant-rls-coverage.integration.spec.ts` asserts the RLS half for e
 | `visits` | `branch_id NOT NULL` | Copied from the appointment by trigger | `(appointment_id, branch_id) → appointments(id, branch_id)` |
 | `visit_charges` | `branch_id NOT NULL`, `invoice_number NOT NULL` | Copied from the visit; number allocated per branch | `(visit_id, branch_id) → visits`; `UNIQUE (branch_id, invoice_number)` |
 | `payments` | `branch_id NOT NULL` | From the charge, else the visit, else the appointment; a top-up takes the interim fill | composite FKs through `charge_id`, `visit_id`, `appointment_id`; `UNIQUE (branch_id, receipt_number)` replaces `(tenant_id, receipt_number)` |
-| `audit_logs` | `branch_id NULL`, no FK | The audited row's own branch, else `app.current_branch_id` | Audit rows outlive what they describe |
+| `audit_logs` | `branch_id NULL`, no FK, `scope` | Null only when `scope` is not ONE_BRANCH (§4.6) | Audit rows outlive what they describe; one CHECK |
 
-`tenants.branches_enabled_at` records when the migration ran: an audit row with no branch older than
-that belongs to the default branch, read at query time. `tenants.next_receipt_number` is kept, unused,
-for the down migration.
+`tenants.branches_enabled_at` records when the migration ran. Nothing reads it since §4.6; it is
+retained, not dropped (ruled 2026-10-29), because multi-branch is a paid add-on (ruled 2026-10-26, not yet recorded in `PRICING.md`) and
+it may become the record of when a clinic started paying for it. `tenants.next_receipt_number` is kept, unused, for
+the down migration.
 
 Not stamped, deliberately: the patient and their clinical file (patients, allergies, clinical profile,
 relations, insurance, attachments, prescriptions, credits); the children that derive through a parent
@@ -310,6 +312,32 @@ branch only with EVERY_BRANCH, and extra availability always ONE_BRANCH.
 Patient search, the record, the clinical file, visit history, prescriptions, allergies and attachments
 stay clinic-wide for whoever holds the capability today, listed as clinic-level in the registry.
 
+### 4.6 Audit scope
+
+Ruled 2026-10-29, `20261029163000_audit_scope`: an audit row's reach is an explicit `scope`, the same
+pattern as exceptions (§4.4). One CHECK: a null branch if and only if the scope is not ONE_BRANCH.
+- ONE_BRANCH: the row's own branch, and a `branches` row is its own (every receipt and invoice
+  number allocation updates one); for appointment events, visit revisions, procedures, charge lines,
+  payment adjustments and schedule breaks, the parent's; for any other table, the request's branch.
+- UNSCOPED: genuinely no single branch: a clinic-level write with no branch selected, an every-branch
+  exception, and the operator console's rows, which are the vendor's trail, not a branch's.
+- BEFORE_BRANCHES: written before the column existed, with no branch recorded. Historical only: a
+  trigger refuses it on insert. Existing rows were labelled by a column type change, not an UPDATE,
+  so D5 held; a backfill to the default branch would have written a value nobody recorded. The
+  boundary this sets is a rule: `SCHEMA-DECISIONS.md` D14a.
+- The sensitive read (`clinical.access.ts`) takes its reach from the same bound branch as the trigger.
+
+Every receipt and invoice allocation audits a `branches` row. That is high volume, since a clinic at
+100 receipts a day writes tens of thousands a year, and it is deliberate. Those rows are the control on
+the receipt-number sequence: a counter bumped by hand to skip numbers shows up here, and a gap in
+receipt numbers is the first thing a tax inspector looks for. The volume is a problem for the audit
+viewer to group or filter in steps 7–8, never a reason to stop recording them.
+
+For steps 7–8, the viewer: UNSCOPED and BEFORE_BRANCHES rows show in **every** branch's audit view,
+the latter marked as predating branches. Omitting the branch header must never be a way out of
+branch-level auditing: fail visible, not invisible. This lands before step 6, whose first second
+branch is what would open the gap.
+
 ## 5. Screens
 
 A row outside the caller's branches must not surface as a bare "not found": the client knows the scope, says the record belongs to another branch and offers to switch; the API's 404 stays unchanged (ruled 2026-10-29).
@@ -350,7 +378,7 @@ screens wait for the founder's eyes.
 | 3 | `BranchScopeInterceptor`, `branchContext`, `/auth/me`, `app.current_branch_id` | Unit tests; a guard failing on a removed entry |
 | 4 | Write paths: slot token, booking, visit, charge, payment, per-branch schedule replace; the interim fill removed | Two branches: a scoped receptionist cannot book, pay or edit schedules in the other (404) |
 | 5 | Read paths: every route in the registry, reports, `GET /reports/branches` | Integration per route; the registry complete |
-| 6 | Operator side: branch CRUD, suspension, requests, read auditing; a new branch prompts a review of every future-dated exception (§4.4) | Spec fails when one GET's audit call is removed |
+| 6 | Operator side: branch CRUD, suspension, requests, read auditing; a new branch prompts a review of every future-dated exception (§4.4); requires the audit scope (§4.6) | Spec fails when one GET's audit call is removed |
 | 7 | Screens: picker, day view, booking, queue, desk, sheets, letterhead | Single-branch DOM spec, print e2e, then review |
 | 8 | Screens: settings, requests, staff scope, schedules, reports, comparison | Same, then review |
 | 9 | Console screens | Review |

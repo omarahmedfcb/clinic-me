@@ -135,6 +135,13 @@ enum ExceptionScope {
   EVERY_BRANCH
 }
 
+/// An audit row's reach. BEFORE_BRANCHES is historical only: a trigger refuses it on insert.
+enum AuditScope {
+  ONE_BRANCH
+  UNSCOPED
+  BEFORE_BRANCHES
+}
+
 enum PatientStatus {
   ACTIVE
   ARCHIVED
@@ -392,7 +399,9 @@ model Tenant {
   nextPatientFileNumber    Int          @default(1) @map("next_patient_file_number")
   /// Unused since branches: receipts number per branch (branches.next_receipt_number). Kept for the down migration.
   nextReceiptNumber        Int          @default(1) @map("next_receipt_number")
-  /// When the branch migration ran. Audit rows older than this with no branch belong to the default branch.
+  /// Retained, unused: nothing reads it since audit rows say BEFORE_BRANCHES. Multi-branch is a paid add-on
+  /// (ruled 2026-10-26, not yet recorded in PRICING.md), so this may become when a clinic started paying
+  /// for it. Not a rule; do not drop.
   branchesEnabledAt        DateTime?    @map("branches_enabled_at") @db.Timestamptz(6)
   /// Ruling 4: two settings and a LEAST, not one number. Null on either means that half is unset;
   /// null on both means this clinic has no ceiling. 5000 minor units is EGP-shaped by default and
@@ -1491,9 +1500,10 @@ model AuditLog {
   // that writes" -- auditing every availability lookup would outnumber the appointments themselves,
   // for a read that discloses nothing a patient could not learn by phoning the clinic.
   messageId     String?     @map("message_id") @db.Uuid
-  /// From the audited row's own branch_id, else app.current_branch_id. No foreign key: audit rows outlive
-  /// what they describe. Null before tenants.branches_enabled_at means the default branch (read time).
+  /// Null only when `scope` is not ONE_BRANCH (CHECK). No foreign key: audit rows outlive what they describe.
   branchId      String?     @map("branch_id") @db.Uuid
+  /// No Prisma default, so application code always states it; the database defaults its own writers to UNSCOPED.
+  scope         AuditScope
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   // onDelete: Restrict is explicit because Prisma's default for an optional relation is SetNull,

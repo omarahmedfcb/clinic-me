@@ -25,6 +25,7 @@ export async function refusedOutOfBranch(
       entityType: row.table,
       entityId: row.id,
       branchId: row.branchId,
+      scope: "ONE_BRANCH",
       newState: { allowed: branchContext.tryGet()?.allowed ?? [] },
       ipAddress: caller.actor.ip,
       userAgent: caller.actor.userAgent,

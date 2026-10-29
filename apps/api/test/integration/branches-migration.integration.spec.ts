@@ -11,8 +11,14 @@ const NAME = "20261027100000_branches";
 // Applied on top of NAME, so it is reversed first, as any later migration must be.
 const STAGE_1 = "20261029070000_branches_interim_accepts_named_branch";
 const SCOPE = "20261029155000_schedule_exception_scope";
+const AUDIT_SCOPE = "20261029163000_audit_scope";
+// Reversed newest first, as a real rollback must; the branches down then runs as the next one due.
+const reverseAboveBranches = async (): Promise<void> => {
+  for (const name of [AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
+};
 const reverseToBeforeBranches = async (): Promise<void> => {
-  for (const name of [SCOPE, STAGE_1, NAME]) await runDownMigration(url, MIGRATIONS, name);
+  await reverseAboveBranches();
+  await runDownMigration(url, MIGRATIONS, NAME);
 };
 const API_ROOT = path.resolve(__dirname, "..", "..");
 const MIGRATIONS = path.join(API_ROOT, "prisma", "migrations");
@@ -225,6 +231,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
   }, 120_000);
 
   test("down refuses while a clinic has a second branch, and once an invoice number has been issued", async () => {
+    await reverseAboveBranches();
     const second = randomUUID();
     await query("INSERT INTO branches (id, tenant_id, name, address, phone, receipt_prefix, invoice_prefix, updated_at) VALUES ($1, $2, 'Second', 'Giza', '+201000000009', 'B', 'B', now())", [second, seeded.a]);
     await expect(runDownMigration(url, MIGRATIONS, NAME)).rejects.toThrow("cannot be merged back into one");
@@ -252,7 +259,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
 
   test("down restores the clinic's own counter, and up again continues it", async () => {
     const counter = await one<{ next_receipt_number: number }>("SELECT next_receipt_number FROM branches WHERE tenant_id = $1 AND is_default", [seeded.a]);
-    await reverseToBeforeBranches();
+    await runDownMigration(url, MIGRATIONS, NAME);
     expect(await branchesExist()).toBe(false);
     expect(await one("SELECT next_receipt_number FROM tenants WHERE id = $1", [seeded.a])).toEqual(counter);
 

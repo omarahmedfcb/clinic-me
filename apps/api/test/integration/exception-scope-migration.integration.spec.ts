@@ -57,6 +57,7 @@ describeRoundTrip("the exception-scope migration: the backfill as ruled, and the
     await query(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`, [], serverUrl);
     await query(`CREATE DATABASE ${DATABASE}`, [], serverUrl);
     deploy();
+    await runDownMigration(url, MIGRATIONS, "20261029163000_audit_scope");
     await runDownMigration(url, MIGRATIONS, NAME);
     await query(`
       INSERT INTO users (id, phone_e164, password_hash, full_name, status, updated_at) VALUES ('${doctor}', '+201009998877', 'x', 'Doctor', 'ACTIVE', now());
