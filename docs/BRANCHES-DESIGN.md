@@ -243,6 +243,8 @@ Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !=
 
 Stage 5 removes `continue-on-error` from the `strict-branch-fill` CI job, which becomes blocking; the interim-fill tests it fails on today (35 of them) retire with the fill. A job allowed to fail indefinitely stops being read (ruled 2026-10-29).
 
+Stage 5 retires the interim fill **and** the 4a token grace period in one step, deployed while the clinics are closed, so no pre-4a slot token is in flight (ruled 2026-10-29). A page left open past the token's ten minutes is refused with 400 (`EXPIRED_TOKEN`, or `INVALID_TOKEN` for the retired shape), never 500: `stale-slot-token.integration.spec.ts` asserts it for reception booking and rescheduling and for the bot, in both token shapes.
+
 A follow-up books into the visit's branch: it searches forward within `booking_horizon_days` for the first day the doctor works there, and with none it says so and names the branch. Another branch only when the caller names it (`followUpBranchId`); the API never relocates a patient (ruled 2026-10-29).
 
 That null is overloaded today: a row written before branches, or later in a clinic with one branch, cannot be told from a deliberate every-branch exception (the `strict-branch-fill` CI job, added the same day, rehearses stage 5 meanwhile). Stage 5 depends on settling it first.
