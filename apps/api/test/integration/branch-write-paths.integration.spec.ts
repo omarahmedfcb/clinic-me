@@ -185,9 +185,45 @@ describe("branch scope on the write paths (step 4a)", () => {
       expect((await send("admin", "POST", path(), { ...extra, branchId: branchB })).status).toBeLessThan(300);
     });
 
+    const storedOn = (date: string) =>
+      as((tx) => tx.scheduleException.findMany({ where: { date: new Date(date) }, select: { scope: true, branchId: true }, orderBy: { createdAt: "asc" } }));
+
+    test("a doctor's absence with no branch is stored as every branch", async () => {
+      expect((await send("admin", "POST", path(), { date: "2031-02-10", type: "BLOCKED" })).status).toBeLessThan(300);
+      expect(await storedOn("2031-02-10")).toEqual([{ scope: "EVERY_BRANCH", branchId: null }]);
+    });
+
+    test("a clinic-wide closure with two branches must say where: BRANCH_REQUIRED, then each answer is stored", async () => {
+      const closure = { doctorId: null, date: "2031-02-11", type: "HOLIDAY" };
+      const refused = await send("admin", "POST", path(), closure);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ code: "BRANCH_REQUIRED" });
+      expect((await send("admin", "POST", path(), { ...closure, scope: "EVERY_BRANCH" })).status).toBeLessThan(300);
+      expect((await send("admin", "POST", path(), { ...closure, branchId: branchA })).status).toBeLessThan(300);
+      expect(await storedOn("2031-02-11")).toEqual([
+        { scope: "EVERY_BRANCH", branchId: null },
+        { scope: "ONE_BRANCH", branchId: branchA },
+      ]);
+    });
+
+    test("every branch and a named branch at once is refused: INVALID_FIELD", async () => {
+      const response = await send("admin", "POST", path(), { date: "2031-02-12", type: "BLOCKED", branchId: branchA, scope: "EVERY_BRANCH" });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "INVALID_FIELD" });
+    });
+
+    test("a scoped admin cannot delete an every-branch exception: SCOPE_TOO_NARROW", async () => {
+      const everywhere = await as((tx) =>
+        tx.scheduleException.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, date: new Date("2031-02-13"), type: "BLOCKED", branchId: null, scope: "EVERY_BRANCH" }) }),
+      );
+      const response = await send("scopedAdmin", "DELETE", `${path()}/${everywhere.id}`);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: "SCOPE_TOO_NARROW" });
+    });
+
     test("a scoped admin cannot delete branch B's exception: 404", async () => {
       const inB = await as((tx) =>
-        tx.scheduleException.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, date: new Date("2031-02-07"), type: "BLOCKED", branchId: branchB }) }),
+        tx.scheduleException.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, date: new Date("2031-02-07"), type: "BLOCKED", branchId: branchB, scope: "ONE_BRANCH" }) }),
       );
       const response = await send("scopedAdmin", "DELETE", `${path()}/${inB.id}`);
       expect(response.status).toBe(404);

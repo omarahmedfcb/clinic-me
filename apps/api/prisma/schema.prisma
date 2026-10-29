@@ -130,6 +130,11 @@ enum ScheduleExceptionType {
   EXTRA_AVAILABILITY
 }
 
+enum ExceptionScope {
+  ONE_BRANCH
+  EVERY_BRANCH
+}
+
 enum PatientStatus {
   ACTIVE
   ARCHIVED
@@ -844,8 +849,10 @@ model ScheduleException {
   startTime DateTime?             @map("start_time") @db.Time(0)
   endTime   DateTime?             @map("end_time") @db.Time(0)
   reason    String?
-  /// Null: every branch (a clinic-wide closure, or the doctor away everywhere). A value: that branch only.
+  /// Null exactly when scope is EVERY_BRANCH, enforced by schedule_exceptions_branch_matches_scope.
   branchId  String?               @map("branch_id") @db.Uuid
+  /// The exception's reach, explicit so a null branch has one meaning (BRANCHES-DESIGN §4.4).
+  scope     ExceptionScope
   createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 

@@ -192,7 +192,7 @@ export const CASES: Record<string, Case> = {
     build: async (w, b) => {
       const id = randomUUID();
       await as(w.clinic, (tx) =>
-        tx.scheduleException.create({ data: injected({ id, doctorId: w.clinic.doctorId, date: new Date(`${shiftDay(w.today, 30)}T00:00:00Z`), type: "BLOCKED", branchId: b ?? null }) }),
+        tx.scheduleException.create({ data: injected({ id, doctorId: w.clinic.doctorId, date: new Date(`${shiftDay(w.today, 30)}T00:00:00Z`), type: "BLOCKED", branchId: b ?? null, scope: b === undefined ? "EVERY_BRANCH" : "ONE_BRANCH" }) }),
       );
       return { path: `/doctors/${w.clinic.doctorId}/schedule/exceptions/${id}`, entityId: id };
     },

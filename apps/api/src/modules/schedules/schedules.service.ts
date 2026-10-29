@@ -1,10 +1,11 @@
-import type { MembershipRole, ScheduleExceptionType } from "../../generated/prisma/client.ts";
+import type { ExceptionScope, MembershipRole, ScheduleExceptionType } from "../../generated/prisma/client.ts";
 import { permissionLevel } from "../../common/permissions.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { findEmptyWindow, findOverlap } from "./template-rules.ts";
-import { refuseExceptionBranch } from "./exception-branch.ts";
+import { activeBranchIds, refuseExceptionReach } from "./exception-branch.ts";
+import { resolveExceptionScope } from "./exception-scope.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import { overlapWithOtherBranches, resolveTemplateBranch } from "./template-branch.ts";
 
@@ -55,8 +56,10 @@ export interface ExceptionInput {
   startTime: string | null;
   endTime: string | null;
   reason: string | null;
-  /** `null` means every branch (BRANCHES-DESIGN §4.4). */
+  /** The one branch, when the exception has one. */
   branchId: string | null;
+  /** Stated by the caller, or `null` to take the default its type has (exception-scope.ts). */
+  scope: ExceptionScope | null;
 }
 
 export interface DoctorSchedule {
@@ -85,7 +88,7 @@ export type ScheduleWriteResult =
   | { ok: true }
   | {
       ok: false;
-      code: "NOT_FOUND" | "SCOPE_TOO_NARROW" | "OVERLAPPING_TEMPLATE" | "INVALID_WINDOW" | "BRANCH_REQUIRED";
+      code: "NOT_FOUND" | "SCOPE_TOO_NARROW" | "OVERLAPPING_TEMPLATE" | "INVALID_WINDOW" | "BRANCH_REQUIRED" | "INVALID_FIELD";
       params: RefusalParams;
     };
 
@@ -273,12 +276,15 @@ export async function addException(
       };
     }
 
-    const outOfScope = await refuseExceptionBranch(tx, input.type, input.branchId);
+    const decided = resolveExceptionScope(input, await activeBranchIds(tx));
+    if (!decided.ok) return { ok: false as const, code: decided.code, params: {} };
+    const outOfScope = await refuseExceptionReach(tx, decided.scope, decided.branchId);
     if (outOfScope !== null) return outOfScope;
 
     await tx.scheduleException.create({
       data: injected({
-        branchId: input.branchId,
+        scope: decided.scope,
+        branchId: decided.branchId,
         doctorId: input.doctorId,
         date: dateOnly(input.date),
         type: input.type,
@@ -327,7 +333,7 @@ export async function removeException(
     if (stored !== null && (await refusedOutOfBranch(tx, caller, { table: "schedule_exceptions", id: existing.id, branchId: stored }))) {
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "exception" } as const };
     }
-    const outOfScope = await refuseExceptionBranch(tx, existing.type, existing.branchId);
+    const outOfScope = await refuseExceptionReach(tx, existing.scope, existing.branchId);
     if (outOfScope !== null) {
       return outOfScope.code === "NOT_FOUND"
         ? { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "exception" } as const }

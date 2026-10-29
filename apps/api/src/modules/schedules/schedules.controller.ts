@@ -90,6 +90,7 @@ export class SchedulesController {
       endTime: body.endTime ?? null,
       reason: body.reason ?? null,
       branchId: body.branchId ?? null,
+      scope: body.scope ?? null,
     });
     if (result.ok) return { ok: true };
     const refused = refusal(result.code, result.params);
@@ -121,6 +122,8 @@ export class SchedulesController {
   ) {
     const result = await removeException(this.caller(request), exceptionId);
     if (result.ok) return { ok: true };
-    throw new NotFoundException(refusal(result.code, result.params));
+    const refused = refusal(result.code, result.params);
+    if (result.code === "SCOPE_TOO_NARROW") throw new ForbiddenException(refused);
+    throw new NotFoundException(refused);
   }
 }

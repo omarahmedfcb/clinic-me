@@ -109,7 +109,7 @@ describe("branches", () => {
       const message = await failure(
         as(other, (tx) =>
           tx.scheduleException.create({
-            data: injected({ id: randomUUID(), date: new Date("2031-02-01"), type: "HOLIDAY", branchId: theirs.id }),
+            data: injected({ id: randomUUID(), date: new Date("2031-02-01"), type: "HOLIDAY", branchId: theirs.id, scope: "ONE_BRANCH" }),
           }),
         ),
       );

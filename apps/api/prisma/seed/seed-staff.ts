@@ -6,6 +6,7 @@ import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 import { newTenantData } from "../../src/modules/platform/new-clinic.ts";
 import { type ClinicBlueprint, SEED_PASSWORD, WORKING_WEEKDAYS } from "./blueprint.ts";
 import { dateOnly, timeOnly } from "./zoned-time.ts";
+import { resolveExceptionScope } from "../../src/modules/schedules/exception-scope.ts";
 
 /**
  * Staff-side seeding: the tenant, its people, and the fixed configuration a clinic needs before
@@ -201,8 +202,13 @@ export async function seedStaff(
       }
 
       const when = new Date(referenceDate.getTime() + exception.dayOffset * 86_400_000);
+      // The same rules the API applies, so a seeded row is one a clinic could have written.
+      const reach = resolveExceptionScope({ type: exception.type, doctorId, branchId: null, scope: null }, [branchId]);
+      if (!reach.ok) throw new Error(`seedStaff: exception in "${clinic.slug}" has no reach: ${reach.code}`);
       await tx.scheduleException.create({
         data: injected({
+          scope: reach.scope,
+          branchId: reach.branchId,
           doctorId,
           date: dateOnly(when.getUTCFullYear(), when.getUTCMonth() + 1, when.getUTCDate()),
           type: exception.type,

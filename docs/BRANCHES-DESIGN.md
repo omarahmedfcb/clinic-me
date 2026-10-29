@@ -61,7 +61,7 @@ new tables. `tenant-rls-coverage.integration.spec.ts` asserts the RLS half for e
 | Table | Column | Value | Integrity |
 |---|---|---|---|
 | `schedule_templates` | `branch_id NOT NULL` | Interim fill (§2.2); step 4: chosen by the scheduler | tenant-composite FK |
-| `schedule_exceptions` | `branch_id NULL` | Null means every branch | tenant-composite FK |
+| `schedule_exceptions` | `branch_id NULL`, `scope` | Null only with `scope = EVERY_BRANCH` (§4.4) | tenant-composite FK; two CHECKs |
 | `appointments` | `branch_id NOT NULL` | Interim fill; step 4: the template covering the slot | tenant-composite FK |
 | `visits` | `branch_id NOT NULL` | Copied from the appointment by trigger | `(appointment_id, branch_id) → appointments(id, branch_id)` |
 | `visit_charges` | `branch_id NOT NULL`, `invoice_number NOT NULL` | Copied from the visit; number allocated per branch | `(visit_id, branch_id) → visits`; `UNIQUE (branch_id, invoice_number)` |
@@ -241,7 +241,7 @@ trigger would otherwise see it. Clinic-level routes get no such check.
 `branch-existing-rows.integration.spec.ts` derives its set from the registry, so a new scoped
 write route without a case fails it.
 
-Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !== null` path in the exception delete and any like it), not only drop the interim fill, and adds a test, failing before the sweep, that no row in any branch-stamped table has a null branch, **except `schedule_exceptions.branch_id`**, where null is a real value meaning every branch (§4.4). The exemption is exactly that one column, named in the test, and the test fails if a second nullable branch column appears (corrected 2026-10-29; the first wording exempted nothing, which §4.4 contradicts).
+Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !== null` path in the exception delete and any like it), not only drop the interim fill, and adds a test, failing before the sweep, that no row in any branch-stamped table has a null branch, **except `schedule_exceptions.branch_id`**, where null is a real value meaning every branch (§4.4). The exemption is exactly that one column, named in the test, which asserts that `schedule_exceptions_branch_matches_scope` exists rather than trusting the exemption; the test fails if a second nullable branch column appears (corrected 2026-10-29; the first wording exempted nothing, which §4.4 contradicts).
 
 Stage 5 removes `continue-on-error` from the `strict-branch-fill` CI job, which becomes blocking; the interim-fill tests it fails on today (35 of them) retire with the fill. A job allowed to fail indefinitely stops being read (ruled 2026-10-29).
 
@@ -249,7 +249,7 @@ Stage 5 retires the interim fill **and** the 4a token grace period in one step (
 
 A follow-up books into the visit's branch: it searches forward within `booking_horizon_days` for the first day the doctor works there, and with none it says so and names the branch. Another branch only when the caller names it (`followUpBranchId`); the API never relocates a patient (ruled 2026-10-29).
 
-That null is overloaded today: a row written before branches, or later in a clinic with one branch, cannot be told from a deliberate every-branch exception (the `strict-branch-fill` CI job, added the same day, rehearses stage 5 meanwhile). Stage 5 depends on settling it first.
+That null was overloaded: a row written before branches, or in a clinic with one branch, could not be told from a deliberate every-branch exception. Settled by the `scope` column (§4.4), which stage 5 needed first.
 
 **4b** carries the rest: write paths setting the branch, the per-branch template replace, the
 existing-row checks on scoped writes (ruled to belong to step 4, being writes), and the interim
@@ -291,6 +291,19 @@ Ruled 2026-10-29, built in 4a:
 - An exception naming a branch outside scope is 404.
 - Extra availability must name its branch once the clinic has two (`BRANCH_REQUIRED`), because it
   says where the doctor will be. Rows written before branches, with no branch, land in the default branch.
+
+Ruled 2026-10-29, `20261029155000_schedule_exception_scope`: an exception's reach is an explicit
+`scope`, ONE_BRANCH or EVERY_BRANCH, decided in `exception-scope.ts`. Two CHECKs hold it: a null
+branch only with EVERY_BRANCH, and extra availability always ONE_BRANCH.
+- A named branch is ONE_BRANCH; naming one with EVERY_BRANCH is `INVALID_FIELD`.
+- A doctor's absence defaults to EVERY_BRANCH, even in a single-branch clinic, so it stays right
+  when a second branch opens. ONE_BRANCH is the override.
+- A closure with no doctor has no default: with one branch it is that branch; with two the request
+  must say (`BRANCH_REQUIRED`). The screen asks only once two branches exist.
+- Backfill: a named branch is ONE_BRANCH; extra availability takes the default branch; every other
+  null-branch row takes EVERY_BRANCH, failing safe, blocking rather than booking.
+- Step 6: when a branch is created, the clinic reviews **every** future-dated exception, not only
+  the every-branch ones, because a one-branch exception may have been meant for the new branch too.
 
 ### 4.5 What scope never touches
 
@@ -337,7 +350,7 @@ screens wait for the founder's eyes.
 | 3 | `BranchScopeInterceptor`, `branchContext`, `/auth/me`, `app.current_branch_id` | Unit tests; a guard failing on a removed entry |
 | 4 | Write paths: slot token, booking, visit, charge, payment, per-branch schedule replace; the interim fill removed | Two branches: a scoped receptionist cannot book, pay or edit schedules in the other (404) |
 | 5 | Read paths: every route in the registry, reports, `GET /reports/branches` | Integration per route; the registry complete |
-| 6 | Operator side: branch CRUD, suspension, requests, read auditing | Spec fails when one GET's audit call is removed |
+| 6 | Operator side: branch CRUD, suspension, requests, read auditing; a new branch prompts a review of every future-dated exception (§4.4) | Spec fails when one GET's audit call is removed |
 | 7 | Screens: picker, day view, booking, queue, desk, sheets, letterhead | Single-branch DOM spec, print e2e, then review |
 | 8 | Screens: settings, requests, staff scope, schedules, reports, comparison | Same, then review |
 | 9 | Console screens | Review |

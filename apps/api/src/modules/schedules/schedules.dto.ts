@@ -77,7 +77,11 @@ export class CreateExceptionDto {
   @IsOptional() @IsString() @MaxLength(200)
   reason?: string | null;
 
-  /** Omit for every branch. Required for EXTRA_AVAILABILITY once the clinic has a second branch. */
+  /** The one branch it applies to. Required for EXTRA_AVAILABILITY once the clinic has a second branch. */
   @IsOptional() @IsUUID()
   branchId?: string | null;
+
+  /** EVERY_BRANCH states every branch; omitted, the type's default applies (exception-scope.ts). */
+  @IsOptional() @IsEnum(["ONE_BRANCH", "EVERY_BRANCH"])
+  scope?: "ONE_BRANCH" | "EVERY_BRANCH";
 }
