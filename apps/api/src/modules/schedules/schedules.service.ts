@@ -1,5 +1,5 @@
 import type { MembershipRole, ScheduleExceptionType } from "../../generated/prisma/client.ts";
-import { permissionLevel } from "../../common/permissions.ts";
+import { permissionLevel } from "../../common/permissions.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
