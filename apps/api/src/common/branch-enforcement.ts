@@ -4,7 +4,7 @@
 export type BranchEnforcement = "scoped" | "clinic-level" | "awaiting-write-path" | "no-clinic";
 
 export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
-  "POST /appointments": "awaiting-write-path",
+  "POST /appointments": "scoped",
   "PATCH /appointments/:id/cancel": "scoped",
   "PATCH /appointments/:id/confirm": "scoped",
   "PATCH /appointments/:id/reschedule": "scoped",
@@ -40,7 +40,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "GET /schedule/month": "scoped",
   "GET /schedule/range": "scoped",
   "GET /doctors/:doctorId/schedule": "scoped",
-  "PUT /doctors/:doctorId/schedule/templates": "awaiting-write-path",
+  "PUT /doctors/:doctorId/schedule/templates": "scoped",
   "POST /doctors/:doctorId/schedule/exceptions": "scoped",
   "DELETE /doctors/:doctorId/schedule/exceptions/:exceptionId": "scoped",
 
@@ -59,7 +59,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "PUT /charges/:chargeId/discount/authorised": "scoped",
   "GET /charges/:chargeId/split": "scoped",
   "PUT /charges/:chargeId/split": "scoped",
-  "POST /payments": "awaiting-write-path",
+  "POST /payments": "scoped",
   "GET /payments/overview": "scoped",
   "GET /reports/payments": "scoped",
   "GET /patients/:patientId/credit": "clinic-level",
@@ -158,7 +158,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "GET /bot/services": "clinic-level",
   "POST /bot/complaints": "clinic-level",
   "GET /bot/slots": "scoped",
-  "POST /bot/appointments": "awaiting-write-path",
+  "POST /bot/appointments": "scoped",
   "GET /bot/appointments/:id": "scoped",
   "POST /bot/appointments/:id/cancel": "scoped",
   "POST /bot/appointments/:id/reschedule": "scoped",

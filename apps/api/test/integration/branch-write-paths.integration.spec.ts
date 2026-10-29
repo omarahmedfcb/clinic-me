@@ -192,4 +192,80 @@ describe("branch scope on the write paths (step 4a)", () => {
       expect(await response.json()).toMatchObject({ code: "NOT_FOUND", params: { resource: "exception" } });
     });
   });
+
+  describe("write paths name their branch (step 4b stage 2)", () => {
+    const THURSDAY = new Date(Date.parse(`${WEDNESDAY}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const templates = (weekday: number, startTime: string, endTime: string) => ({
+      templates: [{ weekday, startTime, endTime, validFrom: "2020-01-01", breaks: [] }],
+    });
+    const templatesPath = (branchId?: string): string =>
+      `/doctors/${clinic.doctorId}/schedule/templates${branchId === undefined ? "" : `?branchId=${branchId}`}`;
+    const templateBranches = () =>
+      as((tx) => tx.scheduleTemplate.findMany({ where: { doctorId: clinic.doctorId }, select: { branchId: true, weekday: true } }));
+    let bookedInA = "";
+
+    test("an admin scoped to branch A replaces branch A's templates, and branch B's are untouched", async () => {
+      const response = await send("scopedAdmin", "PUT", templatesPath(branchA), templates(4, "07:00", "10:00"));
+      expect(response.status).toBeLessThan(300);
+      const rows = await templateBranches();
+      expect(rows.filter((t) => t.branchId === branchB).map((t) => t.weekday)).toEqual([3]);
+      expect(rows.filter((t) => t.branchId === branchA).map((t) => t.weekday)).toEqual([4]);
+    });
+
+    test("but not branch B's: 404", async () => {
+      const response = await send("scopedAdmin", "PUT", templatesPath(branchB), templates(5, "07:00", "10:00"));
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "NOT_FOUND", params: { resource: "branch" } });
+    });
+
+    test("with two branches, a replace must name its branch", async () => {
+      const response = await send("admin", "PUT", templatesPath(), templates(5, "07:00", "10:00"));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "BRANCH_REQUIRED" });
+    });
+
+    test("a set overlapping the doctor's hours in another branch is refused, and nothing is replaced", async () => {
+      const response = await send("admin", "PUT", templatesPath(branchA), templates(3, "08:00", "09:00"));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ code: "OVERLAPPING_TEMPLATE" });
+      expect((await templateBranches()).filter((t) => t.branchId === branchA).map((t) => t.weekday)).toEqual([4]);
+    });
+
+    test("a receptionist books in branch A, and the appointment records branch A", async () => {
+      const query = `doctorId=${clinic.doctorId}&serviceId=${clinic.serviceId}&date=${THURSDAY}`;
+      const { slots } = (await (await send("reception", "GET", `/availability?${query}`)).json()) as { slots: { branchId: string; token: string }[] };
+      expect(new Set(slots.map((s) => s.branchId))).toEqual(new Set([branchA]));
+      const response = await send("reception", "POST", "/appointments", { slotToken: slots[0]!.token, patientId: clinic.patientId, source: "RECEPTION" });
+      expect(response.status).toBeLessThan(300);
+      bookedInA = ((await response.json()) as { appointmentId: string }).appointmentId;
+      const row = await as((tx) => tx.appointment.findUniqueOrThrow({ where: { id: bookedInA }, select: { branchId: true } }));
+      expect(row.branchId).toBe(branchA);
+    });
+
+    test("and takes a payment for it, numbered in branch A", async () => {
+      const response = await send("reception", "POST", "/payments", { patientId: clinic.patientId, appointmentId: bookedInA, amountMinor: 100, method: "CASH" });
+      expect(response.status).toBeLessThan(300);
+      const receipt = await as((tx) => tx.payment.findFirstOrThrow({ where: { appointmentId: bookedInA }, select: { branchId: true } }));
+      expect(receipt.branchId).toBe(branchA);
+    });
+
+    test("but cannot take one for branch B's appointment: 404", async () => {
+      const response = await send("reception", "POST", "/payments", { patientId: clinic.patientId, appointmentId: appointmentInB, amountMinor: 100, method: "CASH" });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "NOT_FOUND", params: { resource: "appointment" } });
+    });
+
+    test("nor against branch B's charge: 404", async () => {
+      const chargeId = await as(async (tx) => {
+        const visitId = randomUUID();
+        await tx.visit.create({
+          data: injected({ id: visitId, patientId: clinic.patientId, doctorId: clinic.doctorId, appointmentId: appointmentInB, status: "DRAFT", createdBy: clinic.userId }),
+        });
+        return (await tx.visitCharge.create({ data: injected({ id: randomUUID(), visitId, patientId: clinic.patientId }) })).id;
+      });
+      const response = await send("reception", "POST", "/payments", { patientId: clinic.patientId, chargeId, amountMinor: 100, method: "CASH" });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "NOT_FOUND", params: { resource: "visit" } });
+    });
+  });
 });

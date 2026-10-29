@@ -440,6 +440,7 @@ export async function bookAppointment(
 
         const created = await tx.appointment.create({
           data: injected({
+            branchId: branch.branchId,
             patientId: input.patientId,
             doctorId: claims.doctorId,
             serviceId: claims.serviceId,

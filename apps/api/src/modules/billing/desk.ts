@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { PaymentMethod } from "../../generated/prisma/enums.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
+import { branchContext } from "../../common/branch-context.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 
@@ -310,13 +311,21 @@ export async function recordPayment(
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "visit" as const } };
     }
 
+    // The receipt's branch is derived by trigger from what it pays for; the caller must be able to act there.
+    if (input.chargeId === null && input.appointmentId !== null) {
+      const paidFor = await tx.appointment.findFirst({ where: { id: input.appointmentId }, select: { branchId: true } });
+      if (paidFor === null || !branchContext.allows(paidFor.branchId)) {
+        return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "appointment" as const } };
+      }
+    }
+
     let visitId: string | null = null;
     if (input.chargeId !== null) {
       const charge = await tx.visitCharge.findFirst({
         where: doctorId === null ? { id: input.chargeId } : { id: input.chargeId, visit: { doctorId } },
-        select: { visitId: true },
+        select: { visitId: true, branchId: true },
       });
-      if (charge === null) {
+      if (charge === null || !branchContext.allows(charge.branchId)) {
         return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "visit" as const } };
       }
       visitId = charge.visitId;

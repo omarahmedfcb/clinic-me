@@ -46,6 +46,12 @@ export class TemplateDto {
  * it per-row would either forbid legitimate rearrangements or allow an overlap to exist between
  * two requests.
  */
+export class ReplaceTemplatesQueryDto {
+  /** The branch whose set is replaced. Required once the clinic has a second branch. */
+  @IsOptional() @IsUUID()
+  branchId?: string;
+}
+
 export class ReplaceTemplatesDto {
   @IsArray() @ArrayMaxSize(30) @ValidateNested({ each: true }) @Type(() => TemplateDto)
   templates!: TemplateDto[];

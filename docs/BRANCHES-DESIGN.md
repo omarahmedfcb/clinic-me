@@ -217,6 +217,20 @@ Step 4 is split (ruled 2026-10-29). **4a**, as built:
 - `BRANCH_REQUIRED` is the named refusal for a write with no branch. Its first consumer is extra
   availability with no branch in a multi-branch clinic; the top-up follows in 4b.
 
+**There is no top-up.** The sentence above, and 4a's note that `BRANCH_REQUIRED` would next be used
+by one, assumed a payment that names neither a charge nor an appointment. Ruling R-A ("money always
+names what it is for") already refuses that, and `desk.ts` is the only writer of payments. So every
+receipt's branch is derived by trigger from what it pays for, and the write path's duty is the scope
+check, not choosing a branch. Found 2026-10-29 while building 4b stage 2.
+
+4b stage 2, as built:
+- Booking writes the token's branch.
+- A payment against a charge or an appointment outside the caller's scope is 404, as another clinic's would be.
+- `PUT …/schedule/templates?branchId=` replaces that branch's set only. Leaving it out is allowed
+  with one branch and refused with two (`BRANCH_REQUIRED`). A set overlapping the doctor's templates
+  in another branch is refused (`OVERLAPPING_TEMPLATE`) before anything is deleted.
+- No route remains `awaiting-write-path`.
+
 **4b** carries the rest: write paths setting the branch, the per-branch template replace, the
 existing-row checks on scoped writes (ruled to belong to step 4, being writes), and the interim
 fill's removal, as a staged sequence with proofs between stages.

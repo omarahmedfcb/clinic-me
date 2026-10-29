@@ -5,6 +5,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { findEmptyWindow, findOverlap } from "./template-rules.ts";
 import { refuseExceptionBranch } from "./exception-branch.ts";
+import { overlapWithOtherBranches, resolveTemplateBranch } from "./template-branch.ts";
 
 /**
  * Doctor schedules: recurring templates, breaks inside them, and one-off exceptions.
@@ -184,6 +185,7 @@ export async function replaceTemplates(
   caller: ScheduleCaller,
   doctorId: string,
   templates: TemplateInput[],
+  requestedBranchId?: string,
 ): Promise<ScheduleWriteResult> {
   const overlap = findOverlap(templates);
   if (overlap !== null) return { ok: false, code: "OVERLAPPING_TEMPLATE", params: overlap };
@@ -201,15 +203,23 @@ export async function replaceTemplates(
       };
     }
 
-    const existing = await tx.scheduleTemplate.findMany({ where: { doctorId }, select: { id: true } });
+    const branch = await resolveTemplateBranch(tx, requestedBranchId);
+    if (!branch.ok) return branch;
+    const { branchId } = branch;
+    const across = await overlapWithOtherBranches(tx, doctorId, branchId, templates);
+    if (across !== null) return across;
+
+    // Replaces this branch's set only: another branch's templates are not this request's to delete.
+    const existing = await tx.scheduleTemplate.findMany({ where: { doctorId, branchId }, select: { id: true } });
     await tx.scheduleBreak.deleteMany({
       where: { scheduleTemplateId: { in: existing.map((t) => t.id) } },
     });
-    await tx.scheduleTemplate.deleteMany({ where: { doctorId } });
+    await tx.scheduleTemplate.deleteMany({ where: { doctorId, branchId } });
 
     for (const template of templates) {
       const created = await tx.scheduleTemplate.create({
         data: injected({
+          branchId,
           doctorId,
           weekday: template.weekday,
           startTime: time(template.startTime),
