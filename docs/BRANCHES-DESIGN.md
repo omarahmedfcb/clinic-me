@@ -231,6 +231,14 @@ check, not choosing a branch. Found 2026-10-29 while building 4b stage 2.
   in another branch is refused (`OVERLAPPING_TEMPLATE`) before anything is deleted.
 - No route remains `awaiting-write-path`.
 
+4b stage 3, as built: every scoped write that acts on a stored row checks that row's own branch
+(`common/branch-refusal.ts`). Outside the caller's branches it answers with the handler's existing
+not-found, so it reads exactly as a missing row, and records an audit row
+(`BRANCH_SCOPE_REFUSED`, in the refused row's branch). A refused write changes nothing, so no
+trigger would otherwise see it. Clinic-level routes get no such check.
+`branch-existing-rows.integration.spec.ts` derives its set from the registry, so a new scoped
+write route without a case fails it.
+
 **4b** carries the rest: write paths setting the branch, the per-branch template replace, the
 existing-row checks on scoped writes (ruled to belong to step 4, being writes), and the interim
 fill's removal, as a staged sequence with proofs between stages.

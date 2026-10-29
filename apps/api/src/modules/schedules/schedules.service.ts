@@ -5,6 +5,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { findEmptyWindow, findOverlap } from "./template-rules.ts";
 import { refuseExceptionBranch } from "./exception-branch.ts";
+import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import { overlapWithOtherBranches, resolveTemplateBranch } from "./template-branch.ts";
 
 /**
@@ -322,6 +323,10 @@ export async function removeException(
       };
     }
 
+    const stored = existing.branchId;
+    if (stored !== null && (await refusedOutOfBranch(tx, caller, { table: "schedule_exceptions", id: existing.id, branchId: stored }))) {
+      return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "exception" } as const };
+    }
     const outOfScope = await refuseExceptionBranch(tx, existing.type, existing.branchId);
     if (outOfScope !== null) {
       return outOfScope.code === "NOT_FOUND"

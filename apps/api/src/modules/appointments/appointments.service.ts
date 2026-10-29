@@ -22,7 +22,7 @@ import { creditAbandonedPrePayments } from "../billing/patient-credit.ts";
 import { mintSlotToken, verifySlotToken, type SlotTokenResult } from "./slot-token.ts";
 import { lockDoctorDay } from "./slot-day-lock.ts";
 import { resolveSlotBranch } from "./slot-branch.ts";
-import { branchContext } from "../../common/branch-context.ts";
+import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 
 /**
  * Appointments: availability, booking, rescheduling, cancellation.
@@ -560,7 +560,10 @@ export async function rescheduleAppointment(
     return await retryOnDeadlock(() =>
       withTenant(caller.tenantId, caller.actor, async (tx) => {
         const existing = await tx.appointment.findFirst({ where: { id: appointmentId } });
-        if (existing === null || !branchContext.allows(existing.branchId)) {
+        if (
+          existing === null ||
+          (await refusedOutOfBranch(tx, caller, { table: "appointments", id: existing.id, branchId: existing.branchId }))
+        ) {
           return {
             ok: false as const,
             code: "NOT_FOUND" as const,
@@ -708,7 +711,10 @@ export async function changeAppointmentStatus(
 ): Promise<StatusChangeResult> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const appointment = await tx.appointment.findFirst({ where: { id: appointmentId } });
-    if (appointment === null) {
+    if (
+      appointment === null ||
+      (await refusedOutOfBranch(tx, caller, { table: "appointments", id: appointment.id, branchId: appointment.branchId }))
+    ) {
       return {
         ok: false as const,
         code: "NOT_FOUND" as const,

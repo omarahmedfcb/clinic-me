@@ -332,6 +332,9 @@ enum AuditAction {
   /// reason as the one above: a second-factor change on the console must be filterable by column,
   /// not found by reading a detail blob out of every row.
   OPERATOR_TOTP_REPLACED
+  /// A write refused because the row it would change lies outside the caller's branches. It changes
+  /// nothing, so no trigger records it; the application writes this row (BRANCHES-DESIGN §4.2).
+  BRANCH_SCOPE_REFUSED
 }
 
 /**
