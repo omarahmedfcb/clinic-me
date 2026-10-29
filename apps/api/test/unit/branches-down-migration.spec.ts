@@ -7,7 +7,7 @@ const MIGRATIONS = path.resolve(__dirname, "..", "..", "prisma", "migrations");
 const read = (migration: string, file = "migration.sql") => readFileSync(path.join(MIGRATIONS, migration, file), "utf8").replace(/\r\n/g, "\n");
 
 function functionText(sql: string, name: string): string {
-  const start = sql.indexOf(`CREATE OR REPLACE FUNCTION ${name}()`);
+  const start = sql.indexOf(`FUNCTION ${name}()`);
   if (start === -1) throw new Error(`${name} not found`);
   const end = sql.indexOf("$$", sql.indexOf("$$", start) + 2);
   return sql.slice(start, sql.indexOf("\n", end));
@@ -32,4 +32,15 @@ describe("the branches down migration", () => {
     expect(refusal).toBeGreaterThan(-1);
     expect(refusal).toBeLessThan(firstChange);
   });
+});
+
+describe("the step 4b stage 1 down migration", () => {
+  const down = read("20261029070000_branches_interim_accepts_named_branch", "down.sql");
+  const branches = read("20261027100000_branches");
+
+  for (const name of ["interim_fill_sole_branch", "allocate_receipt_number"]) {
+    test(`restores ${name}() exactly as the branches migration defined it`, () => {
+      expect(functionText(down, name)).toBe(functionText(branches, name));
+    });
+  }
 });

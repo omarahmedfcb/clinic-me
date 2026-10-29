@@ -213,49 +213,50 @@ describe("branches", () => {
   });
 
   describe("the interim sole-branch fill (removed in branches step 4)", () => {
-    test("refuses an appointment that chose its own branch, so it cannot outlive the write paths", async () => {
+    // Stage 1 of step 4b: a row that names its branch keeps it, so write paths can name theirs one at a time.
+    test("keeps the branch an appointment names", async () => {
       const mine = await defaultBranchOf(other);
-      const message = await failure(as(other, (tx) => appointment(tx, other, { branchId: mine.id })));
-      expect(message).toContain("interim_fill_sole_branch is still installed on appointments");
+      const id = await as(other, (tx) => appointment(tx, other, { branchId: mine.id }));
+      const row = await as(other, (tx) => tx.appointment.findUniqueOrThrow({ where: { id }, select: { branchId: true } }));
+      expect(row.branchId).toBe(mine.id);
     });
 
-    test("refuses a schedule template that chose its own branch", async () => {
+    test("keeps the branch a schedule template names", async () => {
       const mine = await defaultBranchOf(other);
-      const message = await failure(
-        as(other, (tx) =>
-          tx.scheduleTemplate.create({
-            data: injected<Prisma.ScheduleTemplateUncheckedCreateInput>({
-              id: randomUUID(),
-              doctorId: other.doctorId,
-              weekday: 1,
-              startTime: new Date("1970-01-01T09:00:00Z"),
-              endTime: new Date("1970-01-01T12:00:00Z"),
-              validFrom: new Date("2031-01-01"),
-              branchId: mine.id,
-            }),
+      const created = await as(other, (tx) =>
+        tx.scheduleTemplate.create({
+          data: injected<Prisma.ScheduleTemplateUncheckedCreateInput>({
+            id: randomUUID(),
+            doctorId: other.doctorId,
+            weekday: 1,
+            startTime: new Date("1970-01-01T09:00:00Z"),
+            endTime: new Date("1970-01-01T12:00:00Z"),
+            validFrom: new Date("2031-01-01"),
+            branchId: mine.id,
           }),
-        ),
+          select: { branchId: true },
+        }),
       );
-      expect(message).toContain("interim_fill_sole_branch is still installed on schedule_templates");
+      expect(created.branchId).toBe(mine.id);
     });
 
-    test("refuses a receipt that chose its own branch", async () => {
+    test("numbers a receipt that names its branch from that branch", async () => {
       const mine = await defaultBranchOf(other);
-      const message = await failure(
-        as(other, (tx) =>
-          tx.payment.create({
-            data: injected<Prisma.PaymentUncheckedCreateInput>({
-              id: randomUUID(),
-              patientId: other.patientId,
-              amountMinor: 1,
-              method: "CASH",
-              status: "PAID",
-              branchId: mine.id,
-            }),
+      const created = await as(other, (tx) =>
+        tx.payment.create({
+          data: injected<Prisma.PaymentUncheckedCreateInput>({
+            id: randomUUID(),
+            patientId: other.patientId,
+            amountMinor: 1,
+            method: "CASH",
+            status: "PAID",
+            branchId: mine.id,
           }),
-        ),
+          select: { branchId: true, receiptNumber: true },
+        }),
       );
-      expect(message).toContain("allocate_receipt_number still carries the interim branch fallback");
+      expect(created.branchId).toBe(mine.id);
+      expect(created.receiptNumber).toBe(mine.nextReceiptNumber);
     });
   });
 
@@ -286,6 +287,15 @@ describe("branches", () => {
     test("the interim fill refuses to guess once there are two active branches", async () => {
       const message = await failure(as(clinic, (tx) => appointment(tx, clinic)));
       expect(message).toContain("has 2 active branches");
+    });
+
+    test("but a row naming its branch needs no guess, in either branch", async () => {
+      const ids = await as(clinic, async (tx) => [
+        await appointment(tx, clinic, { branchId: first }),
+        await appointment(tx, clinic, { branchId: second }),
+      ]);
+      const rows = await as(clinic, (tx) => tx.appointment.findMany({ where: { id: { in: ids } }, select: { id: true, branchId: true } }));
+      expect(new Map(rows.map((r) => [r.id, r.branchId]))).toEqual(new Map([[ids[0], first], [ids[1], second]]));
     });
 
     test("a visit in a different branch from its appointment is refused", async () => {
@@ -350,6 +360,20 @@ describe("branches", () => {
         invoice: PER_BRANCH + 1,
         receipt: PER_BRANCH + 1,
       });
+    });
+
+    test("a receipt naming a branch other than its charge's is refused by the composite key", async () => {
+      const { charge } = await as(clinic, async (tx) =>
+        visitChargeAndReceipt(tx, clinic, await appointment(tx, clinic, { branchId: first })),
+      );
+      const message = await failure(
+        as(clinic, (tx) =>
+          tx.payment.create({
+            data: injected<Prisma.PaymentUncheckedCreateInput>({ id: randomUUID(), patientId: clinic.patientId, chargeId: charge.id, amountMinor: 1, method: "CASH", status: "PAID", branchId: second }),
+          }),
+        ),
+      );
+      expect(message).toMatch(/fkey|foreign key/i);
     });
   });
 });

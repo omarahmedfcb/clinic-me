@@ -133,8 +133,10 @@ disabling the audit triggers for the backfill — D16 says it never happens.
 
 Until write paths choose a branch (step 4), a new appointment, schedule template, or payment with no
 charge, visit or appointment takes the clinic's only active branch. It refuses when the clinic has more
-than one, and refuses any insert that names its own branch — so the first write path that sets the
-branch fails until the interim code is removed. Both refusals are asserted in `branches.integration.spec.ts`.
+than one. As migrated by A2 it also refused any insert that named its own branch. Since step 4b
+stage 1 (`20261029070000_branches_interim_accepts_named_branch`) a named branch is kept and the
+fill acts only when none is given, so write paths can name theirs one at a time; stage 5 drops it.
+Both behaviours are asserted in `branches.integration.spec.ts`.
 
 ### 2.3 The single-branch invariant
 

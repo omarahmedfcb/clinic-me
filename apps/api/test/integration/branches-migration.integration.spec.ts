@@ -8,6 +8,8 @@ import { Client } from "pg";
 import { runDownMigration } from "../../scripts/down-migration.ts";
 
 const NAME = "20261027100000_branches";
+// Applied on top of NAME, so it is reversed first, as any later migration must be.
+const STAGE_1 = "20261029070000_branches_interim_accepts_named_branch";
 const API_ROOT = path.resolve(__dirname, "..", "..");
 const MIGRATIONS = path.join(API_ROOT, "prisma", "migrations");
 const DATABASE = "clinic_os_branches_roundtrip";
@@ -142,6 +144,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
     await query(`CREATE DATABASE ${DATABASE}`, [], serverUrl);
     expect(deploy()).toBe("applied");
     // Back to the shape every clinic has before this migration, so the backfill has real rows to stamp.
+    await runDownMigration(url, MIGRATIONS, STAGE_1);
     await runDownMigration(url, MIGRATIONS, NAME);
     expect(await branchesExist()).toBe(false);
     seeded = await seedOldShape();
@@ -246,6 +249,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
 
   test("down restores the clinic's own counter, and up again continues it", async () => {
     const counter = await one<{ next_receipt_number: number }>("SELECT next_receipt_number FROM branches WHERE tenant_id = $1 AND is_default", [seeded.a]);
+    await runDownMigration(url, MIGRATIONS, STAGE_1);
     await runDownMigration(url, MIGRATIONS, NAME);
     expect(await branchesExist()).toBe(false);
     expect(await one("SELECT next_receipt_number FROM tenants WHERE id = $1", [seeded.a])).toEqual(counter);
