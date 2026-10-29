@@ -137,11 +137,15 @@ describe("audit scope", () => {
       await client.query("UPDATE patients SET notes = 'a' WHERE id = $1", [clinic.patientId]);
       await client.query("SELECT set_config('app.current_branch_id', $1, true)", [clinic.branchId]);
       await client.query("UPDATE patients SET notes = 'b' WHERE id = $1", [clinic.patientId]);
-      return (await client.query<{ scope: string; branch_id: string | null }>(
-        `SELECT scope::text AS scope, branch_id FROM audit_logs WHERE entity_id = $1 AND action = 'UPDATE' AND created_at = now() ORDER BY id`,
+      // Told apart by what each recorded, never by id: both are minted by Postgres in one millisecond.
+      return (await client.query<{ notes: string; scope: string; branch_id: string | null }>(
+        `SELECT new_state->>'notes' AS notes, scope::text AS scope, branch_id FROM audit_logs
+          WHERE entity_id = $1 AND action = 'UPDATE' AND created_at = now()`,
         [clinic.patientId])).rows;
     });
-    expect(rows).toEqual([{ scope: "UNSCOPED", branch_id: null }, { scope: "ONE_BRANCH", branch_id: clinic.branchId }]);
+    const byNotes = Object.fromEntries(rows.map((r) => [r.notes, { scope: r.scope, branch_id: r.branch_id }]));
+    expect(rows).toHaveLength(2);
+    expect(byNotes).toEqual({ a: { scope: "UNSCOPED", branch_id: null }, b: { scope: "ONE_BRANCH", branch_id: clinic.branchId } });
   });
 
   test("the database refuses a branch that disagrees with the scope, and any new BEFORE_BRANCHES row", async () => {
