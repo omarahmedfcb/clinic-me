@@ -239,11 +239,17 @@ radius of breaking the editor rule; it does not make the rule optional.** Its fa
 a string — are listed in `check-encoding.spec.ts`, and the escape is `--no-verify` with the reason
 stated in the commit.
 
-**A pull request that is Claude's to land — a fix, a cleanup, or an already-agreed step — gets
-auto-merge enabled by Claude once its CI is green, and the report says what landed.** Its guards are
-proven by breaking them first, as everywhere. Squash, as `develop` already lands. **Anything carrying a
-screen waits for the founder:** open it, hand over a preview, and stop. So does a pull request he has
-reserved by name ("I will merge it"), even when it would otherwise qualify.
+**A pull request that is Claude's to land — a fix, a cleanup, or an already-agreed step — is landed by
+auto-merge, and the report says what landed.** Its guards are proven by breaking them first, as
+everywhere. Squash, as `develop` already lands. **Anything carrying a screen waits for the founder:**
+open it, hand over a preview, and stop. So does a pull request he has reserved by name ("I will merge
+it"), even when it would otherwise qualify.
+
+**Never merge a pull request directly, and never use `--admin`.** Open the PR, wait until its own
+`pull_request` checks have started, then enable auto-merge. The branch run is not the PR run: only the
+PR run tests the merge result. Ruled 2026-10-29: #180–#186 were merged in the same second they were
+opened, so each one's PR run started at the merge and reported three minutes later, when it could no
+longer refuse anything.
 
 Ruled 2026-10-28, replacing "merging is the founder's action only" and the Phase 4 exception, after a
 one-line npm engine fix (#176) sat waiting on him while it blocked #175. His words: *"when a PR is

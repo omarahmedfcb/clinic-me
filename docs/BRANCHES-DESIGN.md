@@ -239,6 +239,8 @@ trigger would otherwise see it. Clinic-level routes get no such check.
 `branch-existing-rows.integration.spec.ts` derives its set from the registry, so a new scoped
 write route without a case fails it.
 
+Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !== null` path in the exception delete and any like it), not only drop the interim fill, and adds a test, failing before the sweep, that no row in any scoped table has a null branch (ruled 2026-10-29).
+
 **4b** carries the rest: write paths setting the branch, the per-branch template replace, the
 existing-row checks on scoped writes (ruled to belong to step 4, being writes), and the interim
 fill's removal, as a staged sequence with proofs between stages.
@@ -286,6 +288,8 @@ Patient search, the record, the clinical file, visit history, prescriptions, all
 stay clinic-wide for whoever holds the capability today, listed as clinic-level in the registry.
 
 ## 5. Screens
+
+A row outside the caller's branches must not surface as a bare "not found": the client knows the scope, says the record belongs to another branch and offers to switch; the API's 404 stays unchanged (ruled 2026-10-29).
 
 One hook, `useBranches()`, returns `{ branches, selected, setSelected, isMultiBranch }`; every branch
 element renders only when multi-branch. The picker copies the clinic switcher. Day view, booking, queue,
