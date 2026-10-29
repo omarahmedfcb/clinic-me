@@ -179,6 +179,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /webhooks/whatsapp": "no-clinic",
   "POST /platform/login": "no-clinic",
   "GET /platform/me": "no-clinic",
+  "GET /platform/build": "no-clinic",
   "POST /platform/totp/enrol": "no-clinic",
   "POST /platform/totp/confirm": "no-clinic",
   "POST /platform/totp/verify": "no-clinic",

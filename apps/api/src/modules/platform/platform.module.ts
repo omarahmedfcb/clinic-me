@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { STORAGE_PROVIDER, type StorageProvider } from "../attachments/storage/storage-provider.ts";
 import { createStorageProvider } from "../attachments/storage/storage.factory.ts";
+import { PlatformBuildController } from "./platform-build.controller.ts";
 import { PlatformClientFileController } from "./platform-client-file.controller.ts";
 import { PlatformClinicWhatsAppController } from "./platform-clinic-whatsapp.controller.ts";
 import { PlatformClinicsController } from "./platform-clinics.controller.ts";
@@ -20,6 +21,7 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformClinicWhatsAppController,
     PlatformOperatorsController,
     PlatformClientFileController,
+    PlatformBuildController,
   ],
   providers: [
     {
