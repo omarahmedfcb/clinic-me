@@ -397,12 +397,9 @@ export async function bookAppointment(
     // retry" rule does not reach this error shape. `23P01` is never retried: it is an answer.
     return await retryOnDeadlock(() =>
       withTenant(caller.tenantId, caller.actor, async (tx) => {
-        const t0 = Date.now();
-        const lap = (step: string) => console.log(`[book-timing] +${Date.now() - t0}ms ${step}`);
         const branch = await resolveSlotBranch(tx, claims.branchId);
         if (!branch.ok) return branch;
         const patient = await tx.patient.findFirst({ where: { id: input.patientId } });
-        lap("patient read");
         if (patient === null) {
           return {
             ok: false as const,
@@ -423,7 +420,6 @@ export async function bookAppointment(
           where: { id: claims.serviceId },
           select: { priceMinor: true },
         });
-        lap("service read");
         if (quotedService === null) {
           return {
             ok: false as const,
@@ -441,7 +437,6 @@ export async function bookAppointment(
           doctorId: claims.doctorId,
           at: new Date(claims.startMs),
         });
-        lap("day lock acquired");
 
         const created = await tx.appointment.create({
           data: injected({
@@ -459,7 +454,6 @@ export async function bookAppointment(
             updatedBy: caller.actor.userId,
           }),
         });
-        lap("appointment inserted");
 
         await tx.appointmentEvent.create({
           data: injected({
@@ -471,7 +465,6 @@ export async function bookAppointment(
             actorUserId: caller.actor.userId,
           }),
         });
-        lap("event inserted");
 
         // In this transaction, not after it: a booking that rolls back must not leave a
         // notification claiming it happened (PHASE-2.md §16).
