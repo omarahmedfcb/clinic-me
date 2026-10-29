@@ -158,6 +158,68 @@ jobs:
   # `preview:fresh`, `start:fresh` and `PHASE-4.md` §0 are what address it. This job closes a
   # different and previously uncovered class: code that does not build at all, and type errors in a
   # tree nothing was typechecking.
+
+  # Branches step 4b stage 5, rehearsed: the interim branch fill raises instead of guessing, so any
+  # write that names no branch fails here first. Allowed to fail until stage 5 (ruled 2026-10-29).
+  strict-branch-fill:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: clinic_os
+          POSTGRES_PASSWORD: ci-only-password-not-a-secret
+          POSTGRES_DB: clinic_os_test
+          POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+          POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clinic_os -d clinic_os_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgresql://clinic_os:ci-only-password-not-a-secret@localhost:5432/clinic_os_test?schema=public
+      TEST_APP_DATABASE_URL: postgresql://clinic_os_app:ci-only-app-password-not-a-secret@localhost:5432/clinic_os_test?schema=public
+
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: apps/api/package-lock.json
+
+      - run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      - run: npm run test:integration:strict-branch-fill
+        env:
+          JWT_SECRET: ci-only-jwt-secret-not-a-secret
+          SLOT_TOKEN_SECRET: ci-only-slot-token-secret-not-a-secret
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      # The suite leaves the strict fill installed, so the seed below is held to the same rule.
+      - name: Seed under the strict fill
+        if: always()
+        run: npm run seed
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          APP_DATABASE_URL: ${{ env.TEST_APP_DATABASE_URL }}
+
   # The schema, proven to work with no superuser anywhere — the shape every managed PostgreSQL has.
   #
   # FORCE ROW LEVEL SECURITY subjects a table's owner to its own policies, and locally that owner is

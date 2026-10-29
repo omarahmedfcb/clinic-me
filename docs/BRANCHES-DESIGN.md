@@ -239,7 +239,9 @@ trigger would otherwise see it. Clinic-level routes get no such check.
 `branch-existing-rows.integration.spec.ts` derives its set from the registry, so a new scoped
 write route without a case fails it.
 
-Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !== null` path in the exception delete and any like it), not only drop the interim fill, and adds a test, failing before the sweep, that no row in any scoped table has a null branch (ruled 2026-10-29).
+Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !== null` path in the exception delete and any like it), not only drop the interim fill, and adds a test, failing before the sweep, that no row in any branch-stamped table has a null branch, **except `schedule_exceptions.branch_id`**, where null is a real value meaning every branch (§4.4). The exemption is exactly that one column, named in the test, and the test fails if a second nullable branch column appears (corrected 2026-10-29; the first wording exempted nothing, which §4.4 contradicts).
+
+That null is overloaded today: a row written before branches, or later in a clinic with one branch, cannot be told from a deliberate every-branch exception (the `strict-branch-fill` CI job, added the same day, rehearses stage 5 meanwhile). Stage 5 depends on settling it first.
 
 **4b** carries the rest: write paths setting the branch, the per-branch template replace, the
 existing-row checks on scoped writes (ruled to belong to step 4, being writes), and the interim
