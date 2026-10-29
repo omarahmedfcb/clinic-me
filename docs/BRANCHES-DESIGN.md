@@ -185,6 +185,12 @@ Rulings of 2026-10-28, as built in step 3:
 - The **named refusal for a write with no single branch** comes with its first consumer, the top-up in
   step 4. A guard with no route to refuse cannot be proven by breaking it.
 - `/auth/me` returns the allowed `branches` and `isMultiBranch`, a display hint like `permissions`.
+- **No branch context means unattended, and only that** (ruled 2026-10-29). A job or the seed runs
+  outside any request and acts for the whole clinic. An HTTP request with no membership (public
+  routes, webhooks, sign-in) runs under an empty scope, so a branch check inside it refuses. The public
+  webchat acts under its bot membership's own scope, resolved as for any request.
+  `branch-context-coverage.integration.spec.ts` fails if a route acting for a clinic member lacks
+  `AuthGuard`, or if the served routes and the registry disagree.
 
 ### 4.2 Writes take their branch from the data
 

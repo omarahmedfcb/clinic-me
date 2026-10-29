@@ -4,11 +4,11 @@ import { CallHandler, ExecutionContext, Injectable, NestInterceptor, NotFoundExc
 import { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "./auth.guard.ts";
 import { actorContext } from "./actor-context.ts";
-import { branchContext, type BranchSummary } from "./branch-context.ts";
+import { branchContext, NO_MEMBERSHIP, type BranchContext, type BranchSummary } from "./branch-context.ts";
 import { scheduledTemplateBranches, selectBranch, type BranchFacts } from "./branch-scope.ts";
 import { todayInClinic } from "./clinic-time.ts";
 import { refusal } from "./refusals.ts";
-import { withTenant } from "../prisma/with-tenant.ts";
+import { withTenant, type ActorContext } from "../prisma/with-tenant.ts";
 
 export const BRANCH_HEADER = "x-branch-id";
 
@@ -17,8 +17,9 @@ const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
 async function loadFacts(
   tenantId: string,
   membershipId: string,
+  actor: ActorContext,
 ): Promise<{ facts: BranchFacts; branches: BranchSummary[] }> {
-  return withTenant(tenantId, actorContext.getOrThrow(), async (tx) => {
+  return withTenant(tenantId, actor, async (tx) => {
     const branches = await tx.branch.findMany({
       where: { status: "ACTIVE" },
       select: { id: true, name: true, nameEn: true, isDefault: true },
@@ -56,19 +57,39 @@ async function loadFacts(
   });
 }
 
+/** A membership's branch context; `null` when `header` names a branch outside its scope. */
+export async function resolveBranchContext(
+  tenantId: string,
+  membershipId: string,
+  actor: ActorContext,
+  header: string | undefined,
+): Promise<BranchContext | null> {
+  const { facts, branches } = await loadFacts(tenantId, membershipId, actor);
+  const selection = selectBranch(facts, header);
+  if (selection === null) return null;
+  return { ...selection, branches: branches.filter((b) => selection.allowed.includes(b.id)) };
+}
+
 @Injectable()
 export class BranchScopeInterceptor implements NestInterceptor {
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const claims = request.authClaims as AuthenticatedRequest["authClaims"] | undefined;
-    if (claims === undefined) return next.handle();
 
-    const { facts, branches } = await loadFacts(claims.tenantId, claims.membershipId);
-    const header = request.headers[BRANCH_HEADER];
-    const selection = selectBranch(facts, typeof header === "string" ? header : undefined);
-    if (selection === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "branch" }));
+    // No membership behind the request: an empty scope, so branch checks refuse rather than pass.
+    let bound: BranchContext = NO_MEMBERSHIP;
+    if (claims !== undefined) {
+      const header = request.headers[BRANCH_HEADER];
+      const resolved = await resolveBranchContext(
+        claims.tenantId,
+        claims.membershipId,
+        actorContext.getOrThrow(),
+        typeof header === "string" ? header : undefined,
+      );
+      if (resolved === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "branch" }));
+      bound = resolved;
+    }
 
-    const bound = { ...selection, branches: branches.filter((b) => selection.allowed.includes(b.id)) };
     return new Observable((subscriber) => {
       branchContext.run(bound, () => {
         subscriber.add(next.handle().subscribe(subscriber));

@@ -165,7 +165,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
 
   "GET /auth/me": "clinic-level",
   "POST /auth/password": "clinic-level",
-  "POST /auth/switch-tenant": "clinic-level",
+  "POST /auth/switch-tenant": "no-clinic",
   "POST /auth/login": "no-clinic",
   "POST /auth/logout": "no-clinic",
   "POST /auth/refresh": "no-clinic",

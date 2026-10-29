@@ -14,6 +14,9 @@ export interface BranchContext extends BranchSelection {
   branches: BranchSummary[];
 }
 
+/** Bound for an HTTP request with no clinic membership behind it: nothing is allowed. */
+export const NO_MEMBERSHIP: BranchContext = { allowed: [], selected: ALL_BRANCHES, isMultiBranch: false, branches: [] };
+
 const storage = new AsyncLocalStorage<BranchContext>();
 
 export const branchContext = {
@@ -25,7 +28,7 @@ export const branchContext = {
     return storage.getStore();
   },
 
-  /** True outside a request: an unattended process (a job, a seed) acts for the whole clinic. */
+  /** True only outside any request: an unattended process (a job, a seed) acts for the whole clinic. */
   allows(branchId: string): boolean {
     const context = storage.getStore();
     return context === undefined || context.allowed.includes(branchId);
