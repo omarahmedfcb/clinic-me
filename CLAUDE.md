@@ -270,6 +270,13 @@ another, report the discrepancy and wait. "You asked me to merge #59; #59 merged
 the only one open — do you want #60 merged?" costs one exchange. It is also the same rule the
 session-start check exists for: **status is a fact, and facts get checked** before they are acted on.
 
+**The live server is maintained by a separate team, and a fix made only there does not survive.**
+Every fix applied on the server must come back to `develop` as a pull request, or be recorded in a
+file in this repository that is read before the final migration; the migration rebuilds the server
+from `develop`, so anything fixed only on the server is erased by it. Ruled 2026-10-29, after
+frontend changes made on the server were lost exactly that way on 2026-10-26. Nothing in the repo
+records which commit the server runs, so ask the team before assuming it matches any tag.
+
 **Every pull request delivers a numbered phase item or fixes a named bug.** Nothing else. No
 standalone infrastructure or tooling pull request unless something is actually blocked — and then
 the pull request says what is blocked, in its first line.

@@ -212,8 +212,10 @@ Step 4 is split (ruled 2026-10-29). **4a**, as built:
   no branch. It resolves to the clinic's sole active branch, and in a multi-branch clinic it is
   refused (`INVALID_TOKEN`). A patient mid-conversation on WhatsApp at deploy is not failed. The shape
   is accepted only while the interim fill exists, and `branch-scope.integration.spec.ts` fails if it
-  survives the fill's removal. So **4a must reach production before the 4b stage that drops the
-  interim fill**: a token minted before 4a lives ten minutes.
+  survives the fill's removal. There is no separate 4a deployment (ruled 2026-10-29): the phase ships
+  as one rollout at its end, so stage 5 is not blocked on any earlier step reaching the server. The
+  requirement is only that the rollout happens while the clinics are closed, so no token minted
+  before it (they live ten minutes) is in flight.
 - `BRANCH_REQUIRED` is the named refusal for a write with no branch. Its first consumer is extra
   availability with no branch in a multi-branch clinic; the top-up follows in 4b.
 
@@ -243,7 +245,7 @@ Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !=
 
 Stage 5 removes `continue-on-error` from the `strict-branch-fill` CI job, which becomes blocking; the interim-fill tests it fails on today (35 of them) retire with the fill. A job allowed to fail indefinitely stops being read (ruled 2026-10-29).
 
-Stage 5 retires the interim fill **and** the 4a token grace period in one step, deployed while the clinics are closed, so no pre-4a slot token is in flight (ruled 2026-10-29). A page left open past the token's ten minutes is refused with 400 (`EXPIRED_TOKEN`, or `INVALID_TOKEN` for the retired shape), never 500: `stale-slot-token.integration.spec.ts` asserts it for reception booking and rescheduling and for the bot, in both token shapes.
+Stage 5 retires the interim fill **and** the 4a token grace period in one step (ruled 2026-10-29). The phase reaches the clinics as one rollout at its end — local testing, a review environment with dummy data, the data migration, then the clinics — run while they are closed, so no pre-4a slot token is in flight. A page left open past the token's ten minutes is refused with 400 (`EXPIRED_TOKEN`, or `INVALID_TOKEN` for the retired shape), never 500: `stale-slot-token.integration.spec.ts` asserts it for reception booking and rescheduling and for the bot, in both token shapes.
 
 A follow-up books into the visit's branch: it searches forward within `booking_horizon_days` for the first day the doctor works there, and with none it says so and names the branch. Another branch only when the caller names it (`followUpBranchId`); the API never relocates a patient (ruled 2026-10-29).
 
