@@ -58,20 +58,21 @@ describe("slot token", () => {
     expect(result.claims.branchId).toBe(claims.branchId);
   });
 
-  describe("the seven-field shape minted before branches", () => {
-    const legacy = (expiresAtMs: number): string => {
-      const body = [TENANT, claims.doctorId, claims.serviceId, claims.startMs, claims.endMs, expiresAtMs, "ab12"].join(".");
+  describe("a token that names no branch, retired with its grace period in branches stage 5", () => {
+    const signed = (fields: (string | number)[]): string => {
+      const body = fields.join(".");
       const signature = createHmac("sha256", SECRET).update(body).digest("base64url");
       return `${Buffer.from(body).toString("base64url")}.${signature}`;
     };
 
-    it("is still accepted, naming no branch, so a conversation in flight at deploy is not failed", () => {
-      const result = verifySlotToken(legacy(NOW.getTime() + 60_000), TENANT, NOW);
-      expect(result).toMatchObject({ ok: true, claims: { branchId: null, doctorId: claims.doctorId } });
+    it("the seven-field shape minted before branches is malformed, even correctly signed and unexpired", () => {
+      const legacy = signed([TENANT, claims.doctorId, claims.serviceId, claims.startMs, claims.endMs, NOW.getTime() + 60_000, "ab12"]);
+      expect(verifySlotToken(legacy, TENANT, NOW)).toMatchObject({ ok: false, failure: "MALFORMED" });
     });
 
-    it("expires as any token does, rather than reading as malformed", () => {
-      expect(verifySlotToken(legacy(NOW.getTime() - 1), TENANT, NOW)).toMatchObject({ ok: false, failure: "EXPIRED" });
+    it("an eight-field token with an empty branch is malformed too, not a token for the sole branch", () => {
+      const empty = signed([TENANT, claims.doctorId, claims.serviceId, "", claims.startMs, claims.endMs, NOW.getTime() + 60_000, "ab12"]);
+      expect(verifySlotToken(empty, TENANT, NOW)).toMatchObject({ ok: false, failure: "MALFORMED" });
     });
   });
 

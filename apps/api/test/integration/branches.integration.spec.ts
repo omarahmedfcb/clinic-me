@@ -1,5 +1,5 @@
 // Branches on a migrated database (docs/BRANCHES-DESIGN.md §1–3): every clinic's default branch, the
-// composite keys refusing another clinic's branch, derivation, numbering, currency, scope, interim.
+// composite keys refusing another clinic's branch, derivation, numbering, currency and scope.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -213,8 +213,7 @@ describe("branches", () => {
     expect(scopes.deskBranches.map((row) => row.branchId)).toEqual([mine.id]);
   });
 
-  describe("the interim sole-branch fill (removed in branches step 4)", () => {
-    // Stage 1 of step 4b: a row that names its branch keeps it, so write paths can name theirs one at a time.
+  describe("a row keeps the branch it names (nothing fills one in since stage 5)", () => {
     test("keeps the branch an appointment names", async () => {
       const mine = await defaultBranchOf(other);
       const id = await as(other, (tx) => appointment(tx, other, { branchId: mine.id }));
@@ -269,7 +268,6 @@ describe("branches", () => {
 
     beforeAll(async () => {
       first = (await defaultBranchOf(clinic)).id;
-      // Appointments are made while the clinic has one branch, because the interim fill refuses to guess.
       const ids = await as(clinic, async (tx) => {
         const made: string[] = [];
         for (let i = 0; i < PER_BRANCH * 2 + 2; i += 1) made.push(await appointment(tx, clinic));
@@ -285,13 +283,7 @@ describe("branches", () => {
       appointments = { first: ids.slice(0, PER_BRANCH), second: ids.slice(PER_BRANCH) };
     });
 
-    test("the interim fill refuses to guess once there are two active branches", async () => {
-      // Names no branch on purpose: this is the fill's own refusal, retired with it in stage 5.
-      const message = await failure(as(clinic, (tx) => appointment(tx, clinic, { branchId: undefined })));
-      expect(message).toContain("has 2 active branches");
-    });
-
-    test("but a row naming its branch needs no guess, in either branch", async () => {
+    test("a row naming its branch is stored in it, in either branch", async () => {
       const ids = await as(clinic, async (tx) => [
         await appointment(tx, clinic, { branchId: first }),
         await appointment(tx, clinic, { branchId: second }),

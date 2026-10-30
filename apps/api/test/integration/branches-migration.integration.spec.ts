@@ -12,9 +12,10 @@ const NAME = "20261027100000_branches";
 const STAGE_1 = "20261029070000_branches_interim_accepts_named_branch";
 const SCOPE = "20261029155000_schedule_exception_scope";
 const AUDIT_SCOPE = "20261029163000_audit_scope";
+const STAGE_5 = "20261029180500_branches_stage5_retire_interim";
 // Reversed newest first, as a real rollback must; the branches down then runs as the next one due.
 const reverseAboveBranches = async (): Promise<void> => {
-  for (const name of [AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
+  for (const name of [STAGE_5, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
 };
 const reverseToBeforeBranches = async (): Promise<void> => {
   await reverseAboveBranches();
@@ -224,7 +225,8 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
     expect(currencies.c).toEqual(["EGP"]);
 
     const next = await one<{ receipt_number: number }>(
-      "INSERT INTO payments (id, tenant_id, patient_id, amount_minor, method, status, updated_at) VALUES ($1, $2, $3, 100, 'CASH', 'PAID', now()) RETURNING receipt_number",
+      `INSERT INTO payments (id, tenant_id, patient_id, amount_minor, method, status, updated_at, branch_id)
+       VALUES ($1, $2, $3, 100, 'CASH', 'PAID', now(), (SELECT id FROM branches WHERE tenant_id = $2 AND is_default)) RETURNING receipt_number`,
       [randomUUID(), seeded.a, seeded.patientA],
     );
     expect(next.receipt_number).toBe(before.find((t) => t.id === seeded.a)!.next_receipt_number);
@@ -265,7 +267,8 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
 
     expect(deploy()).toBe("applied");
     const next = await one<{ receipt_number: number }>(
-      "INSERT INTO payments (id, tenant_id, patient_id, amount_minor, method, status, updated_at) VALUES ($1, $2, $3, 100, 'CASH', 'PAID', now()) RETURNING receipt_number",
+      `INSERT INTO payments (id, tenant_id, patient_id, amount_minor, method, status, updated_at, branch_id)
+       VALUES ($1, $2, $3, 100, 'CASH', 'PAID', now(), (SELECT id FROM branches WHERE tenant_id = $2 AND is_default)) RETURNING receipt_number`,
       [randomUUID(), seeded.a, seeded.patientA],
     );
     expect(next.receipt_number).toBe(counter.next_receipt_number);

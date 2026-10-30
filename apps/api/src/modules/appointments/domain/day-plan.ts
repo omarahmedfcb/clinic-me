@@ -51,19 +51,20 @@ interface BranchWindows {
 }
 
 function wallWindowsByBranch(input: DayPlanInput): BranchWindows[] {
-  const { date, doctorId, defaultBranchId } = input;
+  const { date, doctorId } = input;
 
   // Q27: sort every input before use. Prisma returns rows in whatever order Postgres gives, which
   // is stable in practice and guaranteed nowhere, and this claims to be deterministic.
   const templates = [...input.templates].sort(byId);
   const breaks = [...input.breaks].sort(byId);
   const exceptions = [...input.exceptions].sort(byId);
-  const extraBranch = (e: ScheduleExceptionRow): string => e.branchId ?? defaultBranchId;
+  // Extra availability always names its branch (a CHECK since 20261029155000); one that did not would open nothing.
+  const extras = exceptions.filter((e): e is ScheduleExceptionRow & { branchId: string } => e.type === "EXTRA_AVAILABILITY" && e.branchId !== null);
 
   const branches = [
     ...new Set([
       ...templates.filter((t) => templateAppliesOn(t, date, doctorId)).map((t) => t.branchId),
-      ...exceptions.filter((e) => e.type === "EXTRA_AVAILABILITY").map(extraBranch),
+      ...extras.map((e) => e.branchId),
     ]),
   ].sort();
 
@@ -77,7 +78,7 @@ function wallWindowsByBranch(input: DayPlanInput): BranchWindows[] {
     // before belongs to that day and is returned when that day is queried.
     const open = union([
       ...expandTemplates(inBranch, date, doctorId),
-      ...expandExtraAvailability(exceptions.filter((e) => extraBranch(e) === branchId), date, doctorId),
+      ...expandExtraAvailability(extras.filter((e) => e.branchId === branchId), date, doctorId),
     ]);
 
     let windows = subtract(open, expandBreaks(inBranch, breaks, date, doctorId)); // step 4

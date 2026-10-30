@@ -90,7 +90,6 @@ const world = (prng: Prng): GenerateSlotsInput => ({
   breaks: shuffled(BREAKS, prng),
   exceptions: shuffled(EXCEPTIONS, prng),
   existingAppointments: shuffled(APPOINTMENTS, prng),
-  defaultBranchId: "b1",
   service: { durationMinutes: 30, bufferMinutes: 0 },
   granularityMinutes: 30,
   leadMinutes: 0,

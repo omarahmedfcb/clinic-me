@@ -1,6 +1,6 @@
 // One case per scoped write route that acts on an existing row: who may call it, and how to build a row
-// in a given branch for it. `branchId` undefined lets the interim fill choose, as a single-branch clinic does.
-import { createHmac, randomUUID } from "node:crypto";
+// in a given branch for it. Every row names its branch: since branches stage 5 nothing fills one in.
+import { randomUUID } from "node:crypto";
 import type { MembershipRole } from "../../src/generated/prisma/enums.ts";
 import { todayInClinic } from "../../src/common/clinic-time.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
@@ -17,8 +17,8 @@ export interface World {
   tokens: Tokens;
   users: string[];
   today: string;
-  /** The callers' one branch; undefined in a single-branch clinic, where rows take the interim fill. */
-  inBranch: string | undefined;
+  /** Where this world's rows are made: the callers' one branch, or a single-branch clinic's only one. */
+  inBranch: string;
 }
 
 export interface Built {
@@ -33,7 +33,7 @@ export interface Case {
   /** The handler's own not-found resource: out of scope reads exactly as missing. */
   resource: "appointment" | "visit" | "charge" | "exception";
   /** `caller` mints anything signed for the caller's own clinic; it differs from `world` only cross-tenant. */
-  build: (world: World, branchId: string | undefined, caller?: World) => Promise<Built>;
+  build: (world: World, branchId: string, caller?: World) => Promise<Built>;
 }
 
 export const as = <T>(clinic: ClinicFixture, work: (tx: TransactionClient) => Promise<T>): Promise<T> =>
@@ -51,7 +51,7 @@ const shiftDay = (day: string, days: number): string =>
 
 export async function appointment(
   world: World,
-  branchId: string | undefined,
+  branchId: string,
   status: string,
   dayOffset = 0,
   patientId = world.clinic.patientId,
@@ -62,7 +62,7 @@ export async function appointment(
     tx.appointment.create({
       data: injected({
         id,
-        ...(branchId === undefined ? {} : { branchId }),
+        branchId,
         patientId,
         doctorId: world.clinic.doctorId,
         serviceId: world.clinic.serviceId,
@@ -88,19 +88,18 @@ export async function visitOn(world: World, appointmentId: string): Promise<stri
   return id;
 }
 
-async function charge(world: World, branchId: string | undefined): Promise<string> {
+async function charge(world: World, branchId: string): Promise<string> {
   const visitId = await visitOn(world, await appointment(world, branchId, "COMPLETED", -2));
   return as(world.clinic, async (tx) => (await tx.visitCharge.create({ data: injected({ id: randomUUID(), visitId, patientId: world.clinic.patientId }) })).id);
 }
 
-/** A token for a future slot; with no branch, the seven-field shape minted before step 4a. */
-function slotToken(world: World, branchId: string | null): string {
+/** A token for a future slot in the given branch. */
+function slotToken(world: World, branchId: string): string {
   const { start, end } = windowOn(shiftDay(world.today, 3));
-  const claims = { tenantId: world.clinic.tenantId, doctorId: world.clinic.doctorId, serviceId: world.clinic.serviceId, startMs: start.getTime(), endMs: end.getTime() };
-  if (branchId !== null) return mintSlotToken({ ...claims, branchId }, new Date());
-  const body = [claims.tenantId, claims.doctorId, claims.serviceId, claims.startMs, claims.endMs, Date.now() + 60_000, "ab12"].join(".");
-  const signature = createHmac("sha256", process.env["SLOT_TOKEN_SECRET"]!).update(body).digest("base64url");
-  return `${Buffer.from(body).toString("base64url")}.${signature}`;
+  return mintSlotToken(
+    { tenantId: world.clinic.tenantId, doctorId: world.clinic.doctorId, serviceId: world.clinic.serviceId, branchId, startMs: start.getTime(), endMs: end.getTime() },
+    new Date(),
+  );
 }
 
 const queueMove = (move: string, expectedStatus: string, actor: Actor, dayOffset = 0): Case => ({
@@ -126,9 +125,8 @@ const reschedule = (prefix: string, actor: Actor): Case => ({
   resource: "appointment",
   build: async (w, branchId, caller = w) => {
     const id = await appointment(w, branchId, "BOOKED", 2);
-    // The new slot is in the caller's own branch, so only the stored row can be out of scope. In a
-    // single-branch clinic the token is the pre-4a seven-field shape, still inside its grace period.
-    return { path: `${prefix}/${id}/reschedule`, body: { slotToken: slotToken(caller, caller.inBranch ?? null) }, entityId: id };
+    // The new slot is in the caller's own branch, so only the stored row can be out of scope.
+    return { path: `${prefix}/${id}/reschedule`, body: { slotToken: slotToken(caller, caller.inBranch) }, entityId: id };
   },
 });
 
@@ -192,7 +190,7 @@ export const CASES: Record<string, Case> = {
     build: async (w, b) => {
       const id = randomUUID();
       await as(w.clinic, (tx) =>
-        tx.scheduleException.create({ data: injected({ id, doctorId: w.clinic.doctorId, date: new Date(`${shiftDay(w.today, 30)}T00:00:00Z`), type: "BLOCKED", branchId: b ?? null, scope: b === undefined ? "EVERY_BRANCH" : "ONE_BRANCH" }) }),
+        tx.scheduleException.create({ data: injected({ id, doctorId: w.clinic.doctorId, date: new Date(`${shiftDay(w.today, 30)}T00:00:00Z`), type: "BLOCKED", branchId: b, scope: "ONE_BRANCH" }) }),
       );
       return { path: `/doctors/${w.clinic.doctorId}/schedule/exceptions/${id}`, entityId: id };
     },
@@ -238,5 +236,5 @@ export async function worldFor(clinic: ClinicFixture, onlyBranch?: string): Prom
     // The fixture's own doctor, SCHEDULED: with templates only in `onlyBranch`, or none at all.
     doctor: await issueAccessToken({ sub: clinic.userId, membershipId: clinic.membershipId, tenantId: clinic.tenantId, role: "DOCTOR" }),
   };
-  return { clinic, tokens, users, today: todayInClinic(tenant.timezone), inBranch: onlyBranch };
+  return { clinic, tokens, users, today: todayInClinic(tenant.timezone), inBranch: onlyBranch ?? clinic.branchId };
 }

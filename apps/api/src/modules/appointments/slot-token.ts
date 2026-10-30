@@ -35,8 +35,7 @@ export interface SlotClaims {
   tenantId: string;
   doctorId: string;
   serviceId: string;
-  /** `null` only for a token minted before branches (the legacy seven-field shape). */
-  branchId: string | null;
+  branchId: string;
   startMs: number;
   endMs: number;
   expiresAtMs: number;
@@ -73,7 +72,7 @@ function payload(claims: SlotClaims): string {
     claims.tenantId,
     claims.doctorId,
     claims.serviceId,
-    ...(claims.branchId === null ? [] : [claims.branchId]),
+    claims.branchId,
     String(claims.startMs),
     String(claims.endMs),
     String(claims.expiresAtMs),
@@ -106,7 +105,7 @@ function secret(): string {
 }
 
 export function mintSlotToken(
-  claims: Omit<SlotClaims, "expiresAtMs" | "nonce" | "branchId"> & { branchId: string },
+  claims: Omit<SlotClaims, "expiresAtMs" | "nonce">,
   now: Date,
 ): string {
   const full: SlotClaims = {
@@ -157,10 +156,7 @@ export function verifySlotToken(
   }
 
   const fields = body.split(".");
-  // Seven fields is the shape minted before branches, accepted for a grace period (BRANCHES-DESIGN
-  // §4.2): a patient mid-conversation must not be failed by a deploy. Removed in a later step.
-  if (fields.length === 7) fields.splice(3, 0, "");
-  if (fields.length !== 8) return { ok: false, failure: "MALFORMED" };
+  if (fields.length !== 8 || fields[3] === "") return { ok: false, failure: "MALFORMED" };
   const [tenantId, doctorId, serviceId, branchId, startMs, endMs, expiresAtMs, nonce] = fields as [
     string, string, string, string, string, string, string, string,
   ];
@@ -169,7 +165,7 @@ export function verifySlotToken(
     tenantId,
     doctorId,
     serviceId,
-    branchId: branchId === "" ? null : branchId,
+    branchId,
     startMs: Number(startMs),
     endMs: Number(endMs),
     expiresAtMs: Number(expiresAtMs),

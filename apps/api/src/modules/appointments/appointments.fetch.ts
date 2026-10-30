@@ -156,7 +156,6 @@ export async function loadDayInput(
       endTime: e.endTime === null ? null : wall(e.endTime),
       branchId: e.branchId,
     })),
-    defaultBranchId: await defaultBranchId(tx),
     existingAppointments: appointments.map((a) => ({
       id: a.id,
       doctorId: a.doctorId,
@@ -249,7 +248,6 @@ export async function loadWeekInput(
     endTime: e.endTime === null ? null : wall(e.endTime),
     branchId: e.branchId,
   }));
-  const fallbackBranchId = await defaultBranchId(tx);
   const mappedAppointments = appointments.map((a) => ({
     id: a.id,
     doctorId: a.doctorId,
@@ -268,10 +266,5 @@ export async function loadWeekInput(
     breaks: mappedBreaks,
     exceptions: mappedExceptions,
     existingAppointments: mappedAppointments,
-    defaultBranchId: fallbackBranchId,
   });
-}
-
-async function defaultBranchId(tx: TransactionClient): Promise<string> {
-  return (await tx.branch.findFirstOrThrow({ where: { isDefault: true }, select: { id: true } })).id;
 }

@@ -54,7 +54,6 @@ function input(date: string): GenerateSlotsInput {
     granularityMinutes: 30,
     leadMinutes: 0,
     now: new Date("2026-01-01T00:00:00Z"),
-    defaultBranchId: "branch-1",
   };
 }
 

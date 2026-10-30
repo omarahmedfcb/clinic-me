@@ -11,7 +11,7 @@ import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, createTestUser, deleteTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 // A page left open past the token's ten minutes must be refused as a 400 the screen can word, never a
-// 500, in either token shape; stage 5 retires the seven-field shape, which then reads as INVALID_TOKEN.
+// 500. Stage 5 retired the seven-field shape: it is INVALID_TOKEN whether stale or fresh.
 describe("a slot offered more than ten minutes ago is refused cleanly", () => {
   let app: NestExpressApplication;
   let baseUrl = "";
@@ -25,15 +25,18 @@ describe("a slot offered more than ten minutes ago is refused cleanly", () => {
     const start = Date.parse("2031-06-02T00:00:00Z") + hour * 3_600_000;
     return { startMs: start, endMs: start + 30 * 60_000 };
   };
-  const staleTokens = (): Record<string, string> => {
+  const sevenField = (expiresAtMs: number): string => {
     const slot = futureSlot(9);
-    const legacyBody = [clinic.tenantId, clinic.doctorId, clinic.serviceId, slot.startMs, slot.endMs, issuedLongAgo.getTime() + SLOT_TOKEN_TTL_MS, "ab12"].join(".");
-    const legacySignature = createHmac("sha256", process.env["SLOT_TOKEN_SECRET"]!).update(legacyBody).digest("base64url");
-    return {
-      current: mintSlotToken({ tenantId: clinic.tenantId, doctorId: clinic.doctorId, serviceId: clinic.serviceId, branchId: clinic.branchId, ...slot }, issuedLongAgo),
-      "pre-4a": `${Buffer.from(legacyBody).toString("base64url")}.${legacySignature}`,
-    };
+    const body = [clinic.tenantId, clinic.doctorId, clinic.serviceId, slot.startMs, slot.endMs, expiresAtMs, "ab12"].join(".");
+    const signature = createHmac("sha256", process.env["SLOT_TOKEN_SECRET"]!).update(body).digest("base64url");
+    return `${Buffer.from(body).toString("base64url")}.${signature}`;
   };
+  const staleTokens = (): Record<string, string> => ({
+    current: mintSlotToken({ tenantId: clinic.tenantId, doctorId: clinic.doctorId, serviceId: clinic.serviceId, branchId: clinic.branchId, ...futureSlot(9) }, issuedLongAgo),
+    "pre-4a": sevenField(issuedLongAgo.getTime() + SLOT_TOKEN_TTL_MS),
+    "pre-4a, still unexpired": sevenField(Date.now() + 5 * 60_000),
+  });
+  const EXPECTED: Record<string, string> = { current: "EXPIRED_TOKEN", "pre-4a": "INVALID_TOKEN", "pre-4a, still unexpired": "INVALID_TOKEN" };
 
   const send = (who: keyof typeof tokens, method: string, path: string, body: unknown): Promise<Response> =>
     fetch(`${baseUrl}${path}`, {
@@ -80,13 +83,13 @@ describe("a slot offered more than ten minutes ago is refused cleanly", () => {
   ];
 
   for (const route of routes) {
-    for (const shape of ["current", "pre-4a"] as const) {
-      test(`${route.name} with a stale ${shape} token: 400, never 500, and nothing is written`, async () => {
+    for (const shape of Object.keys(EXPECTED)) {
+      test(`${route.name} with a ${shape} token: 400 ${EXPECTED[shape]}, never 500, and nothing is written`, async () => {
         const before = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.appointment.count());
         const response = await send(route.who, route.method, route.path(), route.body(staleTokens()[shape]!));
         expect(response.status).toBe(400);
         const { code } = (await response.json()) as { code: string };
-        expect(shape === "current" ? ["EXPIRED_TOKEN"] : ["EXPIRED_TOKEN", "INVALID_TOKEN"]).toContain(code);
+        expect(code).toBe(EXPECTED[shape]);
         expect(await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.appointment.count())).toBe(before);
       });
     }

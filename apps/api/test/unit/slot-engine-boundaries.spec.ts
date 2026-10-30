@@ -58,7 +58,6 @@ function slots(over: Partial<GenerateSlotsInput> = {}): string[] {
     granularityMinutes: 30,
     leadMinutes: 0,
     now: NOW,
-    defaultBranchId: "b1",
     ...over,
   };
   return generateSlots(input).map((s) => localTimes.format(s.start));
@@ -182,7 +181,7 @@ describe("slot engine boundaries", () => {
         type: "EXTRA_AVAILABILITY",
         startTime: "18:00",
         endTime: "19:00",
-        branchId: null,
+        branchId: "b1",
       };
       const partial = blocked({ startTime: "18:00", endTime: "18:30" });
       // No template, so the only availability is the exception pair — which is what makes this a
@@ -322,7 +321,6 @@ describe("slot engine boundaries", () => {
       granularityMinutes: 30,
       leadMinutes: 0,
       now: NOW,
-      defaultBranchId: "b1",
     };
 
     /**

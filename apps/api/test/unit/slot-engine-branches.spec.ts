@@ -46,7 +46,6 @@ function slots(over: Partial<GenerateSlotsInput> = {}): string[] {
     granularityMinutes: 30,
     leadMinutes: 0,
     now: new Date("2026-01-01T00:00:00Z"),
-    defaultBranchId: "A",
     ...over,
   }).map((s) => `${s.branchId} ${s.start.toISOString().slice(11, 16)}`);
 }
@@ -79,9 +78,9 @@ describe("exceptions follow BRANCHES-DESIGN §4.4", () => {
     expect(slots({ exceptions: [extra] })).toContain("B 12:00");
   });
 
-  test("extra availability written before branches existed lands in the default branch", () => {
+  test("extra availability naming no branch opens nothing: no branch is guessed for it", () => {
     const extra = exception({ type: "EXTRA_AVAILABILITY", doctorId: "d1", startTime: "12:00", endTime: "12:30" });
-    expect(slots({ exceptions: [extra] })).toContain("A 12:00");
+    expect(slots({ exceptions: [extra] })).toEqual(slots({}));
   });
 });
 

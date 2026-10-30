@@ -329,8 +329,8 @@ export async function removeException(
       };
     }
 
-    const stored = existing.branchId;
-    if (stored !== null && (await refusedOutOfBranch(tx, caller, { table: "schedule_exceptions", id: existing.id, branchId: stored }))) {
+    if (existing.scope === "ONE_BRANCH" && existing.branchId !== null
+      && (await refusedOutOfBranch(tx, caller, { table: "schedule_exceptions", id: existing.id, branchId: existing.branchId }))) {
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "exception" } as const };
     }
     const outOfScope = await refuseExceptionReach(tx, existing.scope, existing.branchId);

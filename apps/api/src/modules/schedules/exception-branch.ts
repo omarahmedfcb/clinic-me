@@ -12,9 +12,9 @@ export async function refuseExceptionReach(
   scope: ExceptionScope,
   branchId: string | null,
 ): Promise<Refusal | null> {
-  if (scope === "ONE_BRANCH" && branchId !== null) {
-    const exists = (await tx.branch.count({ where: { id: branchId } })) > 0;
-    return exists && branchContext.allows(branchId)
+  if (scope === "ONE_BRANCH") {
+    const exists = branchId !== null && (await tx.branch.count({ where: { id: branchId } })) > 0;
+    return exists && branchContext.allows(branchId!)
       ? null
       : { ok: false, code: "NOT_FOUND", params: { resource: "branch" } };
   }

@@ -4,7 +4,6 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { compareMigrations, driftMessage } from "../migration-drift.ts";
-import { applyBranchFillMode } from "./strict-branch-fill.ts";
 
 /**
  * Runs once before the integration suite starts (Jest `globalSetup`, not `setupFiles` -- this is
@@ -78,7 +77,6 @@ export default async function globalSetup(): Promise<void> {
   await superuser.connect();
   try {
     await superuser.query(`ALTER ROLE clinic_os_app WITH PASSWORD '${appPassword.replace(/'/g, "''")}'`);
-    await applyBranchFillMode(superuser, apiRoot, process.env["STRICT_BRANCH_FILL"] === "1");
   } finally {
     await superuser.end();
   }

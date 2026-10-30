@@ -90,15 +90,15 @@ describe("branch scope on writes to existing rows (step 4b stage 3)", () => {
       expect(await refusalsRecorded(scoped.clinic, built.entityId)).toEqual([{ branch: branchB }]);
     });
 
-    test("a single-branch clinic, narrowest scopes, rows from the interim fill: never refused", async () => {
-      const built = await c.build(single, undefined);
+    test("a single-branch clinic, narrowest scopes, rows naming its one branch: never refused", async () => {
+      const built = await c.build(single, single.inBranch);
       const response = await send(single, c.actor, route, built.path, built.body);
       expect(response.status).not.toBe(404);
       expect(await refusalsRecorded(single.clinic, built.entityId)).toEqual([]);
     });
 
     test("another clinic's row is 404 before any branch check, so no branch refusal is recorded", async () => {
-      const built = await c.build(foreign, undefined, scoped);
+      const built = await c.build(foreign, foreign.inBranch, scoped);
       const response = await send(scoped, c.actor, route, built.path, built.body);
       expect(response.status).toBe(404);
       expect(await refusalsRecorded(scoped.clinic, built.entityId)).toEqual([]);

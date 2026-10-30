@@ -38,25 +38,24 @@ async function appointment(tx: TransactionClient, clinic: ClinicFixture, hour: n
   return id;
 }
 
-describe("what the interim fill excuses lives only as long as it does", () => {
-  const interimInstalled = async (): Promise<boolean> => {
-    const [row] = await prisma.$queryRaw<{ installed: boolean }[]>`
-      SELECT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'interim_sole_branch') AS installed
+describe("the interim fill is gone, and nothing it excused survives it (branches stage 5)", () => {
+  test("neither interim function is installed", async () => {
+    const [row] = await prisma.$queryRaw<{ installed: number }[]>`
+      SELECT count(*)::int AS installed FROM pg_proc WHERE proname IN ('interim_sole_branch', 'interim_fill_sole_branch')
     `;
-    return row!.installed;
-  };
-
-  test("once the interim fill is dropped, no route may still be awaiting its write path", async () => {
-    const survivors = (await interimInstalled()) ? [] : awaitingWritePath(BRANCH_ENFORCEMENT);
-    expect(survivors).toEqual([]);
+    expect(row!.installed).toBe(0);
   });
 
-  test("the seven-field slot token shape is accepted while the interim fill remains, and not after", async () => {
+  test("no route is awaiting its write path", () => {
+    expect(awaitingWritePath(BRANCH_ENFORCEMENT)).toEqual([]);
+  });
+
+  test("the seven-field slot token shape, correctly signed and unexpired, is refused as malformed", () => {
     const tenantId = randomUUID();
     const body = [tenantId, randomUUID(), randomUUID(), 1, 2, Date.now() + 60_000, "ab12"].join(".");
     const signature = createHmac("sha256", process.env["SLOT_TOKEN_SECRET"]!).update(body).digest("base64url");
     const legacy = verifySlotToken(`${Buffer.from(body).toString("base64url")}.${signature}`, tenantId, new Date());
-    expect(legacy.ok).toBe(await interimInstalled());
+    expect(legacy).toMatchObject({ ok: false, failure: "MALFORMED" });
   });
 });
 

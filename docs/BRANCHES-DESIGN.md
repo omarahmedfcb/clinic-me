@@ -66,7 +66,7 @@ new tables. `tenant-rls-coverage.integration.spec.ts` asserts the RLS half for e
 | `appointments` | `branch_id NOT NULL` | Interim fill; step 4: the template covering the slot | tenant-composite FK |
 | `visits` | `branch_id NOT NULL` | Copied from the appointment by trigger | `(appointment_id, branch_id) → appointments(id, branch_id)` |
 | `visit_charges` | `branch_id NOT NULL`, `invoice_number NOT NULL` | Copied from the visit; number allocated per branch | `(visit_id, branch_id) → visits`; `UNIQUE (branch_id, invoice_number)` |
-| `payments` | `branch_id NOT NULL` | From the charge, else the visit, else the appointment; a top-up takes the interim fill | composite FKs through `charge_id`, `visit_id`, `appointment_id`; `UNIQUE (branch_id, receipt_number)` replaces `(tenant_id, receipt_number)` |
+| `payments` | `branch_id NOT NULL` | From the charge, else the visit, else the appointment; with none of the three a receipt is refused (stage 5) | composite FKs through `charge_id`, `visit_id`, `appointment_id`; `UNIQUE (branch_id, receipt_number)` replaces `(tenant_id, receipt_number)` |
 | `audit_logs` | `branch_id NULL`, no FK, `scope` | Null only when `scope` is not ONE_BRANCH (§4.6) | Audit rows outlive what they describe; one CHECK |
 
 `tenants.branches_enabled_at` records when the migration ran. Nothing reads it since §4.6; it is
@@ -137,8 +137,8 @@ Until write paths choose a branch (step 4), a new appointment, schedule template
 charge, visit or appointment takes the clinic's only active branch. It refuses when the clinic has more
 than one. As migrated by A2 it also refused any insert that named its own branch. Since step 4b
 stage 1 (`20261029070000_branches_interim_accepts_named_branch`) a named branch is kept and the
-fill acts only when none is given, so write paths can name theirs one at a time; stage 5 drops it.
-Both behaviours are asserted in `branches.integration.spec.ts`.
+fill acts only when none is given, so write paths can name theirs one at a time. **Removed in
+stage 5** (§4.2); a row naming no branch is now refused.
 
 ### 2.3 The single-branch invariant
 
@@ -213,8 +213,8 @@ Step 4 is split (ruled 2026-10-29). **4a**, as built:
 - **Old-shape tokens get a grace period.** A seven-field token, minted before 4a, still verifies with
   no branch. It resolves to the clinic's sole active branch, and in a multi-branch clinic it is
   refused (`INVALID_TOKEN`). A patient mid-conversation on WhatsApp at deploy is not failed. The shape
-  is accepted only while the interim fill exists, and `branch-scope.integration.spec.ts` fails if it
-  survives the fill's removal. There is no separate 4a deployment (ruled 2026-10-29): the phase ships
+  was accepted only while the interim fill existed, and was retired with it in stage 5: it is now
+  `INVALID_TOKEN`. There is no separate 4a deployment (ruled 2026-10-29): the phase ships
   as one rollout at its end, so stage 5 is not blocked on any earlier step reaching the server. The
   requirement is only that the rollout happens while the clinics are closed, so no token minted
   before it (they live ten minutes) is in flight.
@@ -243,11 +243,37 @@ trigger would otherwise see it. Clinic-level routes get no such check.
 `branch-existing-rows.integration.spec.ts` derives its set from the registry, so a new scoped
 write route without a case fails it.
 
-Stage 5 must sweep every nullable-branch escape added in stage 3 (the `stored !== null` path in the exception delete and any like it), not only drop the interim fill, and adds a test, failing before the sweep, that no row in any branch-stamped table has a null branch, **except `schedule_exceptions.branch_id`**, where null is a real value meaning every branch (§4.4). The exemption is exactly that one column, named in the test, which asserts that `schedule_exceptions_branch_matches_scope` exists rather than trusting the exemption; the test fails if a second nullable branch column appears (corrected 2026-10-29; the first wording exempted nothing, which §4.4 contradicts).
-
-Stage 5 removes `continue-on-error` from the `strict-branch-fill` CI job, which becomes blocking; the interim-fill tests it fails on today (35 of them) retire with the fill. A job allowed to fail indefinitely stops being read (ruled 2026-10-29).
-
-Stage 5 retires the interim fill **and** the 4a token grace period in one step (ruled 2026-10-29). The phase reaches the clinics as one rollout at its end — local testing, a review environment with dummy data, the data migration, then the clinics — run while they are closed, so no pre-4a slot token is in flight. A page left open past the token's ten minutes is refused with 400 (`EXPIRED_TOKEN`, or `INVALID_TOKEN` for the retired shape), never 500: `stale-slot-token.integration.spec.ts` asserts it for reception booking and rescheduling and for the bot, in both token shapes.
+4b stage 5, as built (`20261029180500_branches_stage5_retire_interim`). The interim fill and the 4a
+token grace period were retired in one step (ruled 2026-10-29). The phase reaches the clinics as one
+rollout at its end, run while they are closed, so no pre-4a slot token is in flight.
+- **The fill is gone.** Its two triggers, `interim_fill_sole_branch()`, `interim_sole_branch()`, and
+  the sole-branch fallback in `allocate_receipt_number()` were all dropped. A row naming no branch is
+  refused by NOT NULL. A receipt with no charge, visit, appointment or branch is refused by name,
+  never numbered in a guessed branch. The down restores all of it, byte for byte against stage 1
+  (`branches-down-migration.spec.ts`).
+- **The grace period is gone.** That half is application code: only the eight-field slot token
+  verifies, and the seven-field shape and an empty branch are `INVALID_TOKEN`, stale or fresh
+  (`stale-slot-token.integration.spec.ts`). Reverting it means reverting the commit; the down
+  migration restores only the database half.
+- **`branch-null-free.integration.spec.ts`.** It failed on `develop` before this step: an
+  appointment, a template and a receipt naming no branch were each accepted and given the sole
+  branch. It passes after. It also asserts that every `branch_id` column is NOT NULL except the two
+  whose null is an explicit value, each held by its CHECK:
+  - `schedule_exceptions` (`schedule_exceptions_branch_matches_scope`, §4.4);
+  - `audit_logs` (`audit_logs_branch_matches_scope`, §4.6). This second exemption was added
+    because audit scope came after the first wording.
+- **Nullable-branch sweep.** The exception delete's `stored !== null` was the legitimate
+  EVERY_BRANCH case, which `refuseExceptionReach` rules on, so it now decides on `scope`. So does
+  `refuseExceptionReach`, so a ONE_BRANCH row can never fall through to the every-branch rule. The
+  engine's default branch for extra availability with none (4a) is gone: such a row opens nothing,
+  and the §4.4 CHECK forbids it anyway.
+- **The `strict-branch-fill` mode and CI job were removed, not made blocking.** With the fill gone,
+  a branch-less write fails on the real schema in every run, and the main job's seed is held to the
+  same rule. Of the 35 tests it failed on, 34 were the stage 3 fixture's single-branch and
+  other-clinic rows, which now name their branch and stay. The 35th was the fill's own "refuses to
+  guess", retired with it.
+- No route is `awaiting-write-path`. `branch-scope.integration.spec.ts` asserts that unconditionally,
+  along with the fill's absence.
 
 A follow-up books into the visit's branch: it searches forward within `booking_horizon_days` for the first day the doctor works there, and with none it says so and names the branch. Another branch only when the caller names it (`followUpBranchId`); the API never relocates a patient (ruled 2026-10-29).
 
@@ -274,7 +300,7 @@ The registry (`src/common/branch-enforcement.ts`) has four statuses:
 
 `test/unit/branch-enforcement.spec.ts` fails on a route with no entry, an entry with no route, or a
 clinical-file route marked anything but clinic-level. `branch-scope.integration.spec.ts` fails if any
-`awaiting-write-path` entry survives once step 4 drops `interim_sole_branch()`.
+`awaiting-write-path` entry exists: since stage 5 there is no interim fill for one to rely on.
 
 Classified by ruling: notifications, `/visits/open` and transfers are clinic-level; the audit log is
 scoped. The doctors offered as a transfer's target are filtered to the branch by default, with a

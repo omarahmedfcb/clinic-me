@@ -146,7 +146,7 @@ describe("branch scope on the write paths (step 4a)", () => {
       expect(await response.json()).toMatchObject({ code: "NOT_FOUND", params: { resource: "appointment" } });
     });
 
-    test("a token minted before branches is refused once the clinic has two", async () => {
+    test("a token minted before branches is refused: its shape was retired in stage 5", async () => {
       const response = await send("admin", "POST", "/appointments", { slotToken: legacyToken(), patientId: clinic.patientId, source: "RECEPTION" });
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ code: "INVALID_TOKEN" });

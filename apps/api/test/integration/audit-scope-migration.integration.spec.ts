@@ -7,6 +7,11 @@ import { Client } from "pg";
 import { runDownMigration } from "../../scripts/down-migration.ts";
 
 const NAME = "20261029163000_audit_scope";
+const LATER = "20261029180500_branches_stage5_retire_interim";
+const reverse = async (): Promise<void> => {
+  await runDownMigration(url, MIGRATIONS, LATER);
+  await runDownMigration(url, MIGRATIONS, NAME);
+};
 const API_ROOT = path.resolve(__dirname, "..", "..");
 const MIGRATIONS = path.join(API_ROOT, "prisma", "migrations");
 const DATABASE = "clinic_os_audit_scope";
@@ -48,7 +53,7 @@ describeRoundTrip("the audit-scope migration: existing rows say what they record
     await query(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`, [], serverUrl);
     await query(`CREATE DATABASE ${DATABASE}`, [], serverUrl);
     deploy();
-    await runDownMigration(url, MIGRATIONS, NAME);
+    await reverse();
     await query(`
       INSERT INTO users (id, phone_e164, password_hash, full_name, status, updated_at) VALUES ('${actor}', '+201009998866', 'x', 'Owner', 'ACTIVE', now());
       INSERT INTO tenants (id, name, slug, phone, address, locale, currency, status, settings, updated_at, country) VALUES ('${tenant}', 'Clinic', 'audit-${tenant}', '+201000000001', 'Cairo', 'ar', 'EGP', 'ACTIVE', '{}', now(), 'EG');`);
@@ -80,7 +85,7 @@ describeRoundTrip("the audit-scope migration: existing rows say what they record
   test("down succeeds while every scope is derived, and refuses once one row recorded UNSCOPED", async () => {
     const hasScope = async () =>
       (await query("SELECT 1 FROM information_schema.columns WHERE table_name = 'audit_logs' AND column_name = 'scope'")).length === 1;
-    await runDownMigration(url, MIGRATIONS, NAME);
+    await reverse();
     expect(await hasScope()).toBe(false);
     deploy();
 
@@ -88,7 +93,7 @@ describeRoundTrip("the audit-scope migration: existing rows say what they record
       `INSERT INTO audit_logs (id, tenant_id, actor_user_id, actor_role, action, entity_type, entity_id, ip_address, user_agent, scope)
        VALUES ($1, $2, $3, 'OWNER', 'UPDATE', 'patients', $4, 'x', 'x', 'UNSCOPED')`,
       [randomUUID(), tenant, actor, randomUUID()]);
-    await expect(runDownMigration(url, MIGRATIONS, NAME)).rejects.toThrow("an UNSCOPED row exists");
+    await expect(reverse()).rejects.toThrow("an UNSCOPED row exists");
     expect(await hasScope()).toBe(true);
   }, 240_000);
 });

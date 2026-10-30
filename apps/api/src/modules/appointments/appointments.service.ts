@@ -397,7 +397,7 @@ export async function bookAppointment(
     // retry" rule does not reach this error shape. `23P01` is never retried: it is an answer.
     return await retryOnDeadlock(() =>
       withTenant(caller.tenantId, caller.actor, async (tx) => {
-        const branch = await resolveSlotBranch(tx, claims.branchId);
+        const branch = resolveSlotBranch(claims.branchId);
         if (!branch.ok) return branch;
         const patient = await tx.patient.findFirst({ where: { id: input.patientId } });
         if (patient === null) {
@@ -570,7 +570,7 @@ export async function rescheduleAppointment(
             params: { resource: "appointment" } as const,
           };
         }
-        const branch = await resolveSlotBranch(tx, claims.branchId);
+        const branch = resolveSlotBranch(claims.branchId);
         if (!branch.ok) return branch;
 
         // Reschedule is not an event, so `transition()` never saw it and this check did not exist:

@@ -143,8 +143,6 @@ export interface DayPlanInput {
   breaks: ScheduleBreakRow[];
   exceptions: ScheduleExceptionRow[];
   existingAppointments: OccupancyRow[];
-  /** Where extra availability with no branch takes place: rows written before branches existed. */
-  defaultBranchId: string;
 }
 
 /**
