@@ -12,10 +12,11 @@ const NAME = "20261027100000_branches";
 const STAGE_1 = "20261029070000_branches_interim_accepts_named_branch";
 const SCOPE = "20261029155000_schedule_exception_scope";
 const AUDIT_SCOPE = "20261029163000_audit_scope";
+const ORPHAN_READ = "20261029175000_orphaned_audit_read_by_transaction";
 const STAGE_5 = "20261029180500_branches_stage5_retire_interim";
 // Reversed newest first, as a real rollback must; the branches down then runs as the next one due.
 const reverseAboveBranches = async (): Promise<void> => {
-  for (const name of [STAGE_5, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
+  for (const name of [STAGE_5, ORPHAN_READ, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
 };
 const reverseToBeforeBranches = async (): Promise<void> => {
   await reverseAboveBranches();

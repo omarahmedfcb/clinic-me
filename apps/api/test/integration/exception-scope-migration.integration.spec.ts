@@ -57,7 +57,9 @@ describeRoundTrip("the exception-scope migration: the backfill as ruled, and the
     await query(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`, [], serverUrl);
     await query(`CREATE DATABASE ${DATABASE}`, [], serverUrl);
     deploy();
-    for (const later of ["20261029180500_branches_stage5_retire_interim", "20261029163000_audit_scope"]) await runDownMigration(url, MIGRATIONS, later);
+    for (const later of ["20261029180500_branches_stage5_retire_interim", "20261029175000_orphaned_audit_read_by_transaction", "20261029163000_audit_scope"]) {
+      await runDownMigration(url, MIGRATIONS, later);
+    }
     await runDownMigration(url, MIGRATIONS, NAME);
     await query(`
       INSERT INTO users (id, phone_e164, password_hash, full_name, status, updated_at) VALUES ('${doctor}', '+201009998877', 'x', 'Doctor', 'ACTIVE', now());

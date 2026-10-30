@@ -384,6 +384,12 @@ the latter marked as predating branches. Omitting the branch header must never b
 branch-level auditing: fail visible, not invisible. This lands before step 6, whose first second
 branch is what would open the gap.
 
+The viewer shows a transaction as one event (`SCHEMA-DECISIONS.md` D47), and one event can mix
+reaches. For example, an admin with no branch selected completes a visit: the visit row carries its
+branch, and the patient update is UNSCOPED. So step 8's branch filter decides **per event**: an
+event appears in branch X's view if any entry is ONE_BRANCH in X, or if any entry is UNSCOPED or
+BEFORE_BRANCHES (ruled 2026-10-29). Fail visible, at the event level.
+
 ## 5. Screens
 
 A row outside the caller's branches must not surface as a bare "not found": the client knows the scope, says the record belongs to another branch and offers to switch; the API's 404 stays unchanged (ruled 2026-10-29).

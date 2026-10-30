@@ -1504,7 +1504,9 @@ model AuditLog {
   branchId      String?     @map("branch_id") @db.Uuid
   /// No Prisma default, so application code always states it; the database defaults its own writers to UNSCOPED.
   scope         AuditScope
-  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// The database's now(), the transaction's instant, never Prisma's clock, so an app-written row
+  /// groups with the trigger rows of its transaction. Rows before 2026-10-29 kept Prisma's (D14a).
+  createdAt     DateTime    @default(dbgenerated("CURRENT_TIMESTAMP")) @map("created_at") @db.Timestamptz(6)
 
   // onDelete: Restrict is explicit because Prisma's default for an optional relation is SetNull,
   // and SetNull is an UPDATE, which the D5 append-only trigger refuses unconditionally. Leaving

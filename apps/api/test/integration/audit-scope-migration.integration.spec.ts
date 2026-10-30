@@ -7,9 +7,9 @@ import { Client } from "pg";
 import { runDownMigration } from "../../scripts/down-migration.ts";
 
 const NAME = "20261029163000_audit_scope";
-const LATER = "20261029180500_branches_stage5_retire_interim";
+const LATER = ["20261029180500_branches_stage5_retire_interim", "20261029175000_orphaned_audit_read_by_transaction"];
 const reverse = async (): Promise<void> => {
-  await runDownMigration(url, MIGRATIONS, LATER);
+  for (const later of LATER) await runDownMigration(url, MIGRATIONS, later);
   await runDownMigration(url, MIGRATIONS, NAME);
 };
 const API_ROOT = path.resolve(__dirname, "..", "..");

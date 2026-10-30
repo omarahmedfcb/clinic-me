@@ -2274,3 +2274,40 @@ browser reports nothing about whether paper came out).
 letterhead and say "nothing prescribed", because a doctor choosing what to hand over should not
 discover a missing document at the counter. An unissued sick note is different in kind: an empty
 prescription is a statement, an empty certificate is not a document.
+
+---
+
+## D47 — One transaction is one audit event, and an id is never a clock
+
+Ruled 2026-10-29.
+
+**Rows written in one transaction happened at one instant, so the viewer shows them as one event
+with no order inside it.** An event is the rows sharing a tenant, an actor and `created_at`, which
+is the transaction's `now()` to the microsecond. Inside an event, rows list by entity and then
+action: a deterministic order that claims no sequence, and the screen numbers none of them.
+Pagination counts events. An event lists at most its first 50 entries, with its full count; the
+filters reach the rest (ruled 2026-10-30, after one migration event held 5,772 rows).
+
+**A new migration that writes audit rows binds a marker first** (ruled 2026-10-30): it sets
+`app.current_user_agent` to `migration:<its name>` before its first write, so its events can be told
+apart from any other SYSTEM write by what they recorded. Migrations already merged are not edited.
+Their events carry `unknown`, which is the trigger's fallback for any unbound writer and not a
+migration's mark, so the viewer shows them like any other event: capped, with their full count. `read_orphaned_audit_logs()` follows the same rule
+(`20261029175000_orphaned_audit_read_by_transaction`).
+
+**Why not order by id.** UUIDv7 is time-ordered only to the millisecond. Postgres's
+`uuid_generate_v7()` fills the rest with random bits, so the audit trigger's ids within a
+millisecond are randomly ordered: 630 transactions in one test database displayed shuffled. The
+Node generator keeps a counter, but **per process**. A second API instance or a separate worker
+makes same-millisecond order random again. So a site that orders correctly today because all its
+ids are Node-minted is correct by accident of a single-process deployment. Nothing may rely on it.
+An id may break a tie for *stability*, such as a page boundary, never to mean *time*. Appointment
+events need no tiebreaker at all: each `to_status` is the next `from_status`
+(`queue/status-chain.ts`).
+
+**`AuditLog.createdAt` takes the database's timestamp** (`dbgenerated("CURRENT_TIMESTAMP")`). The
+column has always defaulted to it, but Prisma filled `@default(now())` from its own clock, so a
+row the application wrote (a sensitive read, a branch refusal, an operator action) sat up to
+milliseconds away from the trigger rows of its own transaction. **Rows written before this keep
+those timestamps and may show as an event of their own, apart from their siblings.** They are not
+rewritten (D14a).

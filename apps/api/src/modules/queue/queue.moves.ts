@@ -11,6 +11,7 @@ import { doctorFreeAt } from "./queue.readiness.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import type { QueueMoveInput, QueueMoveResult, QueueRefusalReason } from "./queue.types.ts";
+import { orderByChain } from "./status-chain.ts";
 
 /** The refused half of a move. `applyEvent` never returns the other one, and the caller narrows. */
 type QueueRefusal = Extract<QueueMoveResult, { ok: false }>;
@@ -83,11 +84,17 @@ async function claimRow(
 
   if (row.status !== input.expectedStatus) {
     // Who moved it, from the append-only history, so the caller can name them.
-    const last = await tx.appointmentEvent.findFirst({
+    // The latest instant, then the chain among changes sharing it, never id order.
+    const latest = await tx.appointmentEvent.findFirst({
       where: { appointmentId: row.id, eventType: "STATUS_CHANGED" },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { actorUserId: true },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
     });
+    const tied = latest === null ? [] : await tx.appointmentEvent.findMany({
+      where: { appointmentId: row.id, eventType: "STATUS_CHANGED", createdAt: latest.createdAt },
+      select: { actorUserId: true, fromStatus: true, toStatus: true },
+    });
+    const last = orderByChain(tied)?.at(-1) ?? tied.find((e) => e.toStatus === row.status);
 
     return {
       ok: false,
