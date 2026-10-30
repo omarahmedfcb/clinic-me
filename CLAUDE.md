@@ -199,6 +199,15 @@ Arabic character to `?`, and the API stored `"???? ??? ?????? ???????"` as the o
 was edited and no `sed` was involved. Either write the text with the editor, or hold it as a literal
 in a file the editor wrote and run that file — never interpolate it into a command.
 
+**A process is stopped only by a PID this session started and can name, or not at all.** Never by
+name, image or pattern: no `Stop-Process -Name node`, no `pkill jest`, no "every `node.exe`". List the
+processes with their command lines first, pick the ones whose command line and start time are work
+this session launched, and stop exactly those PIDs.
+
+Ruled 2026-10-30. Twice that morning a stop aimed at the whole machine was nearly run, once for
+stale Jest processes and once for a running gate. The second time it was the permission check that
+refused it, not the session. The founder's machine runs things that are not ours.
+
 ---
 
 ## Workflow
