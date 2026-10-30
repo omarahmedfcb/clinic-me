@@ -22,6 +22,7 @@ import { creditAbandonedPrePayments } from "../billing/patient-credit.ts";
 import { mintSlotToken, verifySlotToken, type SlotTokenResult } from "./slot-token.ts";
 import { lockDoctorDay } from "./slot-day-lock.ts";
 import { resolveSlotBranch } from "./slot-branch.ts";
+import { forReadBranches } from "./read-scope.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 
 /**
@@ -192,7 +193,7 @@ export async function findAvailableSlots(
       };
     }
 
-    const dayInput = await loadDayInput(tx, query.doctorId, query.date, context.timezone);
+    const dayInput = forReadBranches(await loadDayInput(tx, query.doctorId, query.date, context.timezone));
     const leadMinutes =
       query.channel === "STAFF"
         ? context.tenant.bookingLeadMinutesStaff
@@ -251,7 +252,7 @@ export async function describeDoctorDay(
     if (tenant === null) return null;
     const timezone = tenant.timezone;
 
-    return describeDay(await loadDayInput(tx, scopedId, date, timezone));
+    return describeDay(forReadBranches(await loadDayInput(tx, scopedId, date, timezone)));
   });
 }
 
@@ -334,7 +335,7 @@ export async function describeDoctorWeek(
     const days: (DayDescription & { date: string })[] = [];
     for (let i = 0; i < span; i += 1) {
       const date = addDays(from, i);
-      days.push({ ...describeDay(inputFor(date)), date });
+      days.push({ ...describeDay(forReadBranches(inputFor(date))), date });
     }
     return { ok: true as const, days };
   });

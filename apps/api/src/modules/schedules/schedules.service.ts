@@ -7,6 +7,7 @@ import { findEmptyWindow, findOverlap } from "./template-rules.ts";
 import { activeBranchIds, refuseExceptionReach } from "./exception-branch.ts";
 import { resolveExceptionScope } from "./exception-scope.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
+import { branchContext } from "../../common/branch-context.ts";
 import { overlapWithOtherBranches, resolveTemplateBranch } from "./template-branch.ts";
 
 /**
@@ -64,8 +65,11 @@ export interface ExceptionInput {
 
 export interface DoctorSchedule {
   doctorId: string;
+  /** Every branch's hours, each labelled; `editable` says whether this caller may change it (ruled 2026-10-30). */
   templates: {
     id: string;
+    branchId: string;
+    editable: boolean;
     weekday: number;
     startTime: string;
     endTime: string;
@@ -76,6 +80,9 @@ export interface DoctorSchedule {
   exceptions: {
     id: string;
     doctorId: string | null;
+    scope: ExceptionScope;
+    branchId: string | null;
+    editable: boolean;
     date: string;
     type: ScheduleExceptionType;
     startTime: string | null;
@@ -143,11 +150,15 @@ export async function getDoctorSchedule(
       where: { OR: [{ doctorId }, { doctorId: null }] },
       orderBy: { date: "asc" },
     });
+    const active = await activeBranchIds(tx);
+    const coversEveryBranch = active.length <= 1 || active.every((id) => branchContext.allows(id));
 
     return {
       doctorId,
       templates: templates.map((t) => ({
         id: t.id,
+        branchId: t.branchId,
+        editable: branchContext.allows(t.branchId),
         weekday: t.weekday,
         startTime: wall(t.startTime),
         endTime: wall(t.endTime),
@@ -163,6 +174,9 @@ export async function getDoctorSchedule(
       exceptions: exceptions.map((e) => ({
         id: e.id,
         doctorId: e.doctorId,
+        scope: e.scope,
+        branchId: e.branchId,
+        editable: e.scope === "ONE_BRANCH" ? e.branchId !== null && branchContext.allows(e.branchId) : coversEveryBranch,
         date: day(e.date),
         type: e.type,
         startTime: e.startTime === null ? null : wall(e.startTime),

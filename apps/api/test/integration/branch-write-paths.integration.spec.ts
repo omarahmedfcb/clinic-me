@@ -125,8 +125,9 @@ describe("branch scope on the write paths (step 4a)", () => {
     let slotInB = "";
 
     test("each offered slot names the branch of the template it was cut from", async () => {
+      // From an admin over every branch: since step 5b a receptionist scoped to A is not offered B's slots.
       const query = `doctorId=${clinic.doctorId}&serviceId=${clinic.serviceId}&date=${WEDNESDAY}`;
-      const response = await send("reception", "GET", `/availability?${query}`);
+      const response = await send("admin", "GET", `/availability?${query}`);
       expect(response.status).toBe(200);
       const { slots } = (await response.json()) as { slots: { branchId: string; token: string }[] };
       expect(slots.length).toBeGreaterThan(0);
