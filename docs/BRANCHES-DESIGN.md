@@ -70,7 +70,7 @@ new tables. `tenant-rls-coverage.integration.spec.ts` asserts the RLS half for e
 | `audit_logs` | `branch_id NULL`, no FK, `scope` | Null only when `scope` is not ONE_BRANCH (§4.6) | Audit rows outlive what they describe; one CHECK |
 
 `tenants.branches_enabled_at` records when the migration ran. Nothing reads it since §4.6; it is
-retained, not dropped (ruled 2026-10-29), because multi-branch is a paid add-on (ruled 2026-10-26, not yet recorded in `PRICING.md`) and
+retained, not dropped (ruled 2026-10-29), because multi-branch is a paid add-on (ruled 2026-10-26, `PRICING.md` §1) and
 it may become the record of when a clinic started paying for it. `tenants.next_receipt_number` is kept, unused, for
 the down migration.
 
@@ -95,6 +95,12 @@ A clinic asking the vendor for a branch: kind CREATE, a jsonb proposal, status P
 REJECTED or WITHDRAWN, who asked and who decided. CHECKs: decided exactly when not pending, a decision
 date with a decider, a reason for a rejection, an approval naming the branch it created. The operator's
 cross-clinic read function `platform_branch_requests()` comes with the routes that call it (step 6).
+
+**New meaning, ruled 2026-10-30 (§9, ruling A; Q10):** the clinic admin now creates branches directly,
+up to the limit the operator sets, so no branch is requested. The same table becomes **the request to
+raise the limit**: a clinic at its `max_branches` asks from the screen instead of calling. The button is
+step 8; the operator's queue of requests is step 6. The CREATE kind and the approval "naming the branch
+it created" describe the old meaning, and change with that step.
 
 ### 1.5 The rule for tables not yet built
 
@@ -306,6 +312,19 @@ Classified by ruling: notifications, `/visits/open` and transfers are clinic-lev
 scoped. The doctors offered as a transfer's target are filtered to the branch by default, with a
 way to widen the list to the whole clinic. That screen is step 8, and the API keeps the list clinic-wide.
 
+Ruled 2026-10-30, for step 5:
+- A scoped read filters to the selected branch when `X-Branch-Id` names one, otherwise to every
+  branch the caller holds. An unknown `X-Branch-Id` is 404 on reads, as on writes.
+- A single-row read outside the caller's branches is **404 only, with no `BRANCH_SCOPE_REFUSED` row**.
+  Write refusals are the signal; read misses happen by accident (an old link, a page open from
+  another branch) and would bury it. Sensitive reads keep their own audit, unchanged.
+- A doctor with `own` reports sees per-branch figures for themselves only.
+- Every slot `/availability` and `/bot/slots` return under a branch context must be bookable under
+  that same context. This is a 5b test, proven by breaking the availability filter: the bot saying a
+  time is free and the booking then refusing it is step 5's most patient-facing failure.
+- 5d adds an index on `payments (tenant_id, branch_id, paid_at)`. A month of receipts is a sequential
+  scan today, branches or not. The proof is an EXPLAIN before and after on a year-sized seed.
+
 ### 4.4 Schedules
 
 A template belongs to one branch; a doctor may hold templates in several, never overlapping.
@@ -330,8 +349,9 @@ branch only with EVERY_BRANCH, and extra availability always ONE_BRANCH.
   must say (`BRANCH_REQUIRED`). The screen asks only once two branches exist.
 - Backfill: a named branch is ONE_BRANCH; extra availability takes the default branch; every other
   null-branch row takes EVERY_BRANCH, failing safe, blocking rather than booking.
-- Step 6: when a branch is created, the clinic reviews **every** future-dated exception, not only
-  the every-branch ones, because a one-branch exception may have been meant for the new branch too.
+- When a branch is created, the clinic reviews **every** future-dated exception, not only the
+  every-branch ones, because a one-branch exception may have been meant for the new branch too. The
+  review is step 6's; since 2026-10-30 the clinic admin's own creation of a branch triggers it (§9).
 
 ### 4.5 What scope never touches
 
@@ -372,9 +392,15 @@ One hook, `useBranches()`, returns `{ branches, selected, setSelected, isMultiBr
 element renders only when multi-branch. The picker copies the clinic switcher. Day view, booking, queue,
 desk and payments are scoped to the selected branch; sheets and the letterhead print the branch's
 address, phones and prefixed number; reports gain a branch filter and «كل الفروع»; a comparison report
-per branch; settings list branches and «طلب فرع جديد»; staff forms gain scope; schedules a branch select;
-the operator console creates, edits, suspends and approves. Operator reads of clinic data are audited
-`READ_SENSITIVE` on the vendor trail.
+per branch; settings list branches, and the clinic admin creates, edits and deactivates them up to
+the clinic's limit, the screen saying so at the limit and pointing to the operator (§9); staff forms
+gain scope; schedules a branch select; the operator console sets each clinic's branch limit and
+suspends. Operator reads of clinic data are audited `READ_SENSITIVE` on the vendor trail.
+
+The schedule editor shows the doctor's hours in **every** branch, read-only and each labelled with its
+branch, and allows edits only within the caller's scope (ruled 2026-10-30). This is the same
+principle as the not-found rule above: hiding another branch's hours invites the overlap that the
+write then refuses.
 
 ## 6. The single-branch no-change rule
 
@@ -404,15 +430,72 @@ screens wait for the founder's eyes.
 | 3 | `BranchScopeInterceptor`, `branchContext`, `/auth/me`, `app.current_branch_id` | Unit tests; a guard failing on a removed entry |
 | 4 | Write paths: slot token, booking, visit, charge, payment, per-branch schedule replace; the interim fill removed | Two branches: a scoped receptionist cannot book, pay or edit schedules in the other (404) |
 | 5 | Read paths: every route in the registry, reports, `GET /reports/branches` | Integration per route; the registry complete |
-| 6 | Operator side: branch CRUD, suspension, requests, read auditing; a new branch prompts a review of every future-dated exception (§4.4); requires the audit scope (§4.6) | Spec fails when one GET's audit call is removed |
+| 6 | Operator side: `max_branches` per clinic and its history, the queue of requests to raise it (§1.4), suspension (including branches over a lowered limit, after the clinic's grace period), operator messages to clinic admins, read auditing; the review of every future-dated exception when the clinic admin creates a branch (§4.4); requires the audit scope (§4.6). See §9 | Spec fails when one GET's audit call is removed; a lowered limit suspends, never deletes |
+| 6b | **Support access to a clinic account** (§9, ruling C): its own phase after step 6, not part of phase A. Security and the service contract together | Its own plan, reviewed before it starts |
 | 7 | Screens: picker, day view, booking, queue, desk, sheets, letterhead | Single-branch DOM spec, print e2e, then review |
-| 8 | Screens: settings, requests, staff scope, schedules, reports, comparison | Same, then review |
-| 9 | Console screens | Review |
+| 8 | Screens: settings, **branch CRUD up to `max_branches`** (moved here from step 6, ruling A), the request to raise the limit, choosing which branches to suspend when it drops, staff scope, schedules, reports, comparison; the clinic's external accounts and social links (ruling B) | Same, then review |
+| 9 | Console screens, including operator messages | Review |
+
+## 9. Who decides what: operator, clinic, and the clinic's own accounts (ruled 2026-10-30)
+
+**A. The limit is the operator's; the branches are the clinic's.** This supersedes 2026-10-26's
+"branches are added by the super admin".
+1. The operator sets `max_branches` per clinic in the console and may change it at any time. Every
+   change is recorded with who and when. Multi-branch remains a paid add-on, priced separately from
+   the doctor-count package (`PRICING.md` §1).
+2. The clinic admin creates, edits and deactivates branches up to that limit, in clinic settings. At
+   the limit the screen says so and points to the operator.
+3. If the limit is lowered below the clinic's branch count, the excess branches are **suspended,
+   never deleted**: their data and history stay, and no new booking lands in them until the limit
+   allows. Appointments, payments and visits are tied to them, so deletion is not an option.
+   **The clinic admin chooses which** (Q11): a notice says how many the clinic has and how many are
+   allowed ("you have 3, 2 are allowed — choose"), with a grace period. After it, the most recently
+   created are suspended. **Booking continues in every branch during the grace period**: patients are
+   not punished for a billing change. The grace period's length is not yet ruled.
+4. Branch CRUD moves from step 6 to step 8 (clinic settings). Step 6 keeps `max_branches` and its
+   history, suspension, and the review of future-dated exceptions (§4.4), now triggered by the clinic
+   admin's action.
+
+**B. The clinic owns its external accounts.** The operator enables a feature (the WhatsApp bot and
+the like). The clinic admin, in clinic settings, connects the clinic's own accounts and grants the
+system access. **The clinic's settings screen is the single source of truth for those credentials:
+nothing else writes them, everything else reads them.** This settles the credential-ownership
+conflict between:
+- **the WhatsApp registration flow** in the operator console: the new-clinic form runs Meta's
+  Embedded Signup, and `POST /platform/clinics/whatsapp` → `signUpClinic` writes the clinic's
+  connection;
+- **PR #144's clinic-settings screen**, where the clinic admin issues and revokes the bot credential.
+
+Under this ruling the operator route stops writing the connection: the operator enables the feature,
+and the connection is made from clinic settings. Social links (Facebook, Instagram, Google) are plain
+URLs the clinic admin records in settings, and the bot may use them in a "follow us" message (see
+`ARCHITECTURE.md` §11 for the Meta constraint on that message). Step 8 builds the fields; the message
+waits for its consent and template work.
+
+**C. Support access to a clinic account** is a named, conditional exception to the operator's
+zero-access default of 2026-09-14, which stands (`PILOT-READINESS.md`). Its own phase after step 6
+(row 6b). The conditions are recorded there.
+
+**D. Operator messages to clinics.** The operator can send a message to one clinic's admin or to all
+clinics: text, optionally images through the existing attachments path, size-capped.
+- Recipients are clinic **admins** only, never staff.
+- Delivered inside the system (a notice bar and an inbox), and by email where one exists. **Never
+  through WhatsApp**: that number is the clinic's and its patients'.
+- Every message is recorded, append-only, with sender, recipients and time, and the operator can read
+  the history.
+
+Step 6 builds it; the console screen is step 9.
 
 ## Open questions
 
 - **Q3** Address and phone live on the branch; does the tenant keep its own for the legal letterhead?
 - **Q4** Branch working hours stay free text, as on the tenant?
-- **Q6** May the clinic admin edit an existing branch's address, phone and hours directly, with only create and suspend going through the vendor?
+- **Q6** ~~May the clinic admin edit an existing branch's address, phone and hours directly?~~ Answered
+  2026-10-30 by §9 ruling A: the clinic admin creates, edits and deactivates branches up to the limit.
+- **Q10** ~~Retire `branch_requests`, or keep it as the request to raise the limit?~~ Answered
+  2026-10-30: it becomes the request to raise the limit (§1.4).
+- **Q11** ~~Which branches are suspended when the limit drops below the count?~~ Answered 2026-10-30:
+  the clinic admin chooses within a grace period, then the most recently created (§9 ruling A).
+- **Q12** How long is that grace period?
 - **Q8** Should the clinic's own trail also show that the vendor read its file?
 - **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?

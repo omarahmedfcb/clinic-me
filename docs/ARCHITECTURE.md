@@ -653,6 +653,19 @@ appointment.in_consultation
 
 **Onboarding model:** register Rahal Group as a **Meta Tech Provider** and use **Embedded Signup**, so each clinic connects its own WhatsApp number from inside our product in a few clicks rather than us brokering their verification. This converts the single biggest onboarding obstacle into a selling point.
 
+**Who connects it (ruled 2026-10-30, `BRANCHES-DESIGN.md` §9 ruling B):** the operator enables the
+feature; the clinic admin connects the clinic's own number in clinic settings. The clinic's settings
+screen is the single source of truth for the clinic's external credentials: nothing else writes them,
+everything else reads them. The console's new-clinic route that runs Embedded Signup and writes the
+connection (`POST /platform/clinics/whatsapp`) is therefore to change, and so is anything else that
+writes a credential from outside clinic settings.
+
+**"Follow us" is marketing, not service.** The clinic records its social links (Facebook, Instagram,
+Google) as plain URLs, and the bot may offer them. At Meta such a message is marketing: it needs its
+own approved template, and a marketing consent distinct from `WHATSAPP_COMMS`. It must never be sent
+as a standalone message. Violations penalise the clinic's own number, not ours. The link fields come in
+step 8; the message waits for the consent and template work.
+
 ```
 Meta Cloud API
    │ webhook (signed)

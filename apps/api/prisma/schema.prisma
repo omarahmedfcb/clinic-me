@@ -400,7 +400,7 @@ model Tenant {
   /// Unused since branches: receipts number per branch (branches.next_receipt_number). Kept for the down migration.
   nextReceiptNumber        Int          @default(1) @map("next_receipt_number")
   /// Retained, unused: nothing reads it since audit rows say BEFORE_BRANCHES. Multi-branch is a paid add-on
-  /// (ruled 2026-10-26, not yet recorded in PRICING.md), so this may become when a clinic started paying
+  /// (ruled 2026-10-26, PRICING.md §1), so this may become when a clinic started paying
   /// for it. Not a rule; do not drop.
   branchesEnabledAt        DateTime?    @map("branches_enabled_at") @db.Timestamptz(6)
   /// Ruling 4: two settings and a LEAST, not one number. Null on either means that half is unset;
