@@ -319,6 +319,10 @@ Ruled 2026-10-30, for step 5:
   Write refusals are the signal; read misses happen by accident (an old link, a page open from
   another branch) and would bury it. Sensitive reads keep their own audit, unchanged.
 - A doctor with `own` reports sees per-branch figures for themselves only.
+- **Busy elsewhere.** In the day and week views, a doctor's appointment in a branch the reader does
+  not cover still shows as busy (the doctor is in one place, and hiding it invites a double booking),
+  but as **time only**: `{ start, end, elsewhere: true }`, with id, status and patient withheld.
+  Existence shows, detail does not: the same rule as the 404s. The day screen follows in step 7.
 - Every slot `/availability` and `/bot/slots` return under a branch context must be bookable under
   that same context. This is a 5b test, proven by breaking the availability filter: the bot saying a
   time is free and the booking then refusing it is step 5's most patient-facing failure.
@@ -458,6 +462,14 @@ screens wait for the founder's eyes.
    allowed ("you have 3, 2 are allowed — choose"), with a grace period. After it, the most recently
    created are suspended. **Booking continues in every branch during the grace period**: patients are
    not punished for a billing change. The grace period's length is not yet ruled.
+5. **A suspended branch's history stays in reads** (ruled 2026-10-30). The *read* set is the caller's
+   active branches plus the suspended ones its scope covers; the *write* set is active only
+   (`common/branch-read.ts`: `readSet()`, `writeBranches()`). Lists and reports show a suspended
+   branch's rows dated before its suspension. Availability never offers its time, and no booking lands
+   in it. A month's payments report missing a suspended branch's numbered receipts is a gap a tax
+   inspector asks about, so 5d's report tests name it: a suspended branch's past receipts appear in the
+   month's total. Labelling those rows as suspended belongs where a row names its branch: the 5d
+   reports, and the step 7 screens.
 4. Branch CRUD moves from step 6 to step 8 (clinic settings). Step 6 keeps `max_branches` and its
    history, suspension, and the review of future-dated exceptions (§4.4), now triggered by the clinic
    admin's action.

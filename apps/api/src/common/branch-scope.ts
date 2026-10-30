@@ -40,6 +40,24 @@ export function allowedBranches(facts: BranchFacts): string[] {
   return [active.includes(facts.defaultBranchId) ? facts.defaultBranchId : active[0]!];
 }
 
+/** A suspended branch, readable for its history before `suspendedAt`, never writable (ruled 2026-10-30). */
+export interface SuspendedBranch {
+  id: string;
+  suspendedAt: Date;
+}
+
+/** The suspended branches a scope may read: every one for ALL, else those it names or was scheduled in. */
+export function readableSuspended(
+  scope: BranchScope,
+  suspended: readonly SuspendedBranch[],
+  memberBranchIds: readonly string[],
+  everScheduledBranchIds: readonly string[],
+): SuspendedBranch[] {
+  if (scope === "ALL") return [...suspended];
+  const listed = scope === "SELECTED" ? memberBranchIds : everScheduledBranchIds;
+  return suspended.filter((b) => listed.includes(b.id));
+}
+
 export function selectBranch(facts: BranchFacts, header: string | undefined): BranchSelection | null {
   const allowed = allowedBranches(facts);
   const isMultiBranch = facts.activeBranchIds.length > 1;

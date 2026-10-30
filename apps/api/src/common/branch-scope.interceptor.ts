@@ -5,7 +5,7 @@ import { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "./auth.guard.ts";
 import { actorContext } from "./actor-context.ts";
 import { branchContext, NO_MEMBERSHIP, type BranchContext, type BranchSummary } from "./branch-context.ts";
-import { scheduledTemplateBranches, selectBranch, type BranchFacts } from "./branch-scope.ts";
+import { ALL_BRANCHES, readableSuspended, scheduledTemplateBranches, selectBranch, type BranchFacts, type SuspendedBranch } from "./branch-scope.ts";
 import { todayInClinic } from "./clinic-time.ts";
 import { refusal } from "./refusals.ts";
 import { withTenant, type ActorContext } from "../prisma/with-tenant.ts";
@@ -18,20 +18,22 @@ async function loadFacts(
   tenantId: string,
   membershipId: string,
   actor: ActorContext,
-): Promise<{ facts: BranchFacts; branches: BranchSummary[] }> {
+): Promise<{ facts: BranchFacts; branches: BranchSummary[]; readSuspended: SuspendedBranch[] }> {
   return withTenant(tenantId, actor, async (tx) => {
     const branches = await tx.branch.findMany({
       where: { status: "ACTIVE" },
       select: { id: true, name: true, nameEn: true, isDefault: true },
       orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
     });
+    const suspended = (await tx.branch.findMany({ where: { status: "SUSPENDED" }, select: { id: true, suspendedAt: true } }))
+      .map((b) => ({ id: b.id, suspendedAt: b.suspendedAt ?? new Date(0) }));
     const base = {
       activeBranchIds: branches.map((b) => b.id),
       defaultBranchId: branches.find((b) => b.isDefault)?.id ?? "",
       memberBranchIds: [],
       scheduledBranchIds: [],
     };
-    if (branches.length <= 1) return { facts: { scope: "ALL", ...base }, branches };
+    if (branches.length <= 1) return { facts: { scope: "ALL", ...base }, branches, readSuspended: suspended };
 
     const membership = await tx.membership.findUniqueOrThrow({
       where: { id: membershipId },
@@ -53,7 +55,8 @@ async function loadFacts(
       memberBranchIds: membership.branches.map((b) => b.branchId),
       scheduledBranchIds: scheduledTemplateBranches(templates, todayInClinic(tenant.timezone)),
     };
-    return { facts, branches };
+    const everScheduled = [...new Set(templates.map((t) => t.branchId))];
+    return { facts, branches, readSuspended: readableSuspended(facts.scope, suspended, facts.memberBranchIds, everScheduled) };
   });
 }
 
@@ -64,10 +67,11 @@ export async function resolveBranchContext(
   actor: ActorContext,
   header: string | undefined,
 ): Promise<BranchContext | null> {
-  const { facts, branches } = await loadFacts(tenantId, membershipId, actor);
+  const { facts, branches, readSuspended } = await loadFacts(tenantId, membershipId, actor);
   const selection = selectBranch(facts, header);
   if (selection === null) return null;
-  return { ...selection, branches: branches.filter((b) => selection.allowed.includes(b.id)) };
+  const named = header !== undefined && header !== ALL_BRANCHES;
+  return { ...selection, branches: branches.filter((b) => selection.allowed.includes(b.id)), readSuspended, named };
 }
 
 @Injectable()

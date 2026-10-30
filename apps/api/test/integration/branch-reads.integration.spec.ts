@@ -174,6 +174,22 @@ describe("branch scope on the list reads (step 5b)", () => {
       expect(response.status).toBe(404);
     });
 
+    test("the doctor busy in another branch shows as busy, time only: no id, no status", async () => {
+      // During A's hours: that is when A's timeline must show the doctor as away.
+      const inB = await booked(clinic, branchB, `${WEDNESDAY}T07:30:00Z`);
+      try {
+        type Busy = { appointmentId?: string; status?: string; elsewhere?: boolean; start: string; end: string };
+        const busy = async (who: Caller) => ((await get(who, `/schedule/day?doctorId=${clinic.doctorId}&date=${WEDNESDAY}`)) as { busy: Busy[] }).busy;
+        expect((await busy("admin")).some((b) => b.appointmentId === inB)).toBe(true);
+        const seenFromA = await busy("scopedAdmin");
+        expect(seenFromA).toHaveLength(1);
+        expect(seenFromA[0]).toEqual({ start: expect.any(String), end: expect.any(String), elsewhere: true });
+        expect(JSON.stringify(seenFromA)).not.toContain(inB);
+      } finally {
+        await as(clinic, (tx) => tx.appointment.update({ where: { id: inB }, data: { status: "CANCELLED" } }));
+      }
+    });
+
     test("the schedule editor shows every branch's hours, each labelled, editable only in scope", async () => {
       const schedule = (await get("scopedAdmin", `/doctors/${clinic.doctorId}/schedule`)) as { templates: { branchId: string; editable: boolean }[] };
       expect(schedule.templates.map((t) => [t.branchId, t.editable]).sort()).toEqual([[branchA, true], [branchB, false]].sort());

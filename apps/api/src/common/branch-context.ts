@@ -1,7 +1,7 @@
 // The request's branch selection, bound by BranchScopeInterceptor. withTenant() binds the single
 // selected branch for the audit trigger; scoped services read it from here (branches steps 4 and 5).
 import { AsyncLocalStorage } from "node:async_hooks";
-import { ALL_BRANCHES, type BranchSelection } from "./branch-scope.ts";
+import { ALL_BRANCHES, type BranchSelection, type SuspendedBranch } from "./branch-scope.ts";
 
 export interface BranchSummary {
   id: string;
@@ -12,6 +12,10 @@ export interface BranchSummary {
 
 export interface BranchContext extends BranchSelection {
   branches: BranchSummary[];
+  /** Suspended branches this caller may read, before their suspension. `allowed` stays the write set. */
+  readSuspended?: SuspendedBranch[];
+  /** True when X-Branch-Id named one branch, rather than the context resolving to its only one. */
+  named?: boolean;
 }
 
 /** Bound for an HTTP request with no clinic membership behind it: nothing is allowed. */

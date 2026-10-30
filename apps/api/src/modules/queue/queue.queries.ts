@@ -184,7 +184,7 @@ export async function describeQueue(
         scheduledStart: { gte: query.dayStart, lt: query.dayEnd },
         status: { in: [...ON_QUEUE] },
         ...(query.doctorId === undefined ? {} : { doctorId: query.doctorId }),
-        ...readBranchWhere(),
+        ...readBranchWhere("scheduledStart"),
       },
       select: {
         id: true,
@@ -306,7 +306,7 @@ export async function pendingNoShows(
         scheduledStart: { gte: query.dayStart, lt: query.dayEnd },
         status: { in: ["BOOKED", "CONFIRMED"] },
         ...(query.doctorId === undefined ? {} : { doctorId: query.doctorId }),
-        ...readBranchWhere(),
+        ...readBranchWhere("scheduledStart"),
       },
       select: {
         id: true,
