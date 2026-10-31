@@ -102,6 +102,13 @@ raise the limit**: a clinic at its `max_branches` asks from the screen instead o
 step 8; the operator's queue of requests is step 6. The CREATE kind and the approval "naming the branch
 it created" describe the old meaning, and change with that step.
 
+6.2, as built (`20261031184500_branch_requests_raise_limit`): `kind`, `payload` and `created_branch_id`
+are gone; a request carries `requested_limit` (at least 2) and a note, one may be pending per clinic,
+and an approval names the `branch_limit_changes` row it made (CHECK). The clinic asks, lists and
+withdraws at `/branch-requests` (`clinicSettings.manage`); the operator reads `platform_branch_requests()`
+and decides at `/platform/branch-requests/:id/decision`. An approval never lowers a limit already
+raised past the request; a rejection needs a reason, which the clinic sees.
+
 ### 1.5 The rule for tables not yet built
 
 `src/prisma/branch-stamped-models.ts` classifies every model as stamped, derived from a stamped parent,

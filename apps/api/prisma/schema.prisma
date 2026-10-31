@@ -62,10 +62,6 @@ enum BranchScope {
   SCHEDULED
 }
 
-enum BranchRequestKind {
-  CREATE
-}
-
 enum BranchRequestStatus {
   PENDING
   APPROVED
@@ -2510,7 +2506,6 @@ model Branch {
   visits             Visit[]
   charges            VisitCharge[]
   payments           Payment[]
-  createdByRequests  BranchRequest[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -2536,22 +2531,24 @@ model MembershipBranch {
 /// A clinic asking the vendor for a new branch (§1.4). The payload is a proposal; approval copies it
 /// into a real branches row.
 model BranchRequest {
-  id              String              @id @db.Uuid
-  tenantId        String              @map("tenant_id") @db.Uuid
-  kind            BranchRequestKind
-  payload         Json
-  status          BranchRequestStatus @default(PENDING)
-  requestedBy     String              @map("requested_by") @db.Uuid
-  decidedBy       String?             @map("decided_by") @db.Uuid
-  decisionReason  String?             @map("decision_reason")
-  createdBranchId String?             @map("created_branch_id") @db.Uuid
-  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  decidedAt       DateTime?           @map("decided_at") @db.Timestamptz(6)
+  id             String              @id @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  /// The limit the clinic asks for (§1.4 as ruled 2026-10-30: the request to raise the limit). At least 2.
+  requestedLimit Int                 @map("requested_limit")
+  note           String?
+  status         BranchRequestStatus @default(PENDING)
+  requestedBy    String              @map("requested_by") @db.Uuid
+  decidedBy      String?             @map("decided_by") @db.Uuid
+  decisionReason String?             @map("decision_reason")
+  /// The limit change an approval made; set exactly when APPROVED (CHECK).
+  limitChangeId  String?             @map("limit_change_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedAt      DateTime?           @map("decided_at") @db.Timestamptz(6)
 
-  tenant        Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  requester     User    @relation("BranchRequestRequestedBy", fields: [requestedBy], references: [id])
-  decider       User?   @relation("BranchRequestDecidedBy", fields: [decidedBy], references: [id])
-  createdBranch Branch? @relation(fields: [tenantId, createdBranchId], references: [tenantId, id], onDelete: Restrict)
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requester   User               @relation("BranchRequestRequestedBy", fields: [requestedBy], references: [id])
+  decider     User?              @relation("BranchRequestDecidedBy", fields: [decidedBy], references: [id])
+  limitChange BranchLimitChange? @relation(fields: [limitChangeId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, status])
   @@map("branch_requests")
@@ -2569,6 +2566,8 @@ model BranchLimitChange {
 
   tenant  Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   changer User   @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+
+  requests BranchRequest[]
 
   @@index([tenantId, changedAt])
   @@map("branch_limit_changes")

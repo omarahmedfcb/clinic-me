@@ -260,6 +260,7 @@ describe("the manifest itself is legible", () => {
        * route cannot become ungoverned without somebody adding a line to this list.
        */
       // 2026-10-29: the running commit, behind PlatformAuthGuard like the rest.
+      "GET /platform/branch-requests",
       "GET /platform/build",
       "GET /platform/clinics",
       // 2026-09-15, the back office. Same reasoning, one line each so a new one is a visible edit.
@@ -292,6 +293,7 @@ describe("the manifest itself is legible", () => {
       // token here, so there is no membership yet to ask a capability of. Throttled on the
       // credential id instead (bot-throttle.ts), and it grants nothing but an AI_AGENT token.
       "POST /bot/auth/token",
+      "POST /platform/branch-requests/:requestId/decision",
       "POST /platform/clinics",
       "POST /platform/clinics/:tenantId/admins/:userId/password",
       "POST /platform/clinics/:tenantId/branch-limit",

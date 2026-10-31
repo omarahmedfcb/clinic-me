@@ -14,9 +14,12 @@ const SCOPE = "20261029155000_schedule_exception_scope";
 const AUDIT_SCOPE = "20261029163000_audit_scope";
 const ORPHAN_READ = "20261029175000_orphaned_audit_read_by_transaction";
 const STAGE_5 = "20261029180500_branches_stage5_retire_interim";
-// Reversed newest first, as a real rollback must; the branches down then runs as the next one due.
+const REQUESTS = "20261031184500_branch_requests_raise_limit";
+// Reversed newest first, as a real rollback must; the branches down then runs as the next one due. The receipt index and
+// the branch limit stay applied: reversing the limit re-runs its backfill over seeded clinics, whose UNSCOPED audit rows
+// the audit-scope down then refuses by design (D14a).
 const reverseAboveBranches = async (): Promise<void> => {
-  for (const name of [STAGE_5, ORPHAN_READ, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
+  for (const name of [REQUESTS, STAGE_5, ORPHAN_READ, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
 };
 const reverseToBeforeBranches = async (): Promise<void> => {
   await reverseAboveBranches();

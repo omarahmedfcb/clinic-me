@@ -119,6 +119,7 @@ export const FIELD_NAMES = [
   "relationshipToContact",
   // A10, 2026-09-19: a webhook URL that is not HTTPS, or that resolves into our own network.
   "webhookUrl",
+  "requestedLimit",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];
@@ -144,6 +145,7 @@ export const RESOURCE_NAMES = [
   // The clinic's WhatsApp bot credential (2026-09-18). One live one per clinic, so both "already
   // issued" and "not found" need to be able to name it.
   "botCredential",
+  "branchRequest",
   "membership",
   "patient",
   "policy",
