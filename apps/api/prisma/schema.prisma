@@ -1446,6 +1446,8 @@ model Payment {
 
   @@index([tenantId, status])
   @@index([tenantId, patientId])
+  /// The payments report and overview: a branch's receipts for a period (20261031111500).
+  @@index([tenantId, branchId, receiptDate], map: "payments_tenant_id_branch_id_receipt_date_idx")
   @@map("payments")
 }
 

@@ -43,10 +43,11 @@ describe("audit events", () => {
     }
   });
 
+  // Tearing down 5,000 patients fires the audit trigger 5,000 times: far past Jest's 5 s default hook timeout.
   afterAll(async () => {
     await teardownClinic(clinic);
     await prisma.$disconnect();
-  });
+  }, 120_000);
 
   test("the hazard is real: the audit ids of one statement do not sort in the order it wrote them", () => {
     expect(auditIdsByWriteOrder).toHaveLength(ROWS);

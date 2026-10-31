@@ -326,8 +326,13 @@ Ruled 2026-10-30, for step 5:
 - Every slot `/availability` and `/bot/slots` return under a branch context must be bookable under
   that same context. This is a 5b test, proven by breaking the availability filter: the bot saying a
   time is free and the booking then refusing it is step 5's most patient-facing failure.
-- 5d adds an index on `payments (tenant_id, branch_id, paid_at)`. A month of receipts is a sequential
-  scan today, branches or not. The proof is an EXPLAIN before and after on a year-sized seed.
+- 5d, as built: the index is on `payments (tenant_id, branch_id, receipt_date)`, the column the
+  report and overview actually filter by. `paid_at` was named first, and measured too.
+  - **Measured** on a year-sized seed: three clinics, two branches each, 100 receipts a day, 109,500
+    rows. One branch's June took 4.72 ms and 732 pages with no new index (not a sequential scan, as
+    first assumed: the planner narrows by an existing tenant-leading index, then filters). An index on
+    `paid_at` barely helped: 2.45 ms, 721 pages. **The `receipt_date` index took 0.23 ms and 63 pages.**
+  - The receipt-date guard, `branch-reports.integration.spec.ts`, fails if the index is missing.
 
 ### 4.4 Schedules
 
