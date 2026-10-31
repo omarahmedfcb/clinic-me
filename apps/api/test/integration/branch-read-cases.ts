@@ -19,9 +19,8 @@ export const BRANCH_READ_CASES: Record<string, { spec: string; contains: string 
   "GET /reports/payments": { spec: "branch-reports", contains: "/reports/payments" },
   "GET /reports/branches": { spec: "branch-comparison", contains: "/reports/branches" },
   "GET /audit-log": { spec: "audit-branch-view", contains: "listAuditLog(" },
+  "GET /audit-log/filters": { spec: "audit-branch-view", contains: "auditFilterOptions(" },
 };
 
 /** Scoped GETs with no case yet, each waiting on a named ruling. The guard refuses any other gap. */
-export const AWAITING_RULING: Record<string, string> = {
-  "GET /audit-log/filters": "filter its actors and entity types to the read set, or reclassify it clinic-level (#210)",
-};
+export const AWAITING_RULING: Record<string, string> = {};

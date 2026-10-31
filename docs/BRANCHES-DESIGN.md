@@ -330,11 +330,13 @@ Ruled 2026-10-30, for step 5:
   report and overview actually filter by. `paid_at` was named first, and measured too.
 - 5e, as built: `GET /reports/branches` runs the payments report once per branch in the read set,
   under a context that reads only that branch, so a row cannot disagree with the filtered report.
-- 5f, as built: the audit viewer filters with a `HAVING` on the event's grouped rows, so an event that
-  qualifies shows whole. Qualifying is judged on the entries that match the viewer's other filters.
+- 5f, as built: an event that qualifies shows whole. Qualifying is judged on the **whole transaction**,
+  never only the entries matching the viewer's other filters (ruled 2026-10-31: a record-type filter
+  must not hide an event that happened in the reader's branch). The filter options (actors, record
+  types) come only from events the reader can see, so a scoped admin is not shown another branch's staff.
 - 5g, as built: `test/integration/branch-read-cases.ts` names, per scoped GET, the spec that proves it
   and text that spec must contain; a unit guard derives the routes from the registry. A gap is allowed
-  only in `AWAITING_RULING`, which holds `GET /audit-log/filters` until it is ruled.
+  only in `AWAITING_RULING`, which is empty since `GET /audit-log/filters` was ruled (2026-10-31).
   - **Measured** on a year-sized seed: three clinics, two branches each, 100 receipts a day, 109,500
     rows. One branch's June took 4.72 ms and 732 pages with no new index (not a sequential scan, as
     first assumed: the planner narrows by an existing tenant-leading index, then filters). An index on

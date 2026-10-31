@@ -1,10 +1,10 @@
-// Branches step 5f: the audit viewer decides per event (§4.6, ruled 2026-10-29). An event shows in a branch view if any
-// entry is ONE_BRANCH in the read set or any is unscoped, and then shows whole. BEFORE_BRANCHES shares UNSCOPED's clause.
+// The audit viewer decides per event, on the whole transaction (§4.6): shown if any entry is in the read set or unscoped
+// (BEFORE_BRANCHES shares UNSCOPED's clause), then shown whole; filter options come only from events the reader sees.
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { branchContext, type BranchContext } from "../../src/common/branch-context.ts";
 import { ALL_BRANCHES } from "../../src/common/branch-scope.ts";
-import { listAuditLog } from "../../src/modules/audit/audit.service.ts";
+import { auditFilterOptions, listAuditLog } from "../../src/modules/audit/audit.service.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, createTestUser, deleteTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
@@ -92,5 +92,64 @@ describe("the audit viewer's branch filter, per event (step 5f)", () => {
     const mixed = page.events.find((event) => new Date(event.at).getUTCDate() === EVENTS["aAndB"]!.day)!;
     expect(mixed.entryCount).toBe(2);
     expect(mixed.entries).toHaveLength(2);
+  });
+});
+
+describe("the whole transaction decides, and the filter options follow it (ruled 2026-10-31)", () => {
+  let clinic: ClinicFixture;
+  let branchB = "";
+  const actors = { inBoth: "", onlyInA: "" };
+  const day = new Date(Date.UTC(2026, 6, 1, 9));
+  const onlyA = new Date(Date.UTC(2026, 6, 2, 9));
+  const asB = <T>(work: () => Promise<T>): Promise<T> =>
+    branchContext.run({ allowed: [branchB], selected: ALL_BRANCHES, isMultiBranch: true, branches: [], readSuspended: [] }, work);
+  const caller = () => ({ tenantId: clinic.tenantId, actor: actorFor(clinic.userId) });
+
+  beforeAll(async () => {
+    clinic = await seedClinic();
+    branchB = randomUUID();
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) =>
+      tx.branch.create({ data: injected({ id: branchB, name: "B", address: "Giza", phone: "+201000000001", receiptPrefix: "B", invoicePrefix: "B" }) }));
+    actors.inBoth = await createTestUser();
+    actors.onlyInA = await createTestUser();
+    const rows: [string, string, string, Date][] = [
+      [actors.inBoth, "visits", branchB, day],
+      [actors.inBoth, "patients", clinic.branchId, day],
+      [actors.onlyInA, "a_only_records", clinic.branchId, onlyA],
+    ];
+    const client = new Client({ connectionString: ownerUrl() });
+    await client.connect();
+    try {
+      for (const [actor, entityType, branch, at] of rows) {
+        await client.query(
+          `INSERT INTO audit_logs (id, tenant_id, actor_user_id, actor_role, action, entity_type, entity_id, ip_address, user_agent, branch_id, scope, created_at)
+           VALUES ($1, $2, $3, 'ADMIN', 'UPDATE', $4, $5, 'x', 'x', $6, 'ONE_BRANCH', $7)`,
+          [randomUUID(), clinic.tenantId, actor, entityType, randomUUID(), branch, at],
+        );
+      }
+    } finally {
+      await client.end();
+    }
+  });
+
+  afterAll(async () => {
+    await teardownClinic(clinic);
+    for (const id of Object.values(actors)) await deleteTestUser(id);
+  });
+
+  test("a record-type filter never hides an event that happened in the reader's branch", async () => {
+    const page = await asB(() => listAuditLog(caller(), { actorUserId: actors.inBoth, entityType: "patients", limit: 200 }));
+    expect(page.events.map((event) => event.entries.map((entry) => entry.entityType))).toEqual([["patients"]]);
+  });
+
+  test("the filter options list only actors and record types from events this reader can see", async () => {
+    const options = await asB(() => auditFilterOptions(caller()));
+    const ids = options.actors.map((actor) => actor.userId);
+    expect(ids).toContain(actors.inBoth);
+    expect(ids).not.toContain(actors.onlyInA);
+    expect(options.entityTypes).not.toContain("a_only_records");
+    const everything = await auditFilterOptions(caller());
+    expect(everything.actors.map((actor) => actor.userId)).toContain(actors.onlyInA);
+    expect(everything.entityTypes).toContain("a_only_records");
   });
 });
