@@ -332,6 +332,9 @@ Ruled 2026-10-30, for step 5:
   under a context that reads only that branch, so a row cannot disagree with the filtered report.
 - 5f, as built: the audit viewer filters with a `HAVING` on the event's grouped rows, so an event that
   qualifies shows whole. Qualifying is judged on the entries that match the viewer's other filters.
+- 5g, as built: `test/integration/branch-read-cases.ts` names, per scoped GET, the spec that proves it
+  and text that spec must contain; a unit guard derives the routes from the registry. A gap is allowed
+  only in `AWAITING_RULING`, which holds `GET /audit-log/filters` until it is ruled.
   - **Measured** on a year-sized seed: three clinics, two branches each, 100 receipts a day, 109,500
     rows. One branch's June took 4.72 ms and 732 pages with no new index (not a sequential scan, as
     first assumed: the planner narrows by an existing tenant-leading index, then filters). An index on
