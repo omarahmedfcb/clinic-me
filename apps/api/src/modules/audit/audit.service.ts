@@ -3,6 +3,7 @@
 
 import { branchContext } from "../../common/branch-context.ts";
 import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
+import { eventInReadSet } from "./event-branch-filter.ts";
 import { eventReach, type EventReach } from "./event-reach.ts";
 
 export interface AuditCaller {
@@ -108,12 +109,13 @@ export async function listAuditLog(
            -- The "to" day is inclusive: a reader asking for "up to the 9th" means the whole of it.
            AND (${to}::date IS NULL OR a.created_at < (${to}::date + INTERVAL '1 day'))
       ), events AS (
-        SELECT actor_user_id, created_at,
-               row_number() OVER (ORDER BY created_at DESC, actor_user_id)::int AS event,
+        SELECT a.actor_user_id, a.created_at,
+               row_number() OVER (ORDER BY a.created_at DESC, a.actor_user_id)::int AS event,
                count(*) OVER ()::int AS total
-          FROM matching
-         GROUP BY actor_user_id, created_at
-         ORDER BY created_at DESC, actor_user_id
+          FROM matching a
+         GROUP BY a.actor_user_id, a.created_at
+         ${eventInReadSet()}
+         ORDER BY a.created_at DESC, a.actor_user_id
          LIMIT ${limit} OFFSET ${offset}
       )
       SELECT * FROM (
