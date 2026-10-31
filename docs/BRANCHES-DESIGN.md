@@ -484,6 +484,10 @@ conflict between:
   connection;
 - **PR #144's clinic-settings screen**, where the clinic admin issues and revokes the bot credential.
 
+**#204** (open, unmerged) adds a console route that attaches a clinic's WhatsApp connection
+(`platform-clinic-whatsapp-attach`). It is the console route that must change to enable-only once
+step 8 builds the settings side; it stays open until then (ruled 2026-10-31).
+
 Under this ruling the operator route stops writing the connection: the operator enables the feature,
 and the connection is made from clinic settings. Social links (Facebook, Instagram, Google) are plain
 URLs the clinic admin records in settings, and the bot may use them in a "follow us" message (see
