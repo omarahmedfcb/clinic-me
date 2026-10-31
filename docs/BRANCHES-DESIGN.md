@@ -328,6 +328,8 @@ Ruled 2026-10-30, for step 5:
   time is free and the booking then refusing it is step 5's most patient-facing failure.
 - 5d, as built: the index is on `payments (tenant_id, branch_id, receipt_date)`, the column the
   report and overview actually filter by. `paid_at` was named first, and measured too.
+- 5e, as built: `GET /reports/branches` runs the payments report once per branch in the read set,
+  under a context that reads only that branch, so a row cannot disagree with the filtered report.
   - **Measured** on a year-sized seed: three clinics, two branches each, 100 receipts a day, 109,500
     rows. One branch's June took 4.72 ms and 732 pages with no new index (not a sequential scan, as
     first assumed: the planner narrows by an existing tenant-leading index, then filters). An index on

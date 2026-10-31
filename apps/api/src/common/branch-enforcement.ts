@@ -62,6 +62,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /payments": "scoped",
   "GET /payments/overview": "scoped",
   "GET /reports/payments": "scoped",
+  "GET /reports/branches": "scoped",
   "GET /patients/:patientId/credit": "clinic-level",
   "POST /patients/:patientId/credit/refund": "clinic-level",
 
