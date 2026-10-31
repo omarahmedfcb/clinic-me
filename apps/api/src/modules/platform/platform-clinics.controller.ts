@@ -12,7 +12,8 @@ import {
   UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
-import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { setBranchLimit } from "./platform-branch-limit.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
 import { recordOperatorAction } from "./platform-audit.ts";
@@ -49,6 +50,11 @@ export class SuspendClinicDto {
   @IsBoolean() suspended!: boolean;
   /** Required when suspending; the database refuses the row without it either way. */
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}
+
+export class SetBranchLimitDto {
+  @IsInt() @Min(1) @Max(100) maxBranches!: number;
+  @IsString() @MaxLength(500) reason!: string;
 }
 
 export class ResetAdminPasswordDto {
@@ -118,6 +124,25 @@ export class PlatformClinicsController {
       detail: { status: result.status, reason: body.reason ?? null, by: request.platformAdmin.fullName },
     });
 
+    return result;
+  }
+
+  @Post(":tenantId/branch-limit")
+  @HttpCode(200)
+  async branchLimit(
+    @Req() request: PlatformRequest,
+    @Param("tenantId", ParseUUIDPipe) tenantId: string,
+    @Body() body: SetBranchLimitDto,
+  ) {
+    const actor = actorContext.getOrThrow();
+    const result = this.unwrap(await setBranchLimit(actor, tenantId, body));
+    await recordOperatorAction(actor, {
+      tenantId,
+      action: "UPDATE",
+      entityType: "tenants",
+      entityId: tenantId,
+      detail: { maxBranches: result.maxBranches, previousLimit: result.previousLimit, reason: body.reason, by: request.platformAdmin.fullName },
+    });
     return result;
   }
 

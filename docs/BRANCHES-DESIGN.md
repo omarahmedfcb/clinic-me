@@ -370,6 +370,8 @@ branch only with EVERY_BRANCH, and extra availability always ONE_BRANCH.
 - When a branch is created, the clinic reviews **every** future-dated exception, not only the
   every-branch ones, because a one-branch exception may have been meant for the new branch too. The
   review is step 6's; since 2026-10-30 the clinic admin's own creation of a branch triggers it (§9).
+  It is a **service the step 8 create route calls**, tested in step 6 by creating branches directly,
+  and **not a database trigger**: the review is a human decision, not a database event (ruled 2026-10-31).
 
 ### 4.5 What scope never touches
 
@@ -419,7 +421,9 @@ address, phones and prefixed number; reports gain a branch filter and «كل ا�
 per branch; settings list branches, and the clinic admin creates, edits and deactivates them up to
 the clinic's limit, the screen saying so at the limit and pointing to the operator (§9); staff forms
 gain scope; schedules a branch select; the operator console sets each clinic's branch limit and
-suspends. Operator reads of clinic data are audited `READ_SENSITIVE` on the vendor trail.
+suspends. Operator reads of clinic data are audited `READ_SENSITIVE` in **both** trails (Q8, ruled
+2026-10-31): the vendor's, naming the operator, and the clinic's own, where it reads as "read by the
+platform" without naming the person. The clinic owner is entitled to know their file was opened.
 
 The schedule editor shows the doctor's hours in **every** branch, read-only and each labelled with its
 branch, and allows edits only within the caller's scope (ruled 2026-10-30). This is the same
@@ -457,7 +461,7 @@ screens wait for the founder's eyes.
 | 6 | Operator side: `max_branches` per clinic and its history, the queue of requests to raise it (§1.4), suspension (including branches over a lowered limit, after the clinic's grace period), operator messages to clinic admins, read auditing; the review of every future-dated exception when the clinic admin creates a branch (§4.4); requires the audit scope (§4.6). See §9 | Spec fails when one GET's audit call is removed; a lowered limit suspends, never deletes |
 | 6b | **Support access to a clinic account** (§9, ruling C): its own phase after step 6, not part of phase A. Security and the service contract together | Its own plan, reviewed before it starts |
 | 7 | Screens: picker, day view, booking, queue, desk, sheets, letterhead | Single-branch DOM spec, print e2e, then review |
-| 8 | Screens: settings, **branch CRUD up to `max_branches`** (moved here from step 6, ruling A), the request to raise the limit, choosing which branches to suspend when it drops, staff scope, schedules, reports, comparison; the clinic's external accounts and social links (ruling B) | Same, then review |
+| 8 | Screens: settings, **branch CRUD up to `max_branches`** (moved here from step 6, ruling A), the request to raise the limit, choosing which branches to suspend when it drops, staff scope, schedules, reports, comparison; the clinic's external accounts and social links (ruling B); moving future bookings out of a branch to be suspended; the clinic admin's notice bar and inbox for operator messages (ruling D) | Same, then review |
 | 9 | Console screens, including operator messages | Review |
 
 ## 9. Who decides what: operator, clinic, and the clinic's own accounts (ruled 2026-10-30)
@@ -475,7 +479,12 @@ screens wait for the founder's eyes.
    **The clinic admin chooses which** (Q11): a notice says how many the clinic has and how many are
    allowed ("you have 3, 2 are allowed — choose"), with a grace period. After it, the most recently
    created are suspended. **Booking continues in every branch during the grace period**: patients are
-   not punished for a billing change. The grace period's length is not yet ruled.
+   not punished for a billing change. **The grace period is 30 days** (Q12, ruled 2026-10-31).
+   **A branch with any future appointment is never suspended** (ruled 2026-10-31). The grace period is
+   exactly the time the admin has to move those bookings (the move screen is step 8). If it ends with
+   bookings still there, that branch's suspension is deferred and the operator is notified; nothing is
+   cancelled automatically. A patient's appointment is never the casualty of a billing change.
+   The limit's history is its own append-only table, `branch_limit_changes` (ruled 2026-10-31).
 5. **A suspended branch's history stays in reads** (ruled 2026-10-30). The *read* set is the caller's
    active branches plus the suspended ones its scope covers; the *write* set is active only
    (`common/branch-read.ts`: `readSet()`, `writeBranches()`). Lists and reports show a suspended
@@ -487,6 +496,9 @@ screens wait for the founder's eyes.
 4. Branch CRUD moves from step 6 to step 8 (clinic settings). Step 6 keeps `max_branches` and its
    history, suspension, and the review of future-dated exceptions (§4.4), now triggered by the clinic
    admin's action.
+   6.1, as built (`20261031182000_branch_limit`): existing clinics start at their active branch count.
+   A trigger refuses any branch becoming ACTIVE past the limit, under the clinic row's lock. Lowering
+   the limit refuses nothing and suspends nothing; 6.3 does that. Set by `POST /platform/clinics/:tenantId/branch-limit`.
 
 **B. The clinic owns its external accounts.** The operator enables a feature (the WhatsApp bot and
 the like). The clinic admin, in clinic settings, connects the clinic's own accounts and grants the
@@ -515,8 +527,9 @@ zero-access default of 2026-09-14, which stands (`PILOT-READINESS.md`). Its own 
 **D. Operator messages to clinics.** The operator can send a message to one clinic's admin or to all
 clinics: text, optionally images through the existing attachments path, size-capped.
 - Recipients are clinic **admins** only, never staff.
-- Delivered inside the system (a notice bar and an inbox), and by email where one exists. **Never
-  through WhatsApp**: that number is the clinic's and its patients'.
+- Delivered inside the system (a notice bar and an inbox). **Never through WhatsApp**: that number is
+  the clinic's and its patients'. "And by email where one exists" is **deferred** (ruled 2026-10-31):
+  no sender exists, it needs a provider, and patient data stays in Egypt. Email is its own decision.
 - Every message is recorded, append-only, with sender, recipients and time, and the operator can read
   the history.
 
@@ -532,6 +545,7 @@ Step 6 builds it; the console screen is step 9.
   2026-10-30: it becomes the request to raise the limit (§1.4).
 - **Q11** ~~Which branches are suspended when the limit drops below the count?~~ Answered 2026-10-30:
   the clinic admin chooses within a grace period, then the most recently created (§9 ruling A).
-- **Q12** How long is that grace period?
-- **Q8** Should the clinic's own trail also show that the vendor read its file?
+- **Q12** ~~How long is that grace period?~~ Answered 2026-10-31: 30 days (§9 ruling A).
+- **Q8** ~~Should the clinic's own trail also show that the vendor read its file?~~ Answered 2026-10-31:
+  yes, both trails; the clinic's says "read by the platform" without naming the person (§5).
 - **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?

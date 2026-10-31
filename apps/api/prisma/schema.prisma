@@ -438,6 +438,8 @@ model Tenant {
   /// it — a CHECK enforces both halves, because `status` alone cannot answer "why" months later.
   suspensionReason         String?      @map("suspension_reason")
   suspendedAt              DateTime?    @map("suspended_at") @db.Timestamptz(6)
+  /// The operator's limit on ACTIVE branches (BRANCHES-DESIGN §9 A); every change is a `branch_limit_changes` row.
+  maxBranches              Int          @default(1) @map("max_branches")
   settings                 Json
   createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -477,6 +479,7 @@ model Tenant {
   branches                 Branch[]
   membershipBranches       MembershipBranch[]
   branchRequests           BranchRequest[]
+  branchLimitChanges       BranchLimitChange[]
   doctors                  Doctor[]
   services                 Service[]
   scheduleTemplates        ScheduleTemplate[]
@@ -574,6 +577,7 @@ model User {
   memberships               Membership[]
   branchRequestsMade        BranchRequest[]     @relation("BranchRequestRequestedBy")
   branchRequestsDecided     BranchRequest[]     @relation("BranchRequestDecidedBy")
+  branchLimitChanges        BranchLimitChange[]
   refreshTokens             RefreshToken[]
   appointmentEventsActed    AppointmentEvent[]
   visitRevisionsActed       VisitRevision[]
@@ -2551,4 +2555,21 @@ model BranchRequest {
 
   @@index([tenantId, status])
   @@map("branch_requests")
+}
+
+/// Every change to a clinic's `max_branches`, append-only: who, when, from what, to what, and why (§9 A).
+model BranchLimitChange {
+  id            String   @id @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  previousLimit Int      @map("previous_limit")
+  newLimit      Int      @map("new_limit")
+  reason        String
+  changedBy     String   @map("changed_by") @db.Uuid
+  changedAt     DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  changer User   @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, changedAt])
+  @@map("branch_limit_changes")
 }

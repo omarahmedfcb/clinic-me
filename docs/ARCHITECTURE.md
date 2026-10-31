@@ -353,6 +353,11 @@ prisma.$extends({
 
 ⚠️ **Pooling caveat.** RLS requires `SET LOCAL app.current_tenant_id` inside a transaction. With a transaction-mode pooler this only works if every RLS-protected query runs inside an explicit `$transaction`. **Decision required:** either (a) route all clinical reads through a transaction wrapper — small performance cost, or (b) use session-mode pooling with a smaller connection ceiling. Recommendation: (a).
 
+**One transaction is one connection, so its queries run one at a time.** A `Promise.all` over `tx.*`
+calls gains nothing and is deprecated by `pg` (removed in `pg@9`). Fourteen such sites exist in `src/`
+(found 2026-10-31). **A cleanup PR makes them sequential before any `pg` major upgrade**,
+`appointments/appointments.fetch.ts` first, since every day view runs through it. Not before.
+
 ### Super Admin isolation
 
 A platform admin has **no default read access to clinical data**. Access requires:

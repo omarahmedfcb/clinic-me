@@ -54,6 +54,8 @@ export async function createTestTenant(): Promise<string> {
       locale: "ar",
       currency: "EGP",
       status: "ACTIVE",
+      // Room for the extra branches the branch specs create; the limit itself is tested in branch-limit.
+      maxBranches: 5,
       settings: {},
     },
   });

@@ -24,6 +24,7 @@ const BRANCH_POLICY = {
 
   Branch: "clinic-level",
   BranchRequest: "clinic-level",
+  BranchLimitChange: "clinic-level",
   Membership: "clinic-level",
   Doctor: "clinic-level",
   Service: "clinic-level",

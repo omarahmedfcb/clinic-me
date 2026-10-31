@@ -30,7 +30,8 @@ describe("tenant-scoped-models registry", () => {
     // 59 as of 2026-10-24: Complaint, WhatsAppConnection, OutboundMessageIntent and
     // VisitDocumentLink joined, all scoped -- each row belongs to one clinic.
     // 62 as of 2026-10-27: Branch, MembershipBranch and BranchRequest (docs/BRANCHES-DESIGN.md §1).
-    expect(allModelNames).toHaveLength(62);
+    // 63 as of 2026-10-31: BranchLimitChange, scoped (BRANCHES-DESIGN §9 A, step 6.1).
+    expect(allModelNames).toHaveLength(63);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -69,7 +70,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 53 scoped, 2 nullable, 4 none and 3 platform models (53 + 2 + 4 + 3 = 62)", () => {
+  test("has exactly 54 scoped, 2 nullable, 4 none and 3 platform models (54 + 2 + 4 + 3 = 63)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -96,6 +97,7 @@ describe("tenant-scoped-models registry", () => {
     // 2026-09-18: webhook_deliveries joined as "scoped". Its rows name one clinic's appointments.
     // 2026-10-27: branches, membership_branches and branch_requests joined as "scoped": each row
     // belongs to one clinic, and a branch of another clinic is exactly what the composite FKs refuse.
-    expect(counts).toEqual({ scoped: 53, nullable: 2, none: 4, platform: 3 });
+    // 2026-10-31: branch_limit_changes joined as "scoped": the history of one clinic's limit.
+    expect(counts).toEqual({ scoped: 54, nullable: 2, none: 4, platform: 3 });
   });
 });

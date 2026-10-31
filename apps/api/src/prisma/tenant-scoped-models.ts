@@ -93,6 +93,7 @@ const TENANT_POLICY = {
   Branch: "scoped",
   MembershipBranch: "scoped",
   BranchRequest: "scoped",
+  BranchLimitChange: "scoped",
   // The vendor's file on a clinic, not the clinic's own data. See "platform" above.
   PlatformClinicFile: "platform",
   PlatformClinicContact: "platform",

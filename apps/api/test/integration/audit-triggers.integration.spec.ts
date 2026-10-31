@@ -314,7 +314,8 @@ describe("audit triggers", () => {
     // 50 as of 2026-09-18: `webhook_deliveries`. Its trigger fires only when a delivery is given up
     // on — an audit row per retry would bury the clinic history under our retry schedule.
     // 57 as of 2026-10-27: branches, membership_branches and branch_requests (docs/BRANCHES-DESIGN.md).
-    expect(Number(counted[0]?.n)).toBe(57);
+    // 58 as of 2026-10-31: branch_limit_changes (§9 A, step 6.1).
+    expect(Number(counted[0]?.n)).toBe(58);
   });
 
   /**

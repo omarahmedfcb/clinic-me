@@ -294,6 +294,7 @@ describe("the manifest itself is legible", () => {
       "POST /bot/auth/token",
       "POST /platform/clinics",
       "POST /platform/clinics/:tenantId/admins/:userId/password",
+      "POST /platform/clinics/:tenantId/branch-limit",
       "POST /platform/clinics/:tenantId/contacts",
       "POST /platform/clinics/:tenantId/contacts/:contactId/remove",
       "POST /platform/clinics/:tenantId/contracts",

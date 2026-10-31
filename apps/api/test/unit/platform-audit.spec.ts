@@ -50,6 +50,7 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   { route: "POST /platform/clinics", audited: "clinic-trail" },
   { route: "POST /platform/clinics/whatsapp", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/suspension", audited: "clinic-trail" },
+  { route: "POST /platform/clinics/:tenantId/branch-limit", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/admins/:userId/password", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/contracts", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/file", audited: "trigger" },
