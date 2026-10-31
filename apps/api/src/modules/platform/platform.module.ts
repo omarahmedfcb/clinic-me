@@ -4,6 +4,7 @@ import { createStorageProvider } from "../attachments/storage/storage.factory.ts
 import { PlatformBuildController } from "./platform-build.controller.ts";
 import { PlatformClientFileController } from "./platform-client-file.controller.ts";
 import { PlatformClinicWhatsAppController } from "./platform-clinic-whatsapp.controller.ts";
+import { PlatformBranchGracesController } from "./platform-branch-graces.controller.ts";
 import { PlatformBranchRequestsController } from "./platform-branch-requests.controller.ts";
 import { PlatformClinicsController } from "./platform-clinics.controller.ts";
 import { PlatformOperatorsController } from "./platform-operators.controller.ts";
@@ -20,6 +21,7 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformController,
     PlatformClinicsController,
     PlatformBranchRequestsController,
+    PlatformBranchGracesController,
     PlatformClinicWhatsAppController,
     PlatformOperatorsController,
     PlatformClientFileController,

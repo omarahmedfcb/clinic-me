@@ -260,6 +260,7 @@ describe("the manifest itself is legible", () => {
        * route cannot become ungoverned without somebody adding a line to this list.
        */
       // 2026-10-29: the running commit, behind PlatformAuthGuard like the rest.
+      "GET /platform/branch-limit-graces",
       "GET /platform/branch-requests",
       "GET /platform/build",
       "GET /platform/clinics",

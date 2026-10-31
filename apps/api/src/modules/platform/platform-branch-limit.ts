@@ -1,8 +1,9 @@
 // The operator sets a clinic's branch limit (BRANCHES-DESIGN §9 A, steps 6.1–6.2). The limit and its history row are
-// written in one transaction under the clinic's row lock; lowering it suspends nothing here (step 6.3 does that).
+// written in one transaction under the clinic's row lock; lowering it below the active count opens a grace (step 6.3).
 import { uuidv7 } from "uuidv7";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
+import { reconcileGrace } from "../branches/branch-limit-grace.ts";
 import type { ClinicResult } from "./platform-clinics.ts";
 
 export interface BranchLimit {
@@ -23,6 +24,7 @@ export async function changeBranchLimit(tx: TransactionClient, tenantId: string,
   await tx.tenant.update({ where: { id: tenantId }, data: { maxBranches } });
   const changeId = uuidv7();
   await tx.branchLimitChange.create({ data: injected({ id: changeId, previousLimit, newLimit: maxBranches, reason, changedBy: actor.userId }) });
+  await reconcileGrace(tx, changeId, maxBranches, new Date());
   const activeBranches = await tx.branch.count({ where: { status: "ACTIVE" } });
   return { ok: true, value: { maxBranches, previousLimit, activeBranches, changeId } };
 }

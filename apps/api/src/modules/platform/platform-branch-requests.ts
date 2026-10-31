@@ -33,6 +33,29 @@ export async function listBranchRequestQueue(actor: ActorContext): Promise<Queue
   );
 }
 
+export interface UnresolvedGrace {
+  id: string;
+  tenantId: string;
+  clinicName: string;
+  status: string;
+  currentLimit: number;
+  activeBranches: number;
+  startedAt: Date;
+  endsAt: Date;
+  deferredAt: Date | null;
+  deferredReason: string | null;
+}
+
+export async function listUnresolvedGraces(actor: ActorContext): Promise<UnresolvedGrace[]> {
+  return withPlatformActor(actor, (tx) =>
+    tx.$queryRaw<UnresolvedGrace[]>`
+      SELECT id, tenant_id AS "tenantId", clinic_name AS "clinicName", status::text AS status, current_limit AS "currentLimit",
+             active_branches AS "activeBranches", started_at AS "startedAt", ends_at AS "endsAt",
+             deferred_at AS "deferredAt", deferred_reason AS "deferredReason"
+        FROM platform_branch_limit_graces()`,
+  );
+}
+
 export async function decideBranchRequest(actor: ActorContext, requestId: string, input: { approve: boolean; reason?: string }): Promise<DecisionResult> {
   const reason = input.reason?.trim() ?? "";
   if (!input.approve && reason === "") return { ok: false, code: "REASON_REQUIRED", params: {} };

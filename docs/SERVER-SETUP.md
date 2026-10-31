@@ -361,6 +361,20 @@ A delivery that never succeeds is retried at 1m, 5m, 15m, 1h, 3h, 6h and 12h, th
 written to that clinic's own audit trail. **Nothing at the desk waits for any of this**, so a bot
 whose endpoint is down never slows a receptionist down.
 
+## 9c. The branch-limit pass
+
+When the operator lowers a clinic's branch limit below its active branches, the clinic has 30 days
+(`docs/BRANCHES-DESIGN.md` §9 A). This pass suspends the excess once that grace ends. It never
+suspends a branch that still has a future booking: that branch's suspension is deferred, and the
+operator sees it in `GET /platform/branch-limit-graces`. It never deletes. Daily is enough:
+
+```cron
+15 3 * * * docker compose -f /srv/clinic-os/docker-compose.server.yml exec -T api npm run branches:enforce-limits >> /var/log/clinic-os-branch-limits.log 2>&1
+```
+
+Repeating it is safe: a deferred grace is retried on the next run. The log line names what happened,
+for example `done=1 deferred=1 suspended=1 held_by_bookings=1`.
+
 ---
 
 ## 10. Alerting: Cloud Eye and SMN

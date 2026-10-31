@@ -506,6 +506,13 @@ screens wait for the founder's eyes.
    6.1, as built (`20261031182000_branch_limit`): existing clinics start at their active branch count.
    A trigger refuses any branch becoming ACTIVE past the limit, under the clinic row's lock. Lowering
    the limit refuses nothing and suspends nothing; 6.3 does that. Set by `POST /platform/clinics/:tenantId/branch-limit`.
+   6.3, as built (`20261031192500_branch_limit_grace`): any limit change below the active count opens
+   one 30-day `branch_limit_graces` row; a change back within the limit clears it. A second lowering
+   during the grace keeps the first deadline. The admin reads `GET /branch-limit` and chooses at `PUT
+   /branch-limit/choice`: exactly the excess, never the default branch. The daily pass (`npm run
+   branches:enforce-limits`, `SERVER-SETUP.md` §9c) suspends the chosen branches, else the newest. A
+   branch with any live future appointment is held, the grace becomes DEFERRED with the reason, and
+   the operator reads it at `GET /platform/branch-limit-graces`; the next pass retries.
 
 **B. The clinic owns its external accounts.** The operator enables a feature (the WhatsApp bot and
 the like). The clinic admin, in clinic settings, connects the clinic's own accounts and grants the

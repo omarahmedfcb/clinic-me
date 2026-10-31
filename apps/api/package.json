@@ -27,6 +27,7 @@
     "outbound:messages": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/outbound-messages.ts",
     "whatsapp:templates": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/whatsapp-templates.ts",
     "webhook:dispatch": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/webhook-dispatch.ts",
+    "branches:enforce-limits": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/branch-limits.ts",
     "webhook:echo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/webhook-echo.ts",
     "sandbox:bot": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sandbox-bot.ts",
     "bot:acceptance": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bot-acceptance.ts"

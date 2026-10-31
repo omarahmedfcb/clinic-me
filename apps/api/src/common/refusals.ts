@@ -120,6 +120,7 @@ export const FIELD_NAMES = [
   // A10, 2026-09-19: a webhook URL that is not HTTPS, or that resolves into our own network.
   "webhookUrl",
   "requestedLimit",
+  "branchIds",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];

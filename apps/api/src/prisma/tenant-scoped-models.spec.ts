@@ -31,7 +31,8 @@ describe("tenant-scoped-models registry", () => {
     // VisitDocumentLink joined, all scoped -- each row belongs to one clinic.
     // 62 as of 2026-10-27: Branch, MembershipBranch and BranchRequest (docs/BRANCHES-DESIGN.md §1).
     // 63 as of 2026-10-31: BranchLimitChange, scoped (BRANCHES-DESIGN §9 A, step 6.1).
-    expect(allModelNames).toHaveLength(63);
+    // 65 as of 2026-10-31: BranchLimitGrace and BranchGraceChoice, scoped (step 6.3).
+    expect(allModelNames).toHaveLength(65);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -70,7 +71,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 54 scoped, 2 nullable, 4 none and 3 platform models (54 + 2 + 4 + 3 = 63)", () => {
+  test("has exactly 56 scoped, 2 nullable, 4 none and 3 platform models (56 + 2 + 4 + 3 = 65)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -98,6 +99,7 @@ describe("tenant-scoped-models registry", () => {
     // 2026-10-27: branches, membership_branches and branch_requests joined as "scoped": each row
     // belongs to one clinic, and a branch of another clinic is exactly what the composite FKs refuse.
     // 2026-10-31: branch_limit_changes joined as "scoped": the history of one clinic's limit.
-    expect(counts).toEqual({ scoped: 54, nullable: 2, none: 4, platform: 3 });
+    // 2026-10-31: branch_limit_graces and branch_grace_choices joined as "scoped": one clinic's grace period.
+    expect(counts).toEqual({ scoped: 56, nullable: 2, none: 4, platform: 3 });
   });
 });

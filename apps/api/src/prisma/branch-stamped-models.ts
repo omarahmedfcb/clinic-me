@@ -13,6 +13,7 @@ const BRANCH_POLICY = {
   Payment: "stamped",
   MembershipBranch: "stamped",
   AuditLog: "stamped",
+  BranchGraceChoice: "stamped",
 
   ScheduleBreak: { derivedFrom: "ScheduleTemplate" },
   AppointmentEvent: { derivedFrom: "Appointment" },
@@ -25,6 +26,7 @@ const BRANCH_POLICY = {
   Branch: "clinic-level",
   BranchRequest: "clinic-level",
   BranchLimitChange: "clinic-level",
+  BranchLimitGrace: "clinic-level",
   Membership: "clinic-level",
   Doctor: "clinic-level",
   Service: "clinic-level",
