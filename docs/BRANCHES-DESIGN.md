@@ -442,6 +442,8 @@ platform" without naming the person. The clinic owner is entitled to know their 
 guarded). Opening one clinic's file or contract writes both trails. **A cross-clinic list** (clinics,
 the raise-limit queue, grace periods, message history) **writes the vendor's trail only**, one row per
 view, since a row in every clinic's trail on each list view would bury what the clinic needs to see.
+**Ruled 2026-11-01: lists stay vendor-trail only.** Q8 is about a named clinic's file being opened; a
+list of fifty clinics opens no one's file.
 `test/unit/platform-reads.spec.ts` names every `/platform` GET and fails when one's call is removed.
 
 The schedule editor shows the doctor's hours in **every** branch, read-only and each labelled with its
@@ -480,7 +482,7 @@ screens wait for the founder's eyes.
 | 6 | Operator side: `max_branches` per clinic and its history, the queue of requests to raise it (§1.4), suspension (including branches over a lowered limit, after the clinic's grace period), operator messages to clinic admins, read auditing; the review of every future-dated exception when the clinic admin creates a branch (§4.4); requires the audit scope (§4.6). See §9 | Spec fails when one GET's audit call is removed; a lowered limit suspends, never deletes |
 | 6b | **Support access to a clinic account** (§9, ruling C): its own phase after step 6, not part of phase A. Security and the service contract together | Its own plan, reviewed before it starts |
 | 7 | Screens: picker, day view, booking, queue, desk, sheets, letterhead | Single-branch DOM spec, print e2e, then review |
-| 8 | Screens: settings, **branch CRUD up to `max_branches`** (moved here from step 6, ruling A), the request to raise the limit, choosing which branches to suspend when it drops, staff scope, schedules, reports, comparison; the clinic's external accounts and social links (ruling B); moving future bookings out of a branch to be suspended; the clinic admin's notice bar and inbox for operator messages (ruling D) | Same, then review |
+| 8 | Screens: settings, **branch CRUD up to `max_branches`** (moved here from step 6, ruling A), the request to raise the limit, choosing which branches to suspend when it drops, staff scope, schedules, reports, comparison; the clinic's external accounts and social links (ruling B); moving future bookings out of a branch to be suspended; the clinic admin's notice bar and inbox for operator messages (ruling D): the inbox shows the clinic's recent messages to **any current admin**, including one who joined after a message was sent; the per-admin copies only record who read what (ruled 2026-11-01) | Same, then review |
 | 9 | Console screens, including operator messages | Review |
 
 ## 9. Who decides what: operator, clinic, and the clinic's own accounts (ruled 2026-10-30)
@@ -518,6 +520,9 @@ screens wait for the founder's eyes.
    6.1, as built (`20261031182000_branch_limit`): existing clinics start at their active branch count.
    A trigger refuses any branch becoming ACTIVE past the limit, under the clinic row's lock. Lowering
    the limit refuses nothing and suspends nothing; 6.3 does that. Set by `POST /platform/clinics/:tenantId/branch-limit`.
+   Its backfill writes one UNSCOPED audit row per clinic, so the branches round-trip spec cannot reverse
+   past it. **Ruled 2026-11-01: the migration stays as merged** and the test adapts; the rule against
+   editing merged migrations exists for exactly this temptation.
    6.3, as built (`20261031192500_branch_limit_grace`): any limit change below the active count opens
    one 30-day `branch_limit_graces` row; a change back within the limit clears it. A second lowering
    during the grace keeps the first deadline. The admin reads `GET /branch-limit` and chooses at `PUT
@@ -581,6 +586,7 @@ Step 6 builds it; the console screen is step 9.
 - **Q8** ~~Should the clinic's own trail also show that the vendor read its file?~~ Answered 2026-10-31:
   yes, both trails; the clinic's says "read by the platform" without naming the person (§5).
 - **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?
-- **Q13** Operator messages may carry images "through the existing attachments path" (§9 D). The
-  attachments path is built around a patient's file. Do message images go through it, or into a store
-  of their own? 6.4 shipped text only.
+- **Q13** ~~Do operator message images go through the attachments path?~~ Answered 2026-11-01: **no,
+  their own small store.** The attachments path is built around a patient's file: its RLS, its
+  retention, its PDPL classification. A maintenance notice's image is none of that. 6.4 stays text
+  only until an image is actually needed; the store is built then, on its own terms.

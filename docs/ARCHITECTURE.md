@@ -805,6 +805,10 @@ Priority is inverted from the usual pyramid: correctness of clinical and schedul
 
 Tenant isolation tests run on every commit and block merge. This is the one failure mode that ends the business.
 
+**Seen once, cause unknown (2026-10-31):** `operator-recovery-codes.integration.spec.ts` took 295 s in
+one full run and its last test hit the 120 s timeout; alone, and in every other run, it is fast.
+**If it recurs, it is investigated as a lock** (what held the row it waited on), not dismissed as a flake.
+
 ---
 
 ## 17. Security Considerations
