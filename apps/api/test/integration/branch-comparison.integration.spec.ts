@@ -51,10 +51,11 @@ describe("the comparison per branch (step 5e)", () => {
   const pick = ({ collectedMinor, chargedMinor, outstandingMinor, charges }: Row) => ({ collectedMinor, chargedMinor, outstandingMinor, charges });
 
   /** A completed visit in `branchId` by the fixture's doctor, charged `priceMinor`, with `paidMinor` received against it. */
+  let slot = 0;
   async function chargedVisit(branchId: string, priceMinor: number, paidMinor: number): Promise<void> {
     await as(async (tx) => {
       const appointmentId = randomUUID();
-      const start = new Date(Date.now() - 3 * 3_600_000 - Math.floor(Math.random() * 3_600_000));
+      const start = new Date(Date.now() - 3 * 3_600_000 - slot++ * 10 * 60_000);
       await tx.appointment.create({ data: injected({ id: appointmentId, branchId, patientId: clinic.patientId, doctorId: clinic.doctorId, serviceId: clinic.serviceId,
         scheduledStart: start, scheduledEnd: new Date(start.getTime() + 60_000), status: "COMPLETED", source: "RECEPTION", createdBy: clinic.userId, updatedBy: clinic.userId }) });
       const visitId = randomUUID();
