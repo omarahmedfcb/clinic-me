@@ -12,7 +12,7 @@ import { SUPPORT_MARGIN_SECONDS } from "../../src/common/membership-freshness.in
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import { issueAccessToken, verifyAccessToken } from "../../src/modules/auth/jwt.ts";
 import { issuePlatformToken } from "../../src/modules/platform/platform-token.ts";
-import { openSession } from "../../src/modules/support/support-sessions.ts";
+import { allowChanges, openSession } from "../../src/modules/support/support-sessions.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { SupportSessionEndedError, type TransactionClient, withPlatformActor, withTenant } from "../../src/prisma/with-tenant.ts";
@@ -156,6 +156,7 @@ describe("the support token and its three expiry layers (support access PR 3)", 
 
   test("layer 3: the database refuses a write under a session that is not live, even with the application bypassed", async () => {
     const id = await live();
+    await allowChanges({ tenantId: clinic.tenantId, actor: actorFor(ids.admin) }, id, new Date());
     const write = async () => {
       const c = owner();
       await c.connect();

@@ -8,7 +8,7 @@ import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
-import { changeSession, listSessions, liveSession, openSession, type SessionResult } from "./support-sessions.ts";
+import { allowChanges, changeSession, listSessions, liveSession, openSession, type SessionResult } from "./support-sessions.ts";
 
 export class OpenSupportSessionDto {
   @IsUUID() operatorId!: string;
@@ -80,5 +80,12 @@ export class SupportSessionsController {
   @RequirePermission("appointments.read")
   async end(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string, @Body() body: EndSupportSessionDto) {
     return this.unwrap(await changeSession(this.caller(request), id, "end", new Date(), body.reason));
+  }
+
+  @Post(":id/allow-changes")
+  @HttpCode(200)
+  @RequirePermission("clinicSettings.manage")
+  async allowChanges(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    return this.unwrap(await allowChanges(this.caller(request), id, new Date()));
   }
 }

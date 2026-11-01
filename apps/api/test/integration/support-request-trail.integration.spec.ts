@@ -9,11 +9,11 @@ import { uuidv7 } from "uuidv7";
 import { AppModule } from "../../src/app.module.ts";
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import { issuePlatformToken } from "../../src/modules/platform/platform-token.ts";
-import { openSession } from "../../src/modules/support/support-sessions.ts";
+import { allowChanges, openSession } from "../../src/modules/support/support-sessions.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected, injectedIdOnly } from "../../src/prisma/injected.ts";
 import { type TransactionClient, withPlatformActor, withTenant } from "../../src/prisma/with-tenant.ts";
-import { actorFor, createTestUser, deleteTestUser, makeOperator, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import { actorFor, createTestUser, databaseNow, deleteTestUser, makeOperator, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 describe("the support request trail and both identities (support access PR 4)", () => {
   let app: NestExpressApplication;
@@ -27,6 +27,11 @@ describe("the support request trail and both identities (support access PR 4)", 
   const owner = () => new Client({ connectionString: process.env["TEST_OBSERVER_URL"] ?? process.env["DATABASE_URL"] ?? "" });
   const get = (token: string, path: string) => fetch(`${baseUrl}${path}`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.status);
   const live = async () => (await openSession({ tenantId: clinic.tenantId, actor: actorFor(ids.admin) }, { operatorId: ids.operator, reason: "diagnosis" }, new Date()) as { ok: true; value: { id: string } }).value.id;
+  const writable = async () => {
+    const id = await live();
+    await allowChanges({ tenantId: clinic.tenantId, actor: actorFor(ids.admin) }, id, new Date());
+    return id;
+  };
   const supportToken = async (sessionId: string) => {
     const r = await fetch(`${baseUrl}/platform/support-sessions/clinics/${clinic.tenantId}/${sessionId}/token`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } });
     return ((await r.json()) as { token: string }).token;
@@ -100,8 +105,8 @@ describe("the support request trail and both identities (support access PR 4)", 
   });
 
   test("every audit row written under a support session names the operator, SUPPORT, the session and its approver, whoever writes it", async () => {
-    const id = await live();
-    const before = new Date();
+    const id = await writable();
+    const before = await databaseNow();
     await withTenant(clinic.tenantId, supportActor(id), async (tx) => {
       await tx.patient.update({ where: { id: clinic.patientId }, data: { notes: "support read the file" } });
       await tx.auditLog.create({ data: injectedIdOnly({ tenantId: clinic.tenantId, actorUserId: ids.operator, actorRole: "ADMIN", action: "READ_SENSITIVE", entityType: "patients", entityId: clinic.patientId, ipAddress: "t", userAgent: "t", scope: "UNSCOPED" }) });
@@ -112,8 +117,8 @@ describe("the support request trail and both identities (support access PR 4)", 
   });
 
   test("a row written by a definer-owned audit function under a session is stamped too, not refused", async () => {
-    const id = await live();
-    const before = new Date();
+    const id = await writable();
+    const before = await databaseNow();
     await withTenant(clinic.tenantId, supportActor(id), (tx) => tx.tenant.update({ where: { id: clinic.tenantId }, data: { commercialRegisterNumber: "CR-support" } }));
     const rows = await as((tx) => tx.auditLog.findMany({ where: { createdAt: { gte: before }, entityType: "tenants", entityId: clinic.tenantId } }));
     expect(rows.length).toBe(1);
@@ -121,7 +126,7 @@ describe("the support request trail and both identities (support access PR 4)", 
   });
 
   test("outside a session no row carries support identities, and none may claim SUPPORT", async () => {
-    const before = new Date();
+    const before = await databaseNow();
     await as((tx) => tx.patient.update({ where: { id: clinic.patientId }, data: { notes: "the clinic wrote this" } }));
     const rows = await as((tx) => tx.auditLog.findMany({ where: { createdAt: { gte: before }, entityId: clinic.patientId } }));
     expect(rows.length).toBeGreaterThan(0);

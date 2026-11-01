@@ -631,6 +631,7 @@ model User {
   supportSessionsRequested  SupportSession[]              @relation("SupportSessionRequester")
   supportSessionsApproved   SupportSession[]              @relation("SupportSessionApprover")
   supportSessionsEnded      SupportSession[]              @relation("SupportSessionEnder")
+  supportSessionsChangesAllowed SupportSession[]          @relation("SupportSessionChangesAllower")
   conversationsAssigned     Conversation[]
   attachmentsUploaded       Attachment[]
   notifications             Notification[]
@@ -1735,8 +1736,12 @@ model SupportSession {
   endReason     String?              @map("end_reason")
   renewedFromId String?              @map("renewed_from_id") @db.Uuid
   createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Read-only until the approving admin records this, once (support access PR 5a); the database refuses writes before it.
+  changesAllowedAt DateTime?         @map("changes_allowed_at") @db.Timestamptz(6)
+  changesAllowedBy String?           @map("changes_allowed_by") @db.Uuid
 
   tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  changesAllower User?         @relation("SupportSessionChangesAllower", fields: [changesAllowedBy], references: [id], onDelete: Restrict)
   operator    User             @relation("SupportSessionOperator", fields: [operatorId], references: [id], onDelete: Restrict)
   requester   User             @relation("SupportSessionRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
   approver    User?            @relation("SupportSessionApprover", fields: [approvedBy], references: [id], onDelete: Restrict)

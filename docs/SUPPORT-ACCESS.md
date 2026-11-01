@@ -25,6 +25,14 @@ Rulings: `PILOT-READINESS.md` (amended 2026-10-30), `BRANCHES-DESIGN.md` §9 C, 
    member who sees something wrong and cannot stop it costs more.
 4. **`AccessGrant` is dropped**, in the sessions migration, after a check that it is empty.
 5. **300 requests per session.** Crossing it ends the session and records why.
+6. **PR 5 is split** (ruled 2026-11-01): 5a is the read-only default and "allow changes"; 5b, clinical scope, waits for a
+   written design of how a doctor's approval maps onto a token that carries the admin's membership. Until 5b, a support
+   session reads nothing clinical.
+7. **Read-only is held twice** (ruled 2026-11-01): the database refuses every audited write under a session not yet allowed
+   changes, and the request check refuses every method but GET, HEAD and OPTIONS. The hour's own housekeeping runs as the
+   system, outside the session. A write to an unaudited table is refused by the request check alone.
+8. **"Allow changes" is recorded once and lasts the session** (ruled 2026-11-01). Anyone who sees the banner can still end
+   it; a renewal starts read-only.
 
 ## The plan
 - **The switch:** the flag, the contract's `data_processor_clause`, the trigger that refuses the flag
@@ -50,7 +58,8 @@ beside it.
 ## Build order
 Each one PR, proven by breaking: (1) the switch; (2) sessions, `AccessGrant` dropped; (3) the support
 token and per-request check with the three expiry layers; (4) both identities on every row and
-per-request recording, with the cap; (5) scope. (6) Screens wait for steps 8 and 9 and the founder's
+per-request recording, with the cap; (5) scope, as 5a read-only and "allow changes", then 5b clinical
+(ruling 6). (6) Screens wait for steps 8 and 9 and the founder's
 preview.
 
 ## As built
@@ -89,6 +98,17 @@ preview.
   `record_support_request()` under a lock on the session, numbered 1 to 300 (a CHECK holds the cap). The
   301st ends the session as the system, `request cap reached: 300 requests`, and is refused. Its down
   refuses once anything has been recorded under a session: reversing would erase both identities.
+
+- **PR 5a** (`20261101155000_support_read_only`): `support_sessions.changes_allowed_at/_by`. CHECKs hold that
+  only the approver sets it; a trigger holds that it is set once, only while ACTIVE, and never at creation. The
+  `audit_logs` stamp refuses CREATE, UPDATE and DELETE under a session without it (`support_session_read_only`);
+  the request check refuses non-reading methods with `SUPPORT_READ_ONLY` (403), after recording the request.
+  `POST /support-sessions/:id/allow-changes` is the approver's alone (`NOT_THE_APPROVER` otherwise, the support
+  token included); a repeat changes nothing. `settle()` now calls `expire_support_sessions()`, which clears
+  the support binding and acts as the system for its one update, then restores both. Not function `SET` clauses: a
+  non-superuser owner may not set a custom parameter that way (the RLS ownership drill refused it). **Until 5b, a support session reads nothing clinical.**
+  Known, not fixed here: a support token ending its own session, once changes are allowed, is refused by PR 3's
+  layer 3 (the audit trigger sees its own session ended) and answers 500; the clinic and the console can end it.
 
 ## §8 Risks the review focuses on
 1. **A session outliving its hour mid-request:** the guard needs 30 s left; the transaction's timeout

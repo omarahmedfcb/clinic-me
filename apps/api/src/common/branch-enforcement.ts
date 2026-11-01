@@ -142,6 +142,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /support-sessions/:id/deny": "clinic-level",
   "POST /support-sessions/:id/renew": "clinic-level",
   "POST /support-sessions/:id/end": "clinic-level",
+  "POST /support-sessions/:id/allow-changes": "clinic-level",
   "GET /operator-messages": "clinic-level",
   "GET /operator-messages/unread": "clinic-level",
   "POST /operator-messages/:id/read": "clinic-level",

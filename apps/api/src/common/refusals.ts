@@ -292,6 +292,10 @@ export const REFUSAL_CODES = [
   "ALREADY_IN_THAT_STATE",
   // Support access switched on with no current contract naming support as a data processor. Different action: record one.
   "DATA_PROCESSOR_CLAUSE_REQUIRED",
+  // "Allow changes" on a support session asked by anyone but the admin who approved it. Different action: ask that admin.
+  "NOT_THE_APPROVER",
+  // A support session that has not been allowed changes, asked to write. Different action: ask the approving admin to allow them.
+  "SUPPORT_READ_ONLY",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.
