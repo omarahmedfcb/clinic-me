@@ -57,6 +57,7 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   { route: "POST /platform/messages", audited: "trigger" },
   // The support_sessions trigger writes each request and withdrawal into the clinic's own trail.
   { route: "POST /platform/support-sessions/clinics/:tenantId", audited: "trigger" },
+  { route: "POST /platform/support-sessions/clinics/:tenantId/:sessionId/token", audited: "clinic-trail" },
   { route: "POST /platform/support-sessions/clinics/:tenantId/:sessionId/withdraw", audited: "trigger" },
   { route: "POST /platform/clinics/:tenantId/admins/:userId/password", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/contracts", audited: "clinic-trail" },

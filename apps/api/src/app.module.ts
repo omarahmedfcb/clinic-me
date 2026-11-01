@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ThrottlingModule } from "./common/throttling.module.ts";
-import { APP_INTERCEPTOR } from "@nestjs/core";
+import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
+import { SupportSessionEndedFilter } from "./common/support-session-ended.filter.ts";
 import { ActorContextInterceptor } from "./common/actor-context.interceptor.ts";
 import { MembershipFreshnessInterceptor } from "./common/membership-freshness.interceptor.ts";
 import { BranchScopeInterceptor } from "./common/branch-scope.interceptor.ts";
@@ -85,6 +86,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     { provide: APP_INTERCEPTOR, useClass: MembershipFreshnessInterceptor },
     // After freshness: the branches a membership may act in are only worth resolving for a live one.
     { provide: APP_INTERCEPTOR, useClass: BranchScopeInterceptor },
+    { provide: APP_FILTER, useClass: SupportSessionEndedFilter },
   ],
 })
 export class AppModule {}

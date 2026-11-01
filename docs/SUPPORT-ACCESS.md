@@ -66,6 +66,21 @@ preview.
   clinic's admins through 6.4) and withdraws; admins open, approve, deny and renew; anyone holding
   `appointments.read` (every role but the bot) sees the live session and may end it.
 
+- **PR 3** (`20261101094000_support_token`): a support token is the operator's id, the approver's
+  membership and role, and the session, under its own audience; the ordinary verifier refuses a
+  session id without that audience. It lives at most 10 minutes, never past the session's end, and is
+  issued only for the operator's own ACTIVE session (`POST …/:sessionId/token`, in the clinic's trail).
+  **Three layers:** (1) every request calls `resolve_live_support_session()`: ACTIVE, 30 s left, switch
+  on, operator ACTIVE, approver still ACTIVE OWNER or ADMIN with the token's role; (2) every transaction
+  re-checks with the same 30 s margin and sets `statement_timeout` to the time left; (3)
+  `audit_row_change()`, which runs on every write, refuses any write under a session that is not live
+  by the clock. Both margins are at least the client's 30 s transaction cap, so no transaction can
+  outlive the hour; `support-margins.spec.ts` holds that relation. Reads already returned before the
+  end are not recalled; PR 4 records each request so it is known what left.
+  **The support token can WRITE wherever the approver's capabilities allow, because the read-only
+  default and the second "allow changes" approval are PR 5's. Until PR 5 lands, PR 3 is not complete
+  as a security boundary; the switch being off everywhere is what holds.**
+
 ## §8 Risks the review focuses on
 1. **A session outliving its hour mid-request:** the guard needs 30 s left; the transaction's timeout
    is the time left; a database check refuses any write under an expired or ended session.

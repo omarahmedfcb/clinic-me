@@ -220,6 +220,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "GET /platform/messages": "no-clinic",
   "GET /platform/support-sessions": "no-clinic",
   "POST /platform/support-sessions/clinics/:tenantId": "no-clinic",
+  "POST /platform/support-sessions/clinics/:tenantId/:sessionId/token": "no-clinic",
   "POST /platform/support-sessions/clinics/:tenantId/:sessionId/withdraw": "no-clinic",
   "POST /platform/messages": "no-clinic",
   "POST /platform/branch-requests/:requestId/decision": "no-clinic",

@@ -12,6 +12,9 @@ import type { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "./auth.guard.ts";
 import { prisma } from "../prisma/client.ts";
 
+/** No request starts on a session with less left than the longest transaction may run (the client's 30 s cap). */
+export const SUPPORT_MARGIN_SECONDS = 30;
+
 interface ResolvedMembership {
   membershipId: string;
   tenantId: string;
@@ -48,6 +51,16 @@ export class MembershipFreshnessInterceptor implements NestInterceptor {
     const claims = request.authClaims as AuthenticatedRequest["authClaims"] | undefined;
     // Unauthenticated routes — login, refresh — have no claim to check.
     if (claims === undefined) return next.handle();
+
+    if (claims.supportSessionId !== undefined) {
+      // Support access PR 3: the session must be live with SUPPORT_MARGIN_SECONDS left, and every fact it rests on still true.
+      const live = await prisma.$queryRaw<{ tenant_id: string; role: string }[]>`
+        SELECT tenant_id, role FROM resolve_live_support_session(${claims.supportSessionId}::uuid, ${claims.sub}::uuid, ${claims.membershipId}::uuid, ${SUPPORT_MARGIN_SECONDS}::int)`;
+      if (live[0] === undefined || live[0].tenant_id !== claims.tenantId || live[0].role !== claims.role) {
+        throw new UnauthorizedException("The support session has ended.");
+      }
+      return next.handle();
+    }
 
     const rows = await prisma.$queryRaw<ResolvedMembership[]>`
       SELECT membership_id AS "membershipId", tenant_id AS "tenantId", role AS "role"

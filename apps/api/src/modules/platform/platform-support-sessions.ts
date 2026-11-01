@@ -5,6 +5,7 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withPlatformActor, withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
 import { settle } from "../support/support-sessions.ts";
+import { issueSupportToken } from "../auth/jwt.ts";
 import { sendOperatorMessage } from "./platform-messages.ts";
 
 export type OperatorSessionResult<T> = { ok: true; value: T } | { ok: false; code: "NOT_FOUND" | "ALREADY_DECIDED" | "ALREADY_IN_THAT_STATE"; params: RefusalParams };
@@ -34,6 +35,20 @@ export async function withdrawSupportRequest(actor: ActorContext, tenantId: stri
     if (mine.status !== "REQUESTED") return { ok: false as const, code: "ALREADY_DECIDED" as const, params: { status: mine.status } };
     await tx.supportSession.update({ where: { id: sessionId }, data: { status: "DENIED", endedAt: now, endedBy: actor.userId, endReason: "withdrawn by the operator" } });
     return { ok: true as const, value: { id: sessionId, status: "DENIED" } };
+  });
+}
+
+/** A token for one of the operator's own ACTIVE sessions, with time left: the approving admin's membership, never more. */
+export async function issueSupportSessionToken(actor: ActorContext, tenantId: string, sessionId: string, now: Date): Promise<OperatorSessionResult<{ token: string; expiresAt: Date }>> {
+  return withTenant<OperatorSessionResult<{ token: string; expiresAt: Date }>>(tenantId, actor, async (tx) => {
+    if (!(await settle(tx, tenantId, now))) return absent;
+    const session = await tx.supportSession.findFirst({ where: { id: sessionId, operatorId: actor.userId, status: "ACTIVE", expiresAt: { gt: new Date(now.getTime() + 30_000) } },
+      select: { approvedBy: true, expiresAt: true } });
+    if (session === null) return absent;
+    const approver = await tx.membership.findFirst({ where: { userId: session.approvedBy!, status: "ACTIVE", role: { in: ["OWNER", "ADMIN"] } }, select: { id: true, role: true } });
+    if (approver === null) return absent;
+    const token = await issueSupportToken({ sub: actor.userId, membershipId: approver.id, tenantId, role: approver.role, supportSessionId: sessionId }, session.expiresAt!, now);
+    return { ok: true as const, value: { token, expiresAt: session.expiresAt! } };
   });
 }
 
