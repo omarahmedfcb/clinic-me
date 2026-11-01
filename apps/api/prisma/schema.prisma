@@ -74,6 +74,14 @@ enum OperatorMessageAudience {
   ALL_CLINICS
 }
 
+enum SupportSessionStatus {
+  REQUESTED
+  ACTIVE
+  DENIED
+  ENDED
+  EXPIRED
+}
+
 enum ExceptionReviewDecision {
   KEEP
   COPY_TO_NEW_BRANCH
@@ -522,7 +530,7 @@ model Tenant {
   auditLogs                AuditLog[]
   consents                 Consent[]
   complaints               Complaint[]
-  accessGrants             AccessGrant[]
+  supportSessions          SupportSession[]
   treatmentPlans           TreatmentPlan[]
   treatmentPlanSessions    TreatmentPlanSession[]
   prescriptionAccessTokens PrescriptionAccessToken[]
@@ -618,8 +626,10 @@ model User {
   consentsCaptured          Consent[]
   complaintsResolved        Complaint[]
   botCredentialsIssued      BotCredential[]               @relation("BotCredentialIssuer")
-  accessGrantsReceived      AccessGrant[]                 @relation("AccessGrantGrantedTo")
-  accessGrantsApproved      AccessGrant[]                 @relation("AccessGrantApprovedBy")
+  supportSessionsAsOperator SupportSession[]              @relation("SupportSessionOperator")
+  supportSessionsRequested  SupportSession[]              @relation("SupportSessionRequester")
+  supportSessionsApproved   SupportSession[]              @relation("SupportSessionApprover")
+  supportSessionsEnded      SupportSession[]              @relation("SupportSessionEnder")
   conversationsAssigned     Conversation[]
   attachmentsUploaded       Attachment[]
   notifications             Notification[]
@@ -1705,22 +1715,33 @@ model WebhookDelivery {
   @@map("webhook_deliveries")
 }
 
-model AccessGrant {
-  id               String   @id @db.Uuid
-  tenantId         String   @map("tenant_id") @db.Uuid
-  grantedToUserId  String   @map("granted_to_user_id") @db.Uuid
-  reason           String
-  expiresAt        DateTime @map("expires_at") @db.Timestamptz(6)
-  approvedByUserId String   @map("approved_by_user_id") @db.Uuid
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+/// The vendor inside a clinic, by consent (docs/SUPPORT-ACCESS.md): approved by an ACTIVE admin, one hour exactly, never deleted.
+model SupportSession {
+  id            String               @id @db.Uuid
+  tenantId      String               @map("tenant_id") @db.Uuid
+  operatorId    String               @map("operator_id") @db.Uuid
+  requestedBy   String               @map("requested_by") @db.Uuid
+  reason        String
+  status        SupportSessionStatus @default(REQUESTED)
+  approvedBy    String?              @map("approved_by") @db.Uuid
+  approvedAt    DateTime?            @map("approved_at") @db.Timestamptz(6)
+  expiresAt     DateTime?            @map("expires_at") @db.Timestamptz(6)
+  endedAt       DateTime?            @map("ended_at") @db.Timestamptz(6)
+  endedBy       String?              @map("ended_by") @db.Uuid
+  endReason     String?              @map("end_reason")
+  renewedFromId String?              @map("renewed_from_id") @db.Uuid
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  tenant         Tenant @relation(fields: [tenantId], references: [id])
-  grantedToUser  User   @relation("AccessGrantGrantedTo", fields: [grantedToUserId], references: [id])
-  approvedByUser User   @relation("AccessGrantApprovedBy", fields: [approvedByUserId], references: [id])
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  operator    User             @relation("SupportSessionOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+  requester   User             @relation("SupportSessionRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  approver    User?            @relation("SupportSessionApprover", fields: [approvedBy], references: [id], onDelete: Restrict)
+  ender       User?            @relation("SupportSessionEnder", fields: [endedBy], references: [id], onDelete: Restrict)
+  renewedFrom SupportSession?  @relation("SupportSessionRenewal", fields: [renewedFromId], references: [id], onDelete: Restrict)
+  renewals    SupportSession[] @relation("SupportSessionRenewal")
 
-  @@index([tenantId])
-  @@map("access_grants")
+  @@index([tenantId, createdAt])
+  @@map("support_sessions")
 }
 
 // ============================================================================

@@ -57,7 +57,7 @@ const TENANT_POLICY = {
   WebhookDelivery: "scoped",
   OutboundMessageIntent: "scoped",
   VisitDocumentLink: "scoped",
-  AccessGrant: "scoped",
+  SupportSession: "scoped",
   TreatmentPlan: "scoped",
   TreatmentPlanSession: "scoped",
   PrescriptionAccessToken: "scoped",

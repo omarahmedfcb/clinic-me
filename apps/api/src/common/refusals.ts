@@ -122,6 +122,7 @@ export const FIELD_NAMES = [
   "requestedLimit",
   "branchIds",
   "decision",
+  "operatorId",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];
@@ -149,6 +150,7 @@ export const RESOURCE_NAMES = [
   "botCredential",
   "branchRequest",
   "operatorMessage",
+  "supportSession",
   "membership",
   "patient",
   "policy",

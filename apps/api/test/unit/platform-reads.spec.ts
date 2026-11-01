@@ -13,6 +13,7 @@ const READ_ROUTES: { route: string; read: "both-trails" | "vendor-trail" | "no-c
   { route: "GET /platform/branch-requests", read: "vendor-trail" },
   { route: "GET /platform/branch-limit-graces", read: "vendor-trail" },
   { route: "GET /platform/messages", read: "vendor-trail" },
+  { route: "GET /platform/support-sessions", read: "vendor-trail" },
   { route: "GET /platform/me", read: "no-clinic-data" },
   { route: "GET /platform/build", read: "no-clinic-data" },
   { route: "GET /platform/operators", read: "no-clinic-data" },

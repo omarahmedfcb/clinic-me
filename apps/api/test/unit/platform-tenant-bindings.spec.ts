@@ -30,6 +30,8 @@ const ALLOWED = new Map<string, number>([
   ["platform-branch-limit.ts", 1],
   // Branches 6.2: decides a raise-limit request, reading that request and writing the limit through 6.1's path.
   ["platform-branch-requests.ts", 1],
+  // Support access PR 2: requesting a session and withdrawing that request, in the clinic's own session table. No record is read.
+  ["platform-support-sessions.ts", 2],
 ]);
 
 describe("the platform console binds a tenant only where it must", () => {

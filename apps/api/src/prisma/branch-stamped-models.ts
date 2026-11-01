@@ -51,7 +51,7 @@ const BRANCH_POLICY = {
   Consent: "clinic-level",
   TreatmentPlan: "clinic-level",
   TreatmentPlanSession: "clinic-level",
-  AccessGrant: "clinic-level",
+  SupportSession: "clinic-level",
   Notification: "clinic-level",
   NotificationRead: "clinic-level",
   Conversation: "clinic-level",

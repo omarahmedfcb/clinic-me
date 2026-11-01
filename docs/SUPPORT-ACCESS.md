@@ -53,6 +53,19 @@ token and per-request check with the three expiry layers; (4) both identities on
 per-request recording, with the cap; (5) scope. (6) Screens wait for steps 8 and 9 and the founder's
 preview.
 
+## As built
+- **PR 1** (`20261101082000_support_access_switch`): the flag and the contract's clause; a trigger
+  refuses "on" without a current such contract and fails closed for any session that cannot see them.
+- **PR 2** (`20261101091000_support_sessions`): `support_sessions`, and `access_grants` dropped after
+  its empty check (the down recreates it, so down then up round-trips). The database holds the
+  conditions: one hour to the microsecond from approval, an ACTIVE platform admin as operator, an
+  ACTIVE OWNER or ADMIN as approver, the switch on. Turning the switch off ends every live session and
+  closes every request, through a definer-owned trigger, since the operator's session sees no rows.
+  An ACTIVE session past its hour is marked EXPIRED by the next call that touches the clinic's sessions.
+  The operator requests (`POST /platform/support-sessions/clinics/:tenantId`, which notifies the
+  clinic's admins through 6.4) and withdraws; admins open, approve, deny and renew; anyone holding
+  `appointments.read` (every role but the bot) sees the live session and may end it.
+
 ## §8 Risks the review focuses on
 1. **A session outliving its hour mid-request:** the guard needs 30 s left; the transaction's timeout
    is the time left; a database check refuses any write under an expired or ended session.

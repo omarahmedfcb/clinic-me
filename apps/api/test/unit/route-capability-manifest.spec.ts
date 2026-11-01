@@ -270,6 +270,7 @@ describe("the manifest itself is legible", () => {
       "GET /platform/me",
       "GET /platform/messages",
       "GET /platform/operators",
+      "GET /platform/support-sessions",
       /**
        * **The public surface: no login, so no membership, so no capability to ask.** Each is
        * governed by something other than the matrix, and is listed one by one (not by a
@@ -318,6 +319,8 @@ describe("the manifest itself is legible", () => {
       // password and a live code again; `recovery` is behind `PendingPlatformGuard` and is the
       // lost-authenticator path. Both act only on the account in the token.
       "POST /platform/recovery-codes/regenerate",
+      "POST /platform/support-sessions/clinics/:tenantId",
+      "POST /platform/support-sessions/clinics/:tenantId/:sessionId/withdraw",
       "POST /platform/totp/confirm",
       "POST /platform/totp/enrol",
       "POST /platform/totp/recovery",
