@@ -33,7 +33,8 @@ describe("tenant-scoped-models registry", () => {
     // 63 as of 2026-10-31: BranchLimitChange, scoped (BRANCHES-DESIGN §9 A, step 6.1).
     // 65 as of 2026-10-31: BranchLimitGrace and BranchGraceChoice, scoped (step 6.3).
     // 68 as of 2026-10-31: OperatorMessage ("none") and its two clinic tables, scoped (step 6.4).
-    expect(allModelNames).toHaveLength(68);
+    // 69 as of 2026-11-01: BranchExceptionReview, scoped (step 6.6).
+    expect(allModelNames).toHaveLength(69);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -72,7 +73,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 58 scoped, 2 nullable, 5 none and 3 platform models (58 + 2 + 5 + 3 = 68)", () => {
+  test("has exactly 59 scoped, 2 nullable, 5 none and 3 platform models (59 + 2 + 5 + 3 = 69)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -103,6 +104,7 @@ describe("tenant-scoped-models registry", () => {
     // 2026-10-31: branch_limit_graces and branch_grace_choices joined as "scoped": one clinic's grace period.
     // 2026-10-31: operator_message_recipients and operator_message_reads joined as "scoped" (one clinic's copy and
     // its read marks); operator_messages as "none": the vendor's record, RLS platform-only, no tenantId column.
-    expect(counts).toEqual({ scoped: 58, nullable: 2, none: 5, platform: 3 });
+    // 2026-11-01: branch_exception_reviews joined as "scoped": one clinic's review of its own exceptions.
+    expect(counts).toEqual({ scoped: 59, nullable: 2, none: 5, platform: 3 });
   });
 });

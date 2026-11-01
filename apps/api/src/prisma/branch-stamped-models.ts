@@ -14,6 +14,7 @@ const BRANCH_POLICY = {
   MembershipBranch: "stamped",
   AuditLog: "stamped",
   BranchGraceChoice: "stamped",
+  BranchExceptionReview: "stamped",
 
   ScheduleBreak: { derivedFrom: "ScheduleTemplate" },
   AppointmentEvent: { derivedFrom: "Appointment" },

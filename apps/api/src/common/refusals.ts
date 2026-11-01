@@ -121,6 +121,7 @@ export const FIELD_NAMES = [
   "webhookUrl",
   "requestedLimit",
   "branchIds",
+  "decision",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];

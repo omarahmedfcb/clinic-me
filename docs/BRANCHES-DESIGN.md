@@ -379,6 +379,12 @@ branch only with EVERY_BRANCH, and extra availability always ONE_BRANCH.
   review is step 6's; since 2026-10-30 the clinic admin's own creation of a branch triggers it (§9).
   It is a **service the step 8 create route calls**, tested in step 6 by creating branches directly,
   and **not a database trigger**: the review is a human decision, not a database event (ruled 2026-10-31).
+  6.6, as built (`20261101063500_branch_exception_review`): `openExceptionReview(tx, branchId, today)`
+  runs in the creating transaction and writes one `branch_exception_reviews` row per exception dated
+  today or later, any scope. The admin (`clinicSettings.manage`) decides each once at `PUT
+  /branches/:branchId/exception-review/:reviewId`: KEEP, or COPY_TO_NEW_BRANCH. The copy goes through
+  the schedules service's own rules (`addExceptionIn`) in the same transaction. An every-branch
+  exception already covers the new branch, so it can only be kept.
 
 ### 4.5 What scope never touches
 

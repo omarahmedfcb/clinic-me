@@ -74,6 +74,11 @@ enum OperatorMessageAudience {
   ALL_CLINICS
 }
 
+enum ExceptionReviewDecision {
+  KEEP
+  COPY_TO_NEW_BRANCH
+}
+
 enum BranchGraceStatus {
   OPEN
   DEFERRED
@@ -592,6 +597,7 @@ model User {
   branchLimitChanges        BranchLimitChange[]
   branchGraceChoices        BranchGraceChoice[]
   operatorMessagesSent      OperatorMessage[]
+  exceptionReviewsDecided   BranchExceptionReview[]
   operatorMessageCopies     OperatorMessageRecipient[]
   refreshTokens             RefreshToken[]
   appointmentEventsActed    AppointmentEvent[]
@@ -891,6 +897,7 @@ model ScheduleException {
   // then disagreed. Restrict is also the right answer: a doctor with a one-off closure recorded
   // against them should not be deletable, and doctors are deactivated rather than deleted anyway.
   doctor Doctor? @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  reviews BranchExceptionReview[]
 
   @@index([tenantId])
   @@index([tenantId, date])
@@ -2526,6 +2533,7 @@ model Branch {
   charges            VisitCharge[]
   payments           Payment[]
   graceChoices       BranchGraceChoice[]
+  exceptionReviews   BranchExceptionReview[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -2639,6 +2647,25 @@ model OperatorMessageRead {
   recipient OperatorMessageRecipient @relation(fields: [recipientId], references: [id], onDelete: Restrict)
 
   @@map("operator_message_reads")
+}
+
+/// A future-dated exception put to the clinic when a branch is created (BRANCHES-DESIGN §4.4, step 6.6).
+model BranchExceptionReview {
+  id          String                   @id @db.Uuid
+  tenantId    String                   @map("tenant_id") @db.Uuid
+  branchId    String                   @map("branch_id") @db.Uuid
+  exceptionId String                   @map("exception_id") @db.Uuid
+  decision    ExceptionReviewDecision?
+  decidedBy   String?                  @map("decided_by") @db.Uuid
+  decidedAt   DateTime?                @map("decided_at") @db.Timestamptz(6)
+  createdAt   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  branch    Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  exception ScheduleException @relation(fields: [exceptionId], references: [id], onDelete: Restrict)
+  decider   User?             @relation(fields: [decidedBy], references: [id], onDelete: Restrict)
+
+  @@unique([branchId, exceptionId])
+  @@map("branch_exception_reviews")
 }
 
 /// A limit lowered below the active count: 30 days to choose and move bookings, then the pass suspends (§9 A, step 6.3).

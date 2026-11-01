@@ -267,7 +267,15 @@ export async function addException(
   caller: ScheduleCaller,
   input: ExceptionInput,
 ): Promise<ScheduleWriteResult> {
-  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+  return withTenant(caller.tenantId, caller.actor, (tx) => addExceptionIn(tx, caller, input));
+}
+
+/** The same write inside a caller's transaction, so a branch's exception review copies and decides at once (6.6). */
+export async function addExceptionIn(
+  tx: TransactionClient,
+  caller: ScheduleCaller,
+  input: ExceptionInput,
+): Promise<ScheduleWriteResult> {
     if (input.doctorId !== null) {
       const doctor = await resolveWritableDoctor(tx, caller, input.doctorId);
       if (doctor === null) {
@@ -309,7 +317,6 @@ export async function addException(
     });
 
     return { ok: true as const };
-  });
 }
 
 export async function removeException(

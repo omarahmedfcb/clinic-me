@@ -133,6 +133,8 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /branch-requests/:id/withdraw": "clinic-level",
   "GET /branch-limit": "clinic-level",
   "PUT /branch-limit/choice": "clinic-level",
+  "GET /branches/:branchId/exception-review": "clinic-level",
+  "PUT /branches/:branchId/exception-review/:reviewId": "clinic-level",
   "GET /operator-messages": "clinic-level",
   "GET /operator-messages/unread": "clinic-level",
   "POST /operator-messages/:id/read": "clinic-level",
