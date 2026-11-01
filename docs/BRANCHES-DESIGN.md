@@ -546,6 +546,12 @@ clinics: text, optionally images through the existing attachments path, size-cap
   no sender exists, it needs a provider, and patient data stays in Egypt. Email is its own decision.
 - Every message is recorded, append-only, with sender, recipients and time, and the operator can read
   the history.
+- 6.4, as built (`20261031200000_operator_messages`): `operator_messages` is the vendor's record
+  (platform-only RLS, audited into no tenant). In the same transaction, `deliver_operator_message()`
+  writes one `operator_message_recipients` copy per ACTIVE OWNER or ADMIN of the target, or of every
+  ACTIVE clinic. Read marks are `operator_message_reads` rows; all three tables are append-only. Text
+  only, up to 4,000 characters: **images are not built yet** (open question below). Routes:
+  `POST|GET /platform/messages`, and `GET /operator-messages`, `/unread`, `POST /:id/read` for admins.
 
 Step 6 builds it; the console screen is step 9.
 
@@ -563,3 +569,6 @@ Step 6 builds it; the console screen is step 9.
 - **Q8** ~~Should the clinic's own trail also show that the vendor read its file?~~ Answered 2026-10-31:
   yes, both trails; the clinic's says "read by the platform" without naming the person (§5).
 - **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?
+- **Q13** Operator messages may carry images "through the existing attachments path" (§9 D). The
+  attachments path is built around a patient's file. Do message images go through it, or into a store
+  of their own? 6.4 shipped text only.

@@ -147,6 +147,7 @@ export const RESOURCE_NAMES = [
   // issued" and "not found" need to be able to name it.
   "botCredential",
   "branchRequest",
+  "operatorMessage",
   "membership",
   "patient",
   "policy",

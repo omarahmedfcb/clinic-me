@@ -6,6 +6,7 @@ import { PlatformClientFileController } from "./platform-client-file.controller.
 import { PlatformClinicWhatsAppController } from "./platform-clinic-whatsapp.controller.ts";
 import { PlatformBranchGracesController } from "./platform-branch-graces.controller.ts";
 import { PlatformBranchRequestsController } from "./platform-branch-requests.controller.ts";
+import { PlatformMessagesController } from "./platform-messages.controller.ts";
 import { PlatformClinicsController } from "./platform-clinics.controller.ts";
 import { PlatformOperatorsController } from "./platform-operators.controller.ts";
 import { PlatformController } from "./platform.controller.ts";
@@ -22,6 +23,7 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformClinicsController,
     PlatformBranchRequestsController,
     PlatformBranchGracesController,
+    PlatformMessagesController,
     PlatformClinicWhatsAppController,
     PlatformOperatorsController,
     PlatformClientFileController,

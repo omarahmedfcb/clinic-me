@@ -12,6 +12,7 @@ import { HealthModule } from "./modules/health/health.module.ts";
 import { AppointmentsModule } from "./modules/appointments/appointments.module.ts";
 import { BotModule } from "./modules/bot/bot.module.ts";
 import { BranchesModule } from "./modules/branches/branches.module.ts";
+import { OperatorMessagesModule } from "./modules/operator-messages/operator-messages.module.ts";
 import { ComplaintsModule } from "./modules/complaints/complaints.module.ts";
 import { AttachmentsModule } from "./modules/attachments/attachments.module.ts";
 import { ClinicIdentityModule } from "./modules/clinic-identity/clinic-identity.module.ts";
@@ -66,6 +67,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     AuditModule,
     ComplaintsModule,
     BranchesModule,
+    OperatorMessagesModule,
     PlatformModule,
     WebchatModule,
     VisitDocumentsModule,

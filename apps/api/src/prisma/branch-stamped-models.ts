@@ -27,6 +27,8 @@ const BRANCH_POLICY = {
   BranchRequest: "clinic-level",
   BranchLimitChange: "clinic-level",
   BranchLimitGrace: "clinic-level",
+  OperatorMessageRecipient: "clinic-level",
+  OperatorMessageRead: "clinic-level",
   Membership: "clinic-level",
   Doctor: "clinic-level",
   Service: "clinic-level",
@@ -67,6 +69,7 @@ const BRANCH_POLICY = {
   MessageTemplate: "clinic-level",
 
   Tenant: "not-clinic",
+  OperatorMessage: "not-clinic",
   User: "not-clinic",
   RefreshToken: "not-clinic",
   OperatorRecoveryCode: "not-clinic",

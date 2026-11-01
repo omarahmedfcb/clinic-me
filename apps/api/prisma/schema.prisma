@@ -69,6 +69,11 @@ enum BranchRequestStatus {
   WITHDRAWN
 }
 
+enum OperatorMessageAudience {
+  ONE_CLINIC
+  ALL_CLINICS
+}
+
 enum BranchGraceStatus {
   OPEN
   DEFERRED
@@ -484,6 +489,9 @@ model Tenant {
   branchRequests           BranchRequest[]
   branchLimitChanges       BranchLimitChange[]
   branchLimitGraces        BranchLimitGrace[]
+  operatorMessagesReceived OperatorMessage[]          @relation("OperatorMessageTarget")
+  operatorMessageCopies    OperatorMessageRecipient[]
+  operatorMessageReads     OperatorMessageRead[]
   doctors                  Doctor[]
   services                 Service[]
   scheduleTemplates        ScheduleTemplate[]
@@ -583,6 +591,8 @@ model User {
   branchRequestsDecided     BranchRequest[]     @relation("BranchRequestDecidedBy")
   branchLimitChanges        BranchLimitChange[]
   branchGraceChoices        BranchGraceChoice[]
+  operatorMessagesSent      OperatorMessage[]
+  operatorMessageCopies     OperatorMessageRecipient[]
   refreshTokens             RefreshToken[]
   appointmentEventsActed    AppointmentEvent[]
   visitRevisionsActed       VisitRevision[]
@@ -2582,6 +2592,53 @@ model BranchLimitChange {
 
   @@index([tenantId, changedAt])
   @@map("branch_limit_changes")
+}
+
+/// What the operator sent (BRANCHES-DESIGN §9 D, step 6.4): the vendor's record, platform-only, append-only.
+model OperatorMessage {
+  id             String                  @id @db.Uuid
+  senderId       String                  @map("sender_id") @db.Uuid
+  audience       OperatorMessageAudience
+  targetTenantId String?                 @map("target_tenant_id") @db.Uuid
+  body           String
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sender       User                       @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  targetTenant Tenant?                    @relation("OperatorMessageTarget", fields: [targetTenantId], references: [id], onDelete: Restrict)
+  recipients   OperatorMessageRecipient[]
+
+  @@map("operator_messages")
+}
+
+/// One clinic admin's copy of a message, in that clinic; append-only. Read marks are rows of their own.
+model OperatorMessageRecipient {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  body      String
+  sentAt    DateTime @map("sent_at") @db.Timestamptz(6)
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  message OperatorMessage      @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  user    User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  read    OperatorMessageRead?
+
+  @@unique([messageId, userId, tenantId])
+  @@index([tenantId, userId, sentAt])
+  @@map("operator_message_recipients")
+}
+
+model OperatorMessageRead {
+  id          String   @id @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  recipientId String   @unique @map("recipient_id") @db.Uuid
+  readAt      DateTime @default(now()) @map("read_at") @db.Timestamptz(6)
+
+  tenant    Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  recipient OperatorMessageRecipient @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@map("operator_message_reads")
 }
 
 /// A limit lowered below the active count: 30 days to choose and move bookings, then the pass suspends (§9 A, step 6.3).

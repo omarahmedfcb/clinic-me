@@ -316,7 +316,8 @@ describe("audit triggers", () => {
     // 57 as of 2026-10-27: branches, membership_branches and branch_requests (docs/BRANCHES-DESIGN.md).
     // 58 as of 2026-10-31: branch_limit_changes (§9 A, step 6.1).
     // 60 as of 2026-10-31: branch_limit_graces and branch_grace_choices (step 6.3).
-    expect(Number(counted[0]?.n)).toBe(60);
+    // 63 as of 2026-11-01: operator_messages (its platform trigger) and its two clinic tables (step 6.4).
+    expect(Number(counted[0]?.n)).toBe(63);
   });
 
   /**

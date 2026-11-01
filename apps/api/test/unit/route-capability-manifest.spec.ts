@@ -268,6 +268,7 @@ describe("the manifest itself is legible", () => {
       "GET /platform/clinics/:tenantId/contracts/:contractId/content",
       "GET /platform/clinics/:tenantId/file",
       "GET /platform/me",
+      "GET /platform/messages",
       "GET /platform/operators",
       /**
        * **The public surface: no login, so no membership, so no capability to ask.** Each is
@@ -305,6 +306,7 @@ describe("the manifest itself is legible", () => {
       "POST /platform/clinics/:tenantId/suspension",
       "POST /platform/clinics/whatsapp",
       "POST /platform/login",
+      "POST /platform/messages",
       "POST /platform/operators",
       "POST /platform/operators/:userId/role",
       "POST /platform/operators/:userId/totp/reset",
