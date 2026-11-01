@@ -98,6 +98,9 @@ preview.
   `record_support_request()` under a lock on the session, numbered 1 to 300 (a CHECK holds the cap). The
   301st ends the session as the system, `request cap reached: 300 requests`, and is refused. Its down
   refuses once anything has been recorded under a session: reversing would erase both identities.
+  **What a support session read is evidenced by `support_session_requests` (method, path, order, time),
+  not by audit rows.** Audit rows cover what the session changed. A read writes no audit row: a patient
+  record read under a support token answers 200 and leaves only its request row (probed 2026-11-01).
 
 - **PR 5a** (`20261101155000_support_read_only`): `support_sessions.changes_allowed_at/_by`. CHECKs hold that
   only the approver sets it; a trigger holds that it is set once, only while ACTIVE, and never at creation. The
@@ -117,4 +120,6 @@ preview.
    to request a session, which notifies the clinic's admins and cannot approve itself.
 3. **A compromised operator account with a session:** what the approving admin sees, read-only unless
    allowed, for what is left of the hour, capped at 300 requests; clinical only under a doctor's
-   approval, never a clinical write; the clinic's banner and end button stay with the clinic.
+   approval, never a clinical write; the clinic's banner and end button stay with the clinic. What it
+   read is known from `support_session_requests` (method, path, order, time), not from audit rows;
+   audit rows cover only what it changed.

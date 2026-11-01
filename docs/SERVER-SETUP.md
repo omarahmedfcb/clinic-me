@@ -500,6 +500,23 @@ day is the thing being protected.
 check with Amir before rolling back: the code is designed to tolerate the previous schema for one
 release, and that is a promise about one step, not several.
 
+### 11b. Rollout notes: checks before a particular migration applies
+
+Run these **before** the `migrate` step of a release that contains the named migration. Omar runs them.
+A result other than the one stated **stops the rollout**: do not migrate, and bring the number back to
+Amir. The migration would refuse it anyway, but halfway through a deploy rather than before one.
+
+**`20261101120000_support_request_trail`** adds a CHECK that only a support session's rows say `SUPPORT`.
+Before it, no audit row may already carry that role:
+
+```bash
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
+  exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+  "SELECT count(*) FROM audit_logs WHERE actor_role = 'SUPPORT';"
+# Must print 0. Run as the migration superuser, which sees past RLS: as the app role it would count nothing.
+```
+
 ---
 
 ## 12. When something is wrong

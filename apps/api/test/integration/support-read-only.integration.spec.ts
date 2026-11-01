@@ -104,6 +104,18 @@ describe("a support session is read-only until the approving admin allows change
     expect(recorded.map((r) => r.method)).toEqual(["PUT", "POST", "GET"]);
   });
 
+  test("over HTTP, a write allowed under a support token is audited as SUPPORT, with the session and the approver", async () => {
+    const id = await live();
+    await allowChanges(admin(), id, new Date());
+    const token = await supportToken(id);
+    const before = await databaseNow();
+    expect((await call(token, "PUT", "/clinic-identity", JSON.stringify({ commercialRegisterNumber: "CR-over-http" }))).status).toBe(200);
+    const rows = await as((tx) => tx.auditLog.findMany({ where: { createdAt: { gte: before }, entityType: "tenants", entityId: clinic.tenantId } }));
+    expect(rows.map((r) => [r.actorUserId, r.actorRole, r.supportSessionId, r.supportApproverId])).toEqual([[ids.operator, "SUPPORT", id, ids.admin]]);
+    const recorded = await as((tx) => tx.supportSessionRequest.findMany({ where: { sessionId: id } }));
+    expect(recorded.map((r) => [r.method, r.path])).toEqual([["PUT", "/clinic-identity"]]);
+  });
+
   test("only the approving admin allows changes, on a live session, once; then the write lands, stamped", async () => {
     const id = await live();
     expect(await call(tokens.otherAdmin, "POST", `/support-sessions/${id}/allow-changes`)).toEqual({ status: 422, body: { code: "NOT_THE_APPROVER", params: {} } });
