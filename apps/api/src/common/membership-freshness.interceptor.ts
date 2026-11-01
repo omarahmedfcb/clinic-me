@@ -53,9 +53,9 @@ export class MembershipFreshnessInterceptor implements NestInterceptor {
     if (claims === undefined) return next.handle();
 
     if (claims.supportSessionId !== undefined) {
-      // Support access PR 3: the session must be live with SUPPORT_MARGIN_SECONDS left, and every fact it rests on still true.
+      // Support access PR 3 and 4: the session is live with SUPPORT_MARGIN_SECONDS left, and the request is recorded, 300 at most.
       const live = await prisma.$queryRaw<{ tenant_id: string; role: string }[]>`
-        SELECT tenant_id, role FROM resolve_live_support_session(${claims.supportSessionId}::uuid, ${claims.sub}::uuid, ${claims.membershipId}::uuid, ${SUPPORT_MARGIN_SECONDS}::int)`;
+        SELECT tenant_id, role FROM record_support_request(${claims.supportSessionId}::uuid, ${claims.sub}::uuid, ${claims.membershipId}::uuid, ${SUPPORT_MARGIN_SECONDS}::int, ${request.method}, ${request.originalUrl})`;
       if (live[0] === undefined || live[0].tenant_id !== claims.tenantId || live[0].role !== claims.role) {
         throw new UnauthorizedException("The support session has ended.");
       }

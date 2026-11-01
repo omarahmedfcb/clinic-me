@@ -261,6 +261,10 @@ describe("audit triggers", () => {
         -- precisely so it can be read. Same reasoning as audit_logs itself: this table records that
         -- someone LOOKED, not that anything changed.
         AND c.relname <> 'notification_reads'
+        -- support_session_requests is itself the record of every request under a support session
+        -- (support access PR 4), append-only, written by one definer function; auditing it would
+        -- write a second copy of each request into the clinic's trail.
+        AND c.relname <> 'support_session_requests'
         AND NOT EXISTS (
           SELECT 1 FROM pg_trigger t
           WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgname = c.relname || '_audit'

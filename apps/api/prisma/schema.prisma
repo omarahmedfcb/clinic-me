@@ -531,7 +531,8 @@ model Tenant {
   consents                 Consent[]
   complaints               Complaint[]
   supportSessions          SupportSession[]
-  treatmentPlans           TreatmentPlan[]
+  supportSessionRequests   SupportSessionRequest[]
+  treatmentPlans          TreatmentPlan[]
   treatmentPlanSessions    TreatmentPlanSession[]
   prescriptionAccessTokens PrescriptionAccessToken[]
   subscriptions            Subscription[]
@@ -1549,6 +1550,9 @@ model AuditLog {
   /// The database's now(), the transaction's instant, never Prisma's clock, so an app-written row
   /// groups with the trigger rows of its transaction. Rows before 2026-10-29 kept Prisma's (D14a).
   createdAt     DateTime    @default(dbgenerated("CURRENT_TIMESTAMP")) @map("created_at") @db.Timestamptz(6)
+  /// Stamped by the database on every row written under a support session, with role SUPPORT; never set by the application.
+  supportSessionId  String? @map("support_session_id") @db.Uuid
+  supportApproverId String? @map("support_approver_id") @db.Uuid
 
   // onDelete: Restrict is explicit because Prisma's default for an optional relation is SetNull,
   // and SetNull is an UPDATE, which the D5 append-only trigger refuses unconditionally. Leaving
@@ -1739,9 +1743,29 @@ model SupportSession {
   ender       User?            @relation("SupportSessionEnder", fields: [endedBy], references: [id], onDelete: Restrict)
   renewedFrom SupportSession?  @relation("SupportSessionRenewal", fields: [renewedFromId], references: [id], onDelete: Restrict)
   renewals    SupportSession[] @relation("SupportSessionRenewal")
+  requests    SupportSessionRequest[]
 
   @@index([tenantId, createdAt])
   @@map("support_sessions")
+}
+
+/// Every request made under a support session, reads included, numbered 1 to 300 (support access PR 4). Append-only; written
+/// only by record_support_request().
+model SupportSessionRequest {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  sessionId String   @map("session_id") @db.Uuid
+  seq       Int
+  method    String
+  path      String
+  createdAt DateTime @default(dbgenerated("CURRENT_TIMESTAMP")) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  session SupportSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, seq])
+  @@index([tenantId, createdAt])
+  @@map("support_session_requests")
 }
 
 // ============================================================================

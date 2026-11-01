@@ -58,6 +58,7 @@ const TENANT_POLICY = {
   OutboundMessageIntent: "scoped",
   VisitDocumentLink: "scoped",
   SupportSession: "scoped",
+  SupportSessionRequest: "scoped",
   TreatmentPlan: "scoped",
   TreatmentPlanSession: "scoped",
   PrescriptionAccessToken: "scoped",

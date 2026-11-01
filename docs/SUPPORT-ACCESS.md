@@ -81,6 +81,15 @@ preview.
   default and the second "allow changes" approval are PR 5's. Until PR 5 lands, PR 3 is not complete
   as a security boundary; the switch being off everywhere is what holds.**
 
+- **PR 4** (`20261101120000_support_request_trail`): every `audit_logs` row written under a support
+  session says `SUPPORT`, the session and the approving admin (`support_session_id`,
+  `support_approver_id`), stamped by one `BEFORE INSERT` trigger on `audit_logs` itself, so every
+  writer is covered, application rows included; CHECKs refuse half a stamp, or `SUPPORT` without a session.
+  Every request, reads included, is a row in the append-only `support_session_requests`, written by
+  `record_support_request()` under a lock on the session, numbered 1 to 300 (a CHECK holds the cap). The
+  301st ends the session as the system, `request cap reached: 300 requests`, and is refused. Its down
+  refuses once anything has been recorded under a session: reversing would erase both identities.
+
 ## §8 Risks the review focuses on
 1. **A session outliving its hour mid-request:** the guard needs 30 s left; the transaction's timeout
    is the time left; a database check refuses any write under an expired or ended session.
