@@ -431,6 +431,12 @@ gain scope; schedules a branch select; the operator console sets each clinic's b
 suspends. Operator reads of clinic data are audited `READ_SENSITIVE` in **both** trails (Q8, ruled
 2026-10-31): the vendor's, naming the operator, and the clinic's own, where it reads as "read by the
 platform" without naming the person. The clinic owner is entitled to know their file was opened.
+6.5, as built (`20261101062000_platform_reader`): the clinic's row is written as a reserved, LOCKED
+`users` row named "Platform" (`platform_reader_id()`, phone in the range Egypt never allocates,
+guarded). Opening one clinic's file or contract writes both trails. **A cross-clinic list** (clinics,
+the raise-limit queue, grace periods, message history) **writes the vendor's trail only**, one row per
+view, since a row in every clinic's trail on each list view would bury what the clinic needs to see.
+`test/unit/platform-reads.spec.ts` names every `/platform` GET and fails when one's call is removed.
 
 The schedule editor shows the doctor's hours in **every** branch, read-only and each labelled with its
 branch, and allows edits only within the caller's scope (ruled 2026-10-30). This is the same

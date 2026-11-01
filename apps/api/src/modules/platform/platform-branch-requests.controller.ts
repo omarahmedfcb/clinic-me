@@ -3,7 +3,7 @@ import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPip
 import { IsBoolean, IsOptional, IsString, MaxLength } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
-import { recordOperatorAction } from "./platform-audit.ts";
+import { recordOperatorAction, recordOperatorRead } from "./platform-audit.ts";
 import { decideBranchRequest, listBranchRequestQueue } from "./platform-branch-requests.ts";
 import { PlatformAuthGuard, type PlatformRequest } from "./platform.guard.ts";
 
@@ -18,7 +18,10 @@ export class DecideBranchRequestDto {
 export class PlatformBranchRequestsController {
   @Get()
   async queue() {
-    return { requests: await listBranchRequestQueue(actorContext.getOrThrow()) };
+    const actor = actorContext.getOrThrow();
+    const requests = await listBranchRequestQueue(actor);
+    await recordOperatorRead(actor, { entityType: "branch_requests", entityId: actor.userId, what: `branch request queue (${requests.length})` });
+    return { requests };
   }
 
   @Post(":requestId/decision")

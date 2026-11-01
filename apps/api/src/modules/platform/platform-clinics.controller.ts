@@ -16,7 +16,7 @@ import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, 
 import { setBranchLimit } from "./platform-branch-limit.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
-import { recordOperatorAction } from "./platform-audit.ts";
+import { recordOperatorAction, recordOperatorRead } from "./platform-audit.ts";
 import {
   createClinic,
   listClinics,
@@ -85,7 +85,10 @@ export class PlatformClinicsController {
 
   @Get()
   async list(@Req() request: PlatformRequest) {
-    return { clinics: await listClinics(actorContext.getOrThrow()) };
+    const actor = actorContext.getOrThrow();
+    const clinics = await listClinics(actor);
+    await recordOperatorRead(actor, { entityType: "tenants", entityId: actor.userId, what: `clinic list (${clinics.length})` });
+    return { clinics };
   }
 
   @Post()

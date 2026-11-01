@@ -3,6 +3,7 @@ import { Body, Controller, Get, NotFoundException, Post, UseGuards } from "@nest
 import { IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
+import { recordOperatorRead } from "./platform-audit.ts";
 import { listSentMessages, sendOperatorMessage } from "./platform-messages.ts";
 import { PlatformAuthGuard } from "./platform.guard.ts";
 
@@ -17,7 +18,10 @@ export class SendOperatorMessageDto {
 export class PlatformMessagesController {
   @Get()
   async history() {
-    return { messages: await listSentMessages(actorContext.getOrThrow()) };
+    const actor = actorContext.getOrThrow();
+    const messages = await listSentMessages(actor);
+    await recordOperatorRead(actor, { entityType: "operator_messages", entityId: actor.userId, what: `message history (${messages.length})` });
+    return { messages };
   }
 
   @Post()

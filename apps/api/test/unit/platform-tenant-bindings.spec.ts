@@ -23,8 +23,9 @@ const ALLOWED = new Map<string, number>([
   // Seats the first ADMIN, and re-reads the membership when resetting that admin's password — both
   // writes-or-checks about the clinic's own staff, never about its records.
   ["platform-clinics.ts", 2],
-  // One audit row per operator action (0f).
-  ["platform-audit.ts", 1],
+  // One audit row per operator action (0f), and since branches 6.5 one per operator read of a clinic's file,
+  // written as the platform reader (Q8). Both write an audit row only.
+  ["platform-audit.ts", 2],
   // Branches 6.1: writes the clinic's limit and its history row, and counts its active branches. No record is read.
   ["platform-branch-limit.ts", 1],
   // Branches 6.2: decides a raise-limit request, reading that request and writing the limit through 6.1's path.
