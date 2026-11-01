@@ -62,6 +62,8 @@ export class NewContactDto {
 export class NewContractDto {
   @IsString() @Matches(ISO_DAY) startsOn!: string;
   @IsString() @Matches(ISO_DAY) endsOn!: string;
+  /** Multipart, so a string. "true" only when the signed agreement names support as a data processor. */
+  @IsOptional() @IsIn(["true", "false"]) dataProcessorClause?: "true" | "false";
 }
 
 interface UploadedMultipartFile {
@@ -173,6 +175,7 @@ export class PlatformClientFileController {
           bytes: file.buffer,
           startsOn: body.startsOn,
           endsOn: body.endsOn,
+          dataProcessorClause: body.dataProcessorClause === "true",
         },
         (key, bytes) => this.storage.put(key, bytes),
       ),

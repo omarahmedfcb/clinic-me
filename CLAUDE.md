@@ -298,6 +298,8 @@ blocked phase item needs is part of that item's pull request, not a separate one
 
 **Prove a guard by breaking what it guards, before trusting it.** A guard that silently does nothing looks exactly like one that works — both produce a green run. So a change whose purpose is to make some class of mistake detectable is not finished when the suite passes; it is finished when the mistake has been deliberately introduced, the tooling has been watched to fail, and the change has been reverted. Record the contrast, not the claim: "0 errors before, 18 after" is a fact, "this adds type safety" is not. This applies to every guard added from here on, without being asked.
 
+**A break counts only when the run prints the NAMES of the tests that failed.** A failure with no test names means the suite did not load, and the break is redone. Ruled 2026-11-01: five times in two days a first break tested nothing — reverts that rolled back, breaks that did not compile, a migration record left broken — and each looked like a caught break until examined.
+
 **`docs/SETUP.md` must be checked whenever a change adds a package tree, a new service, or a new required environment variable.** It went stale two commits after it was written — it still claimed `apps/web` did not exist — and nothing caught it. A setup document is only load-bearing on a machine that has never seen the project, which is exactly the machine nobody tests on.
 
 ## Ask before

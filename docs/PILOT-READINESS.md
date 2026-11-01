@@ -102,7 +102,10 @@ constraint, without qualification: **our staff cannot read your records.**
 default** (`BRANCHES-DESIGN.md` §9 ruling C, its own phase after branches step 6):
 - requested or approved by the clinic **admin**, inside the system, so the approval is a recorded fact;
 - time-boxed to one hour, renewable only by a fresh approval, and scoped to what that admin can see.
-  The clinical file is included only when the admin names it explicitly;
+  ~~The clinical file is included only when the admin names it explicitly;~~ **Corrected 2026-11-01:**
+  an admin cannot read clinical content, so cannot grant it. Clinical scope is approved only by a
+  **doctor**, for that doctor's own patients, as a second recorded approval. A session is read-only
+  unless the admin allows changes, and **never** writes clinical content (`SUPPORT-ACCESS.md`);
 - every action is recorded under the operator's real identity **and** the approving admin's, marked
   as a support session. There is no impersonation: the operator acts as themselves;
 - the clinic sees every support session in its settings and can end one at any moment.

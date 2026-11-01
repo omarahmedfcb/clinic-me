@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { setBranchLimit } from "./platform-branch-limit.ts";
+import { setSupportAccess } from "./platform-support-access.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
 import { recordOperatorAction, recordOperatorRead } from "./platform-audit.ts";
@@ -52,6 +53,11 @@ export class SuspendClinicDto {
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
 
+export class SetSupportAccessDto {
+  @IsBoolean() enabled!: boolean;
+  @IsString() @MaxLength(500) reason!: string;
+}
+
 export class SetBranchLimitDto {
   @IsInt() @Min(1) @Max(100) maxBranches!: number;
   @IsString() @MaxLength(500) reason!: string;
@@ -77,7 +83,7 @@ export class PlatformClinicsController {
     const body = refusal(code, result.params);
     if (code === "NOT_FOUND") throw new NotFoundException(body);
     // Well formed and refusable on content, like every other money-or-state refusal here.
-    if (code === "ALREADY_IN_THAT_STATE" || code === "REASON_REQUIRED") {
+    if (code === "ALREADY_IN_THAT_STATE" || code === "REASON_REQUIRED" || code === "DATA_PROCESSOR_CLAUSE_REQUIRED") {
       throw new UnprocessableEntityException(body);
     }
     throw new BadRequestException(body);
@@ -127,6 +133,25 @@ export class PlatformClinicsController {
       detail: { status: result.status, reason: body.reason ?? null, by: request.platformAdmin.fullName },
     });
 
+    return result;
+  }
+
+  @Post(":tenantId/support-access")
+  @HttpCode(200)
+  async supportAccess(
+    @Req() request: PlatformRequest,
+    @Param("tenantId", ParseUUIDPipe) tenantId: string,
+    @Body() body: SetSupportAccessDto,
+  ) {
+    const actor = actorContext.getOrThrow();
+    const result = this.unwrap(await setSupportAccess(actor, tenantId, body));
+    await recordOperatorAction(actor, {
+      tenantId,
+      action: "UPDATE",
+      entityType: "tenants",
+      entityId: tenantId,
+      detail: { supportAccessEnabled: result.enabled, reason: body.reason, by: request.platformAdmin.fullName },
+    });
     return result;
   }
 

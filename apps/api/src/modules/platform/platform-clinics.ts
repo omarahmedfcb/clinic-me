@@ -19,7 +19,8 @@ export type ClinicRefusal =
   | "SLUG_TAKEN"
   | "DUPLICATE_PHONE"
   | "REASON_REQUIRED"
-  | "ALREADY_IN_THAT_STATE";
+  | "ALREADY_IN_THAT_STATE"
+  | "DATA_PROCESSOR_CLAUSE_REQUIRED";
 
 export type ClinicResult<T> = { ok: true; value: T } | { ok: false; code: ClinicRefusal; params: RefusalParams };
 

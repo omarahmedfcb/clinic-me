@@ -288,6 +288,8 @@ export const REFUSAL_CODES = [
   "SLUG_TAKEN",
   // Suspending a suspended clinic, or reactivating a live one. Nothing to do rather than refused.
   "ALREADY_IN_THAT_STATE",
+  // Support access switched on with no current contract naming support as a data processor. Different action: record one.
+  "DATA_PROCESSOR_CLAUSE_REQUIRED",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

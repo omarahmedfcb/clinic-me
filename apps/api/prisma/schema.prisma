@@ -453,6 +453,8 @@ model Tenant {
   suspendedAt              DateTime?    @map("suspended_at") @db.Timestamptz(6)
   /// The operator's limit on ACTIVE branches (BRANCHES-DESIGN §9 A); every change is a `branch_limit_changes` row.
   maxBranches              Int          @default(1) @map("max_branches")
+  /// Support access (docs/SUPPORT-ACCESS.md). A trigger refuses true without a current contract carrying the clause.
+  supportAccessEnabled     Boolean      @default(false) @map("support_access_enabled")
   settings                 Json
   createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -706,6 +708,8 @@ model PlatformClinicContract {
   sizeBytes        Int      @map("size_bytes")
   startsOn         DateTime @map("starts_on") @db.Date
   endsOn           DateTime @map("ends_on") @db.Date
+  /// Names support as a consented data processor (PDPL); the only thing that lets support access be enabled.
+  dataProcessorClause Boolean @default(false) @map("data_processor_clause")
   uploadedByUserId String   @map("uploaded_by_user_id") @db.Uuid
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)

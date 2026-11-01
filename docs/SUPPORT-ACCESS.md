@@ -1,0 +1,63 @@
+# Support access to a clinic account (branches step 6b)
+
+> **BUILT, NOT ENABLED.** No clinic gets support access until its service agreement carries the
+> data-processor clause. A per-clinic flag, `tenants.support_access_enabled`, is off by default, and
+> the database refuses to turn it on unless that clinic has a current contract recorded with the
+> clause. Until then *"our staff cannot read your records"* stays true without qualification.
+>
+> **Reviewed before enabled (ruled 2026-11-01).** This phase builds the largest new security surface
+> since September: a token type, a per-request check, dual identity on every row, expiry in three
+> layers. Before it is enabled for any clinic, a **separate Claude Code session that did not write it**
+> reviews it, with `docs/SECURITY-REVIEW.md` as the checklist and the three risks in §8 as the focus.
+> #216 is the reason: a guard its author walked through unnoticed.
+
+Rulings: `PILOT-READINESS.md` (amended 2026-10-30), `BRANCHES-DESIGN.md` §9 C, and those below.
+
+## Rulings (2026-11-01)
+1. **Clinical scope is approved only by a DOCTOR, and only for that doctor's own patients.** The admin
+   approves the operational session; a doctor adds clinical scope separately if needed. An owner is
+   never assumed to practise. A session may carry two approvals, each recorded. (Corrects ruling C,
+   which let an admin name the clinical file: an admin cannot read clinical content.)
+2. **Read-only by default.** Writes need a second, recorded "allow changes" by the approving admin.
+   **Clinical writes are never possible in a support session**, whatever is approved: support
+   diagnoses the system, it does not treat.
+3. **Any staff member who sees the banner may end a session.** A wrong close costs a minute; a staff
+   member who sees something wrong and cannot stop it costs more.
+4. **`AccessGrant` is dropped**, in the sessions migration, after a check that it is empty.
+5. **300 requests per session.** Crossing it ends the session and records why.
+
+## The plan
+- **The switch:** the flag, the contract's `data_processor_clause`, the trigger that refuses the flag
+  without a current such contract. Turning it off is always allowed and ends every open session.
+- **Sessions** (`support_sessions`): requested by the operator or opened by an admin, approved by an
+  ACTIVE admin of that clinic, exactly one hour from approval, renewed only by a fresh approval as a
+  new linked row. Clinical scope is a second approval by a doctor, for their own patients.
+- **The support token:** the operator's own id, the clinic, the session; at most 10 minutes and never
+  past the session's end. Every request re-reads the session.
+- **Both identities on every row:** the session id bound in each transaction and stamped by the audit
+  trigger; every request recorded, reads included.
+- **Scope:** the approving admin's capabilities and branches, read-only unless changes are allowed;
+  clinical reads only under a doctor's approval and for that doctor's patients; clinical writes never.
+- **The clinic sees and ends it:** settings list it, a banner shows on every screen while it is live,
+  and anyone who sees the banner can end it.
+
+## The contract's clause is an attestation (ruled 2026-11-01)
+`data_processor_clause` is a legal attestation, not a form field. On the step 9 console screen the
+checkbox carries the sentence **"ticking this confirms the uploaded agreement names support as a
+consented data processor"**, and the contract list shows the uploader's identity (`uploaded_by`)
+beside it.
+
+## Build order
+Each one PR, proven by breaking: (1) the switch; (2) sessions, `AccessGrant` dropped; (3) the support
+token and per-request check with the three expiry layers; (4) both identities on every row and
+per-request recording, with the cap; (5) scope. (6) Screens wait for steps 8 and 9 and the founder's
+preview.
+
+## §8 Risks the review focuses on
+1. **A session outliving its hour mid-request:** the guard needs 30 s left; the transaction's timeout
+   is the time left; a database check refuses any write under an expired or ended session.
+2. **A compromised operator account without a session:** the console only, as today, and the ability
+   to request a session, which notifies the clinic's admins and cannot approve itself.
+3. **A compromised operator account with a session:** what the approving admin sees, read-only unless
+   allowed, for what is left of the hour, capped at 300 requests; clinical only under a doctor's
+   approval, never a clinical write; the clinic's banner and end button stay with the clinic.

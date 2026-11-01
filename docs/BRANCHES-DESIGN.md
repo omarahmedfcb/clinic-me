@@ -553,7 +553,9 @@ waits for its consent and template work.
 
 **C. Support access to a clinic account** is a named, conditional exception to the operator's
 zero-access default of 2026-09-14, which stands (`PILOT-READINESS.md`). Its own phase after step 6
-(row 6b). The conditions are recorded there.
+(row 6b). The conditions are recorded there. **Corrected 2026-11-01:** clinical scope is approved
+only by a doctor, for that doctor's own patients, never by an admin; sessions are read-only unless
+allowed and never write clinical content. The plan and its rulings: `docs/SUPPORT-ACCESS.md`.
 
 **D. Operator messages to clinics.** The operator can send a message to one clinic's admin or to all
 clinics: text, optionally images through the existing attachments path, size-capped.
