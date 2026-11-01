@@ -25,6 +25,9 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   fi
 
   git diff --no-color "$range" -- . | node "$root/scripts/check-encoding.mjs" || exit 1
+
+  # And refused unless `npm run verify` passed on exactly this commit (ruled 2026-11-01). scripts/check-verified.mjs.
+  node "$root/scripts/check-verified.mjs" "$local_sha" || exit 1
 done
 
 exit 0

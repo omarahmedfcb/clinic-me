@@ -248,6 +248,13 @@ radius of breaking the editor rule; it does not make the rule optional.** Its fa
 a string — are listed in `check-encoding.spec.ts`, and the escape is `--no-verify` with the reason
 stated in the commit.
 
+**The same hook refuses a push unless `npm run verify` passed on exactly the commit being pushed.**
+`verify` clears a marker first and writes it last, with the commit it passed on, and only on a clean
+tree (`scripts/mark-verified.mjs`, `scripts/check-verified.mjs`). Ruled 2026-11-01, after the third
+"done, then corrected" in four days — each a slip inside a long compound command, the last a `;`
+that pushed over a red gate. The fix is mechanical because another sentence had not held. The escape
+is `--no-verify`, with the reason in the commit, as for the encoding check.
+
 **A pull request that is Claude's to land — a fix, a cleanup, or an already-agreed step — is landed by
 auto-merge, and the report says what landed.** Its guards are proven by breaking them first, as
 everywhere. Squash, as `develop` already lands. **Anything carrying a screen waits for the founder:**
