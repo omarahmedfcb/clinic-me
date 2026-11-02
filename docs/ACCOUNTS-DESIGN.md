@@ -54,7 +54,7 @@ A person is one `users` row with one password, shared by every clinic they belon
 | Own password change | Removed (`POST /auth/password`), with its screen |
 | Phone change | Refused to a clinic admin when the person belongs to another clinic |
 | Switcher | `POST /auth/switch-tenant`, `switchTenant` in `session.tsx` and the shell's clinic switcher go; `/auth/me` lists the current clinic only |
-| Other writers of passwords | `platform-clinics.ts` (operator creates or resets a clinic admin) and `whatsapp-signup.ts` (signup creates the owner) issue per membership |
+| Other writers of passwords | `platform-clinics.ts` (operator creates or resets a clinic admin) issues per membership. `whatsapp-signup.ts` was removed in step 8 B |
 | Seed and tests | The seed's doctor-shared gets a credential per clinic; auth, refresh-token, staff and platform specs rewritten around per-clinic passwords |
 
 ## Build: three pull requests

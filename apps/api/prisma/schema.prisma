@@ -463,6 +463,12 @@ model Tenant {
   maxBranches              Int          @default(1) @map("max_branches")
   /// Support access (docs/SUPPORT-ACCESS.md). A trigger refuses true without a current contract carrying the clause.
   supportAccessEnabled     Boolean      @default(false) @map("support_access_enabled")
+  /// Step 8 B. Set by the operator only (a trigger refuses a clinic-bound session); a connection needs it.
+  whatsappEnabled          Boolean      @default(false) @map("whatsapp_enabled")
+  /// Public links the bot may offer. HTTPS only, by a CHECK.
+  facebookUrl              String?      @map("facebook_url")
+  instagramUrl             String?      @map("instagram_url")
+  googleUrl                String?      @map("google_url")
   settings                 Json
   createdAt                DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)

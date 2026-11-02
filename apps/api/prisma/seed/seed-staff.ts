@@ -82,7 +82,7 @@ export async function seedStaff(
   // 0g: the same definition the platform console writes, so a column added to a new clinic cannot
   // reach one path and miss the other. The seed still seats its own staff from the blueprint.
   const tenant = await prisma.tenant.create({
-    data: newTenantData(clinic),
+    data: { ...newTenantData(clinic), whatsappEnabled: clinic.whatsappEnabled === true },
     select: { id: true },
   });
   const tenantId = tenant.id;

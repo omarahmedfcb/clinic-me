@@ -64,7 +64,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `patient`, `policy`, `supportSession`,
-`procedure`, `service`, `transfer`, `visit`.
+`procedure`, `service`, `transfer`, `visit`, `whatsappConnection`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -146,6 +146,7 @@ the code.
 | `PREFIX_TAKEN` | — | A receipt or invoice prefix another branch of the clinic uses. Different action: choose another | 409 |
 | `PREFIX_FIXED` | — | Changing a prefix whose numbers have been issued (§3). Nothing to do: it stays | 409 |
 | `LAST_ACTIVE_BRANCH` | — | Suspending the clinic's only active branch. Nothing to do: a clinic keeps one | 422 |
+| `CREDENTIAL_IN_USE` | `resource` | Revoking the bot credential the WhatsApp connection signs in with. Different action: reissue, which re-keys both | 409 |
 | `RECORD_IN_OTHER_BRANCH` | `resource`, `branchId` | A record not in the selected branch but in another the caller may select (BRANCHES-DESIGN §5). The screen offers the switch. To anyone who may not select that branch, the plain `NOT_FOUND`, which confirms nothing | 404 |
 | `SUPPORT_READ_ONLY` | — | A write under a support session the approving admin has not allowed changes on, refused by the request check and again by the database. Different action: ask that admin | 403 |
 | `NOT_THE_APPROVER` | — | "Allow changes" on a support session asked by anyone but the admin who approved it, the support token included. Different action: ask that admin | 422 |

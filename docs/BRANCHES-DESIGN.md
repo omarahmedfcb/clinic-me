@@ -563,6 +563,21 @@ conflict between:
 (`platform-clinic-whatsapp-attach`). It is the console route that must change to enable-only once
 step 8 builds the settings side; it stays open until then (ruled 2026-10-31).
 
+Step 8 B, as built (`20261102075000_clinic_external_accounts`): `tenants.whatsapp_enabled`, set by the
+operator only (`POST /platform/clinics/:tenantId/whatsapp-enabled`; a trigger refuses a clinic-bound
+session). `POST /whatsapp/connection` in clinic settings is the one writer of the connection, refused
+unless enabled, and a trigger refuses the row otherwise. Connecting revokes any live credential that has
+no connection, including one issued by hand for an external bot (accepted 2026-11-02).
+`POST /clinic/bot-credential/reissue` re-keys the credential and the connection in one transaction;
+revoke is refused while connected. The bot's secret and Meta's token are never shown; the webhook
+signing secret is shown once, at connect and at reissue, and never read back (ruled 2026-11-02).
+Disconnect, ruled 2026-11-02, is both sides': the clinic at `POST /whatsapp/connection/disconnect` (flag
+stays on); the operator by disabling, where the tenants trigger, in the same statement, deletes the
+connection, revokes the credential, suspends the bot membership and frees the number, and the same
+transaction sends the clinic's admins an in-system message (ruling D). The console's button is the
+minimal one until step 9. `POST /platform/clinics/whatsapp` and `signUpClinic` are removed. Social
+links: `GET|PUT /clinic/social-links`, HTTPS by a CHECK.
+
 Under this ruling the operator route stops writing the connection: the operator enables the feature,
 and the connection is made from clinic settings. Social links (Facebook, Instagram, Google) are plain
 URLs the clinic admin records in settings, and the bot may use them in a "follow us" message (see

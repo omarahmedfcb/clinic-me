@@ -3,6 +3,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  HttpCode,
   NotFoundException,
   Post,
   Req,
@@ -19,6 +20,7 @@ import { RequirePermission } from "../../common/require-permission.decorator.ts"
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { issueAccessToken } from "../auth/jwt.ts";
+import { reissueConnectionCredential } from "../whatsapp/whatsapp-connect.ts";
 import { checkWebhookAddress, resolveHostname } from "./webhook-address.ts";
 import {
   authenticateBotCredential,
@@ -108,7 +110,18 @@ export class BotCredentialController {
   async revoke(@Req() request: AuthenticatedRequest) {
     const result = await revokeBotCredential(this.caller(request), new Date());
     if (result.ok) return { revoked: true };
+    if (result.code === "CREDENTIAL_IN_USE") throw new ConflictException(refusal("CREDENTIAL_IN_USE", { resource: "botCredential" }));
     throw new NotFoundException(refusal("NOT_FOUND", { resource: "botCredential" }));
+  }
+
+  /** Step 8 B: a new credential and the connection's stored secret, in one transaction. The bot's secret is never shown; the signing secret, once. */
+  @Post("reissue")
+  @HttpCode(200)
+  @RequirePermission("clinicSettings.manage")
+  async reissue(@Req() request: AuthenticatedRequest) {
+    const result = await reissueConnectionCredential(this.caller(request), new Date());
+    if (result.ok) return { reissued: true, webhookSecret: result.webhookSecret };
+    throw new NotFoundException(refusal("NOT_FOUND", { resource: "whatsappConnection" }));
   }
 }
 

@@ -663,7 +663,8 @@ feature; the clinic admin connects the clinic's own number in clinic settings. T
 screen is the single source of truth for the clinic's external credentials: nothing else writes them,
 everything else reads them. The console's new-clinic route that runs Embedded Signup and writes the
 connection (`POST /platform/clinics/whatsapp`) is therefore to change, and so is anything else that
-writes a credential from outside clinic settings.
+writes a credential from outside clinic settings. Built in step 8 B: that route is removed, the operator
+sets `tenants.whatsapp_enabled`, and `POST /whatsapp/connection` in clinic settings is the one writer.
 
 **"Follow us" is marketing, not service.** The clinic records its social links (Facebook, Instagram,
 Google) as plain URLs, and the bot may offer them. At Meta such a message is marketing: it needs its

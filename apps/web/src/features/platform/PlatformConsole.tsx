@@ -10,8 +10,7 @@ import { formatMinor, intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { ClientFilePanel } from "./ClientFilePanel.tsx";
-import { NewClinicForm, BLANK_CLINIC, type NewClinicSubmit } from "./NewClinicForm.tsx";
-import { createClinicThroughMeta } from "./clinic-whatsapp-create.ts";
+import { NewClinicForm, BLANK_CLINIC } from "./NewClinicForm.tsx";
 import { OperatorLogin } from "./OperatorLogin.tsx";
 import { OperatorsPanel } from "./OperatorsPanel.tsx";
 import { RecoveryCodesBanner } from "./RecoveryCodesBanner.tsx";
@@ -23,6 +22,7 @@ import {
   loadOperators,
   resetAdminPassword,
   setSuspension,
+  setWhatsAppEnabled,
   type Clinic,
   type NewClinicInput,
   type Me,
@@ -129,6 +129,12 @@ export function PlatformConsole() {
       return;
     }
     setIssued({ what: "reset", who: result.fullName, password: result.temporaryPassword });
+  }
+
+  async function onWhatsAppEnabled(row: Clinic): Promise<void> {
+    const reason = window.prompt(t(row.whatsappEnabled ? "platform.whatsappDisableReason" : "platform.whatsappReason"));
+    if (reason === null || reason.trim() === "") return;
+    await act(() => setWhatsAppEnabled(row.tenantId, { enabled: !row.whatsappEnabled, reason }));
   }
 
   async function onSuspension(row: Clinic): Promise<void> {
@@ -245,6 +251,15 @@ export function PlatformConsole() {
           >
             {t(row.status === "ACTIVE" ? "platform.suspend" : "platform.reactivate")}
           </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={busy}
+            data-testid={`whatsapp-enabled-${row.tenantId}`}
+            onClick={() => void onWhatsAppEnabled(row)}
+          >
+            {t(row.whatsappEnabled ? "platform.whatsappDisable" : "platform.whatsappEnable")}
+          </Button>
           {/* Only for an admin the server would accept: a doctor is not in `admins` at all, so
               there is no button here to be refused. */}
           {row.admins.map((admin) => (
@@ -348,20 +363,17 @@ export function PlatformConsole() {
                   setCreating(false);
                   setDraft(BLANK_CLINIC);
                 }}
-                onSubmit={async (mode: NewClinicSubmit) => {
+                onSubmit={async () => {
                   setBusy(true);
                   setRefusal(null);
                   const input = { ...draft, nameEn: (draft.nameEn ?? "").trim() === "" ? undefined : draft.nameEn?.trim() };
-                  const result = mode.whatsapp
-                    ? await createClinicThroughMeta(input, mode.existingNumber)
-                    : await createClinic(input);
+                  const result = await createClinic(input);
                   setBusy(false);
                   if (!result.ok) {
-                    setRefusal("messageKey" in result ? t(result.messageKey) : refusalText(t, result.code, result.params));
+                    setRefusal(refusalText(t, result.code, result.params));
                     return;
                   }
-                  const password = "temporaryPassword" in result ? result.temporaryPassword : "";
-                  setIssued({ what: "clinic", who: draft.adminFullName, password });
+                  setIssued({ what: "clinic", who: draft.adminFullName, password: result.temporaryPassword });
                   setCreating(false);
                   setDraft(BLANK_CLINIC);
                   await refresh();

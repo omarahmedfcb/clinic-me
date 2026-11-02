@@ -38,6 +38,8 @@ export interface Clinic {
   renewalInDays: number | null;
   /** Inside the fourteen-day window, or already past it. Computed on the server. */
   renewalDue: boolean;
+  /** Step 8 B: the operator's switch. The connection itself is made in the clinic's settings. */
+  whatsappEnabled: boolean;
 }
 
 export interface NewClinicInput {
@@ -313,62 +315,11 @@ export const createClinic = (
 ): Promise<{ ok: true; tenantId: string; adminUserId: string; temporaryPassword: string } | Refused> =>
   post("/platform/clinics", input);
 
-export type CreateWithWhatsAppFailure =
-  | "INVALID_PHONE"
-  | "OWNER_PHONE_TAKEN"
-  | "SLUG_TAKEN"
-  | "NUMBER_ALREADY_CONNECTED"
-  | "META_CODE_REJECTED"
-  | "META_NUMBER_MISMATCH"
-  | "META_SETUP_FAILED"
-  | "INVALID_FIELD"
-  | "UNKNOWN";
-
-/** The clinic's details plus what Meta's popup handed back; the server verifies the Meta half. */
-export interface CreateWithWhatsAppPayload {
-  clinicName: string;
-  clinicNameEn?: string;
-  slug: string;
-  timezone: string;
-  country: "EG" | "SA" | "AE";
-  currency: string;
-  address: string;
-  clinicPhone: string;
-  ownerFullName: string;
-  ownerPhone: string;
-  code: string;
-  wabaId: string;
-  phoneNumberId?: string;
-  businessId?: string;
-  skipRegistration: boolean;
-}
-
-export async function createClinicWithWhatsApp(
-  payload: CreateWithWhatsAppPayload,
-): Promise<
-  | { ok: true; tenantId: string; adminUserId: string; temporaryPassword: string; displayPhoneNumber: string | null }
-  | { ok: false; failure: CreateWithWhatsAppFailure }
-> {
-  const response = await send("/platform/clinics/whatsapp", { method: "POST", body: JSON.stringify(payload) });
-  if (response.ok) {
-    const data = (await response.json()) as {
-      tenantId: string;
-      adminUserId: string;
-      temporaryPassword: string;
-      displayPhoneNumber: string | null;
-    };
-    return { ok: true, ...data };
-  }
-
-  const body = (await response.json().catch(() => ({}))) as { reason?: string; code?: string };
-  const known: CreateWithWhatsAppFailure[] = [
-    "INVALID_PHONE", "OWNER_PHONE_TAKEN", "SLUG_TAKEN", "NUMBER_ALREADY_CONNECTED",
-    "META_CODE_REJECTED", "META_NUMBER_MISMATCH", "META_SETUP_FAILED",
-  ];
-  const reason = known.find((value) => value === body.reason);
-  if (reason) return { ok: false, failure: reason };
-  return { ok: false, failure: body.code === "INVALID_FIELD" ? "INVALID_FIELD" : "UNKNOWN" };
-}
+/** Step 8 B: the operator enables WhatsApp; the clinic connects its own number from settings. */
+export const setWhatsAppEnabled = (
+  tenantId: string,
+  input: { enabled: boolean; reason: string },
+): Promise<{ ok: true; enabled: boolean } | Refused> => post(`/platform/clinics/${tenantId}/whatsapp-enabled`, input);
 
 export const setSuspension = (
   tenantId: string,

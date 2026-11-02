@@ -15,6 +15,7 @@ import {
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { setBranchLimit } from "./platform-branch-limit.ts";
 import { setSupportAccess } from "./platform-support-access.ts";
+import { setWhatsAppEnabled } from "./platform-whatsapp-enable.ts";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
 import { recordOperatorAction, recordOperatorRead } from "./platform-audit.ts";
@@ -151,6 +152,25 @@ export class PlatformClinicsController {
       entityType: "tenants",
       entityId: tenantId,
       detail: { supportAccessEnabled: result.enabled, reason: body.reason, by: request.platformAdmin.fullName },
+    });
+    return result;
+  }
+
+  @Post(":tenantId/whatsapp-enabled")
+  @HttpCode(200)
+  async whatsappEnabled(
+    @Req() request: PlatformRequest,
+    @Param("tenantId", ParseUUIDPipe) tenantId: string,
+    @Body() body: SetSupportAccessDto,
+  ) {
+    const actor = actorContext.getOrThrow();
+    const result = this.unwrap(await setWhatsAppEnabled(actor, tenantId, body));
+    await recordOperatorAction(actor, {
+      tenantId,
+      action: "UPDATE",
+      entityType: "tenants",
+      entityId: tenantId,
+      detail: { whatsappEnabled: result.enabled, reason: body.reason, by: request.platformAdmin.fullName },
     });
     return result;
   }

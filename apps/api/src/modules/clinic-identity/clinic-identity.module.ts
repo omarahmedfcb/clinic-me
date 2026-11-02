@@ -3,11 +3,12 @@
 
 import { Module } from "@nestjs/common";
 import { ClinicIdentityController } from "./clinic-identity.controller.ts";
+import { SocialLinksController } from "./social-links.controller.ts";
 import { STORAGE_PROVIDER, type StorageProvider } from "../attachments/storage/storage-provider.ts";
 import { createStorageProvider } from "../attachments/storage/storage.factory.ts";
 
 @Module({
-  controllers: [ClinicIdentityController],
+  controllers: [ClinicIdentityController, SocialLinksController],
   providers: [
     {
       provide: STORAGE_PROVIDER,

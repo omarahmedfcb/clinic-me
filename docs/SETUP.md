@@ -481,6 +481,12 @@ on a port you are not looking at is how you review the wrong tab.
 `npm run preview` handles this — it creates, migrates and seeds `clinic_os_review` itself, and points
 the API and the frontend at it. There is nothing to run by hand and no ports to remember.
 
+A review build also seeds Shifa a **fake WhatsApp connection** (`seed-review-whatsapp.ts`, marked as
+seed data, never sent to Meta) so the connected settings screens can be reviewed. It is encrypted with
+`WHATSAPP_ENCRYPTION_KEY` from `apps/api/.env` if set; otherwise with a review-only key that
+`npm run preview` creates once at `../clinic-os-review-whatsapp.key`, outside the repository. A plain
+`npm run seed` never creates the connection.
+
 It seeds only a database that is **empty**, so the data outlives the code that made it:
 
 ```bash

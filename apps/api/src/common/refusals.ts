@@ -163,6 +163,7 @@ export const RESOURCE_NAMES = [
   "service",
   "transfer",
   "visit",
+  "whatsappConnection",
 ] as const;
 
 export type ResourceName = (typeof RESOURCE_NAMES)[number];
@@ -308,6 +309,8 @@ export const REFUSAL_CODES = [
   "PREFIX_FIXED",
   // The clinic's only active branch cannot be suspended. Different action: none; a clinic keeps one.
   "LAST_ACTIVE_BRANCH",
+  // Step 8 B: revoking the credential the WhatsApp connection signs in with. Different action: reissue, which re-keys both.
+  "CREDENTIAL_IN_USE",
   // "Allow changes" on a support session asked by anyone but the admin who approved it. Different action: ask that admin.
   "NOT_THE_APPROVER",
   // A support session that has not been allowed changes, asked to write. Different action: ask the approving admin to allow them.

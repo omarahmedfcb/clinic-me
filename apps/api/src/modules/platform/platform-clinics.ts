@@ -51,6 +51,8 @@ export interface ClinicRow {
   renewalInDays: number | null;
   /** Inside the 14-day window the founder asked the console to warn on, or already past it. */
   renewalDue: boolean;
+  /** Step 8 B: the operator's switch; the clinic connects its own number from settings. */
+  whatsappEnabled: boolean;
 }
 
 interface AdminRow {
@@ -110,6 +112,7 @@ export async function listClinics(actor: ActorContext, today: Date = new Date())
         timezone: tenant.timezone,
         status: tenant.status,
         suspensionReason: tenant.suspensionReason,
+        whatsappEnabled: tenant.whatsappEnabled,
         createdAt: tenant.createdAt,
         lastActivity: count?.last_activity ?? null,
         patients: count?.patients ?? 0,

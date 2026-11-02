@@ -48,10 +48,10 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   { route: "POST /platform/totp/replace", audited: "own-account" },
   { route: "POST /platform/totp/replace/confirm", audited: "vendor-trail" },
   { route: "POST /platform/clinics", audited: "clinic-trail" },
-  { route: "POST /platform/clinics/whatsapp", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/suspension", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/branch-limit", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/support-access", audited: "clinic-trail" },
+  { route: "POST /platform/clinics/:tenantId/whatsapp-enabled", audited: "clinic-trail" },
   { route: "POST /platform/branch-requests/:requestId/decision", audited: "clinic-trail" },
   // The message is audited by its platform trigger, and each clinic's copies by theirs, into that clinic's trail.
   { route: "POST /platform/messages", audited: "trigger" },

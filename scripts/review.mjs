@@ -2,7 +2,8 @@
 // Targets clinic_os_review, never the dev database, and refuses on a dirty tree or a stale develop.
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { waitForHealth } from "./wait-for-health.mjs";
@@ -150,6 +151,14 @@ if (superUrl === undefined || appUrl === undefined) {
   refuse("DATABASE_URL or APP_DATABASE_URL is not set in apps/api/.env", "See docs/SETUP.md §3.");
 }
 
+// Step 8 B: the seed's review-only WhatsApp connection and the API's reissue both encrypt with this key. The machine's own key
+// wins; otherwise a review-only one, made once and kept beside the review attachments, outside the repository.
+const reviewKeyFile = path.resolve(ROOT, "..", "clinic-os-review-whatsapp.key");
+if (read("WHATSAPP_ENCRYPTION_KEY") === undefined && process.env["WHATSAPP_ENCRYPTION_KEY"] === undefined && !existsSync(reviewKeyFile)) {
+  writeFileSync(reviewKeyFile, randomBytes(32).toString("base64"), { mode: 0o600 });
+}
+const whatsappKey = read("WHATSAPP_ENCRYPTION_KEY") ?? process.env["WHATSAPP_ENCRYPTION_KEY"] ?? readFileSync(reviewKeyFile, "utf8").trim();
+
 // Swap only the database name, so the review stack reuses the same host, roles and passwords.
 const toReview = (url) => url.replace(/\/[^/?]+(\?|$)/, `/${REVIEW_DB}$1`);
 const reviewSuper = toReview(superUrl);
@@ -246,6 +255,9 @@ if (Number(tenants) === 0) {
       DATABASE_URL: reviewSuper,
       APP_DATABASE_URL: reviewApp,
       SEED_REFERENCE_DATE: today,
+      // Shifa's fake WhatsApp connection (seed-review-whatsapp.ts): review builds only, never a dev or CI seed.
+      SEED_REVIEW_WHATSAPP: "on",
+      WHATSAPP_ENCRYPTION_KEY: whatsappKey,
     },
   });
 } else {
@@ -294,6 +306,7 @@ const api = spawn(process.execPath, ["-r", "dotenv/config", path.join(API, "dist
     DATABASE_URL: reviewSuper,
     PORT: String(PORT_API),
     ATTACHMENTS_STORAGE_ROOT: attachments,
+    WHATSAPP_ENCRYPTION_KEY: whatsappKey,
     // The sandbox is a review-build fact, and the API refuses to boot with it under production.
     BOT_SANDBOX: "on",
     /*

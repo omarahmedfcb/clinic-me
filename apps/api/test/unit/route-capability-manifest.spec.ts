@@ -306,7 +306,7 @@ describe("the manifest itself is legible", () => {
       "POST /platform/clinics/:tenantId/file",
       "POST /platform/clinics/:tenantId/support-access",
       "POST /platform/clinics/:tenantId/suspension",
-      "POST /platform/clinics/whatsapp",
+      "POST /platform/clinics/:tenantId/whatsapp-enabled",
       "POST /platform/login",
       "POST /platform/messages",
       "POST /platform/operators",

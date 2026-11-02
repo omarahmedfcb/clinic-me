@@ -13,6 +13,7 @@ import { ensurePlatformAdmin } from "./platform-admin.ts";
 
 import { seedClinical } from "./seed-clinical.ts";
 import { seedBranchLimit, seedSecondBranch } from "./seed-second-branch.ts";
+import { seedReviewWhatsApp } from "./seed-review-whatsapp.ts";
 import { seedStaff } from "./seed-staff.ts";
 import { RESEED_INSTRUCTIONS } from "./reseed-instructions.ts";
 
@@ -120,6 +121,7 @@ async function main(): Promise<void> {
     const totals = await seedClinical(clinic, staff, actor, referenceDate, phoneBase);
     const secondBranchId = await seedSecondBranch(clinic, staff, actor, scheduleValidFrom);
     await seedBranchLimit(clinic, staff, actor);
+    const reviewWhatsApp = await seedReviewWhatsApp(clinic, staff.tenantId, actor, referenceDate);
     await recordOneUserEdit(staff.tenantId, staff.receptionUserId, actor);
     phoneBase += 1_000_000;
 
@@ -136,6 +138,7 @@ async function main(): Promise<void> {
     console.log(summarise("visits", totals.visits));
     console.log(summarise("payments", totals.payments));
     if (secondBranchId !== null) console.log(summarise("second branch", `${clinic.secondBranch?.nameEn} (${secondBranchId})`));
+    if (reviewWhatsApp !== null) console.log(summarise("whatsapp (SEED DATA)", reviewWhatsApp));
     console.log(summarise("took", `${seconds}s`));
     console.log("");
   }

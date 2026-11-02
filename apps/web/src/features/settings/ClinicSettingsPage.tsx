@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { BranchesCard } from "./BranchesCard.tsx";
+import { ExternalAccountsSection } from "./ExternalAccountsSection.tsx";
 import { InsuranceCompaniesCard } from "./InsuranceCompaniesCard.tsx";
 import { MessagingSettingsCard } from "./MessagingSettingsCard.tsx";
 import { TextInput, Textarea } from "../../design-system/fields.tsx";
@@ -182,6 +183,7 @@ export function ClinicSettingsPage({ authFetch, onBecameMultiBranch }: { authFet
         <InsuranceCompaniesCard authFetch={authFetch} />
         <MessagingSettingsCard authFetch={authFetch} />
       </div>
+      <ExternalAccountsSection authFetch={authFetch} />
     </main>
   );
 }

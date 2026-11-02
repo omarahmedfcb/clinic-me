@@ -149,6 +149,10 @@ export interface ClinicBlueprint {
   secondBranch?: SecondBranchBlueprint;
   /** The operator's branch limit, when above the one branch a clinic starts with: room for the admin to add a branch (step 8). */
   maxBranches?: number;
+  /** Step 8 B: the operator's WhatsApp switch, so a review build shows a clinic that may connect beside one that may not. */
+  whatsappEnabled?: boolean;
+  /** Step 8 B: a fake, seed-only WhatsApp connection, so a review build can render the connected screens. Review builds only. */
+  reviewWhatsAppConnection?: boolean;
   slug: string;
   name: string;
   /** Q45: printed documents are English, and the letterhead uses these. */
@@ -204,6 +208,7 @@ const SHARED_DOCTOR_PHONE = "+201001234567";
 
 const NILE_FAMILY: ClinicBlueprint = {
   maxBranches: 2,
+  whatsappEnabled: true,
   slug: "nile-family-clinic",
   name: "عيادة النيل لطب الأسرة",
   nameEn: "Nile Family Medicine Clinic",
@@ -375,6 +380,8 @@ const NILE_FAMILY: ClinicBlueprint = {
 };
 
 const SHIFA_DERM: ClinicBlueprint = {
+  whatsappEnabled: true,
+  reviewWhatsAppConnection: true,
   slug: "shifa-derm-center",
   name: "مركز الشفاء للجلدية والتجميل",
   nameEn: "Al-Shifa Dermatology & Aesthetics Centre",

@@ -19,6 +19,8 @@ export interface BotCredentialSummary {
   revokedAt: Date | null;
   /** Where we call. The signing secret is never part of this, or of any other read. */
   webhookUrl: string | null;
+  /** Who issued it, as the screen shows them (folded in from #144). */
+  issuedByName: string;
 }
 
 export type IssueResult =
@@ -107,13 +109,17 @@ export async function issueBotCredential(ctx: CallerContext, now: Date): Promise
 export async function revokeBotCredential(
   ctx: CallerContext,
   now: Date,
-): Promise<{ ok: true } | { ok: false; code: "NOT_FOUND" }> {
+): Promise<{ ok: true } | { ok: false; code: "NOT_FOUND" | "CREDENTIAL_IN_USE" }> {
   return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
     const live = await tx.botCredential.findFirst({
       where: { revokedAt: null },
       select: { id: true, membershipId: true },
     });
     if (live === null) return { ok: false as const, code: "NOT_FOUND" as const };
+    // Step 8 B: the WhatsApp connection authenticates with it; reissue re-keys both instead.
+    if ((await tx.whatsAppConnection.count({ where: { botCredentialId: live.id } })) > 0) {
+      return { ok: false as const, code: "CREDENTIAL_IN_USE" as const };
+    }
 
     await tx.botCredential.update({
       where: { id: live.id },
@@ -132,6 +138,7 @@ export async function describeBotCredential(ctx: CallerContext): Promise<BotCred
       where: { revokedAt: null },
       select: {
         id: true, issuedAt: true, issuedByUserId: true, lastUsedAt: true, revokedAt: true, webhookUrl: true,
+        issuedBy: { select: { fullName: true } },
       },
     });
     if (live === null) return null;
@@ -142,6 +149,7 @@ export async function describeBotCredential(ctx: CallerContext): Promise<BotCred
       lastUsedAt: live.lastUsedAt,
       revokedAt: live.revokedAt,
       webhookUrl: live.webhookUrl,
+      issuedByName: live.issuedBy.fullName,
     };
   });
 }
