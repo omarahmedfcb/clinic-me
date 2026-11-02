@@ -484,6 +484,7 @@ screens wait for the founder's eyes.
 | 7 | Screens: picker, day view, booking, queue, desk, sheets, letterhead | Single-branch DOM spec, print e2e, then review |
 | 8 | Screens: settings, **branch CRUD up to `max_branches`** (moved here from step 6, ruling A), the request to raise the limit, choosing which branches to suspend when it drops, staff scope, schedules, reports, comparison; the clinic's external accounts and social links (ruling B); moving future bookings out of a branch to be suspended; the clinic admin's notice bar and inbox for operator messages (ruling D): the inbox shows the clinic's recent messages to **any current admin**, including one who joined after a message was sent; the per-admin copies only record who read what (ruled 2026-11-01) | Same, then review |
 | 9 | Console screens, including operator messages | Review |
+| 9b | **Staff accounts: a clinic owns its staff accounts** (ruled 2026-11-02, `ACCOUNTS-DESIGN.md`): per-membership issued passwords, no switcher, login by matching password. Three PRs: schema and backfill; auth; web and seed. Before the security review and the rollout | Each PR proven by breaking; the security review checks no retrievable password outlives first login |
 
 ## 9. Who decides what: operator, clinic, and the clinic's own accounts (ruled 2026-10-30)
 
