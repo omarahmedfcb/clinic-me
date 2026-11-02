@@ -36,10 +36,13 @@ function Field({ label, value, auto }: { label: string; value: string; auto?: bo
  */
 export function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; logo: string | null }) {
   const name = clinic?.nameEn?.trim() || clinic?.name || "";
-  const address = clinic?.addressEn?.trim() || clinic?.address || "";
-  const phones = [clinic?.phone, clinic?.secondaryPhone, clinic?.whatsappPhone]
+  // Multi-branch: the branch's address, phones and hours under the clinic's name; otherwise the clinic's own (Q3).
+  const place = clinic?.printBranch ?? clinic;
+  const address = place?.addressEn?.trim() || place?.address || "";
+  const phones = [place?.phone, place?.secondaryPhone, clinic?.whatsappPhone]
     .filter((value) => value != null && value !== "")
     .join("  ·  ");
+  const hours = place?.printedWorkingHours;
 
   return (
     // A <div>, not a <header>: index.css hides every <header> when printing (it is the app's top bar),
@@ -57,9 +60,7 @@ export function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; lo
         {address !== "" && <p className="mt-1 text-xs">{address}</p>}
         {phones !== "" && <p className="text-xs">{phones}</p>}
         {clinic?.email != null && clinic.email !== "" && <p className="text-xs">{clinic.email}</p>}
-        {clinic?.printedWorkingHours != null && clinic.printedWorkingHours !== "" && (
-          <p className="text-xs">{clinic.printedWorkingHours}</p>
-        )}
+        {hours != null && hours !== "" && <p className="text-xs">{hours}</p>}
       </div>
       {/* RIGHT: the clinic's logo (size: max-h-28 / max-w-[45mm]). `justify-between` above pins it right. */}
       {logo !== null && <img src={logo} alt="" className="max-h-28 max-w-[45mm] w-auto shrink-0 object-contain" />}

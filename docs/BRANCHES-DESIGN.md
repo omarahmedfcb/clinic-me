@@ -330,6 +330,13 @@ Ruled 2026-10-30, for step 5:
   not cover still shows as busy (the doctor is in one place, and hiding it invites a double booking),
   but as **time only**: `{ start, end, elsewhere: true }`, with id, status and patient withheld.
   Existence shows, detail does not: the same rule as the 404s. The day screen follows in step 7.
+- **Clinics are unrelated** (ruled 2026-11-02). "Elsewhere" means another branch of the **same clinic**,
+  never another clinic. A person who is a doctor in two clinics is two doctors, two rows; nothing from
+  clinic A reaches clinic B: not schedules, not bookings, not busy-elsewhere, not slots. Cross-clinic
+  coupling, if it ever exists, goes through the doctor's own calendar (a later phase), never between
+  tenants. Held by `clinics-unrelated.integration.spec.ts`; three layers keep it (the per-clinic doctor
+  row, the Prisma tenant extension, RLS), and the spec fails only when code couples by person *and* RLS
+  is off, which is the contrast it was proven with.
 - Every slot `/availability` and `/bot/slots` return under a branch context must be bookable under
   that same context. This is a 5b test, proven by breaking the availability filter: the bot saying a
   time is free and the booking then refusing it is step 5's most patient-facing failure.
@@ -456,7 +463,8 @@ write then refuses.
 Four layers, each able to fail a build: data (one default branch, null prefixes, continued counter);
 API (no new required parameter, `X-Branch-Id` absent means the only branch); UI (a single-branch DOM
 spec finds no branch string or picker); print (the receipt and invoice compared before and after).
-Multi-branch means more than one ACTIVE branch. (Q9)
+Multi-branch means the clinic has ever had more than one branch, suspended ones included (Q9, ruled
+2026-11-01; it read "more than one ACTIVE branch" until then).
 
 ## 7. Risks
 
@@ -577,7 +585,11 @@ Step 6 builds it; the console screen is step 9.
 
 ## Open questions
 
-- **Q3** Address and phone live on the branch; does the tenant keep its own for the legal letterhead?
+- **Q3** ~~Address and phone live on the branch; does the tenant keep its own for the legal letterhead?~~
+  Answered 2026-11-01: a single-branch clinic prints its own fields, exactly as before; a multi-branch
+  clinic prints the selected branch's address, phones and hours under the clinic's name and legal identity.
+  The default branch's copy, made once by the backfill, matters only from a second branch; step 8's
+  branch editor is where it is corrected. Built in step 7 (`printBranch` on `GET /clinic-identity`).
 - **Q4** Branch working hours stay free text, as on the tenant?
 - **Q6** ~~May the clinic admin edit an existing branch's address, phone and hours directly?~~ Answered
   2026-10-30 by §9 ruling A: the clinic admin creates, edits and deactivates branches up to the limit.
@@ -588,7 +600,15 @@ Step 6 builds it; the console screen is step 9.
 - **Q12** ~~How long is that grace period?~~ Answered 2026-10-31: 30 days (§9 ruling A).
 - **Q8** ~~Should the clinic's own trail also show that the vendor read its file?~~ Answered 2026-10-31:
   yes, both trails; the clinic's says "read by the platform" without naming the person (§5).
-- **Q9** A clinic whose second branch is suspended returns to the single-branch UI for operations?
+- **Q9** ~~A clinic whose second branch is suspended returns to the single-branch UI for operations?~~
+  Answered 2026-11-01 by the founder: **no.** A clinic that has ever had a second branch keeps the
+  multi-branch screens. A suspended branch stays in the picker, marked suspended, selectable for
+  reading only: its patients, receipts and visits remain reachable, and no write is offered in it.
+  Only a clinic that never had a branch beyond its default sees the single-branch screens, so
+  `isMultiBranch` is "more than one branch exists" (branches are never deleted), not "more than one
+  is active". Built in step 7: naming a readable suspended branch in `X-Branch-Id` is a read-only
+  selection with an empty write set, so no write goes through in that request, into any branch;
+  `/auth/me` then reports the branch write capabilities as `none` and `branchReadOnly: true`.
 - **Q13** ~~Do operator message images go through the attachments path?~~ Answered 2026-11-01: **no,
   their own small store.** The attachments path is built around a patient's file: its RLS, its
   retention, its PDPL classification. A maintenance notice's image is none of that. 6.4 stays text

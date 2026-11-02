@@ -15,6 +15,7 @@ import { ObjectNotFound, type StorageProvider } from "../attachments/storage/sto
 import { normalisePhone } from "../auth/phone.ts";
 import { permissionLevel } from "../../common/permissions.ts";
 import type { TransactionClient } from "../../prisma/with-tenant.ts";
+import { printedBranch, type PrintedBranch } from "./printed-branch.ts";
 
 export interface ClinicIdentity {
   name: string;
@@ -33,6 +34,8 @@ export interface ClinicIdentity {
   addressEn: string | null;
   /** Whether a logo is stored. The bytes come from the route, never a URL — see `branding-key.ts`. */
   hasLogo: boolean;
+  /** Multi-branch only: the selected branch's address, phones and hours, which sheets print instead. */
+  printBranch: PrintedBranch | null;
 }
 
 export interface DoctorPrintIdentity {
@@ -82,7 +85,7 @@ export async function getClinicIdentity(caller: CallerContext): Promise<ClinicId
       },
     });
     const { logoStorageKey, ...printed } = tenant;
-    return { ...printed, hasLogo: logoStorageKey !== null };
+    return { ...printed, hasLogo: logoStorageKey !== null, printBranch: await printedBranch(tx) };
   });
 }
 

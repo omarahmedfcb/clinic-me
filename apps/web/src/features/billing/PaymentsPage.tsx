@@ -125,7 +125,7 @@ export function PaymentsPage({
                 <li key={receipt.paymentId} className="flex flex-wrap items-baseline justify-between gap-3">
                   <span className="text-ink">
                     <span className="text-xs text-ink-muted">{t("payments.receiptNo")}</span>
-                    <span className="numeric ms-1">{receipt.receiptNumber}</span>
+                    <span className="numeric ms-1">{receipt.receiptNumberPrinted}</span>
                     <span className="ms-2">{receipt.patientName}</span>
                   </span>
                   <span className="flex items-baseline gap-3">

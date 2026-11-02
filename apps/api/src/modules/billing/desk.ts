@@ -8,9 +8,12 @@ import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
+import { printedReceiptNumber, RECEIPT_PREFIX_SELECT } from "./receipt-number.ts";
+import { branchMiss } from "../../common/branch-miss.ts";
 
 export type DeskRefusalReason =
   | "NOT_FOUND"
+  | "RECORD_IN_OTHER_BRANCH"
   | "DISCOUNT_ABOVE_CEILING"
   | "SPLIT_EXCEEDS_CHARGE"
   | "ALREADY_SETTLED"
@@ -52,6 +55,8 @@ export interface ChargeLineView {
 export interface ReceiptView {
   paymentId: string;
   receiptNumber: number;
+  /** `{prefix}-{number}` in a branch with a prefix, else the number (BRANCHES-DESIGN.md §3). */
+  receiptNumberPrinted: string;
   receiptDate: string;
   amountMinor: number;
   method: string;
@@ -94,7 +99,7 @@ export async function getDeskCharge(
 ): Promise<DeskResult<DeskCharge>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     if ((await tx.visitCharge.count({ where: { id: chargeId, ...readBranchWhere("createdAt") } })) === 0) {
-      return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "visit" as const } };
+      return { ok: false as const, ...(await branchMiss(tx, "visit_charges", chargeId, "visit" as const)) };
     }
     return readCharge(tx, chargeId, await callerDoctorId(tx, caller));
   });
@@ -150,6 +155,7 @@ async function readCharge(
             amountMinor: true,
             method: true,
             collectedByUser: { select: { fullName: true } },
+            ...RECEIPT_PREFIX_SELECT,
           },
           orderBy: { receiptNumber: "asc" },
         },
@@ -198,6 +204,7 @@ async function readCharge(
         receipts: charge.payments.map((payment) => ({
           paymentId: payment.id,
           receiptNumber: payment.receiptNumber,
+          receiptNumberPrinted: printedReceiptNumber(payment.branch.receiptPrefix, payment.receiptNumber),
           receiptDate: payment.receiptDate.toISOString().slice(0, 10),
           amountMinor: payment.amountMinor,
           method: payment.method,
@@ -375,7 +382,7 @@ export async function recordPayment(
         collectedByUserId: caller.actor.userId,
         paidAt: now,
       }),
-      select: { id: true, receiptNumber: true, receiptDate: true, amountMinor: true, method: true },
+      select: { id: true, receiptNumber: true, receiptDate: true, amountMinor: true, method: true, branchId: true },
     });
 
     // Read back separately: `create` with a relation in its select is not available on this model,
@@ -384,12 +391,14 @@ export async function recordPayment(
       where: { id: caller.actor.userId },
       select: { fullName: true },
     });
+    const branch = await tx.branch.findFirstOrThrow({ where: { id: payment.branchId }, select: { receiptPrefix: true } });
 
     return {
       ok: true as const,
       value: {
         paymentId: payment.id,
         receiptNumber: payment.receiptNumber,
+        receiptNumberPrinted: printedReceiptNumber(branch.receiptPrefix, payment.receiptNumber),
         receiptDate: payment.receiptDate.toISOString().slice(0, 10),
         amountMinor: payment.amountMinor,
         method: payment.method,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BRAND } from "../../brand/brand.ts";
 import { BrandMark } from "../../brand/Logo.tsx";
+import { BranchPicker } from "./BranchPicker.tsx";
 import { ClinicBadge } from "./ClinicBadge.tsx";
 import { useClinicLogo } from "./use-clinic-logo.ts";
 import { HelpPage } from "./HelpPage.tsx";
@@ -79,7 +80,7 @@ function useCurrentPath(): [string, (path: string) => void] {
 export function AppShell() {
   const { t } = useLocale();
   const [requested, navigate] = useCurrentPath();
-  const { me, logout, switchTenant, authFetch } = useSession();
+  const { me, logout, switchTenant, authFetch, selectedBranchId } = useSession();
   // The route guard: a screen whose section the caller may not see is never rendered; home is, and the URL says so.
   const path = canOpen(requested, me.permissions) ? requested : HOME_PATH;
   useEffect(() => {
@@ -220,6 +221,7 @@ export function AppShell() {
           footer={
             <>
               {clinicSwitcher("")}
+              <BranchPicker labelClass="" />
               <SupportLink />
               <LanguageToggle inline />
               <Button variant="ghost" size="sm" onClick={() => void logout()}>
@@ -265,6 +267,7 @@ export function AppShell() {
             <div className="hidden items-center gap-2 md:flex">
               <Avatar name={me.user.fullName} src={myPhoto} size="header" />
               {clinicSwitcher("hidden lg:inline")}
+              <BranchPicker labelClass="hidden lg:inline" />
             </div>
 
             {me.permissions["appointments.read"] !== "none" && (
@@ -283,6 +286,12 @@ export function AppShell() {
 
         <ConnectionBanner />
 
+        {me.branchReadOnly === true && (
+          <p role="status" data-testid="branch-read-only" className="border-b border-border bg-surface px-4 py-2 text-sm text-ink-muted">
+            {t("branch.readOnlyNotice")}
+          </p>
+        )}
+
         {switchError && (
           <p
             role="alert"
@@ -292,7 +301,8 @@ export function AppShell() {
           </p>
         )}
 
-        <main className="flex-1 p-4 md:p-6">
+        {/* Keyed by branch: switching remounts the screen, so each one reads again under the new X-Branch-Id. */}
+        <main key={selectedBranchId ?? "single"} className="flex-1 p-4 md:p-6">
           {path === "/appointments" ? (
             <AppointmentBookPage />
           ) : path === "/day" ? (
@@ -344,6 +354,7 @@ export function AppShell() {
               authFetch={authFetch}
               chargeId={deskChargeId}
               currency={me.currency}
+              readOnly={me.branchReadOnly === true}
             />
           ) : myPatientId !== null ? (
             <MyPatientRecord

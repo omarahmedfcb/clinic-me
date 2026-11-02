@@ -29,6 +29,8 @@
 export interface RefusalParams {
   /** Which kind of thing was missing. Rendered from the client's own noun table. */
   resource?: ResourceName;
+  /** RECORD_IN_OTHER_BRANCH: the branch the record sits in, one the caller may select (BRANCHES-DESIGN §5). */
+  branchId?: string;
   /** An appointment or transfer status, rendered from the client's existing status labels. */
   status?: string;
   /** The status the caller believed it had, for a lost race. */
@@ -296,6 +298,9 @@ export const REFUSAL_CODES = [
   "NOT_THE_APPROVER",
   // A support session that has not been allowed changes, asked to write. Different action: ask the approving admin to allow them.
   "SUPPORT_READ_ONLY",
+  // A record not in the selected branch but in another the caller may select (§5). Different action: switch branch.
+  // Anyone who may not select that branch gets the plain NOT_FOUND, which confirms nothing.
+  "RECORD_IN_OTHER_BRANCH",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

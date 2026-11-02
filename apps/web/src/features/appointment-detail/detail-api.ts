@@ -1,4 +1,5 @@
 import type { AppointmentStatus } from "../../domain/appointment-status.ts";
+import { throwIfOtherBranch } from "../shell/other-branch.ts";
 
 /**
  * The detail panel's requests — `PHASE-4.md`.
@@ -96,6 +97,7 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export async function loadDetail(authFetch: AuthFetch, id: string): Promise<AppointmentDetail> {
   const response = await authFetch(`/api/appointments/${id}/detail`);
+  await throwIfOtherBranch(response);
   if (!response.ok) throw new Error(`GET detail -> ${response.status}`);
   return (await response.json()) as AppointmentDetail;
 }

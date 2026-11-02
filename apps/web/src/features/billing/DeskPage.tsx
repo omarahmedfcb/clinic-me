@@ -23,6 +23,8 @@ import { DeskPaymentCard } from "./DeskPaymentCard.tsx";
 import { DeskSplitCard, type ShareMode } from "./DeskSplitCard.tsx";
 import { ReceiptSheet } from "./ReceiptSheet.tsx";
 import { InvoiceSheet } from "./InvoiceSheet.tsx";
+import { InOtherBranch } from "../shell/other-branch.ts";
+import { OtherBranchOffer } from "../shell/OtherBranchOffer.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -30,10 +32,13 @@ export function DeskPage({
   authFetch,
   chargeId,
   currency,
+  readOnly = false,
 }: {
   authFetch: AuthFetch;
   chargeId: string;
   currency: string;
+  /** The selected branch is suspended (Q9): the charge and its receipts read and print; nothing is offered that writes. */
+  readOnly?: boolean;
 }) {
   const { t, locale } = useLocale();
   const [charge, setCharge] = useState<DeskCharge | null>(null);
@@ -49,14 +54,19 @@ export function DeskPage({
   const [invoicing, setInvoicing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ code: string; params: Record<string, unknown> } | null>(null);
+  const [otherBranch, setOtherBranch] = useState<string | null>(null);
 
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 
   const refresh = useCallback(async () => {
-    const [next, nextSplit] = await Promise.all([
-      loadCharge(authFetch, chargeId),
-      loadSplit(authFetch, chargeId),
-    ]);
+    let next: DeskCharge | null;
+    try {
+      next = await loadCharge(authFetch, chargeId);
+    } catch (error) {
+      if (error instanceof InOtherBranch) return setOtherBranch(error.branchId);
+      throw error;
+    }
+    const nextSplit = await loadSplit(authFetch, chargeId);
     setCharge(next);
     setSplit(nextSplit);
     // **The collection box is prefilled with what is actually left to pay.** Reception's ordinary
@@ -131,6 +141,7 @@ export function DeskPage({
     setPrinting(result.receipt);
   }
 
+  if (otherBranch !== null) return <OtherBranchOffer branchId={otherBranch} />;
   if (charge === null) {
     return <p className="p-6 text-sm text-ink-muted">{t("desk.loading")}</p>;
   }
@@ -162,6 +173,7 @@ export function DeskPage({
 
       <DeskChargeCard charge={charge} currency={currency} onPrintInvoice={() => setInvoicing(true)} />
 
+      {!readOnly && (<>
       <div className="mt-4">
         <DeskDiscountCard
           charge={charge}
@@ -197,9 +209,11 @@ export function DeskPage({
           onSet={() => void onSplit()}
         />
       </div>
+      </>)}
 
       <div className="mt-4">
         <DeskPaymentCard
+          readOnly={readOnly}
           charge={charge}
           currency={currency}
           amountMinor={amountMinor}
@@ -215,7 +229,7 @@ export function DeskPage({
 
       {/* Credit at the desk: the balance, and spending it against this bill. Refunding is the
           patient card's, because the desk is where money is taken. */}
-      <div className="mt-4">
+      {!readOnly && <div className="mt-4">
         <CreditPanel
           authFetch={authFetch}
           patientId={charge.patientId}
@@ -224,7 +238,7 @@ export function DeskPage({
           chargeBalanceMinor={charge.balanceMinor}
           onChanged={() => void refresh()}
         />
-      </div>
+      </div>}
 
       {printing !== null && (
         <ReceiptSheet

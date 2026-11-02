@@ -14,6 +14,7 @@ export interface ReadSet {
 export function readSet(): ReadSet | null {
   const context = branchContext.tryGet();
   if (context === undefined) return null;
+  if (context.readOnly === true) return { active: [], suspended: (context.readSuspended ?? []).filter((b) => b.id === context.selected) };
   if (context.named === true) return { active: [context.selected], suspended: [] };
   return { active: context.allowed, suspended: context.readSuspended ?? [] };
 }

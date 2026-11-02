@@ -136,6 +136,20 @@ export function DayTimeline({
             />
           ))}
 
+          {/* §4.3: the doctor busy in another branch. Time only, so nothing opens; hatched, so it never reads as free. */}
+          {(day.busyElsewhere ?? []).map((block) => (
+            <div
+              key={`elsewhere-${block.start}`}
+              data-testid="busy-elsewhere"
+              title={`${clock.format(new Date(block.start))} — ${t("day.busyElsewhere")}`}
+              className="absolute inset-y-1 rounded border border-dashed border-border-strong bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,rgba(0,0,0,0.08)_4px,rgba(0,0,0,0.08)_8px)]"
+              style={{
+                insetInlineStart: `${pct(ms(block.start))}%`,
+                width: `${Math.max(((ms(block.end) - ms(block.start)) / span) * 100, 1)}%`,
+              }}
+            />
+          ))}
+
           {/* A block is a button: clicking an appointment opens its detail panel. */}
           {day.busy.map((block) => (
             <button

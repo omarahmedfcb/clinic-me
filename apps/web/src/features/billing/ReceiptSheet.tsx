@@ -97,7 +97,7 @@ export function ReceiptSheet({
             <span className="block text-[10px] uppercase tracking-wide text-neutral-600">
               Receipt No.
             </span>
-            <span className="text-sm">{receipt.receiptNumber}</span>
+            <span className="text-sm">{receipt.receiptNumberPrinted}</span>
           </div>
           <div>
             <span className="block text-[10px] uppercase tracking-wide text-neutral-600">

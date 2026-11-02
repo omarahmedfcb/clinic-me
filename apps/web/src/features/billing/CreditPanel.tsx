@@ -216,8 +216,8 @@ export function CreditPanel({
               >
                 <span className="text-ink">
                   {t(`credit.movement.${row.movement}` as TranslationKey)}
-                  {row.receiptNumber !== null && (
-                    <span className="numeric ms-2 text-ink-subtle">#{row.receiptNumber}</span>
+                  {row.receiptNumberPrinted !== null && (
+                    <span className="numeric ms-2 text-ink-subtle">#{row.receiptNumberPrinted}</span>
                   )}
                   {row.reason !== null && <span className="ms-2 text-ink-muted">{why(row.reason)}</span>}
                 </span>

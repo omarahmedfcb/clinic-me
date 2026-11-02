@@ -16,6 +16,7 @@ import {
   type DayDescription,
 } from "../day-view/day-view-api.ts";
 import type { DayBooking } from "./book-api.ts";
+import { BusyElsewhereList } from "./BusyElsewhereList.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -331,6 +332,7 @@ export function DayDrawer({
           })}
         </ol>
       )}
+      {days !== null && <BusyElsewhereList days={days} nameOf={nameOf} clinicTime={(iso) => clinicTime(Date.parse(iso))} />}
     </Drawer>
   );
 }

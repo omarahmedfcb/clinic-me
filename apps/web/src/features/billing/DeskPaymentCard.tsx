@@ -21,6 +21,7 @@ export function DeskPaymentCard({
   busy,
   onPay,
   onPrint,
+  readOnly = false,
 }: {
   charge: DeskCharge;
   currency: string;
@@ -32,12 +33,15 @@ export function DeskPaymentCard({
   busy: boolean;
   onPay: () => void;
   onPrint: (receipt: Receipt) => void;
+  /** A suspended branch (Q9): its receipts are shown and printable, and no payment is offered. */
+  readOnly?: boolean;
 }) {
   const { t, locale } = useLocale();
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 
   return (
     <Card title={t("desk.paymentTitle")}>
+      {!readOnly && (<>
       <p className="mb-2 text-xs text-ink-subtle" data-testid="due-hint">
         {t("desk.dueHint").replace("{amount}", money(charge.balanceMinor))}
       </p>
@@ -79,13 +83,14 @@ export function DeskPaymentCard({
           {t("desk.recordPayment")}
         </Button>
       </div>
+      </>)}
 
       {charge.receipts.length > 0 && (
         <ul className="mt-4 flex flex-col gap-1 border-t border-border pt-3" data-testid="receipts">
           {charge.receipts.map((receipt) => (
             <li key={receipt.paymentId} className="flex items-baseline justify-between gap-3 text-sm">
               <span className="text-ink">
-                <span className="numeric">#{receipt.receiptNumber}</span>
+                <span className="numeric">#{receipt.receiptNumberPrinted}</span>
                 <span className="ms-2 text-ink-subtle">
                   {t(`payment.method.${receipt.method}` as TranslationKey)}
                 </span>

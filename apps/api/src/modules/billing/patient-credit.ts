@@ -7,6 +7,7 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
+import { printedReceiptNumber, RECEIPT_PREFIX_SELECT } from "./receipt-number.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 
 /**
@@ -36,6 +37,7 @@ export interface CreditMovementRow {
   actorName: string;
   /** The receipt this credit came from, when it came from one. */
   receiptNumber: number | null;
+  receiptNumberPrinted: string | null;
   appliedChargeId: string | null;
   at: string;
 }
@@ -57,7 +59,7 @@ const MOVEMENT_ROW = {
   appliedChargeId: true,
   createdAt: true,
   actorUser: { select: { fullName: true } },
-  sourcePayment: { select: { receiptNumber: true } },
+  sourcePayment: { select: { receiptNumber: true, ...RECEIPT_PREFIX_SELECT } },
 } as const;
 
 /**
@@ -115,6 +117,7 @@ export async function getCreditLedger(
           reason: row.reason,
           actorName: row.actorUser.fullName,
           receiptNumber: row.sourcePayment?.receiptNumber ?? null,
+          receiptNumberPrinted: row.sourcePayment === null ? null : printedReceiptNumber(row.sourcePayment.branch.receiptPrefix, row.sourcePayment.receiptNumber),
           appliedChargeId: row.appliedChargeId,
           at: row.createdAt.toISOString(),
         })),

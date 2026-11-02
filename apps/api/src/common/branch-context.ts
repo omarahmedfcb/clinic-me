@@ -8,6 +8,8 @@ export interface BranchSummary {
   name: string;
   nameEn: string | null;
   isDefault: boolean;
+  /** SUSPENDED stays selectable for reading only (Q9, ruled 2026-11-01). */
+  status: "ACTIVE" | "SUSPENDED";
 }
 
 export interface BranchContext extends BranchSelection {

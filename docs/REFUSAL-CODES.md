@@ -141,6 +141,7 @@ the code.
 | `SLUG_TAKEN` | `name` | That short name is already a clinic's. Choose another | 400 |
 | `ALREADY_IN_THAT_STATE` | `status` | Suspending a suspended clinic, or reactivating a live one | 422 |
 | `DATA_PROCESSOR_CLAUSE_REQUIRED` | — | Support access switched on with no current contract naming support as a data processor. Different action: record that contract | 422 |
+| `RECORD_IN_OTHER_BRANCH` | `resource`, `branchId` | A record not in the selected branch but in another the caller may select (BRANCHES-DESIGN §5). The screen offers the switch. To anyone who may not select that branch, the plain `NOT_FOUND`, which confirms nothing | 404 |
 | `SUPPORT_READ_ONLY` | — | A write under a support session the approving admin has not allowed changes on, refused by the request check and again by the database. Different action: ask that admin | 403 |
 | `NOT_THE_APPROVER` | — | "Allow changes" on a support session asked by anyone but the admin who approved it, the support token included. Different action: ask that admin | 422 |
 | `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |

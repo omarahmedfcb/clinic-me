@@ -36,6 +36,8 @@ export interface DayDescription {
   /** Working sessions after breaks and blocks. Empty means the doctor does not work this day. */
   working: DayWindow[];
   busy: DayBusyBlock[];
+  /** The doctor busy in a branch the reader does not cover: time only, nothing to open (§4.3). */
+  busyElsewhere?: { start: string; end: string }[];
   free: { start: string; end: string }[];
   /**
    * Breaks and BLOCKED/HOLIDAY time inside the clinic's open hours.
@@ -64,5 +66,13 @@ export async function loadDay(
 ): Promise<DayDescription> {
   const response = await authFetch(`/api/schedule/day?doctorId=${doctorId}&date=${date}`);
   if (!response.ok) throw new Error(`GET /schedule/day -> ${response.status}`);
-  return (await response.json()) as DayDescription;
+  const day = (await response.json()) as Omit<DayDescription, "busyElsewhere" | "busy"> & { busy: (DayBusyBlock | { start: string; end: string; elsewhere: true })[] };
+  // §4.3 "busy elsewhere": the doctor's time in a branch the reader does not cover, time only. Kept apart from `busy`,
+  // whose blocks are appointments this screen can open and count.
+  const isElsewhere = (block: (typeof day.busy)[number]): block is { start: string; end: string; elsewhere: true } => "elsewhere" in block;
+  return {
+    ...day,
+    busy: day.busy.filter((block): block is DayBusyBlock => !isElsewhere(block)),
+    busyElsewhere: day.busy.filter(isElsewhere).map(({ start, end }) => ({ start, end })),
+  };
 }

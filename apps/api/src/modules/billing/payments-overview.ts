@@ -5,6 +5,7 @@ import { calendarDayIn, instantsForLocal } from "../appointments/domain/zoned-ti
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
+import { printedReceiptNumber, RECEIPT_PREFIX_SELECT } from "./receipt-number.ts";
 
 export interface PaymentsCaller {
   tenantId: string;
@@ -31,6 +32,7 @@ export interface ChargeRow {
 export interface ReceiptRow {
   paymentId: string;
   receiptNumber: number;
+  receiptNumberPrinted: string;
   patientName: string;
   amountMinor: number;
   method: string;
@@ -147,6 +149,7 @@ export async function getPaymentsOverview(
         method: true,
         patient: { select: { fullNameAr: true } },
         collectedByUser: { select: { fullName: true } },
+        ...RECEIPT_PREFIX_SELECT,
       },
       orderBy: { receiptNumber: "desc" },
     });
@@ -179,6 +182,7 @@ export async function getPaymentsOverview(
       receipts: receipts.map((receipt) => ({
         paymentId: receipt.id,
         receiptNumber: receipt.receiptNumber,
+        receiptNumberPrinted: printedReceiptNumber(receipt.branch.receiptPrefix, receipt.receiptNumber),
         patientName: receipt.patient.fullNameAr,
         amountMinor: receipt.amountMinor,
         method: receipt.method,

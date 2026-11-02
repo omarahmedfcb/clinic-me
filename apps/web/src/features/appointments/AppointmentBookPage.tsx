@@ -85,7 +85,8 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
     void refreshDay();
   }, [refreshDay]);
 
-  const readOnly = book?.readOnly !== false;
+  // Q9: a suspended branch is read, never booked into, whatever the month itself allows.
+  const readOnly = book?.readOnly !== false || me.branchReadOnly === true;
 
   return (
     <main className="mx-auto max-w-5xl" data-testid="appointment-book">

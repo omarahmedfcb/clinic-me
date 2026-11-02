@@ -5,7 +5,7 @@ import { Observable } from "rxjs";
 import type { AuthenticatedRequest } from "./auth.guard.ts";
 import { actorContext } from "./actor-context.ts";
 import { branchContext, NO_MEMBERSHIP, type BranchContext, type BranchSummary } from "./branch-context.ts";
-import { ALL_BRANCHES, readableSuspended, scheduledTemplateBranches, selectBranch, type BranchFacts, type SuspendedBranch } from "./branch-scope.ts";
+import { ALL_BRANCHES, allowedBranches, readableSuspended, scheduledTemplateBranches, selectBranch, type BranchFacts, type SuspendedBranch } from "./branch-scope.ts";
 import { todayInClinic } from "./clinic-time.ts";
 import { refusal } from "./refusals.ts";
 import { withTenant, type ActorContext } from "../prisma/with-tenant.ts";
@@ -20,20 +20,21 @@ async function loadFacts(
   actor: ActorContext,
 ): Promise<{ facts: BranchFacts; branches: BranchSummary[]; readSuspended: SuspendedBranch[] }> {
   return withTenant(tenantId, actor, async (tx) => {
-    const branches = await tx.branch.findMany({
-      where: { status: "ACTIVE" },
-      select: { id: true, name: true, nameEn: true, isDefault: true },
+    const every = await tx.branch.findMany({
+      select: { id: true, name: true, nameEn: true, isDefault: true, status: true, suspendedAt: true },
       orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
     });
-    const suspended = (await tx.branch.findMany({ where: { status: "SUSPENDED" }, select: { id: true, suspendedAt: true } }))
-      .map((b) => ({ id: b.id, suspendedAt: b.suspendedAt ?? new Date(0) }));
+    const branches: BranchSummary[] = every.map(({ id, name, nameEn, isDefault, status }) => ({ id, name, nameEn, isDefault, status }));
+    const active = branches.filter((b) => b.status === "ACTIVE");
+    const suspended = every.filter((b) => b.status === "SUSPENDED").map((b) => ({ id: b.id, suspendedAt: b.suspendedAt ?? new Date(0) }));
     const base = {
-      activeBranchIds: branches.map((b) => b.id),
-      defaultBranchId: branches.find((b) => b.isDefault)?.id ?? "",
+      branchCount: every.length,
+      activeBranchIds: active.map((b) => b.id),
+      defaultBranchId: active.find((b) => b.isDefault)?.id ?? "",
       memberBranchIds: [],
       scheduledBranchIds: [],
     };
-    if (branches.length <= 1) return { facts: { scope: "ALL", ...base }, branches, readSuspended: suspended };
+    if (active.length <= 1) return { facts: { scope: "ALL", ...base }, branches, readSuspended: suspended };
 
     const membership = await tx.membership.findUniqueOrThrow({
       where: { id: membershipId },
@@ -68,10 +69,12 @@ export async function resolveBranchContext(
   header: string | undefined,
 ): Promise<BranchContext | null> {
   const { facts, branches, readSuspended } = await loadFacts(tenantId, membershipId, actor);
-  const selection = selectBranch(facts, header);
+  const selection = selectBranch(facts, header, readSuspended.map((b) => b.id));
   if (selection === null) return null;
   const named = header !== undefined && header !== ALL_BRANCHES;
-  return { ...selection, branches: branches.filter((b) => selection.allowed.includes(b.id)), readSuspended, named };
+  // The picker's list: every active branch the caller may act in, then every suspended one it may read (Q9).
+  const selectable = [...allowedBranches(facts), ...readSuspended.map((b) => b.id)];
+  return { ...selection, branches: branches.filter((b) => selectable.includes(b.id)), readSuspended, named };
 }
 
 @Injectable()

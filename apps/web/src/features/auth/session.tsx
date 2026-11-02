@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -63,6 +64,20 @@ export interface CurrentUser {
   memberships: Membership[];
   /** DISPLAY HINT ONLY (see permissions.ts). Hides controls; authorises nothing. */
   permissions: Record<string, "full" | "own" | "none">;
+  /** The branches this membership may select; the API checks `X-Branch-Id` against them on every request. */
+  branches?: BranchSummary[];
+  /** The clinic has ever had a second branch (Q9, ruled 2026-11-01). Every branch element renders only when this is true. */
+  isMultiBranch?: boolean;
+  /** The selected branch is suspended: its records read, and no screen offers a write in it (Q9). */
+  branchReadOnly?: boolean;
+}
+
+export interface BranchSummary {
+  id: string;
+  name: string;
+  nameEn: string | null;
+  isDefault: boolean;
+  status?: "ACTIVE" | "SUSPENDED";
 }
 
 interface SessionValue {
@@ -73,6 +88,9 @@ interface SessionValue {
   reload: () => Promise<void>;
   logout: () => Promise<void>;
   switchTenant: (membershipId: string) => Promise<boolean>;
+  /** The branch every request names in `X-Branch-Id`; null in a single-branch clinic, where nothing is sent. */
+  selectedBranchId: string | null;
+  selectBranch: (branchId: string) => void;
 }
 
 const SessionContext = createContext<SessionValue | undefined>(undefined);
@@ -82,6 +100,34 @@ export function useSession(): SessionValue {
   if (value === undefined)
     throw new Error("useSession() outside a <SessionProvider>.");
   return value;
+}
+
+const branchStorageKey = (membershipId: string): string => `clinic-os.branch.${membershipId}`;
+
+/** The remembered branch if it is still allowed, else the default branch, else the first; null unless multi-branch. */
+export function initialBranch(me: CurrentUser): string | null {
+  const branches = me.branches ?? [];
+  if (me.isMultiBranch !== true || branches.length === 0) return null;
+  let stored: string | null = null;
+  try {
+    stored = window.localStorage.getItem(branchStorageKey(me.membershipId));
+  } catch {
+    stored = null;
+  }
+  if (stored !== null && branches.some((b) => b.id === stored)) return stored;
+  return (branches.find((b) => b.isDefault) ?? branches[0]!).id;
+}
+
+/** The branch list, the selection and the switch, from one place: every branch element renders only when `isMultiBranch`. */
+export function useBranches() {
+  const { me, selectedBranchId, selectBranch } = useSession();
+  return {
+    branches: me.branches ?? [],
+    selected: selectedBranchId,
+    setSelected: selectBranch,
+    isMultiBranch: me.isMultiBranch === true,
+    readOnly: me.branchReadOnly === true,
+  };
 }
 
 /** Reads `/auth/me` with a token. Exported so the login screen can establish a session. */
@@ -108,6 +154,26 @@ export function SessionProvider({
 }) {
   const token = useRef(initialToken);
   const [me, setMe] = useState<CurrentUser>(initialMe);
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(() => initialBranch(initialMe));
+  const branch = useRef(selectedBranchId);
+  useEffect(() => {
+    const next = initialBranch(me);
+    branch.current = next;
+    setSelectedBranchId(next);
+  }, [me]);
+  const selectBranch = useCallback(
+    (branchId: string) => {
+      if (!(me.branches ?? []).some((b) => b.id === branchId)) return;
+      branch.current = branchId;
+      setSelectedBranchId(branchId);
+      try {
+        window.localStorage.setItem(branchStorageKey(me.membershipId), branchId);
+      } catch {
+        // Storage unavailable: the choice holds for this tab only.
+      }
+    },
+    [me],
+  );
   /** The in-flight refresh, shared by every caller that hits a 401 at the same moment. */
 
   /**
@@ -143,6 +209,7 @@ export function SessionProvider({
           credentials: "include",
           headers: {
             ...(init.headers ?? {}),
+            ...(branch.current === null ? {} : { "x-branch-id": branch.current }),
             authorization: `Bearer ${token.current}`,
           },
         });
@@ -159,10 +226,14 @@ export function SessionProvider({
     [refresh, endSession],
   );
 
+  // Through authFetch, so /auth/me sees the selected branch: a suspended one comes back read-only (Q9).
   const reload = useCallback(async () => {
-    const next = await fetchMe(token.current);
-    if (next) setMe(next);
-  }, []);
+    const response = await authFetch("/api/auth/me");
+    if (response.ok) setMe((await response.json()) as CurrentUser);
+  }, [authFetch]);
+  useEffect(() => {
+    if (selectedBranchId !== null) void reload();
+  }, [selectedBranchId, reload]);
 
   const logout = useCallback(async () => {
     // Best-effort: the server revokes the family, but a failed network call must not strand the
@@ -193,8 +264,8 @@ export function SessionProvider({
   );
 
   const value = useMemo<SessionValue>(
-    () => ({ me, authFetch, reload, logout, switchTenant }),
-    [me, authFetch, reload, logout, switchTenant],
+    () => ({ me, authFetch, reload, logout, switchTenant, selectedBranchId, selectBranch }),
+    [me, authFetch, reload, logout, switchTenant, selectedBranchId, selectBranch],
   );
 
   return (

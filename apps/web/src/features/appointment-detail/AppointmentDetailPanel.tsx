@@ -12,6 +12,8 @@ import { canCancel, canReschedule } from "../../domain/appointment-status.ts";
 import { loadSlots, rescheduleAppointment, type Slot } from "../booking/booking-api.ts";
 import { ErrorBoundary } from "../../design-system/ErrorBoundary.tsx";
 import { ClinicalSection } from "./ClinicalSection.tsx";
+import { InOtherBranch } from "../shell/other-branch.ts";
+import { OtherBranchOffer } from "../shell/OtherBranchOffer.tsx";
 import {
   cancelAppointment,
   loadDetail,
@@ -47,6 +49,7 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
   const [detail, setDetail] = useState<AppointmentDetail | null>(null);
   const [summary, setSummary] = useState<ClinicalSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [otherBranch, setOtherBranch] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
 
@@ -82,13 +85,15 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
   const refresh = useCallback(async (): Promise<void> => {
     if (appointmentId === null) return;
     setLoading(true);
+    setOtherBranch(null);
     try {
       const next = await loadDetail(authFetch, appointmentId);
       setDetail(next);
       // A 403 here is reception's expected answer, and returns null rather than throwing.
       setSummary(await loadSummary(authFetch, appointmentId));
-    } catch {
-      push("error", t("detail.loadFailed"));
+    } catch (error) {
+      if (error instanceof InOtherBranch) setOtherBranch(error.branchId);
+      else push("error", t("detail.loadFailed"));
     } finally {
       setLoading(false);
     }
@@ -147,6 +152,8 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
         <div className="flex justify-center py-10">
           <Spinner size="lg" />
         </div>
+      ) : detail === null && otherBranch !== null ? (
+        <OtherBranchOffer branchId={otherBranch} />
       ) : detail === null ? (
         <p className="py-6 text-sm text-ink-muted">{t("detail.loadFailed")}</p>
       ) : (

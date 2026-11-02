@@ -80,6 +80,7 @@ export class BillingController {
     const body = refusal(code, result.params);
     switch (code) {
       case "NOT_FOUND":
+      case "RECORD_IN_OTHER_BRANCH":
         throw new NotFoundException(body);
       case "ALREADY_SETTLED":
         throw new ConflictException(body);

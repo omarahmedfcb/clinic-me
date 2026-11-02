@@ -1,6 +1,8 @@
 // The desk and the «المدفوعات» screen — Phase 5 PR 8 and PR 9, amended by R1 and R2.
 // Money is integer minor units on the wire, exactly as it is in the database (CLAUDE.md).
 
+import { throwIfOtherBranch } from "../shell/other-branch.ts";
+
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export const PAYMENT_METHODS = ["CASH", "CARD", "INSTAPAY", "MOBILE_WALLET", "BANK_TRANSFER"] as const;
@@ -20,6 +22,8 @@ export interface ChargeLine {
 export interface Receipt {
   paymentId: string;
   receiptNumber: number;
+  /** What is printed and shown: `{prefix}-{number}` in a branch with a prefix, formed by the API (BRANCHES-DESIGN.md §3). */
+  receiptNumberPrinted: string;
   receiptDate: string;
   amountMinor: number;
   method: string;
@@ -70,8 +74,10 @@ async function refusal(response: Response): Promise<Refused> {
   };
 }
 
+/** Null when the charge cannot be read; throws InOtherBranch when it sits in a branch the caller may switch to (§5). */
 export async function loadCharge(authFetch: AuthFetch, chargeId: string): Promise<DeskCharge | null> {
   const response = await authFetch(`/api/charges/${chargeId}`);
+  await throwIfOtherBranch(response);
   return response.ok ? ((await response.json()) as DeskCharge) : null;
 }
 
@@ -153,6 +159,7 @@ export interface PaymentsOverview {
   receipts: {
     paymentId: string;
     receiptNumber: number;
+    receiptNumberPrinted: string;
     patientName: string;
     amountMinor: number;
     method: string;

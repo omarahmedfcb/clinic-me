@@ -5,6 +5,7 @@ import type { Request, Response } from "express";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { permissionSummary } from "../../common/permissions.ts";
+import { withoutBranchWrites } from "../../common/branch-write-capabilities.ts";
 import { prisma } from "../../prisma/client.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
@@ -348,7 +349,9 @@ export class AuthController {
       // request against the role in the validated token. A caller that branches on this for
       // anything but rendering is a bug -- test/unit/permission-summary-is-display-only.spec.ts
       // enumerates who may even import it.
-      permissions: permissionSummary(claims.role),
+      permissions: branchContext.tryGet()?.readOnly === true ? withoutBranchWrites(permissionSummary(claims.role)) : permissionSummary(claims.role),
+      // Q9: the selected branch is suspended, so the screens are read-only for this selection.
+      branchReadOnly: branchContext.tryGet()?.readOnly === true,
     };
   }
 }

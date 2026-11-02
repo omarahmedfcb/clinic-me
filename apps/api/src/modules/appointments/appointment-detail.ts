@@ -1,6 +1,7 @@
 import { withTenant } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "./appointments.service.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
+import { branchMiss, type BranchMiss } from "../../common/branch-miss.ts";
 
 /**
  * The non-clinical half of the appointment detail panel — `PHASE-4.md`.
@@ -157,4 +158,9 @@ export async function getAppointmentDetail(
       payment,
     };
   });
+}
+
+/** After a miss: in a branch the caller may select, say which (§5); anywhere else, the plain NOT_FOUND. */
+export async function appointmentMiss(caller: CallerContext, appointmentId: string): Promise<BranchMiss<"appointment">> {
+  return withTenant(caller.tenantId, caller.actor, (tx) => branchMiss(tx, "appointments", appointmentId, "appointment" as const));
 }

@@ -22,7 +22,7 @@ import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
-import { getAppointmentDetail } from "../appointments/appointment-detail.ts";
+import { appointmentMiss, getAppointmentDetail } from "../appointments/appointment-detail.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { getClinicalHistory, getClinicalSummary } from "./clinical.service.ts";
 import { searchDrugs } from "./drug-catalogue.ts";
@@ -87,7 +87,10 @@ export class ClinicalController {
   @RequirePermission("appointments.read")
   async detail(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
     const detail = await getAppointmentDetail(this.caller(request), id);
-    if (detail === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "appointment" }));
+    if (detail === null) {
+      const miss = await appointmentMiss(this.caller(request), id);
+      throw new NotFoundException(refusal(miss.code, miss.params));
+    }
     return detail;
   }
 

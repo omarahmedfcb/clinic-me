@@ -128,7 +128,25 @@ export interface InsurerBlueprint {
   priorApprovalRequired: boolean;
 }
 
+/** A second ACTIVE branch, so a review build has one multi-branch clinic beside a single-branch one (branches step 7). */
+export interface SecondBranchBlueprint {
+  name: string;
+  nameEn: string;
+  address: string;
+  addressEn: string;
+  phone: string;
+  printedWorkingHours: string;
+  receiptPrefix: string;
+  invoicePrefix: string;
+  /** The doctor who also works here, on every working weekday, at hours that do not overlap the default branch's. */
+  doctorKey: string;
+  shift: { startHour: number; endHour: number };
+  /** A third branch, already SUSPENDED, so review shows Q9: kept in the picker, marked, read-only. */
+  suspended?: { name: string; nameEn: string; address: string; phone: string; receiptPrefix: string; invoicePrefix: string };
+}
+
 export interface ClinicBlueprint {
+  secondBranch?: SecondBranchBlueprint;
   slug: string;
   name: string;
   /** Q45: printed documents are English, and the letterhead uses these. */
@@ -360,6 +378,26 @@ const SHIFA_DERM: ClinicBlueprint = {
   phone: "+20342345678",
   address: "٤٥ شارع فوزي معاذ، سموحة، الإسكندرية",
   addressEn: "45 Fawzy Moaz St, Smouha, Alexandria",
+  secondBranch: {
+    name: "فرع ميامي",
+    nameEn: "Miami branch",
+    address: "١٢ شارع خالد بن الوليد، ميامي، الإسكندرية",
+    addressEn: "12 Khaled Ibn El-Walid St, Miami, Alexandria",
+    phone: "+20342345690",
+    printedWorkingHours: "Daily 5–8 pm",
+    receiptPrefix: "MI",
+    invoicePrefix: "MI",
+    doctorKey: "doctor-shared",
+    shift: { startHour: 17, endHour: 20 },
+    suspended: {
+      name: "فرع العجمي",
+      nameEn: "Agami branch",
+      address: "٣ طريق الإسكندرية الساحلي، العجمي",
+      phone: "+20342345691",
+      receiptPrefix: "AG",
+      invoicePrefix: "AG",
+    },
+  },
   timezone: "Africa/Cairo",
   country: "EG",
   locale: "ar",

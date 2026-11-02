@@ -7,6 +7,8 @@ export const ALL_BRANCHES = "all";
 
 export interface BranchFacts {
   scope: BranchScope;
+  /** Every branch the clinic has ever had, suspended included: Q9 (ruled 2026-11-01) keys multi-branch on this, not on ACTIVE. */
+  branchCount?: number;
   activeBranchIds: readonly string[];
   defaultBranchId: string;
   memberBranchIds: readonly string[];
@@ -20,9 +22,12 @@ export interface TemplateSpan {
 }
 
 export interface BranchSelection {
+  /** The write set: active branches only. Empty when a suspended branch is selected, which is read-only. */
   allowed: string[];
   selected: string;
   isMultiBranch: boolean;
+  /** Set when `X-Branch-Id` names a suspended branch the caller may read (Q9): reads only, no write anywhere in the request. */
+  readOnly?: true;
 }
 
 export function scheduledTemplateBranches(templates: readonly TemplateSpan[], today: string): string[] {
@@ -58,15 +63,20 @@ export function readableSuspended(
   return suspended.filter((b) => listed.includes(b.id));
 }
 
-export function selectBranch(facts: BranchFacts, header: string | undefined): BranchSelection | null {
+export function selectBranch(
+  facts: BranchFacts,
+  header: string | undefined,
+  readableSuspendedIds: readonly string[] = [],
+): BranchSelection | null {
   const allowed = allowedBranches(facts);
-  const isMultiBranch = facts.activeBranchIds.length > 1;
+  const isMultiBranch = (facts.branchCount ?? facts.activeBranchIds.length) > 1;
   const only = allowed.length === 1 ? allowed[0]! : undefined;
 
   if (header === undefined || header === ALL_BRANCHES) {
     return { allowed, selected: only ?? ALL_BRANCHES, isMultiBranch };
   }
   const named = header.toLowerCase();
+  if (readableSuspendedIds.includes(named)) return { allowed: [], selected: named, isMultiBranch, readOnly: true };
   if (!allowed.includes(named)) return null;
   return { allowed, selected: named, isMultiBranch };
 }

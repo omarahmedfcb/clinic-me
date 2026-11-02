@@ -9,11 +9,13 @@ import { doctorIdForMembership } from "./clinical.access.ts";
 import { reachVisitForOrders, type OrdersRefusal } from "./visit-orders.ts";
 import { visitScope } from "./visit-scope.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
+import { branchMiss } from "../../common/branch-miss.ts";
 
 export type PricingRefusal =
   | OrdersRefusal
   | { code: "PRICE_ADJUSTMENT_NOT_ALLOWED"; params: RefusalParams }
-  | { code: "PRICE_ADJUSTMENT_ABOVE_CAP"; params: RefusalParams };
+  | { code: "PRICE_ADJUSTMENT_ABOVE_CAP"; params: RefusalParams }
+  | { code: "RECORD_IN_OTHER_BRANCH"; params: RefusalParams };
 
 export type PricingResult<T> = { ok: true; value: T } | { ok: false; refusal: PricingRefusal };
 
@@ -152,7 +154,7 @@ export async function getVisitPricing(
     if (!reached.ok) return { ok: false as const, refusal: reached.refusal };
     // Outside the caller's branches it is not found, and nothing is recorded: a read miss is not a refusal.
     if ((await tx.visit.count({ where: { AND: [{ id: visitId }, visitScope(caller), readBranchWhere("createdAt")] } })) === 0) {
-      return { ok: false as const, refusal: { code: "NOT_FOUND" as const, params: { resource: "visit" as const } } };
+      return { ok: false as const, refusal: await branchMiss(tx, "visits", visitId, "visit" as const) };
     }
     return { ok: true as const, value: await view(tx, caller, visitId) };
   });

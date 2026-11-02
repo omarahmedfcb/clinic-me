@@ -19,6 +19,18 @@ export interface ClinicIdentity {
   nameEn: string | null;
   addressEn: string | null;
   hasLogo: boolean;
+  /** Multi-branch only (Q3, ruled 2026-11-01): the selected branch's address, phones and hours, printed instead. */
+  printBranch?: PrintedBranch | null;
+}
+
+export interface PrintedBranch {
+  name: string;
+  nameEn: string | null;
+  address: string;
+  addressEn: string | null;
+  phone: string;
+  secondaryPhone: string | null;
+  printedWorkingHours: string | null;
 }
 
 export interface DoctorPrintIdentity {

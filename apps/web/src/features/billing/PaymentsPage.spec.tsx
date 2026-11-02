@@ -35,6 +35,7 @@ const OVERVIEW = {
     {
       paymentId: "pay1",
       receiptNumber: 41,
+      receiptNumberPrinted: "41",
       patientName: "مريم حسن",
       amountMinor: 40_000,
       method: "CASH",

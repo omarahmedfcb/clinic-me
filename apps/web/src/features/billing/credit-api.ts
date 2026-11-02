@@ -18,6 +18,7 @@ export interface CreditMovement {
   actorName: string;
   /** The receipt this credit came from, when it came from one. */
   receiptNumber: number | null;
+  receiptNumberPrinted: string | null;
   appliedChargeId: string | null;
   at: string;
 }

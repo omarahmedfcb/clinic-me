@@ -51,6 +51,19 @@ export function DayBody({
         onOpenAppointment={onOpenAppointment}
       />
 
+      {(day.busyElsewhere ?? []).length > 0 && (
+        <Card title={t("day.busyElsewhere")}>
+          <ul className="flex flex-col gap-2" data-testid="busy-elsewhere-list">
+            {(day.busyElsewhere ?? []).map((block) => (
+              <li key={block.start} className="flex items-center gap-3 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-ink-muted">
+                <span className="font-medium">{clock.format(new Date(block.start))}</span>
+                <span>– {clock.format(new Date(block.end))}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {day.busy.length > 0 && (
         <Card title={t("day.list.title")}>
           <ul className="flex flex-col gap-2">
