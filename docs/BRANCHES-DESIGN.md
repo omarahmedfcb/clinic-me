@@ -540,6 +540,15 @@ screens wait for the founder's eyes.
    branch with any live future appointment is held, the grace becomes DEFERRED with the reason, and
    the operator reads it at `GET /platform/branch-limit-graces`; the next pass retries.
 
+   Step 8, as built: `GET|POST /branches`, `PATCH /branches/:id`, `POST /branches/:id/suspend`
+   (`clinicSettings.manage`). Create runs inside the limit trigger and opens 6.6's exception review in
+   the same transaction; a new branch needs one prefix, used for receipts and invoices. A prefix is
+   fixed once its counter has moved (`20261102071000_branch_prefix_fixed_once_used`). Suspension is
+   refused while live bookings are ahead (`BRANCH_HAS_FUTURE_BOOKINGS`, with how many and the first), and
+   for the only active branch. No delete route exists. Clinic settings shows the count against the
+   limit, the request to raise it, the grace chooser, and, when the second branch is created, what
+   changes for the clinic (the picker, branch-scoped screens, branch on sheets), reloading the session.
+
 **B. The clinic owns its external accounts.** The operator enables a feature (the WhatsApp bot and
 the like). The clinic admin, in clinic settings, connects the clinic's own accounts and grants the
 system access. **The clinic's settings screen is the single source of truth for those credentials:

@@ -6,6 +6,16 @@ import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 import { type ClinicBlueprint, WORKING_WEEKDAYS } from "./blueprint.ts";
 import { dateOnly, timeOnly } from "./zoned-time.ts";
 
+/** Raises a single-branch clinic's limit as the operator does, history row included, so its admin can add a branch. */
+export async function seedBranchLimit(clinic: ClinicBlueprint, staff: { tenantId: string }, actor: ActorContext): Promise<void> {
+  if (clinic.maxBranches === undefined || clinic.secondBranch !== undefined) return;
+  const limit = clinic.maxBranches;
+  await withTenant(staff.tenantId, actor, async (tx) => {
+    await tx.tenant.update({ where: { id: staff.tenantId }, data: { maxBranches: limit } });
+    await tx.branchLimitChange.create({ data: injected({ id: uuidv7(), previousLimit: 1, newLimit: limit, reason: "seed: room to add a branch for review", changedBy: actor.userId }) });
+  });
+}
+
 export async function seedSecondBranch(
   clinic: ClinicBlueprint,
   staff: { tenantId: string; doctorIdByKey: Map<string, string> },

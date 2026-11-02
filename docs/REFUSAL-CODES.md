@@ -141,6 +141,11 @@ the code.
 | `SLUG_TAKEN` | `name` | That short name is already a clinic's. Choose another | 400 |
 | `ALREADY_IN_THAT_STATE` | `status` | Suspending a suspended clinic, or reactivating a live one | 422 |
 | `DATA_PROCESSOR_CLAUSE_REQUIRED` | — | Support access switched on with no current contract naming support as a data processor. Different action: record that contract | 422 |
+| `BRANCH_LIMIT_REACHED` | `limit` | A branch past the operator's `max_branches` (step 8). Different action: request a higher limit | 422 |
+| `BRANCH_HAS_FUTURE_BOOKINGS` | `count`, `at` | Suspending a branch with live bookings ahead; `at` is the first. Different action: move them from the book first | 409 |
+| `PREFIX_TAKEN` | — | A receipt or invoice prefix another branch of the clinic uses. Different action: choose another | 409 |
+| `PREFIX_FIXED` | — | Changing a prefix whose numbers have been issued (§3). Nothing to do: it stays | 409 |
+| `LAST_ACTIVE_BRANCH` | — | Suspending the clinic's only active branch. Nothing to do: a clinic keeps one | 422 |
 | `RECORD_IN_OTHER_BRANCH` | `resource`, `branchId` | A record not in the selected branch but in another the caller may select (BRANCHES-DESIGN §5). The screen offers the switch. To anyone who may not select that branch, the plain `NOT_FOUND`, which confirms nothing | 404 |
 | `SUPPORT_READ_ONLY` | — | A write under a support session the approving admin has not allowed changes on, refused by the request check and again by the database. Different action: ask that admin | 403 |
 | `NOT_THE_APPROVER` | — | "Allow changes" on a support session asked by anyone but the admin who approved it, the support token included. Different action: ask that admin | 422 |

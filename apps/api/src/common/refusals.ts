@@ -41,6 +41,8 @@ export interface RefusalParams {
   legalFrom?: string[];
   /** A count or a limit — days, bytes, appointments. */
   limit?: number;
+  /** How many: the live bookings ahead in a branch that refuses suspension (step 8). */
+  count?: number;
   /** The actual value that exceeded a limit. */
   actual?: number;
   /** An ISO date or instant the message needs. */
@@ -81,6 +83,7 @@ export interface RefusalParams {
  */
 export const FIELD_NAMES = [
   "name",
+  "receiptPrefix",
   "slug",
   "timezone",
   "country",
@@ -294,6 +297,17 @@ export const REFUSAL_CODES = [
   "ALREADY_IN_THAT_STATE",
   // Support access switched on with no current contract naming support as a data processor. Different action: record one.
   "DATA_PROCESSOR_CLAUSE_REQUIRED",
+  // ---- branches managed by the clinic admin, step 8 ------------------------------------------------
+  // A branch past the operator's max_branches. Different action: ask the operator to raise the limit.
+  "BRANCH_LIMIT_REACHED",
+  // Suspension refused while live bookings are ahead in the branch. Different action: move them first, from the book.
+  "BRANCH_HAS_FUTURE_BOOKINGS",
+  // A receipt or invoice prefix another branch of the clinic already uses. Different action: choose another.
+  "PREFIX_TAKEN",
+  // A prefix whose numbers have been issued cannot change (§3). Different action: none; it stays.
+  "PREFIX_FIXED",
+  // The clinic's only active branch cannot be suspended. Different action: none; a clinic keeps one.
+  "LAST_ACTIVE_BRANCH",
   // "Allow changes" on a support session asked by anyone but the admin who approved it. Different action: ask that admin.
   "NOT_THE_APPROVER",
   // A support session that has not been allowed changes, asked to write. Different action: ask the approving admin to allow them.

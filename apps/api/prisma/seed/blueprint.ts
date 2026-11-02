@@ -147,6 +147,8 @@ export interface SecondBranchBlueprint {
 
 export interface ClinicBlueprint {
   secondBranch?: SecondBranchBlueprint;
+  /** The operator's branch limit, when above the one branch a clinic starts with: room for the admin to add a branch (step 8). */
+  maxBranches?: number;
   slug: string;
   name: string;
   /** Q45: printed documents are English, and the letterhead uses these. */
@@ -201,6 +203,7 @@ export interface ScheduleExceptionBlueprint {
 const SHARED_DOCTOR_PHONE = "+201001234567";
 
 const NILE_FAMILY: ClinicBlueprint = {
+  maxBranches: 2,
   slug: "nile-family-clinic",
   name: "عيادة النيل لطب الأسرة",
   nameEn: "Nile Family Medicine Clinic",

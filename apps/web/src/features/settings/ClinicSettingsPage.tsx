@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
+import { BranchesCard } from "./BranchesCard.tsx";
 import { InsuranceCompaniesCard } from "./InsuranceCompaniesCard.tsx";
 import { MessagingSettingsCard } from "./MessagingSettingsCard.tsx";
 import { TextInput, Textarea } from "../../design-system/fields.tsx";
@@ -39,7 +40,7 @@ type ExtraField = (typeof EXTRA_FIELDS)[number];
 
 const EMPTY_EXTRA = Object.fromEntries(EXTRA_FIELDS.map((f) => [f, ""])) as Record<ExtraField, string>;
 
-export function ClinicSettingsPage({ authFetch }: { authFetch: AuthFetch }) {
+export function ClinicSettingsPage({ authFetch, onBecameMultiBranch }: { authFetch: AuthFetch; onBecameMultiBranch?: () => void }) {
   const { t } = useLocale();
   const [identity, setIdentity] = useState<ClinicIdentity | null>(null);
   const [name, setName] = useState("");
@@ -177,6 +178,7 @@ export function ClinicSettingsPage({ authFetch }: { authFetch: AuthFetch }) {
 
       {/* Phase 5 PR 1: the registry is clinic configuration, so it lives with the other settings. */}
       <div className="mt-4">
+        <BranchesCard authFetch={authFetch} {...(onBecameMultiBranch === undefined ? {} : { onBecameMultiBranch })} />
         <InsuranceCompaniesCard authFetch={authFetch} />
         <MessagingSettingsCard authFetch={authFetch} />
       </div>

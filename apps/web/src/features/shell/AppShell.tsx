@@ -80,7 +80,7 @@ function useCurrentPath(): [string, (path: string) => void] {
 export function AppShell() {
   const { t } = useLocale();
   const [requested, navigate] = useCurrentPath();
-  const { me, logout, switchTenant, authFetch, selectedBranchId } = useSession();
+  const { me, logout, switchTenant, authFetch, selectedBranchId, reload } = useSession();
   // The route guard: a screen whose section the caller may not see is never rendered; home is, and the URL says so.
   const path = canOpen(requested, me.permissions) ? requested : HOME_PATH;
   useEffect(() => {
@@ -330,7 +330,7 @@ export function AppShell() {
           ) : path === "/reports" ? (
             <ReportsPage authFetch={authFetch} currency={me.currency} />
           ) : path === "/settings" ? (
-            <ClinicSettingsPage authFetch={authFetch} />
+            <ClinicSettingsPage authFetch={authFetch} onBecameMultiBranch={() => void reload()} />
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
           ) : path === "/users" ? (

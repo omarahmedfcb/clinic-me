@@ -12,7 +12,7 @@ import {
 import { ensurePlatformAdmin } from "./platform-admin.ts";
 
 import { seedClinical } from "./seed-clinical.ts";
-import { seedSecondBranch } from "./seed-second-branch.ts";
+import { seedBranchLimit, seedSecondBranch } from "./seed-second-branch.ts";
 import { seedStaff } from "./seed-staff.ts";
 import { RESEED_INSTRUCTIONS } from "./reseed-instructions.ts";
 
@@ -119,6 +119,7 @@ async function main(): Promise<void> {
     const staff = await seedStaff(clinic, actor, scheduleValidFrom, referenceDate);
     const totals = await seedClinical(clinic, staff, actor, referenceDate, phoneBase);
     const secondBranchId = await seedSecondBranch(clinic, staff, actor, scheduleValidFrom);
+    await seedBranchLimit(clinic, staff, actor);
     await recordOneUserEdit(staff.tenantId, staff.receptionUserId, actor);
     phoneBase += 1_000_000;
 
