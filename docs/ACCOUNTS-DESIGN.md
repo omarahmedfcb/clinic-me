@@ -69,11 +69,11 @@ A person is one `users` row with one password, shared by every clinic they belon
 3. **Web and seed.** Remove the switcher and the own-change screen; the admin's show and regenerate;
    `/auth/me` trimmed; seed credentials per clinic; the pre-rollout list of shared people.
 
-## Open for the build (not ruled)
+## Settled for the build (ruled 2026-11-02)
 
-- **How the retrievable password is held until first login**: plaintext in its own column, or
-  encrypted under a key outside the database. Ruling 3 fixes when it must be gone, not how it is kept
-  until then; PR 1 proposes and the founder decides.
-- **The length.** Today's temporary passwords are 12 characters. Eight characters of letters and digits
-  is about 47.6 bits of randomness, enough against online guessing under the login rate limit; the
-  security review should state what it relies on for offline guessing of a leaked hash.
+- **The password held until first login is encrypted** with a key kept outside the database, a
+  server environment secret like the others; **never a plain column.** Ruling 3 still fixes when it
+  must be gone: erased at first login, only the hash remains.
+- **The length stays 8** letters and digits (about 47.6 bits; today's temporary passwords are 12).
+  Online guessing is held by the login rate limit; **the security review states that argon2 is what
+  protects a leaked hash from offline guessing.**

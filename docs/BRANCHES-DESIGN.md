@@ -560,6 +560,14 @@ URLs the clinic admin records in settings, and the bot may use them in a "follow
 `ARCHITECTURE.md` §11 for the Meta constraint on that message). Step 8 builds the fields; the message
 waits for its consent and template work.
 
+Ruled 2026-11-02, for step 8:
+- **WhatsApp is connected from clinic settings with Meta's Embedded Signup**, the same flow and field
+  names as today's console and #204 (`code` exchanged server-side; `waba_id`, `phone_number_id`,
+  `business_id`, `access_token_enc`). The token never reaches the browser; the screen shows the
+  connected number and a "set" indicator. No typed-token path.
+- **#144's bot-credential card is folded into step 8's settings PR**, and #144 is closed as
+  superseded: the settings screen is the one place for every external credential.
+
 **C. Support access to a clinic account** is a named, conditional exception to the operator's
 zero-access default of 2026-09-14, which stands (`PILOT-READINESS.md`). Its own phase after step 6
 (row 6b). The conditions are recorded there. **Corrected 2026-11-01:** clinical scope is approved
