@@ -24,13 +24,13 @@ import {
   loadOperators,
   resetAdminPassword,
   setSuspension,
-  setWhatsAppEnabled,
   type Clinic,
   type NewClinicInput,
   type Me,
   type Operator,
 } from "./platform-api.ts";
 import { refusalText } from "./refusal-text.ts";
+import { WhatsAppControl } from "./WhatsAppControl.tsx";
 
 /** A password shown once. Held in state only until the operator dismisses it. */
 interface Issued {
@@ -131,12 +131,6 @@ export function PlatformConsole() {
       return;
     }
     setIssued({ what: "reset", who: result.fullName, password: result.temporaryPassword });
-  }
-
-  async function onWhatsAppEnabled(row: Clinic): Promise<void> {
-    const reason = window.prompt(t(row.whatsappEnabled ? "platform.whatsappDisableReason" : "platform.whatsappReason"));
-    if (reason === null || reason.trim() === "") return;
-    await act(() => setWhatsAppEnabled(row.tenantId, { enabled: !row.whatsappEnabled, reason }));
   }
 
   async function onSuspension(row: Clinic): Promise<void> {
@@ -253,15 +247,7 @@ export function PlatformConsole() {
           >
             {t(row.status === "ACTIVE" ? "platform.suspend" : "platform.reactivate")}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={busy}
-            data-testid={`whatsapp-enabled-${row.tenantId}`}
-            onClick={() => void onWhatsAppEnabled(row)}
-          >
-            {t(row.whatsappEnabled ? "platform.whatsappDisable" : "platform.whatsappEnable")}
-          </Button>
+          <WhatsAppControl clinic={row} onChanged={() => void refresh()} />
           {/* Only for an admin the server would accept: a doctor is not in `admins` at all, so
               there is no button here to be refused. */}
           {row.admins.map((admin) => (

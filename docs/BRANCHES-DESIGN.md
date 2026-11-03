@@ -580,7 +580,8 @@ Disconnect, ruled 2026-11-02, is both sides': the clinic at `POST /whatsapp/conn
 stays on); the operator by disabling, where the tenants trigger, in the same statement, deletes the
 connection, revokes the credential, suspends the bot membership and frees the number, and the same
 transaction sends the clinic's admins an in-system message (ruling D). The console's button is the
-minimal one until step 9. `POST /platform/clinics/whatsapp` and `signUpClinic` are removed. Social
+minimal one until step 9; step 9 C replaces it with a dialog that lists what disabling ends and requires the reason.
+`POST /platform/clinics/whatsapp` and `signUpClinic` are removed. Social
 links: `GET|PUT /clinic/social-links`, HTTPS by a CHECK.
 
 Under this ruling the operator route stops writing the connection: the operator enables the feature,
