@@ -1,10 +1,10 @@
 // The operator's messages to clinic admins (step 6.4): send to one clinic or all, and read the history. Console screen: step 9.
-import { Body, Controller, Get, NotFoundException, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from "@nestjs/common";
 import { IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { refusal } from "../../common/refusals.ts";
 import { recordOperatorRead } from "./platform-audit.ts";
-import { listSentMessages, sendOperatorMessage } from "./platform-messages.ts";
+import { listMessageRecipients, listSentMessages, sendOperatorMessage } from "./platform-messages.ts";
 import { PlatformAuthGuard } from "./platform.guard.ts";
 
 export class SendOperatorMessageDto {
@@ -22,6 +22,15 @@ export class PlatformMessagesController {
     const messages = await listSentMessages(actor);
     await recordOperatorRead(actor, { entityType: "operator_messages", entityId: actor.userId, what: `message history (${messages.length})` });
     return { messages };
+  }
+
+  @Get(":messageId/recipients")
+  async recipients(@Param("messageId", ParseUUIDPipe) messageId: string) {
+    const actor = actorContext.getOrThrow();
+    const recipients = await listMessageRecipients(actor, messageId);
+    if (recipients === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "operatorMessage" }));
+    await recordOperatorRead(actor, { entityType: "operator_message_recipients", entityId: messageId, what: `message recipients (${recipients.length})` });
+    return { recipients };
   }
 
   @Post()

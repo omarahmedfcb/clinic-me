@@ -13,6 +13,7 @@ import { BranchLimitsPanel } from "./BranchLimitsPanel.tsx";
 import { ClientFilePanel } from "./ClientFilePanel.tsx";
 import { NewClinicForm, BLANK_CLINIC } from "./NewClinicForm.tsx";
 import { OperatorLogin } from "./OperatorLogin.tsx";
+import { OperatorMessagesPanel } from "./OperatorMessagesPanel.tsx";
 import { OperatorsPanel } from "./OperatorsPanel.tsx";
 import { RecoveryCodesBanner } from "./RecoveryCodesBanner.tsx";
 import { ReplaceAuthenticator } from "./ReplaceAuthenticator.tsx";
@@ -38,7 +39,7 @@ interface Issued {
   password: string;
 }
 
-type Tab = "clinics" | "limits" | "operators";
+type Tab = "clinics" | "limits" | "messages" | "operators";
 
 export function PlatformConsole() {
   const { t, locale } = useLocale();
@@ -306,6 +307,9 @@ export function PlatformConsole() {
         <Button size="sm" variant={tab === "limits" ? "primary" : "ghost"} data-testid="tab-limits" onClick={() => setTab("limits")}>
           {t("platform.branchLimits")}
         </Button>
+        <Button size="sm" variant={tab === "messages" ? "primary" : "ghost"} data-testid="tab-messages" onClick={() => setTab("messages")}>
+          {t("platform.messagesTab")}
+        </Button>
         <Button
           size="sm"
           variant={tab === "operators" ? "primary" : "ghost"}
@@ -351,6 +355,8 @@ export function PlatformConsole() {
 
       {tab === "limits" ? (
         <BranchLimitsPanel clinics={clinics ?? []} />
+      ) : tab === "messages" ? (
+        <OperatorMessagesPanel clinics={(clinics ?? []).filter((clinic) => clinic.status === "ACTIVE")} />
       ) : tab === "operators" ? (
         <OperatorsPanel
           me={me}

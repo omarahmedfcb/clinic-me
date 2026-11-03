@@ -35,6 +35,25 @@ export async function sendOperatorMessage(actor: ActorContext, input: { body: st
   });
 }
 
+export interface MessageRecipient {
+  id: string;
+  tenantId: string;
+  clinicName: string;
+  adminName: string;
+  sentAt: Date;
+  readAt: Date | null;
+}
+
+/** Step 9 B: each admin's copy of one message and whether it was read. Null when no such message exists. */
+export async function listMessageRecipients(actor: ActorContext, messageId: string): Promise<MessageRecipient[] | null> {
+  return withPlatformActor(actor, async (tx) => {
+    if ((await tx.operatorMessage.count({ where: { id: messageId } })) === 0) return null;
+    return tx.$queryRaw<MessageRecipient[]>`
+      SELECT id, tenant_id AS "tenantId", clinic_name AS "clinicName", admin_name AS "adminName", sent_at AS "sentAt", read_at AS "readAt"
+        FROM platform_operator_message_recipients(${messageId}::uuid)`;
+  });
+}
+
 export async function listSentMessages(actor: ActorContext): Promise<SentMessage[]> {
   return withPlatformActor(actor, (tx) =>
     tx.$queryRaw<SentMessage[]>`

@@ -270,6 +270,7 @@ describe("the manifest itself is legible", () => {
       "GET /platform/clinics/:tenantId/file",
       "GET /platform/me",
       "GET /platform/messages",
+      "GET /platform/messages/:messageId/recipients",
       "GET /platform/operators",
       "GET /platform/support-sessions",
       /**

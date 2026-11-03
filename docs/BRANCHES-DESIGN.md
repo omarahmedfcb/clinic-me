@@ -620,6 +620,10 @@ clinics: text, optionally images through the existing attachments path, size-cap
 
 Step 6 builds it; the console screen is step 9.
 
+Step 9 B, as built: the console's «رسائل للعيادات» tab composes to one clinic or every active clinic (asked twice for
+all), text only up to 4,000 characters, and lists each message with each admin's copy, read or unread, through
+`platform_operator_message_recipients()` at `GET /platform/messages/:messageId/recipients`.
+
 ## Open questions
 
 - **Q3** ~~Address and phone live on the branch; does the tenant keep its own for the legal letterhead?~~
