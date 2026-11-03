@@ -119,8 +119,8 @@ export const OWN_ENFORCEMENT: Record<string, OwnEnforcement> = {
   },
   "payments.record": {
     status: "enforced",
-    where: "modules/billing/desk.ts recordPayment()",
-    provenBy: "test/integration/payments-and-pricing.integration.spec.ts",
+    where: "modules/billing/desk.ts recordPayment(); patient-credit.ts applyCreditToCharge(), refundCredit()",
+    provenBy: "test/integration/payments-and-pricing.integration.spec.ts, patient-credit.integration.spec.ts",
   },
   "reports.financial": {
     status: "no-endpoint-yet",

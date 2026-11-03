@@ -10,7 +10,7 @@ import {
   getCreditLedger,
   refundCredit,
 } from "../../src/modules/billing/patient-credit.ts";
-import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 /**
  * Clinic credit — ruling 5 as amended by R-A, 2026-09-14.
@@ -46,7 +46,9 @@ describe("clinic credit", () => {
       `2027-04-${String(1 + Math.floor(n / 10)).padStart(2, "0")}T${String(8 + (n % 10)).padStart(2, "0")}:00:00Z`,
     );
 
-  async function chargeFor(subtotalMinor: number): Promise<{ chargeId: string; visitId: string }> {
+  async function chargeFor(subtotalMinor: number, who: { doctorId?: string; patientId?: string } = {}): Promise<{ chargeId: string; visitId: string }> {
+    const doctorId = who.doctorId ?? clinic.doctorId;
+    const patientId = who.patientId ?? clinic.patientId;
     const start = slotStart(nextSlotHour++);
     return withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       const appointmentId = randomUUID();
@@ -54,8 +56,8 @@ describe("clinic credit", () => {
         data: injected({
           id: appointmentId,
           branchId: clinic.branchId,
-          patientId: clinic.patientId,
-          doctorId: clinic.doctorId,
+          patientId,
+          doctorId,
           serviceId: clinic.serviceId,
           scheduledStart: start,
           scheduledEnd: new Date(start.getTime() + 30 * 60_000),
@@ -71,8 +73,8 @@ describe("clinic credit", () => {
         data: injected({
           id: visitId,
           appointmentId,
-          patientId: clinic.patientId,
-          doctorId: clinic.doctorId,
+          patientId,
+          doctorId,
           status: "COMPLETED",
           createdBy: clinic.userId,
         }),
@@ -80,7 +82,7 @@ describe("clinic credit", () => {
 
       const chargeId = randomUUID();
       await tx.visitCharge.create({
-        data: injected({ id: chargeId, visitId, patientId: clinic.patientId, subtotalMinor }),
+        data: injected({ id: chargeId, visitId, patientId, subtotalMinor }),
       });
       return { chargeId, visitId };
     });
@@ -525,5 +527,36 @@ describe("clinic credit", () => {
       );
       await expect(raw).rejects.toThrow(/patient_credits_refund_has_reason/i);
     });
+  });
+
+  test("a doctor moves credit only with collects_payments set, and only for their own patients (R2, the desk's own scope)", async () => {
+    const doctor = { ...reception(), role: "DOCTOR" as const };
+    const inClinic = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(clinic.tenantId, actorFor(clinic.userId), fn);
+    const setCollects = (on: boolean) => inClinic((tx) => tx.doctor.update({ where: { id: clinic.doctorId }, data: { collectsPayments: on } }));
+    const colleagueUser = await createTestUser();
+    const colleagueId = randomUUID();
+    const strangerId = randomUUID();
+    await inClinic(async (tx) => {
+      const membershipId = randomUUID();
+      await tx.membership.create({ data: injected({ id: membershipId, userId: colleagueUser, role: "DOCTOR", status: "ACTIVE" }) });
+      await tx.doctor.create({ data: injected({ id: colleagueId, membershipId, specialty: "General", licenseNumber: `L-${colleagueId.slice(0, 8)}`, title: "Dr." }) });
+      await tx.patient.create({ data: injected({ id: strangerId, fullNameAr: "Other Patient", phoneE164: "+201155500011", relationshipToContact: "SELF", status: "ACTIVE" }) });
+    });
+
+    const { chargeId } = await chargeFor(9_000);
+    const theirs = await chargeFor(9_000, { doctorId: colleagueId, patientId: strangerId });
+    await giveCredit(9_000);
+
+    expect(await applyCreditToCharge(doctor, { chargeId, amountMinor: 1_000 })).toMatchObject({ ok: false, code: "COLLECTION_NOT_ALLOWED" });
+    expect(await refundCredit(doctor, { patientId: clinic.patientId, amountMinor: 1_000, reason: "asked" })).toMatchObject({ ok: false, code: "COLLECTION_NOT_ALLOWED" });
+    await setCollects(true);
+    try {
+      expect(await applyCreditToCharge(doctor, { chargeId: theirs.chargeId, amountMinor: 1_000 })).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      expect(await refundCredit(doctor, { patientId: strangerId, amountMinor: 1, reason: "asked" })).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      expect((await applyCreditToCharge(doctor, { chargeId, amountMinor: 1_000 })).ok).toBe(true);
+      expect((await refundCredit(doctor, { patientId: clinic.patientId, amountMinor: 1_000, reason: "asked" })).ok).toBe(true);
+    } finally {
+      await setCollects(false);
+    }
   });
 });

@@ -9,6 +9,23 @@ import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts"
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import { printedReceiptNumber, RECEIPT_PREFIX_SELECT } from "./receipt-number.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
+import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+
+/**
+ * A doctor moves credit within the desk's own scope (R2): only with collects_payments set, and only for their own patients,
+ * a charge from their own visit, or a patient who has one. Everyone else who reaches this route acts for the clinic.
+ */
+async function doctorRefusal(tx: TransactionClient, caller: CallerContext, mine: { chargeId: string } | { patientId: string }): Promise<"COLLECTION_NOT_ALLOWED" | "NOT_FOUND" | null> {
+  if (caller.role !== "DOCTOR") return null;
+  const doctorId = await doctorIdForMembership(tx, caller.membershipId);
+  const doctor = doctorId === null ? null : await tx.doctor.findFirst({ where: { id: doctorId }, select: { collectsPayments: true } });
+  if (doctorId === null || doctor?.collectsPayments !== true) return "COLLECTION_NOT_ALLOWED";
+  const own =
+    "chargeId" in mine
+      ? await tx.visitCharge.count({ where: { id: mine.chargeId, visit: { doctorId } } })
+      : await tx.visitCharge.count({ where: { patientId: mine.patientId, visit: { doctorId } } });
+  return own > 0 ? null : "NOT_FOUND";
+}
 
 /**
  * Why a credit the system wrote exists. A code, not a sentence: the ledger is read in Arabic, and
@@ -25,7 +42,8 @@ export type CreditRefusal =
   | "INSUFFICIENT_CREDIT"
   | "REFUND_REASON_REQUIRED"
   | "AMOUNT_NOT_POSITIVE"
-  | "PAYMENT_EXCEEDS_BALANCE";
+  | "PAYMENT_EXCEEDS_BALANCE"
+  | "COLLECTION_NOT_ALLOWED";
 
 export type CreditResult<T> = { ok: true; value: T } | { ok: false; code: CreditRefusal; params: RefusalParams };
 
@@ -225,6 +243,8 @@ export async function applyCreditToCharge(
     ) {
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "charge" as const } };
     }
+    const refused = await doctorRefusal(tx, caller, { chargeId: charge.id });
+    if (refused !== null) return { ok: false as const, code: refused, params: refused === "NOT_FOUND" ? { resource: "charge" as const } : {} };
 
     const before = await balanceOf(tx, charge.patientId);
     if (input.amountMinor > before.balanceMinor) {
@@ -288,6 +308,8 @@ export async function refundCredit(
     if (patient === null) {
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "patient" as const } };
     }
+    const refused = await doctorRefusal(tx, caller, { patientId: patient.id });
+    if (refused !== null) return { ok: false as const, code: refused, params: refused === "NOT_FOUND" ? { resource: "patient" as const } : {} };
 
     const before = await balanceOf(tx, input.patientId);
     if (input.amountMinor > before.balanceMinor) {

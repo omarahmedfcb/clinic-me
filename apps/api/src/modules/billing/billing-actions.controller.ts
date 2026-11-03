@@ -183,6 +183,7 @@ export class BillingActionsController {
     if (result.ok) return result.value;
     const payload = refusal(result.code, result.params);
     if (result.code === "NOT_FOUND") throw new NotFoundException(payload);
+    if (result.code === "COLLECTION_NOT_ALLOWED") throw new ForbiddenException(payload);
     // Well formed and refused on content: there is not that much credit, or not that much owed.
     if (result.code === "INSUFFICIENT_CREDIT") throw new UnprocessableEntityException(payload);
     if (result.code === "PAYMENT_EXCEEDS_BALANCE") throw new UnprocessableEntityException(payload);
