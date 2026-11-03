@@ -353,6 +353,17 @@ describe("the webhook outbox", () => {
     expect((await deliveries()).filter((row) => row.eventType === "appointment.reminder")).toHaveLength(1);
   });
 
+  test("a sweep over reminders already queued still queues the new one beside them (25P02)", async () => {
+    const now = new Date();
+    await bookAppointment(new Date(now.getTime() + 2 * 60 * 60_000));
+    await bookAppointment(new Date(now.getTime() + 3 * 60 * 60_000));
+    expect(await sweepReminders(now)).toBe(2);
+
+    await bookAppointment(new Date(now.getTime() + 4 * 60 * 60_000));
+    expect(await sweepReminders(now)).toBe(1);
+    expect((await deliveries()).filter((row) => row.eventType === "appointment.reminder")).toHaveLength(3);
+  });
+
   test("A10: a URL that has started resolving inward is not called", async () => {
     // Set-time validation cannot promise this — DNS is not a promise. The name passed when it was
     // registered; today it answers 10.0.0.5, and the dispatcher must decline rather than deliver a

@@ -91,25 +91,13 @@ export async function sweepReminders(now: Date): Promise<number> {
         select: { id: true },
       });
 
-      let written = 0;
-      for (const appointment of due) {
-        try {
-          await tx.webhookDelivery.create({
-            data: injected({
-              id: uuidv7(),
-              appointmentId: appointment.id,
-              eventType: "appointment.reminder",
-              occurredAt: now,
-              nextAttemptAt: now,
-            }),
-          });
-          written += 1;
-        } catch (error) {
-          // The one reminder per appointment index did its job. Any other error is not ours to eat.
-          if ((error as { code?: unknown }).code !== "P2002") throw error;
-        }
-      }
-      return written;
+      const { count } = await tx.webhookDelivery.createMany({
+        data: due.map((appointment) =>
+          injected({ id: uuidv7(), appointmentId: appointment.id, eventType: "appointment.reminder", occurredAt: now, nextAttemptAt: now }),
+        ),
+        skipDuplicates: true,
+      });
+      return count;
     });
   }
   return queued;

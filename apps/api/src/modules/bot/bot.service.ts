@@ -189,7 +189,7 @@ export async function recordBotConsent(
 function referenceNumberFrom(id: string): string {
   const hex = id.replace(/-/g, "");
   const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  let bits = BigInt(`0x${hex.slice(0, 10)}`);
+  let bits = BigInt(`0x${hex.slice(-10)}`);
   let code = "";
   for (let i = 0; i < 6; i++) {
     code = CROCKFORD[Number(bits % 32n)] + code;
@@ -218,17 +218,15 @@ export async function createComplaint(
   },
   now: Date,
 ): Promise<{ ok: true; complaintId: string; referenceNumber: string } | { ok: false; code: "NOT_FOUND" }> {
-  return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
-    const patient = await tx.patient.findFirst({ where: { id: input.patientId }, select: { id: true, fullNameAr: true } });
-    if (patient === null) return { ok: false as const, code: "NOT_FOUND" as const };
-
-    // Up to three attempts against the (tenantId, referenceNumber) unique index before giving up --
-    // a collision on six Crockford characters (32^6 ≈ 1.07 billion) is not expected in practice, but
-    // "not expected" is not "impossible", and a retry costs one more uuidv7.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const id = uuidv7();
-      const referenceNumber = referenceNumberFrom(id);
-      try {
+  // Up to three attempts against the (tenantId, referenceNumber) unique index, each in its own transaction: a
+  // collision on six Crockford characters is rare, and a unique violation aborts the transaction it happened in.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await withTenant(ctx.tenantId, ctx.actor, async (tx) => {
+        const patient = await tx.patient.findFirst({ where: { id: input.patientId }, select: { id: true, fullNameAr: true } });
+        if (patient === null) return { ok: false as const, code: "NOT_FOUND" as const };
+        const id = uuidv7();
+        const referenceNumber = referenceNumberFrom(id);
         await tx.complaint.create({
           data: injected({
             id,
@@ -249,14 +247,14 @@ export async function createComplaint(
           payload: { complaintId: id, referenceNumber, patientName: patient.fullNameAr },
         });
         return { ok: true as const, complaintId: id, referenceNumber };
-      } catch (error) {
-        const isUniqueViolation = (error as { code?: string }).code === "P2002";
-        if (!isUniqueViolation || attempt === 2) throw error;
-      }
+      });
+    } catch (error) {
+      const isUniqueViolation = (error as { code?: string }).code === "P2002";
+      if (!isUniqueViolation || attempt === 2) throw error;
     }
-    // Unreachable -- the loop above either returns or throws on its last attempt.
-    throw new Error("createComplaint: exhausted retries");
-  });
+  }
+  // Unreachable -- the loop above either returns or throws on its last attempt.
+  throw new Error("createComplaint: exhausted retries");
 }
 
 /** Status of one appointment, and nothing about the visit inside it. */
