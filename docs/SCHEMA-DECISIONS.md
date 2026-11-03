@@ -2311,3 +2311,18 @@ row the application wrote (a sensitive read, a branch refusal, an operator actio
 milliseconds away from the trigger rows of its own transaction. **Rows written before this keep
 those timestamps and may show as an event of their own, apart from their siblings.** They are not
 rewritten (D14a).
+
+## D48 — A migration binds its actor for the session, and clears it
+
+`prisma migrate deploy` parses each migration file. When every statement parses, it sends them one
+query at a time, each its own implicit transaction; when any statement does not parse (a `DO`
+block, a `COMMENT ON TRIGGER`), it sends the whole file as one query, one transaction. Observed
+with `log_statement = all` on Prisma 7.10, 2026-11-03. So `set_config(…, true)` at the top level of
+a migration reaches the next statement only when the file happens to contain something the parser
+rejects — `20261102075000_clinic_external_accounts` did, `20261103101800_doctor_specialties` did not.
+
+**A migration binds with `set_config('app.current_actor_id', system_actor_id()::text, false)`
+before the audited statement and `set_config('app.current_actor_id', '', false)` after it.** That
+form was proven in both modes. `migration-actor-binding.spec.ts` refuses a top-level
+transaction-local binding and a session binding left open. `PERFORM set_config(…, true)` inside a
+function body is unaffected: the function runs inside one statement.

@@ -1,8 +1,9 @@
 -- Branches step 8 B (BRANCHES-DESIGN §9 B): the operator enables WhatsApp, the clinic connects it from settings, and the
 -- clinic records its public links. Only an unbound (platform) session may flip the flag; switching it off ends the connection.
 ALTER TABLE "tenants" ADD COLUMN "whatsapp_enabled" BOOLEAN NOT NULL DEFAULT false;
-SELECT set_config('app.current_actor_id', system_actor_id()::text, true);
+SELECT set_config('app.current_actor_id', system_actor_id()::text, false);
 UPDATE "tenants" t SET "whatsapp_enabled" = true WHERE EXISTS (SELECT 1 FROM "whatsapp_connections" c WHERE c."tenant_id" = t."id");
+SELECT set_config('app.current_actor_id', '', false);
 
 ALTER TABLE "tenants"
   ADD COLUMN "facebook_url" TEXT,
