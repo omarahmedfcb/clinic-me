@@ -264,6 +264,7 @@ describe("the manifest itself is legible", () => {
       "GET /platform/branch-requests",
       "GET /platform/build",
       "GET /platform/clinics",
+      "GET /platform/clinics/:tenantId/branch-limit",
       // 2026-09-15, the back office. Same reasoning, one line each so a new one is a visible edit.
       "GET /platform/clinics/:tenantId/contracts/:contractId/content",
       "GET /platform/clinics/:tenantId/file",

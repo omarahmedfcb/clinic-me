@@ -9,6 +9,7 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { formatMinor, intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import { BranchLimitsPanel } from "./BranchLimitsPanel.tsx";
 import { ClientFilePanel } from "./ClientFilePanel.tsx";
 import { NewClinicForm, BLANK_CLINIC } from "./NewClinicForm.tsx";
 import { OperatorLogin } from "./OperatorLogin.tsx";
@@ -37,7 +38,7 @@ interface Issued {
   password: string;
 }
 
-type Tab = "clinics" | "operators";
+type Tab = "clinics" | "limits" | "operators";
 
 export function PlatformConsole() {
   const { t, locale } = useLocale();
@@ -302,6 +303,9 @@ export function PlatformConsole() {
         >
           {t("platform.clinics")}
         </Button>
+        <Button size="sm" variant={tab === "limits" ? "primary" : "ghost"} data-testid="tab-limits" onClick={() => setTab("limits")}>
+          {t("platform.branchLimits")}
+        </Button>
         <Button
           size="sm"
           variant={tab === "operators" ? "primary" : "ghost"}
@@ -345,7 +349,9 @@ export function PlatformConsole() {
         }}
       />
 
-      {tab === "operators" ? (
+      {tab === "limits" ? (
+        <BranchLimitsPanel clinics={clinics ?? []} />
+      ) : tab === "operators" ? (
         <OperatorsPanel
           me={me}
           onIssued={(who, password) => setIssued({ what: "operator", who, password })}

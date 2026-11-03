@@ -16,6 +16,16 @@ export async function seedBranchLimit(clinic: ClinicBlueprint, staff: { tenantId
   });
 }
 
+/** A PENDING request to raise the limit, from the clinic's owner, dated a day before the reference date (never the clock). */
+export async function seedLimitRequest(clinic: ClinicBlueprint, staff: { tenantId: string; userIdByKey: Map<string, string> }, actor: ActorContext, referenceDate: Date): Promise<void> {
+  const request = clinic.pendingLimitRequest;
+  if (request === undefined) return;
+  const requestedBy = staff.userIdByKey.get("owner");
+  if (requestedBy === undefined) throw new Error(`seedLimitRequest: clinic "${clinic.slug}" has no owner.`);
+  await withTenant(staff.tenantId, actor, (tx) =>
+    tx.branchRequest.create({ data: injected({ id: uuidv7(), requestedLimit: request.requestedLimit, note: request.note, requestedBy, createdAt: new Date(referenceDate.getTime() - 86_400_000) }) }));
+}
+
 export async function seedSecondBranch(
   clinic: ClinicBlueprint,
   staff: { tenantId: string; doctorIdByKey: Map<string, string> },

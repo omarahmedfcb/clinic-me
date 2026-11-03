@@ -40,6 +40,8 @@ export interface Clinic {
   renewalDue: boolean;
   /** Step 8 B: the operator's switch. The connection itself is made in the clinic's settings. */
   whatsappEnabled: boolean;
+  /** Step 6.1: the operator's limit on active branches. */
+  maxBranches: number;
 }
 
 export interface NewClinicInput {
@@ -118,7 +120,7 @@ export const platformToken = {
   },
 };
 
-async function send(path: string, init?: RequestInit): Promise<Response> {
+export async function send(path: string, init?: RequestInit): Promise<Response> {
   return fetch(`/api${path}`, {
     ...init,
     headers: {
@@ -129,7 +131,7 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   });
 }
 
-async function post<T>(path: string, body?: unknown): Promise<({ ok: true } & T) | Refused> {
+export async function post<T>(path: string, body?: unknown): Promise<({ ok: true } & T) | Refused> {
   const response = await send(path, {
     method: "POST",
     ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),

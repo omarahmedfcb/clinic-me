@@ -53,6 +53,8 @@ export interface ClinicRow {
   renewalDue: boolean;
   /** Step 8 B: the operator's switch; the clinic connects its own number from settings. */
   whatsappEnabled: boolean;
+  /** Step 6.1: the operator's limit on the clinic's active branches. */
+  maxBranches: number;
 }
 
 interface AdminRow {
@@ -113,6 +115,7 @@ export async function listClinics(actor: ActorContext, today: Date = new Date())
         status: tenant.status,
         suspensionReason: tenant.suspensionReason,
         whatsappEnabled: tenant.whatsappEnabled,
+        maxBranches: tenant.maxBranches,
         createdAt: tenant.createdAt,
         lastActivity: count?.last_activity ?? null,
         patients: count?.patients ?? 0,

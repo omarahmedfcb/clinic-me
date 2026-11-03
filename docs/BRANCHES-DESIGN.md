@@ -549,6 +549,11 @@ screens wait for the founder's eyes.
    limit, the request to raise it, the grace chooser, and, when the second branch is created, what
    changes for the clinic (the picker, branch-scoped screens, branch on sheets), reloading the session.
 
+   Step 9 A, as built: the console's «حدود الفروع» tab: the raise-limit queue (decline needs a reason), the
+   unresolved graces, and per clinic its branches, the admin's choice, days left, the limit form (warns below the
+   active count) and the history. Read at `GET /platform/clinics/:tenantId/branch-limit` through two definer
+   functions (`20261102110500_platform_branch_limit_reads`), because the console binds no tenant to read.
+
 **B. The clinic owns its external accounts.** The operator enables a feature (the WhatsApp bot and
 the like). The clinic admin, in clinic settings, connects the clinic's own accounts and grants the
 system access. **The clinic's settings screen is the single source of truth for those credentials:

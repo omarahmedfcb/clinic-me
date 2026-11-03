@@ -149,6 +149,8 @@ export interface ClinicBlueprint {
   secondBranch?: SecondBranchBlueprint;
   /** The operator's branch limit, when above the one branch a clinic starts with: room for the admin to add a branch (step 8). */
   maxBranches?: number;
+  /** Step 9 A: a raise-limit request from the clinic's owner, still PENDING, so the console's queue is not empty in review. */
+  pendingLimitRequest?: { requestedLimit: number; note: string };
   /** Step 8 B: the operator's WhatsApp switch, so a review build shows a clinic that may connect beside one that may not. */
   whatsappEnabled?: boolean;
   /** Step 8 B: a fake, seed-only WhatsApp connection, so a review build can render the connected screens. Review builds only. */
@@ -382,6 +384,7 @@ const NILE_FAMILY: ClinicBlueprint = {
 const SHIFA_DERM: ClinicBlueprint = {
   whatsappEnabled: true,
   reviewWhatsAppConnection: true,
+  pendingLimitRequest: { requestedLimit: 3, note: "seed: a third branch in Smouha East" },
   slug: "shifa-derm-center",
   name: "مركز الشفاء للجلدية والتجميل",
   nameEn: "Al-Shifa Dermatology & Aesthetics Centre",

@@ -223,6 +223,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /platform/clinics": "no-clinic",
   "POST /platform/clinics/:tenantId/suspension": "no-clinic",
   "POST /platform/clinics/:tenantId/branch-limit": "no-clinic",
+  "GET /platform/clinics/:tenantId/branch-limit": "no-clinic",
   "POST /platform/clinics/:tenantId/support-access": "no-clinic",
   "POST /platform/clinics/:tenantId/whatsapp-enabled": "no-clinic",
   "GET /platform/branch-requests": "no-clinic",
