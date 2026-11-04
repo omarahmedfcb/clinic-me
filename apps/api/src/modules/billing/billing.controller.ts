@@ -133,7 +133,7 @@ export class BillingController {
     @Param("chargeId", ParseUUIDPipe) chargeId: string,
     @Body() body: ApplyDiscountDto,
   ) {
-    return this.unwrapDesk(await applyDiscount(this.caller(request), chargeId, body));
+    return this.unwrapDesk(await applyDiscount(this.caller(request), chargeId, body, "payments.record"));
   }
 
   /**
@@ -150,7 +150,7 @@ export class BillingController {
     @Param("chargeId", ParseUUIDPipe) chargeId: string,
     @Body() body: ApplyDiscountDto,
   ) {
-    return this.unwrapDesk(await applyDiscount(this.caller(request), chargeId, body));
+    return this.unwrapDesk(await applyDiscount(this.caller(request), chargeId, body, "payments.adjust"));
   }
 
   @Get("split")

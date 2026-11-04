@@ -238,6 +238,11 @@ export async function createDoctor(
       };
     }
 
+    // Release D: a doctor record attaches to a DOCTOR, ADMIN or OWNER membership; the database refuses the rest as well.
+    if (!["DOCTOR", "ADMIN", "OWNER"].includes(membership.role)) {
+      return { ok: false as const, code: "MEMBERSHIP_CANNOT_PRACTISE" as const, params: {} };
+    }
+
     const existing = await tx.doctor.findFirst({ where: { membershipId: input.membershipId } });
     if (existing !== null) {
       // Its own code, because it asks for something different: pick somebody else.

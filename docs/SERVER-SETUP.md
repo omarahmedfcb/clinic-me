@@ -517,6 +517,17 @@ docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
 # Must print 0. Run as the migration superuser, which sees past RLS: as the app role it would count nothing.
 ```
 
+**`20261103053100_doctor_on_admin_membership`** refuses, from then on, a doctor record on a membership that is not DOCTOR,
+ADMIN or OWNER. Rows already like that would block any later edit of them, so none may exist:
+
+```bash
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
+  exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+  "SELECT count(*) FROM doctors d JOIN memberships m ON m.id = d.membership_id WHERE m.role NOT IN ('DOCTOR', 'ADMIN', 'OWNER');"
+# Must print 0, as the migration superuser.
+```
+
 ---
 
 ## 12. When something is wrong

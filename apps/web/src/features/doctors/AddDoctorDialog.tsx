@@ -9,6 +9,8 @@ import { roleLabel } from "../memberships/role-label.ts";
 import { useSession } from "../auth/session.tsx";
 import { createDoctor, type Doctor } from "./doctors-api.ts";
 
+const PRACTISING_ROLES: readonly string[] = ["DOCTOR", "ADMIN", "OWNER"];
+
 /**
  * Adding a doctor — the form the doctors screen shipped without.
  *
@@ -98,15 +100,21 @@ export function AddDoctorDialog({ open, onOpenChange, onCreated }: Props) {
    */
   const options = useMemo(
     () =>
-      (memberships ?? []).map((membership) => ({
-        value: membership.membershipId,
-        label: `${membership.fullName} · ${roleLabel(membership.role, t)} — ${
-          membership.hasDoctorRecord ? t("doctors.add.alreadyDoctor") : membership.phoneE164
-        }`,
-        disabled: membership.hasDoctorRecord,
-      })),
+      (memberships ?? []).map((membership) => {
+        // Release D: reception and the bot cannot practise; the server and the database refuse them as well.
+        const cannotPractise = !PRACTISING_ROLES.includes(membership.role);
+        return {
+          value: membership.membershipId,
+          label: `${membership.fullName} · ${roleLabel(membership.role, t)} — ${
+            membership.hasDoctorRecord ? t("doctors.add.alreadyDoctor") : cannotPractise ? t("doctors.add.cannotPractise") : membership.phoneE164
+          }`,
+          disabled: membership.hasDoctorRecord || cannotPractise,
+        };
+      }),
     [memberships, t],
   );
+
+  const chosenRole = memberships?.find((membership) => membership.membershipId === membershipId)?.role;
 
   const complete =
     membershipId.length > 0 &&
@@ -184,6 +192,11 @@ export function AddDoctorDialog({ open, onOpenChange, onCreated }: Props) {
               onChange={(event) => setMembershipId(event.target.value)}
               options={options}
             />
+            {chosenRole === "ADMIN" || chosenRole === "OWNER" ? (
+              <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm text-ink" data-testid="admin-also-doctor">
+                {t("doctors.add.alsoDoctor")}
+              </p>
+            ) : null}
             <TextInput
               label={t("doctors.field.title")}
               hint={t("doctors.field.titleHint")}

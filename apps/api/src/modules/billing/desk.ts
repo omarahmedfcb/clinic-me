@@ -1,7 +1,8 @@
 // The desk — Phase 5 PR 9. What a visit costs, what has been paid, and the receipt for each payment.
 
 import { randomUUID } from "node:crypto";
-import type { PaymentMethod } from "../../generated/prisma/enums.ts";
+import type { MembershipRole, PaymentMethod } from "../../generated/prisma/enums.ts";
+import { pinnedToOwnDoctor, type Capability } from "../../common/permissions.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
@@ -32,8 +33,9 @@ export interface DeskCaller {
  * The doctor this caller is, when they are one (R2: `payments.read` and `payments.record` are `own`
  * for a doctor). Null for every other role, which means no narrowing rather than no access.
  */
-async function callerDoctorId(tx: TransactionClient, caller: DeskCaller): Promise<string | null> {
-  if (caller.role !== "DOCTOR") return null;
+async function callerDoctorId(tx: TransactionClient, caller: DeskCaller, capability: Capability): Promise<string | null> {
+  // Release D: per capability, so an owner who practises is narrowed when collecting and not when authorising or reading.
+  if (!pinnedToOwnDoctor(caller.role as MembershipRole, capability)) return null;
   return doctorIdForMembership(tx, caller.membershipId);
 }
 
@@ -101,7 +103,7 @@ export async function getDeskCharge(
     if ((await tx.visitCharge.count({ where: { id: chargeId, ...readBranchWhere("createdAt") } })) === 0) {
       return { ok: false as const, ...(await branchMiss(tx, "visit_charges", chargeId, "visit" as const)) };
     }
-    return readCharge(tx, chargeId, await callerDoctorId(tx, caller));
+    return readCharge(tx, chargeId, await callerDoctorId(tx, caller, "payments.read"));
   });
 }
 
@@ -227,6 +229,7 @@ export async function applyDiscount(
   caller: DeskCaller,
   chargeId: string,
   input: { discountMinor: number; reason: string },
+  capability: "payments.record" | "payments.adjust",
 ): Promise<DeskResult<DeskCharge>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const charge = await tx.visitCharge.findFirst({
@@ -277,7 +280,7 @@ export async function applyDiscount(
     });
 
     // Re-read inside this transaction, so the desk sees what it just wrote.
-    return readCharge(tx, chargeId, await callerDoctorId(tx, caller));
+    return readCharge(tx, chargeId, await callerDoctorId(tx, caller, capability));
   });
 }
 
@@ -300,7 +303,7 @@ export async function recordPayment(
   now: Date,
 ): Promise<DeskResult<ReceiptView>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctorId = await callerDoctorId(tx, caller);
+    const doctorId = await callerDoctorId(tx, caller, "payments.record");
     if (doctorId !== null) {
       const doctor = await tx.doctor.findFirst({
         where: { id: doctorId },

@@ -77,6 +77,7 @@ const AR = {
   "transfer.status.LAPSED": "أُغلق عند انتهاء الموعد",
   "refusal.SAME_DOCTOR": "هذا هو الطبيب المتابع للمريض بالفعل.",
   "refusal.ALREADY_A_DOCTOR": "هذا الموظف مسجَّل كطبيب بالفعل.",
+  "refusal.MEMBERSHIP_CANNOT_PRACTISE": "يُسجَّل كطبيب حساب طبيب أو مدير أو مالك العيادة فقط، لا موظف الاستقبال.",
   "refusal.OVERLAPPING_TEMPLATE": "موعدان متداخلان في نفس اليوم: {windows}.",
   "refusal.INVALID_WINDOW": "فترة تبدأ وتنتهي في نفس اللحظة لا تغطي وقتًا: {windows}. الفترة التي تنتهي قبل بدايتها صحيحة وتعني وردية تعبر منتصف الليل.",
   "refusal.DUPLICATE_POLICY": "هذا المريض مسجَّل على هذه البوليصة بالفعل.",
@@ -506,6 +507,8 @@ const AR = {
   "doctors.add.memberPlaceholder": "اختر من العاملين بالعيادة",
   "doctors.add.memberHint": "الاختيار من بين من لديهم حساب دخول في هذه العيادة",
   "doctors.add.alreadyDoctor": "مسجَّل كطبيب بالفعل",
+  "doctors.add.cannotPractise": "الاستقبال لا يُسجَّل كطبيب",
+  "doctors.add.alsoDoctor": "هذا الحساب حساب إدارة وسيصبح أيضًا طبيبًا في العيادة بنفس الرقم: يحتفظ بصلاحيات الإدارة، ويرى السجل الطبي لمرضاه هو فقط، كأي طبيب. ويظهر في سجل التدقيق بدوره الإداري.",
   "doctors.add.confirm": "إضافة",
   "doctors.add.membershipsFailed": "تعذّر تحميل قائمة العاملين.",
   "doctors.add.noAccountNote":
@@ -1757,6 +1760,7 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "transfer.status.LAPSED": "it closed when the appointment ended",
   "refusal.SAME_DOCTOR": "That is the doctor the patient is already with.",
   "refusal.ALREADY_A_DOCTOR": "That member of staff is already recorded as a doctor.",
+  "refusal.MEMBERSHIP_CANNOT_PRACTISE": "Only a doctor, an admin or the clinic's owner can be recorded as a doctor, not reception.",
   "refusal.OVERLAPPING_TEMPLATE": "Two windows overlap on the same day: {windows}.",
   "refusal.INVALID_WINDOW": "A window starting and ending at the same time covers no time: {windows}. A window whose end is before its start is valid and means a session crossing midnight.",
   "refusal.DUPLICATE_POLICY": "This patient is already recorded on that policy.",
@@ -2177,6 +2181,8 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "doctors.add.memberPlaceholder": "Choose from the clinic's staff",
   "doctors.add.memberHint": "Chosen from the people who already have a login at this clinic",
   "doctors.add.alreadyDoctor": "already a doctor",
+  "doctors.add.cannotPractise": "reception cannot be recorded as a doctor",
+  "doctors.add.alsoDoctor": "This is an administrator's account and will also be a doctor here, with the same number: they keep their administrator access, and see clinical records for their own patients only, like any doctor. The audit trail shows them in their administrator role.",
   "doctors.add.confirm": "Add",
   "doctors.add.membershipsFailed": "Could not load the staff list.",
   "doctors.add.noAccountNote":

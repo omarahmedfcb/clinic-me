@@ -120,6 +120,7 @@ describe("billing", () => {
         { ...caller(), role: "RECEPTIONIST" },
         chargeId,
         { discountMinor: 5_000, reason: "goodwill" },
+        "payments.record",
       );
       expect(within.ok).toBe(true);
 
@@ -127,6 +128,7 @@ describe("billing", () => {
         { ...caller(), role: "RECEPTIONIST" },
         chargeId,
         { discountMinor: 20_000, reason: "goodwill" },
+        "payments.record",
       );
       expect(above).toEqual({
         ok: false,
@@ -143,6 +145,7 @@ describe("billing", () => {
         { ...caller(), role: "OWNER" },
         chargeId,
         { discountMinor: 20_000, reason: "long-standing patient" },
+        "payments.adjust",
       );
       expect(result.ok).toBe(true);
 

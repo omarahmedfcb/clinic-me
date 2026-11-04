@@ -5,11 +5,13 @@ import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts"
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 import type { DeskCaller } from "./desk.ts";
+import { pinnedToOwnDoctor, type Capability } from "../../common/permissions.ts";
+import type { MembershipRole } from "../../generated/prisma/enums.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
 
 /** A doctor reads and sets the split only on their own patients' charges (R2). */
-async function ownCharge(tx: TransactionClient, caller: DeskCaller, chargeId: string) {
-  if (caller.role !== "DOCTOR") return { id: chargeId };
+async function ownCharge(tx: TransactionClient, caller: DeskCaller, chargeId: string, capability: Capability) {
+  if (!pinnedToOwnDoctor(caller.role as MembershipRole, capability)) return { id: chargeId };
   const doctorId = await doctorIdForMembership(tx, caller.membershipId);
   return { id: chargeId, visit: { doctorId: doctorId ?? "" } };
 }
@@ -50,7 +52,7 @@ export async function setPayerShare(
 ): Promise<SplitResult<ChargeSplit>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const charge = await tx.visitCharge.findFirst({
-      where: await ownCharge(tx, caller, chargeId),
+      where: await ownCharge(tx, caller, chargeId, "payments.record"),
       select: {
         id: true,
         status: true,
@@ -98,7 +100,7 @@ export async function getPayerSplit(
 ): Promise<SplitResult<ChargeSplit>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const charge = await tx.visitCharge.findFirst({
-      where: { AND: [await ownCharge(tx, caller, chargeId), readBranchWhere("createdAt")] },
+      where: { AND: [await ownCharge(tx, caller, chargeId, "payments.read"), readBranchWhere("createdAt")] },
       select: { id: true, patientId: true },
     });
     if (charge === null) {

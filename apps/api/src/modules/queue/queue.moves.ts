@@ -12,6 +12,7 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import type { QueueMoveInput, QueueMoveResult, QueueRefusalReason } from "./queue.types.ts";
 import { orderByChain } from "./status-chain.ts";
+import { pinnedToOwnDoctor } from "../../common/permissions.ts";
 
 /** The refused half of a move. `applyEvent` never returns the other one, and the caller narrows. */
 type QueueRefusal = Extract<QueueMoveResult, { ok: false }>;
@@ -189,10 +190,19 @@ async function applyEvent(
  * Both events are applied in **one transaction**. A check-in that left a patient `ARRIVED` but not
  * `WAITING` because the second write failed would put them in a state the queue does not render.
  */
+/** Release D: an owner whose queue actions come from a doctor record moves only their own doctor's patients; others, as never there. */
+async function outsideOwnQueue(tx: TransactionClient, caller: CallerContext, doctorId: string): Promise<QueueMoveResult | null> {
+  if (!pinnedToOwnDoctor(caller.role, "appointments.queueActions")) return null;
+  if ((await doctorIdForMembership(tx, caller.membershipId)) === doctorId) return null;
+  return { ok: false, code: "NOT_FOUND", params: { resource: "appointment" } };
+}
+
 export async function checkIn(caller: CallerContext, input: QueueMoveInput): Promise<QueueMoveResult> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const claimed = await claimRow(tx, caller, input);
     if (!claimed.ok) return claimed.refusal;
+    const outside = await outsideOwnQueue(tx, caller, claimed.row.doctorId);
+    if (outside !== null) return outside;
 
     const arrived = await applyEvent(tx, caller, claimed.row, "ARRIVE", { now: input.now });
     if (!arrived.ok) return arrived.refusal;
@@ -316,6 +326,8 @@ export async function markNoShow(
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const claimed = await claimRow(tx, caller, input);
     if (!claimed.ok) return claimed.refusal;
+    const outside = await outsideOwnQueue(tx, caller, claimed.row.doctorId);
+    if (outside !== null) return outside;
 
     const tenant = await tx.tenant.findUnique({
       where: { id: caller.tenantId },

@@ -130,6 +130,7 @@ the code.
 | Code | params | What it means | HTTP |
 |---|---|---|---|
 | `ALREADY_A_DOCTOR` | — | That membership already has a doctor record | 422 |
+| `MEMBERSHIP_CANNOT_PRACTISE` | — | A doctor record attaches to a doctor, an admin or the owner, never to reception or the bot (release D, 2026-11-02). The database refuses it too | 422 |
 | `ALREADY_A_MEMBER` | `name` | That person already has an account in this clinic — one role per clinic | 409 |
 | `INVALID_PHONE` | — | Not a phone number this can parse. Correct it | 400 |
 | `LAST_ADMIN` | — | The last active administrator cannot be suspended; nobody would be left to undo it | 422 |

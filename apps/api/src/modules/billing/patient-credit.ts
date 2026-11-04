@@ -10,13 +10,14 @@ import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import { printedReceiptNumber, RECEIPT_PREFIX_SELECT } from "./receipt-number.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+import { pinnedToOwnDoctor } from "../../common/permissions.ts";
 
 /**
  * A doctor moves credit within the desk's own scope (R2): only with collects_payments set, and only for their own patients,
  * a charge from their own visit, or a patient who has one. Everyone else who reaches this route acts for the clinic.
  */
 async function doctorRefusal(tx: TransactionClient, caller: CallerContext, mine: { chargeId: string } | { patientId: string }): Promise<"COLLECTION_NOT_ALLOWED" | "NOT_FOUND" | null> {
-  if (caller.role !== "DOCTOR") return null;
+  if (!pinnedToOwnDoctor(caller.role, "payments.record")) return null;
   const doctorId = await doctorIdForMembership(tx, caller.membershipId);
   const doctor = doctorId === null ? null : await tx.doctor.findFirst({ where: { id: doctorId }, select: { collectsPayments: true } });
   if (doctorId === null || doctor?.collectsPayments !== true) return "COLLECTION_NOT_ALLOWED";

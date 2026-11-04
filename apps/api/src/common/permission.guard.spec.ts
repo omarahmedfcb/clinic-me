@@ -3,10 +3,14 @@ import { ForbiddenException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { AuthenticatedRequest } from "./auth.guard.ts";
 import { PermissionGuard } from "./permission.guard.ts";
+import { practisingDoctorId } from "./practising-doctor.ts";
 
-function fakeContext(role: "OWNER" | "ADMIN" | "DOCTOR" | "RECEPTIONIST"): ExecutionContext {
+jest.mock("./practising-doctor.ts", () => ({ practisingDoctorId: jest.fn() }));
+const lookup = practisingDoctorId as jest.MockedFunction<typeof practisingDoctorId>;
+
+function fakeContext(role: "OWNER" | "ADMIN" | "DOCTOR" | "RECEPTIONIST", supportSessionId?: string): ExecutionContext {
   const request: Partial<AuthenticatedRequest> = {
-    authClaims: { sub: "user-1", membershipId: "m-1", tenantId: "t-1", role },
+    authClaims: { sub: "user-1", membershipId: "m-1", tenantId: "t-1", role, ...(supportSessionId === undefined ? {} : { supportSessionId }) },
   };
   return {
     switchToHttp: () => ({ getRequest: () => request }),
@@ -26,37 +30,64 @@ function guardRequiring(capability: string | undefined, level: "full" | "own" = 
   return new PermissionGuard(reflector);
 }
 
+beforeEach(() => lookup.mockReset());
+
 describe("PermissionGuard", () => {
-  test("allows the request through when no @RequirePermission() is present", () => {
-    const guard = guardRequiring(undefined);
-    expect(guard.canActivate(fakeContext("RECEPTIONIST"))).toBe(true);
+  test("allows the request through when no @RequirePermission() is present", async () => {
+    await expect(guardRequiring(undefined).canActivate(fakeContext("RECEPTIONIST"))).resolves.toBe(true);
   });
 
-  test("allows a role with full access to the required capability", () => {
-    const guard = guardRequiring("patients.write");
-    expect(guard.canActivate(fakeContext("RECEPTIONIST"))).toBe(true);
+  test("allows a role with full access to the required capability", async () => {
+    await expect(guardRequiring("patients.write").canActivate(fakeContext("RECEPTIONIST"))).resolves.toBe(true);
   });
 
-  test("allows a role with own-level access to a route that asks for own", () => {
-    const guard = guardRequiring("doctorSchedules.manage", "own");
-    expect(guard.canActivate(fakeContext("DOCTOR"))).toBe(true);
+  test("allows a role with own-level access to a route that asks for own", async () => {
+    await expect(guardRequiring("doctorSchedules.manage", "own").canActivate(fakeContext("DOCTOR"))).resolves.toBe(true);
   });
 
-  test("full satisfies a route that asks for own", () => {
+  test("full satisfies a route that asks for own", async () => {
     // The ordering that makes the two levels a hierarchy rather than two unrelated flags.
-    const guard = guardRequiring("doctorSchedules.manage", "own");
-    expect(guard.canActivate(fakeContext("OWNER"))).toBe(true);
+    await expect(guardRequiring("doctorSchedules.manage", "own").canActivate(fakeContext("OWNER"))).resolves.toBe(true);
   });
 
-  test("OWN DOES NOT satisfy a route that asks for full", () => {
+  test("OWN DOES NOT satisfy a route that asks for full", async () => {
     // The asymmetry, and the reason the level is on the decorator at all. A doctor may manage her
     // own schedule; a route that edits anyone's must not accept her on the strength of that.
-    const guard = guardRequiring("doctorSchedules.manage", "full");
-    expect(() => guard.canActivate(fakeContext("DOCTOR"))).toThrow(ForbiddenException);
+    await expect(guardRequiring("doctorSchedules.manage", "full").canActivate(fakeContext("DOCTOR"))).rejects.toThrow(ForbiddenException);
   });
 
-  test("denies a role with no access to the required capability", () => {
-    const guard = guardRequiring("visits.write");
-    expect(() => guard.canActivate(fakeContext("RECEPTIONIST"))).toThrow(ForbiddenException);
+  test("denies a role with no access to the required capability", async () => {
+    await expect(guardRequiring("visits.write").canActivate(fakeContext("RECEPTIONIST"))).rejects.toThrow(ForbiddenException);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+});
+
+describe("PermissionGuard, release D: an ADMIN or OWNER who is also a doctor", () => {
+  test("an admin with an active doctor record holds the clinical capabilities", async () => {
+    lookup.mockResolvedValue("doctor-1");
+    await expect(guardRequiring("visits.readContent", "full").canActivate(fakeContext("ADMIN"))).resolves.toBe(true);
+    expect(lookup).toHaveBeenCalledWith("user-1", "m-1");
+  });
+
+  test("an admin without one is refused clinical content, as before", async () => {
+    lookup.mockResolvedValue(null);
+    await expect(guardRequiring("visits.readContent", "full").canActivate(fakeContext("ADMIN"))).rejects.toThrow(ForbiddenException);
+  });
+
+  test("a support session never gains a doctor's capabilities, and the record is not even asked", async () => {
+    lookup.mockResolvedValue("doctor-1");
+    await expect(guardRequiring("visits.readContent", "full").canActivate(fakeContext("ADMIN", "session-1"))).rejects.toThrow(ForbiddenException);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  test("the record never reaches the desk: an owner who practises still has no appointments.write", async () => {
+    lookup.mockResolvedValue("doctor-1");
+    await expect(guardRequiring("appointments.write").canActivate(fakeContext("OWNER"))).rejects.toThrow(ForbiddenException);
+  });
+
+  test("the owner's grants from the record are own-level, never full", async () => {
+    lookup.mockResolvedValue("doctor-1");
+    await expect(guardRequiring("payments.record", "own").canActivate(fakeContext("OWNER"))).resolves.toBe(true);
+    await expect(guardRequiring("payments.record", "full").canActivate(fakeContext("OWNER"))).rejects.toThrow(ForbiddenException);
   });
 });

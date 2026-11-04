@@ -548,6 +548,12 @@ Every read of `VisitDetailDto` by a doctor who did not author the visit writes a
 
 Implementation: `@RequirePermission('visits.read.content')` decorator + `PermissionGuard`. Permissions resolve from role, then overlay `permissions_override`.
 
+### 8a. An admin or owner who is also a doctor (release D, ruled 2026-11-02)
+
+One person, one membership. A doctor record may attach to a DOCTOR, ADMIN or OWNER membership, never reception or the bot; the service and a database trigger refuse the rest (`MEMBERSHIP_CANNOT_PRACTISE`). With an active record, an ADMIN or OWNER adds `DOCTOR_RECORD_GRANTS` (`permissions.ts`): the five clinical capabilities at full, which their services already narrow to the caller's own doctor by presence or transfer; `payments.record` at own for both (the ADMIN's ruled 2026-11-03); for an OWNER also `appointments.queueActions` and `appointments.overrideSlotConflict` at own. Own levels are narrowed by `pinnedToOwnDoctor()` in the queue, the desk and clinic credit. Never the desk's `appointments.write` or `patients.write`, never to a support session.
+
+The guard decides it per request from the database (`membership_practising_doctor()`, which answers only for a membership whose stored role is ADMIN or OWNER), never from a token. Admin reads stay clinic-wide; `isPinnedToOwnDoctor` still pins only a DOCTOR. The audit trail shows the membership's role. Rejected: a second DOCTOR membership for the same person (the 2026-09-09 "one role per clinic" ruling), and a token claim (a stale grant would outlive an archived record by the token's life). Tests: `admin-also-doctor.integration.spec.ts`, `practising-grants.spec.ts`.
+
 ---
 
 ## 9. Appointment State Machine

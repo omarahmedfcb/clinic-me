@@ -239,6 +239,8 @@ export const REFUSAL_CODES = [
   "SAME_DOCTOR",
   // ---- clinic management -----------------------------------------------------------------
   "ALREADY_A_DOCTOR",
+  // Release D: a doctor record attaches to a doctor, an admin or the owner, never to reception. The action: pick someone else.
+  "MEMBERSHIP_CANNOT_PRACTISE",
   // PR 10: that person already has a membership in this clinic. One role per clinic.
   "ALREADY_A_MEMBER",
   // A phone number that is not a phone number. Different action: correct it.

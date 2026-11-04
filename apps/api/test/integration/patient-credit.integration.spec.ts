@@ -549,6 +549,8 @@ describe("clinic credit", () => {
 
     expect(await applyCreditToCharge(doctor, { chargeId, amountMinor: 1_000 })).toMatchObject({ ok: false, code: "COLLECTION_NOT_ALLOWED" });
     expect(await refundCredit(doctor, { patientId: clinic.patientId, amountMinor: 1_000, reason: "asked" })).toMatchObject({ ok: false, code: "COLLECTION_NOT_ALLOWED" });
+    // Release D, ruled 2026-11-03: an admin who practises reaches this route only through their doctor record, so the same scope.
+    expect(await applyCreditToCharge({ ...doctor, role: "ADMIN" as const }, { chargeId, amountMinor: 1_000 })).toMatchObject({ ok: false, code: "COLLECTION_NOT_ALLOWED" });
     await setCollects(true);
     try {
       expect(await applyCreditToCharge(doctor, { chargeId: theirs.chargeId, amountMinor: 1_000 })).toMatchObject({ ok: false, code: "NOT_FOUND" });

@@ -5,6 +5,7 @@ import type { Request, Response } from "express";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { permissionSummary } from "../../common/permissions.ts";
+import { practisingDoctorId } from "../../common/practising-doctor.ts";
 import { withoutBranchWrites } from "../../common/branch-write-capabilities.ts";
 import { prisma } from "../../prisma/client.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
@@ -313,6 +314,9 @@ export class AuthController {
       select: { id: true, fullName: true, phoneE164: true, email: true, locale: true },
     });
     if (!user) throw new UnauthorizedException("Not authenticated.");
+    const practisingDoctor =
+      claims.supportSessionId === undefined && (claims.role === "ADMIN" || claims.role === "OWNER") ? await practisingDoctorId(claims.sub, claims.membershipId) : null;
+    const practising = practisingDoctor !== null;
 
     // The clinic's currency, for every screen that renders money.
     //
@@ -349,7 +353,9 @@ export class AuthController {
       // request against the role in the validated token. A caller that branches on this for
       // anything but rendering is a bug -- test/unit/permission-summary-is-display-only.spec.ts
       // enumerates who may even import it.
-      permissions: branchContext.tryGet()?.readOnly === true ? withoutBranchWrites(permissionSummary(claims.role)) : permissionSummary(claims.role),
+      permissions: branchContext.tryGet()?.readOnly === true ? withoutBranchWrites(permissionSummary(claims.role, practising)) : permissionSummary(claims.role, practising),
+      // Release D: whether this admin or owner also practises here; the same lookup the guard makes.
+      practisingDoctorId: practisingDoctor,
       // Q9: the selected branch is suspended, so the screens are read-only for this selection.
       branchReadOnly: branchContext.tryGet()?.readOnly === true,
     };

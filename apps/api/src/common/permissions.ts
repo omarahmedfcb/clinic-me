@@ -342,8 +342,41 @@ export function hasAnyAccess(role: MembershipRole, capability: Capability): bool
  * A map rather than a flat list because the middle level is real: `{ schedules: "own" }` says what
  * `["schedules"]` cannot, and says it without encoding a scope into a string.
  */
-export function permissionSummary(role: MembershipRole): Record<Capability, PermissionLevel> {
+export function permissionSummary(role: MembershipRole, practising = false): Record<Capability, PermissionLevel> {
   const summary = {} as Record<Capability, PermissionLevel>;
-  for (const capability of CAPABILITIES) summary[capability] = permissionLevel(role, capability);
+  for (const capability of CAPABILITIES) summary[capability] = practising ? practisingLevel(role, capability) : permissionLevel(role, capability);
   return summary;
+}
+
+/**
+ * Release D (ruled 2026-11-02): what a doctor record adds to an ADMIN or OWNER membership. The five clinical capabilities
+ * are FULL because their services narrow to the caller's own doctor already (presence or transfer); the own-level ones
+ * (the OWNER's three, the ADMIN's payments.record) are narrowed by `pinnedToOwnDoctor`. Never to RECEPTIONIST, AI_AGENT, or a support session; a role already FULL keeps it.
+ */
+const CLINICAL: Partial<Record<Capability, PermissionLevel>> = {
+  "visits.readContent": FULL,
+  "prescriptions.readItems": FULL,
+  "visits.write": FULL,
+  "prescriptions.write": FULL,
+  "appointments.completeVisit": FULL,
+};
+export const DOCTOR_RECORD_GRANTS: Partial<Record<MembershipRole, Partial<Record<Capability, PermissionLevel>>>> = {
+  // Ruled 2026-11-03: an admin who practises records payments at own level, pinned to their own doctor, as the owner does.
+  ADMIN: { ...CLINICAL, "payments.record": OWN },
+  OWNER: { ...CLINICAL, "appointments.queueActions": OWN, "appointments.overrideSlotConflict": OWN, "payments.record": OWN },
+};
+
+const RANK: Record<PermissionLevel, number> = { none: 0, own: 1, full: 2 };
+
+/** The level a membership holds when it also carries an active doctor record. */
+export function practisingLevel(role: MembershipRole, capability: Capability): PermissionLevel {
+  const base = permissionLevel(role, capability);
+  const granted = DOCTOR_RECORD_GRANTS[role]?.[capability] ?? NONE;
+  return RANK[granted] > RANK[base] ? granted : base;
+}
+
+/** Whether this caller's level for the capability is own, from the role or from the record: then it narrows to their own doctor. */
+export function pinnedToOwnDoctor(role: MembershipRole, capability: Capability): boolean {
+  const base = permissionLevel(role, capability);
+  return base === OWN || (base === NONE && practisingLevel(role, capability) === OWN);
 }

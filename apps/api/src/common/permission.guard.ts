@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { permissionLevel } from "./permissions.ts";
+import { permissionLevel, practisingLevel } from "./permissions.ts";
+import { practisingDoctorId } from "./practising-doctor.ts";
 import { PERMISSION_METADATA_KEY, type RequiredPermission } from "./require-permission.decorator.ts";
 import type { AuthenticatedRequest } from "./auth.guard.ts";
 
@@ -16,7 +17,7 @@ import type { AuthenticatedRequest } from "./auth.guard.ts";
 export class PermissionGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const required = this.reflector.getAllAndOverride<RequiredPermission | undefined>(PERMISSION_METADATA_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -24,18 +25,18 @@ export class PermissionGuard implements CanActivate {
     if (!required) return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-
-    // Derived here, per request, from the role in the token -- never read from a claim. The matrix
-    // is the single source of truth, so a change to it is live on the next request rather than
-    // fifteen minutes later when a token happens to refresh.
-    const granted = permissionLevel(request.authClaims.role, required.capability);
-
+    const claims = request.authClaims;
+    const refuse = () => new ForbiddenException(`Missing permission: ${required.capability} (${required.level})`);
     // "full" satisfies a route asking for "own"; "own" does not satisfy one asking for "full".
-    const satisfied = granted === "full" || (granted === "own" && required.level === "own");
-    if (!satisfied) {
-      throw new ForbiddenException(`Missing permission: ${required.capability} (${required.level})`);
-    }
+    const satisfies = (granted: string) => granted === "full" || (granted === "own" && required.level === "own");
 
+    // Derived here, per request, from the role in the token -- never read from a claim.
+    if (satisfies(permissionLevel(claims.role, required.capability))) return true;
+
+    // Release D: an ADMIN or OWNER with an active doctor record holds the doctor's grants, decided from the database now.
+    // A support session never does: it acts as the approving admin, not as whoever that admin may also be.
+    if (claims.supportSessionId !== undefined || !satisfies(practisingLevel(claims.role, required.capability))) throw refuse();
+    if ((await practisingDoctorId(claims.sub, claims.membershipId)) === null) throw refuse();
     return true;
   }
 }
