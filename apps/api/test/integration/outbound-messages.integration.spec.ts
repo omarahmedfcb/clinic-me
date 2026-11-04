@@ -402,4 +402,15 @@ describe("the WhatsApp outbox", () => {
       expect(await loadVisitDocuments(clinic.tenantId, uuidv7(), {} as StorageProvider)).toBeNull();
     });
   });
+
+  test("from #204: a clinic whose bot is paused for its subscription resolves to nothing, so the bot says nothing", async () => {
+    const setPaused = (on: boolean) => withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.tenant.update({ where: { id: clinic.tenantId }, data: { botPaused: on } }));
+    expect(await resolveTenantByPhoneNumberId(phoneNumberId)).not.toBeNull();
+    await setPaused(true);
+    try {
+      expect(await resolveTenantByPhoneNumberId(phoneNumberId)).toBeNull();
+    } finally {
+      await setPaused(false);
+    }
+  });
 });

@@ -440,6 +440,8 @@ model Tenant {
   /// hand for now (one clinic, one Meta test number); Embedded Signup is what fills this in without a
   /// person typing it, and is out of scope for this pass.
   whatsappPhoneNumberId    String?      @unique @map("whatsapp_phone_number_id")
+  /// From #204: the bot is silent while there is no subscription range or it has not begun. Set by the expiry pass alone.
+  botPaused                Boolean      @default(false) @map("bot_paused")
   /// Free text, not a schedule: a letterhead carries a phrase like the clinic's opening days, which
   /// columns cannot hold without inventing a second calendar beside `schedule_templates`.
   printedWorkingHours      String?      @map("printed_working_hours")

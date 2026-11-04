@@ -110,3 +110,6 @@ export const SUBSCRIPTION_EXPIRED_REASON = "SUBSCRIPTION_EXPIRED";
 export function isSubscriptionExpired(renewalOn: string, now: Date, timeZone: string): boolean {
   return renewalOn < localDay(now, timeZone);
 }
+
+/** The bot is silent only before an explicit first day. Ruled 2026-11-03, departing from #204: no range at all is unlimited. */
+export const botIsPausedIn = (phase: SubscriptionPhase): boolean => phase === "NOT_STARTED";

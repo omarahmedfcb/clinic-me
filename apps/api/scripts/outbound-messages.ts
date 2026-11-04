@@ -12,7 +12,7 @@ import { runExpiryPass } from "../src/modules/platform/subscription-expiry.ts";
 async function main(): Promise<void> {
   const now = new Date();
   // From #204: subscriptions first, so a clinic whose last day just passed is suspended before this pass sends for it.
-  const expired = await runExpiryPass(now).then((pass) => (pass.reportOnly ? "report-only" : pass.suspended), (error: unknown) => (console.error("subscription-expiry failed:", error), 0));
+  const pass = await runExpiryPass(now).catch((error: unknown) => (console.error("subscription-expiry failed:", error), { reportOnly: false, suspended: 0, botChanged: 0 }));
   const tally = await runOutboundPass(now);
 
   const skipped = Object.entries(tally.skipped)
@@ -21,7 +21,7 @@ async function main(): Promise<void> {
 
   // One line a person can read in a log, naming what happened rather than that it ran.
   console.log(
-    `outbound-messages ${now.toISOString()} expired=${expired} reminders_queued=${tally.remindersQueued} ` +
+    `outbound-messages ${now.toISOString()} expired=${pass.reportOnly ? "report-only" : pass.suspended} bot_switched=${pass.botChanged} reminders_queued=${tally.remindersQueued} ` +
       `auto_cancelled=${tally.autoCancelled} superseded=${tally.superseded} sent=${tally.sent} ` +
       `retrying=${tally.retrying} failed=${tally.failed} ${skipped}`.trimEnd(),
   );

@@ -7,6 +7,7 @@ import { SUBSCRIPTION_EXPIRED_REASON } from "../../src/modules/platform/subscrip
 import { runExpiryPass } from "../../src/modules/platform/subscription-expiry.ts";
 import { renewSubscription } from "../../src/modules/platform/subscription-renewal.ts";
 import { confirmPassReport, listPassReports } from "../../src/modules/platform/subscription-pass.ts";
+import { getBookableClinic } from "../../src/modules/webchat/webchat-clinics.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { withPlatformActor } from "../../src/prisma/with-tenant.ts";
 import { actorFor, createTestTenant, createTestUser, deleteTestUser, makeOperator } from "./fixtures.ts";
@@ -94,5 +95,42 @@ describe("the subscription expiry pass (#204)", () => {
   test("a renewal never lifts a suspension somebody chose for another reason", async () => {
     expect((await renewSubscription(op(), tenants.otherReason, { startsOn: "2099-01-01", endsOn: "2099-12-31" }, NOW)).ok).toBe(true);
     expect(await statusOf(tenants.otherReason)).toEqual({ status: "SUSPENDED", suspensionReason: "billing dispute" });
+  });
+
+  test("ruled 2026-11-03: a clinic with no range keeps its bot; one whose explicit start is ahead is paused until that day; an exempt test number never pauses", async () => {
+    const notStarted = await createTestTenant();
+    const exempt = await createTestTenant();
+    const pnid = `pnid-${notStarted.slice(0, 8)}`;
+    await withPlatformActor(op(), async (tx) => {
+      await tx.tenant.update({ where: { id: notStarted }, data: { timezone: "Africa/Cairo" } });
+      await tx.tenant.update({ where: { id: exempt }, data: { timezone: "Africa/Cairo", whatsappPhoneNumberId: pnid } });
+    });
+    await file(notStarted, "2026-11-10", "2027-11-09");
+    process.env["SUBSCRIPTION_EXEMPT_PHONE_NUMBER_IDS"] = `other, ${pnid}`;
+    const paused = async (tenantId: string) => (await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { botPaused: true } })).botPaused;
+    try {
+      // A new deploy: its report names the pause and makes none.
+      const deploy = `test-${randomUUID()}`;
+      const report = await runExpiryPass(NOW, deploy);
+      expect(report.reportOnly).toBe(true);
+      expect(report.wouldPause).toContain((await prisma.tenant.findUniqueOrThrow({ where: { id: notStarted }, select: { name: true } })).name);
+      expect(await paused(notStarted)).toBe(false);
+
+      // Until confirmed, nothing changes however often it runs; then the pause is made.
+      expect((await runExpiryPass(NOW, deploy)).reportOnly).toBe(true);
+      expect(await paused(notStarted)).toBe(false);
+      expect(await confirmPassReport(op(), deploy, "cli")).toBe(true);
+      await runExpiryPass(NOW, deploy);
+      expect(await paused(tenants.unranged)).toBe(false);
+      expect(await paused(notStarted)).toBe(true);
+      expect(await paused(tenants.running)).toBe(false);
+      expect(await paused(exempt)).toBe(false);
+      expect(await getBookableClinic(notStarted)).toBeNull();
+
+      await runExpiryPass(new Date("2026-11-09T22:30:00Z"), deploy);
+      expect(await paused(notStarted)).toBe(false);
+    } finally {
+      delete process.env["SUBSCRIPTION_EXEMPT_PHONE_NUMBER_IDS"];
+    }
   });
 });

@@ -6,6 +6,8 @@ import { prisma } from "../../prisma/client.ts";
 import { resolveBotActor, type BotActor } from "../webchat/webchat-clinics.ts";
 import type { BotApiClient } from "./bot-api-client.ts";
 import { resolveWhatsAppAccess, type NumberMode } from "./whatsapp-connections.ts";
+import { isSubscriptionExempt } from "../platform/subscription-exemption.ts";
+
 export interface WhatsAppTenant {
   id: string;
   timezone: string;
@@ -45,9 +47,11 @@ export interface ResolvedWhatsAppTenant extends WhatsAppTenant {
 export async function resolveTenantByPhoneNumberId(phoneNumberId: string): Promise<ResolvedWhatsAppTenant | null> {
   const tenant = await prisma.tenant.findFirst({
     where: { whatsappPhoneNumberId: phoneNumberId, status: "ACTIVE" },
-    select: { id: true, timezone: true, whatsappPhoneNumberId: true, name: true, nameEn: true },
+    select: { id: true, timezone: true, whatsappPhoneNumberId: true, name: true, nameEn: true, botPaused: true },
   });
   if (tenant === null || tenant.whatsappPhoneNumberId === null) return null;
+  // From #204: no subscription range yet, or it has not begun: the bot says nothing. An exempt test number never pauses.
+  if (tenant.botPaused && !isSubscriptionExempt(tenant.whatsappPhoneNumberId)) return null;
 
   const bot = await resolveBotActor(tenant.id);
   if (bot === null) return null;

@@ -531,6 +531,18 @@ docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
 # Every row printed is a clinic that stops on deploy. Empty is the expected answer.
 ```
 
+**The bot pause (from #204)** silences the WhatsApp bot of an ACTIVE clinic only while its **explicit** first paid day
+(`subscription_starts_on`) is still ahead; a clinic with no range keeps its bot (ruled 2026-11-03). Staff sign-in is
+untouched, and these too wait for the confirmed report above (`Would pause the bot of: …`). List them before deploying:
+
+```bash
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
+  exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+  "SELECT t.name, f.subscription_starts_on FROM platform_clinic_files f JOIN tenants t ON t.id = f.tenant_id WHERE t.status = 'ACTIVE' AND f.subscription_starts_on > (now() AT TIME ZONE t.timezone)::date;"
+# Every row printed is a clinic whose bot pauses until that day. Empty is the expected answer for a live clinic.
+```
+
 **`20261101120000_support_request_trail`** adds a CHECK that only a support session's rows say `SUPPORT`.
 Before it, no audit row may already carry that role:
 
