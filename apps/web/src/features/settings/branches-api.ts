@@ -17,6 +17,17 @@ export interface AdminBranch {
   suspendedAt: string | null;
   /** True once a receipt or invoice has been numbered with the prefix: it can no longer change (§3). */
   prefixesFixed: boolean;
+  /** Step 6.6: future-dated exceptions put to the admin when this branch was created, not yet answered. */
+  pendingReviews: number;
+}
+
+export interface ReviewItem {
+  id: string;
+  decision: "KEEP" | "COPY_TO_NEW_BRANCH" | null;
+  exception: {
+    id: string; date: string; type: string; scope: "ONE_BRANCH" | "EVERY_BRANCH"; branchName: string | null; doctorName: string | null;
+    startTime: string | null; endTime: string | null; reason: string | null;
+  };
 }
 
 export interface LimitStatus {
@@ -98,6 +109,17 @@ export async function suspendBranch(authFetch: AuthFetch, id: string, reason: st
 
 export async function requestHigherLimit(authFetch: AuthFetch, requestedLimit: number) {
   return outcome<BranchRequest>(await authFetch("/api/branch-requests", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ requestedLimit }) }));
+}
+
+/** Null on a failed read: "nothing to review" is a claim a failed request must not make. */
+export async function loadExceptionReview(authFetch: AuthFetch, branchId: string): Promise<ReviewItem[] | null> {
+  const response = await authFetch(`/api/branches/${branchId}/exception-review`);
+  const body = response.ok ? ((await response.json().catch(() => null)) as { items?: unknown } | null) : null;
+  return Array.isArray(body?.items) ? (body.items as ReviewItem[]) : null;
+}
+
+export async function decideExceptionReview(authFetch: AuthFetch, branchId: string, reviewId: string, decision: "KEEP" | "COPY_TO_NEW_BRANCH") {
+  return outcome<{ decision: string }>(await authFetch(`/api/branches/${branchId}/exception-review/${reviewId}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ decision }) }));
 }
 
 export async function chooseToSuspend(authFetch: AuthFetch, branchIds: string[]) {

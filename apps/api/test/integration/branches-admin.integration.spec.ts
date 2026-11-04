@@ -66,6 +66,14 @@ describe("branches managed by the clinic admin (step 8)", () => {
     expect(await call("POST", "/branches", branch(3, "C"))).toEqual({ status: 422, body: { code: "BRANCH_LIMIT_REACHED", params: { limit: 2 } } });
     const listed = await call("GET", "/branches");
     expect((listed.body["branches"] as { name: string; phone: string }[]).map((b) => [b.name, b.phone])).toEqual([[expect.any(String), expect.any(String)], ["Branch 2", "+201000000099"]]);
+    expect((listed.body["branches"] as { pendingReviews: number }[]).map((b) => b.pendingReviews)).toEqual([0, 1]);
+  });
+
+  test("the list counts a branch's undecided exception reviews, and a decision takes one off", async () => {
+    const [item] = (await call("GET", `/branches/${second}/exception-review`)).body["items"] as { id: string }[];
+    expect((await call("PUT", `/branches/${second}/exception-review/${item!.id}`, { decision: "KEEP" })).status).toBe(200);
+    const listed = (await call("GET", "/branches")).body["branches"] as { id: string; pendingReviews: number }[];
+    expect(listed.find((b) => b.id === second)?.pendingReviews).toBe(0);
   });
 
   test("a prefix another branch uses is refused, and a phone that does not parse is refused", async () => {

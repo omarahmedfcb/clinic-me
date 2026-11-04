@@ -392,6 +392,9 @@ branch only with EVERY_BRANCH, and extra availability always ONE_BRANCH.
   /branches/:branchId/exception-review/:reviewId`: KEEP, or COPY_TO_NEW_BRANCH. The copy goes through
   the schedules service's own rules (`addExceptionIn`) in the same transaction. An every-branch
   exception already covers the new branch, so it can only be kept.
+  Its screen, built in step 9 (it had none): a branch with unanswered reviews offers them in clinic settings, and
+  creating one opens them. One-branch exceptions are kept or copied; an every-branch one is only acknowledged.
+  `GET /branches` carries `pendingReviews`.
 
 ### 4.5 What scope never touches
 

@@ -8,6 +8,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { BranchForm, EMPTY_DRAFT } from "./BranchForm.tsx";
 import { BranchLimitPanel } from "./BranchLimitPanel.tsx";
+import { ExceptionReviewPanel } from "./ExceptionReviewPanel.tsx";
 import {
   chooseToSuspend, createBranch, loadBranches, loadLimit, loadRequests, requestHigherLimit, suspendBranch, updateBranch,
   type AdminBranch, type BranchRequest, type LimitStatus, type Refusal,
@@ -28,6 +29,7 @@ export function BranchesCard({ authFetch, onBecameMultiBranch }: { authFetch: Au
   const [suspending, setSuspending] = useState<{ id: string; reason: string } | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [nowMulti, setNowMulti] = useState(false);
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -94,12 +96,18 @@ export function BranchesCard({ authFetch, onBecameMultiBranch }: { authFetch: Au
                   </div>
                   {b.status === "ACTIVE" && (
                     <div className="flex gap-2">
+                      {b.pendingReviews > 0 && (
+                        <Button size="sm" variant="secondary" onClick={() => setReviewing(reviewing === b.id ? null : b.id)} data-testid={`branch-review-${b.id}`}>
+                          {t("settings.branches.review.open")} (<span className="numeric">{b.pendingReviews}</span>)
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" onClick={() => setEditing(b.id)}>{t("settings.branches.edit")}</Button>
                       {active > 1 && <Button size="sm" variant="ghost" onClick={() => setSuspending({ id: b.id, reason: "" })} data-testid={`branch-suspend-${b.id}`}>{t("settings.branches.suspend")}</Button>}
                     </div>
                   )}
                 </div>
               )}
+              {reviewing === b.id && <ExceptionReviewPanel authFetch={authFetch} branchId={b.id} branchName={b.name} onDecided={() => void refresh()} />}
               {suspending?.id === b.id && (
                 <div className="mt-2 flex flex-wrap items-end gap-2">
                   <TextInput label={t("settings.branches.suspendReason")} value={suspending.reason} onChange={(e) => setSuspending({ id: b.id, reason: e.target.value })} data-testid="branch-suspend-reason" />
@@ -117,6 +125,7 @@ export function BranchesCard({ authFetch, onBecameMultiBranch }: { authFetch: Au
           <BranchForm initial={EMPTY_DRAFT} prefixFixed={false} busy={busy} submitLabel={t("settings.branches.create")} onCancel={() => setEditing(null)}
             onSubmit={(draft) => void act(async () => {
               const result = await createBranch(authFetch, draft);
+              if (result.ok && result.value.reviewCount > 0) setReviewing(result.value.id);
               if (result.ok && limit.activeBranches === 1 && result.value.activeBranches === 2) {
                 setNowMulti(true);
                 onBecameMultiBranch?.();

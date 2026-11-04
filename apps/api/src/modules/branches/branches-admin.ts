@@ -38,9 +38,13 @@ export async function listBranches(caller: AdminCaller) {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: caller.tenantId }, select: { maxBranches: true } });
     const branches = await tx.branch.findMany({ select: VIEW, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] });
+    const undecided = await tx.branchExceptionReview.groupBy({ by: ["branchId"], where: { decision: null }, _count: { _all: true } });
+    const pending = new Map(undecided.map((row) => [row.branchId, row._count._all]));
     return {
       maxBranches: tenant.maxBranches,
-      branches: branches.map(({ nextReceiptNumber, nextInvoiceNumber, ...b }) => ({ ...b, prefixesFixed: nextReceiptNumber > 1 || nextInvoiceNumber > 1 })),
+      branches: branches.map(({ nextReceiptNumber, nextInvoiceNumber, ...b }) => ({
+        ...b, prefixesFixed: nextReceiptNumber > 1 || nextInvoiceNumber > 1, pendingReviews: pending.get(b.id) ?? 0,
+      })),
     };
   });
 }

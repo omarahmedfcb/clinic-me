@@ -23,6 +23,7 @@ function renderCard(answers: { branches: unknown[]; max: number; grace?: unknown
     if (path === "/api/branch-requests" && init?.method === "POST") return json({ id: "r1", requestedLimit: answers.max + 1, status: "PENDING" }, 201);
     if (path === "/api/branch-requests") return json({ maxBranches: answers.max, requests: answers.requests ?? [] });
     if (path.endsWith("/suspend")) return answers.suspend ?? json({ id: "b2" });
+    if (path.endsWith("/exception-review")) return json({ items: [] });
     return json({});
   });
   const onBecameMultiBranch = vi.fn();
@@ -55,6 +56,28 @@ describe("the clinic admin's branches", () => {
     expect(sent(authFetch, "/api/branches", "POST")).toEqual([
       { name: "فرع ميامي", address: "Alexandria", phone: "01000000002", secondaryPhone: null, printedWorkingHours: null, receiptPrefix: "MI", invoicePrefix: "MI" },
     ]);
+  });
+
+  test("a branch with unanswered exception reviews offers them, and a branch without offers nothing", async () => {
+    renderCard({ branches: [{ ...MAIN, pendingReviews: 0 }, { ...MIAMI, pendingReviews: 2 }], max: 2 });
+    const open = await screen.findByTestId("branch-review-b2");
+    expect(open.textContent).toContain("2");
+    expect(screen.queryByTestId("branch-review-b1")).toBeNull();
+    fireEvent.click(open);
+    expect(await screen.findByTestId("exception-review-b2")).toBeTruthy();
+  });
+
+  test("creating a branch that opened reviews shows them at once", async () => {
+    const branches: unknown[] = [MAIN];
+    renderCard({ branches, max: 2, post: json({ id: "b2", reviewCount: 1, activeBranches: 2 }, 201) });
+    fireEvent.click(await screen.findByTestId("branch-add"));
+    branches.push({ ...MIAMI, pendingReviews: 1 });
+    fireEvent.change(screen.getByTestId("branch-name"), { target: { value: "Miami" } });
+    fireEvent.change(screen.getByTestId("branch-prefix"), { target: { value: "MI" } });
+    fireEvent.change(screen.getByTestId("branch-address"), { target: { value: "Alexandria" } });
+    fireEvent.change(screen.getByTestId("branch-phone"), { target: { value: "01000000002" } });
+    fireEvent.click(screen.getByTestId("branch-save"));
+    expect(await screen.findByTestId("exception-review-b2")).toBeTruthy();
   });
 
   test("a refused suspension says how many bookings are ahead and from when", async () => {
