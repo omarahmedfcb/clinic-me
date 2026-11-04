@@ -157,6 +157,7 @@ export const RESOURCE_NAMES = [
   "botCredential",
   "branchRequest",
   "operatorMessage",
+  "subscriptionPassReport",
   "supportSession",
   "membership",
   "patient",
@@ -346,6 +347,8 @@ export const REFUSAL_CODES = [
   "DATE_IN_PAST",
   // From #204: a renewal that would leave days uncovered after a running subscription. The action: start it the day after.
   "SUBSCRIPTION_GAP",
+  // From #204: reactivating a clinic whose last paid day has passed; the next expiry pass would undo it. The action: renew it.
+  "SUBSCRIPTION_EXPIRED",
   // A discount outside 0-100, or an agreed price below zero. Different action: correct the number.
   "INVALID_AMOUNT",
   // A clinic already has a client file. It is edited, not created twice.

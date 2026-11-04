@@ -25,6 +25,7 @@
     "routes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/print-routes.ts",
     "platform:admin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/create-platform-admin.ts",
     "outbound:messages": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/outbound-messages.ts",
+    "subscription:pass": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/subscription-pass.ts",
     "whatsapp:templates": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/whatsapp-templates.ts",
     "webhook:dispatch": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/webhook-dispatch.ts",
     "branches:enforce-limits": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/branch-limits.ts",

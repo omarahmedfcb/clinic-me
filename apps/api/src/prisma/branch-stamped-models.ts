@@ -78,6 +78,7 @@ const BRANCH_POLICY = {
   PlatformClinicFile: "not-clinic",
   PlatformClinicContact: "not-clinic",
   PlatformClinicContract: "not-clinic",
+  SubscriptionPassReport: "not-clinic",
 } satisfies Record<Prisma.ModelName, BranchPolicy>;
 
 export function branchPolicyOf(model: Prisma.ModelName): BranchPolicy {

@@ -63,7 +63,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 | `NO_CONTACT_RECORD` | — | No household to attach a policy to. Different action: add contact details first | 422 |
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`,
-`coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `patient`, `policy`, `supportSession`,
+`coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`,
 `procedure`, `service`, `transfer`, `visit`, `whatsappConnection`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
@@ -159,6 +159,7 @@ the code.
 | `NOT_RECOVERY_SESSION` | — | Replacing the authenticator is only for a session a recovery code opened. An operator who still has theirs wants `recovery-codes/regenerate`, which demands it | 403 |
 | `INVALID_DATE_RANGE` | `field` | A contract that ends before it starts, or a date that is not one | 422 |
 | `DATE_IN_PAST` | `field` | A subscription day before today in the clinic's own timezone (from #204) | 422 |
+| `SUBSCRIPTION_EXPIRED` | — | Reactivating a clinic whose last paid day has passed; the expiry pass would suspend it again. Record a renewal, which reactivates it (from #204) | 422 |
 | `SUBSCRIPTION_GAP` | `field` | A renewal that leaves days uncovered after a subscription still running; start it the day after the current last day (from #204) | 422 |
 | `INVALID_AMOUNT` | `field` | A discount outside 0–100, or an agreed price below zero | 422 |
 | `CLIENT_FILE_EXISTS` | — | A clinic has one client file. It is edited, not created twice | 422 |

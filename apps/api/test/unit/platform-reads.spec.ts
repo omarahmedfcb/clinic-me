@@ -17,6 +17,7 @@ const READ_ROUTES: { route: string; read: "both-trails" | "vendor-trail" | "no-c
   { route: "GET /platform/messages/:messageId/recipients", read: "vendor-trail" },
   { route: "GET /platform/support-sessions", read: "vendor-trail" },
   { route: "GET /platform/me", read: "no-clinic-data" },
+  { route: "GET /platform/subscription-pass", read: "vendor-trail" },
   { route: "GET /platform/build", read: "no-clinic-data" },
   { route: "GET /platform/operators", read: "no-clinic-data" },
 ];

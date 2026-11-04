@@ -614,6 +614,7 @@ model User {
   branchLimitChanges        BranchLimitChange[]
   branchGraceChoices        BranchGraceChoice[]
   operatorMessagesSent      OperatorMessage[]
+  subscriptionPassesConfirmed SubscriptionPassReport[]
   exceptionReviewsDecided   BranchExceptionReview[]
   operatorMessageCopies     OperatorMessageRecipient[]
   refreshTokens             RefreshToken[]
@@ -2767,4 +2768,19 @@ model BranchGraceChoice {
 
   @@unique([graceId, branchId])
   @@map("branch_grace_choices")
+}
+
+/// Ruled 2026-11-03: what the expiry pass would suspend, pause or resume after a deploy. It acts only once an operator confirms.
+model SubscriptionPassReport {
+  id             String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  deployedCommit String    @unique @map("deployed_commit")
+  reportedAt     DateTime  @default(now()) @map("reported_at") @db.Timestamptz(6)
+  report         Json
+  confirmedAt    DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  confirmedBy    String?   @map("confirmed_by") @db.Uuid
+  confirmedVia   String?   @map("confirmed_via")
+
+  confirmer User? @relation(fields: [confirmedBy], references: [id])
+
+  @@map("subscription_pass_reports")
 }

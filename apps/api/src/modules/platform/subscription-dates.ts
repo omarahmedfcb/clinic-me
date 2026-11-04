@@ -99,3 +99,14 @@ export function planSubscription(
   if (phase === "ENDED") return { ok: true, startsOn: input.startsOn, endsOn: input.endsOn };
   return { ok: false, code: "SUBSCRIPTION_GAP", field: "subscriptionStartsOn" };
 }
+
+/**
+ * Written to `tenants.suspension_reason` by the expiry pass. The console, the sign-in message and `user_has_expired_subscription()`
+ * recognise an expiry by this exact value: change one, change all.
+ */
+export const SUBSCRIPTION_EXPIRED_REASON = "SUBSCRIPTION_EXPIRED";
+
+/** Past its last working day: strictly before today in the clinic's own zone. */
+export function isSubscriptionExpired(renewalOn: string, now: Date, timeZone: string): boolean {
+  return renewalOn < localDay(now, timeZone);
+}

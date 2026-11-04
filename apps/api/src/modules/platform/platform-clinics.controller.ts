@@ -84,7 +84,7 @@ export class PlatformClinicsController {
     const body = refusal(code, result.params);
     if (code === "NOT_FOUND") throw new NotFoundException(body);
     // Well formed and refusable on content, like every other money-or-state refusal here.
-    if (code === "ALREADY_IN_THAT_STATE" || code === "REASON_REQUIRED" || code === "DATA_PROCESSOR_CLAUSE_REQUIRED") {
+    if (code === "ALREADY_IN_THAT_STATE" || code === "REASON_REQUIRED" || code === "DATA_PROCESSOR_CLAUSE_REQUIRED" || code === "SUBSCRIPTION_EXPIRED") {
       throw new UnprocessableEntityException(body);
     }
     throw new BadRequestException(body);

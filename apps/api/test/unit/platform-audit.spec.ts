@@ -55,6 +55,8 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   { route: "POST /platform/branch-requests/:requestId/decision", audited: "clinic-trail" },
   // The message is audited by its platform trigger, and each clinic's copies by theirs, into that clinic's trail.
   { route: "POST /platform/messages", audited: "trigger" },
+  // Ruled 2026-11-03: the confirmation is an UPDATE of subscription_pass_reports, audited by its trigger with who and how.
+  { route: "POST /platform/subscription-pass/:commit/confirm", audited: "trigger" },
   // The support_sessions trigger writes each request and withdrawal into the clinic's own trail.
   { route: "POST /platform/support-sessions/clinics/:tenantId", audited: "trigger" },
   { route: "POST /platform/support-sessions/clinics/:tenantId/:sessionId/token", audited: "clinic-trail" },

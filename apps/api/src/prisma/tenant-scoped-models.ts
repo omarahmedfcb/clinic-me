@@ -106,6 +106,7 @@ const TENANT_POLICY = {
   PlatformClinicFile: "platform",
   PlatformClinicContact: "platform",
   PlatformClinicContract: "platform",
+  SubscriptionPassReport: "platform",
   // An operator's recovery codes. "none", like `User` and `RefreshToken`: an operator holds no
   // membership anywhere, so there is no tenant for a policy to compare against.
   OperatorRecoveryCode: "none",

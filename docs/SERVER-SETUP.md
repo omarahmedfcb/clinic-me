@@ -506,6 +506,31 @@ Run these **before** the `migrate` step of a release that contains the named mig
 A result other than the one stated **stops the rollout**: do not migrate, and bring the number back to
 Amir. The migration would refuse it anyway, but halfway through a deploy rather than before one.
 
+**The subscription expiry pass (from #204)** suspends every ACTIVE clinic whose explicit last paid day (`renewal_on`) is
+before today in its own timezone, and pauses the bot of one whose explicit first day is still ahead; a clinic with no
+dates is never touched. **After each deploy it acts on nothing until an operator confirms its report** (ruled 2026-11-03):
+every run, every 30 seconds, only records what it would suspend, pause or resume for that `DEPLOYED_COMMIT`. The order:
+
+1. **Deploy.** Start the outbound worker with the same `DEPLOYED_COMMIT` as the API (§11); without it, only the very
+   first deploy ever waits for a confirmation.
+2. **Read the report:** the console shows it at the top («تقرير الاشتراكات بعد التحديث»), or on the server
+   `docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env exec -T api npm run subscription:pass -- report <operator phone>`.
+3. **Fix what it names:** record a renewal for a clinic that should not stop, or correct a wrong date, with Amir. The
+   next run rewrites the report, so read it again until it names only what should happen.
+4. **Confirm:** the console's «أكِّد التقرير» button, or
+   `... exec -T api npm run subscription:pass -- confirm <commit> <operator phone>`. Recorded with who, when and how in
+   `subscription_pass_reports`. The worker acts from its next run.
+
+The query below lists, before deploying, the clinics step 2 will name for suspension.
+
+```bash
+docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env \
+  exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres \
+  psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+  "SELECT t.name, f.renewal_on FROM platform_clinic_files f JOIN tenants t ON t.id = f.tenant_id WHERE t.status = 'ACTIVE' AND f.renewal_on < (now() AT TIME ZONE t.timezone)::date;"
+# Every row printed is a clinic that stops on deploy. Empty is the expected answer.
+```
+
 **`20261101120000_support_request_trail`** adds a CHECK that only a support session's rows say `SUPPORT`.
 Before it, no audit row may already carry that role:
 

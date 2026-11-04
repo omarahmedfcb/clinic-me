@@ -322,7 +322,8 @@ describe("audit triggers", () => {
     // 60 as of 2026-10-31: branch_limit_graces and branch_grace_choices (step 6.3).
     // 63 as of 2026-11-01: operator_messages (its platform trigger) and its two clinic tables (step 6.4).
     // 64 as of 2026-11-01: branch_exception_reviews (step 6.6).
-    expect(Number(counted[0]?.n)).toBe(64);
+    // 65 as of 2026-11-03: subscription_pass_reports, so who confirmed a deploy's report is in the vendor's trail (from #204).
+    expect(Number(counted[0]?.n)).toBe(65);
   });
 
   /**

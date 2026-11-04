@@ -10,6 +10,7 @@ import { hashPassword } from "../auth/password.ts";
 import { normalisePhone } from "../auth/phone.ts";
 import { generateTemporaryPassword } from "../memberships/staff.service.ts";
 import { accountStatesFor } from "./platform-client-file.ts";
+import { isSubscriptionExpired } from "./subscription-dates.ts";
 import { newTenantData, type SupportedCountry } from "./new-clinic.ts";
 import { planFor, type PlanLine } from "./plan.ts";
 
@@ -20,7 +21,8 @@ export type ClinicRefusal =
   | "DUPLICATE_PHONE"
   | "REASON_REQUIRED"
   | "ALREADY_IN_THAT_STATE"
-  | "DATA_PROCESSOR_CLAUSE_REQUIRED";
+  | "DATA_PROCESSOR_CLAUSE_REQUIRED"
+  | "SUBSCRIPTION_EXPIRED";
 
 export type ClinicResult<T> = { ok: true; value: T } | { ok: false; code: ClinicRefusal; params: RefusalParams };
 
@@ -227,8 +229,16 @@ export async function setClinicSuspension(
   }
 
   return withPlatformActor<ClinicResult<{ status: string }>>(actor, async (tx) => {
-    const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { status: true } });
+    const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { status: true, timezone: true } });
     if (tenant === null) return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "clinic" as const } };
+
+    // From #204: reactivating a clinic whose last paid day has passed would be undone by the next expiry pass; it is renewed instead.
+    if (!input.suspended) {
+      const file = await tx.platformClinicFile.findFirst({ where: { tenantId }, select: { renewalOn: true } });
+      if (file?.renewalOn && isSubscriptionExpired(file.renewalOn.toISOString().slice(0, 10), new Date(), tenant.timezone)) {
+        return { ok: false as const, code: "SUBSCRIPTION_EXPIRED" as const, params: {} };
+      }
+    }
 
     const target = input.suspended ? "SUSPENDED" : "ACTIVE";
     if (tenant.status === target) {

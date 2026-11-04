@@ -432,3 +432,20 @@ export async function downloadContract(tenantId: string, contractId: string, fil
   URL.revokeObjectURL(url);
   return true;
 }
+
+/** Ruled 2026-11-03: what the expiry pass would do after each deploy, and whether an operator has confirmed it. */
+export interface PassReport {
+  deployedCommit: string;
+  reportedAt: string;
+  report: { wouldSuspend?: string[]; wouldPause?: string[]; wouldResume?: string[] };
+  confirmedAt: string | null;
+  confirmedByName: string | null;
+  confirmedVia: string | null;
+}
+
+export async function loadPassReports(): Promise<PassReport[] | null> {
+  const response = await send("/platform/subscription-pass");
+  return response.ok ? ((await response.json()) as { reports: PassReport[] }).reports : null;
+}
+
+export const confirmPassReport = (commit: string): Promise<{ ok: true } | Refused> => post(`/platform/subscription-pass/${encodeURIComponent(commit)}/confirm`);

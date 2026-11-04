@@ -17,6 +17,7 @@ import { OperatorMessagesPanel } from "./OperatorMessagesPanel.tsx";
 import { OperatorsPanel } from "./OperatorsPanel.tsx";
 import { RecoveryCodesBanner } from "./RecoveryCodesBanner.tsx";
 import { ReplaceAuthenticator } from "./ReplaceAuthenticator.tsx";
+import { SubscriptionPassPanel } from "./SubscriptionPassPanel.tsx";
 import {
   createClinic,
   loadClinics,
@@ -311,6 +312,8 @@ export function PlatformConsole() {
           {refusal}
         </p>
       )}
+
+      <SubscriptionPassPanel />
 
       {issued !== null && (
         <div className="mb-4">
