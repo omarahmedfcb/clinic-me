@@ -323,7 +323,8 @@ describe("audit triggers", () => {
     // 63 as of 2026-11-01: operator_messages (its platform trigger) and its two clinic tables (step 6.4).
     // 64 as of 2026-11-01: branch_exception_reviews (step 6.6).
     // 65 as of 2026-11-03: subscription_pass_reports, so who confirmed a deploy's report is in the vendor's trail (from #204).
-    expect(Number(counted[0]?.n)).toBe(65);
+    // 66 as of 2026-11-03: doctor_specialties (release F1).
+    expect(Number(counted[0]?.n)).toBe(66);
   });
 
   /**

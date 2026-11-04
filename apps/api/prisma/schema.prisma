@@ -560,6 +560,7 @@ model Tenant {
   insuranceCompanies       InsuranceCompany[]
   visitCharges             VisitCharge[]
   visitChargeLines         VisitChargeLine[]
+  doctorSpecialties        DoctorSpecialty[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -825,6 +826,7 @@ model Doctor {
   prescriptions      Prescription[]
   treatmentPlans     TreatmentPlan[]
   followupTasks      FollowupTask[]
+  specialties        DoctorSpecialty[]
 
   @@index([tenantId])
   @@map("doctors")
@@ -2785,4 +2787,23 @@ model SubscriptionPassReport {
   confirmer User? @relation(fields: [confirmedBy], references: [id])
 
   @@map("subscription_pass_reports")
+}
+
+/// Release F1 (TEMPLATES-DESIGN.md §3): a doctor's fixed-list specialties, one specialty section each, in `position` order.
+/// The codes are a CHECK; `doctors.specialty` stays the doctor's own wording and chooses nothing.
+model DoctorSpecialty {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  doctorId  String   @map("doctor_id") @db.Uuid
+  code      String
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@unique([doctorId, code])
+  @@unique([doctorId, position])
+  @@index([tenantId])
+  @@map("doctor_specialties")
 }

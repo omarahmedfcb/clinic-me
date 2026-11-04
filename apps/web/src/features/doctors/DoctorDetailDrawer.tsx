@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
+import { SpecialtyPicker } from "./SpecialtyPicker.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -62,6 +63,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
 
   const [title, setTitle] = useState("");
   const [specialty, setSpecialty] = useState("");
+  const [specialties, setSpecialties] = useState<string[]>([]);
   const [licenseNumber, setLicenseNumber] = useState("");
   const [licenseExpiry, setLicenseExpiry] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
@@ -87,6 +89,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
     if (doctor === null) return;
     setTitle(doctor.title);
     setSpecialty(doctor.specialty);
+    setSpecialties(doctor.specialties ?? []);
     setLicenseNumber(doctor.licenseNumber);
     setLicenseExpiry(doctor.licenseExpiry ?? "");
     setRoomNumber(doctor.roomNumber ?? "");
@@ -116,6 +119,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
       const patch: Parameters<typeof updateDoctor>[2] = {};
       if (title.trim() !== doctor.title) patch.title = title.trim();
       if (specialty.trim() !== doctor.specialty) patch.specialty = specialty.trim();
+      if (specialties.join() !== (doctor.specialties ?? []).join()) patch.specialties = specialties;
       if (licenseNumber.trim() !== doctor.licenseNumber) patch.licenseNumber = licenseNumber.trim();
 
       // The nullable pair. `""` means "clear it", which is `null` on the wire and is not the same
@@ -217,6 +221,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
             value={specialty}
             onChange={(event) => setSpecialty(event.target.value)}
           />
+          <SpecialtyPicker selected={specialties} disabled={!canManage} onChange={setSpecialties} />
           <TextInput
             label={t("doctors.field.license")}
             numeric

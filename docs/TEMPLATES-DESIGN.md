@@ -165,6 +165,12 @@ least **two doctors** added it, which also makes the list about patterns rather 
 
 Each is a screen PR (F1, F3, F5, F6) or carries one, so each waits for the founder's preview.
 
+**F1, as built.** `doctor_specialties` with the CHECK on the eleven codes, one row per code and per position, RLS and audit;
+`PATCH /doctors/:id` takes `specialties` (the whole list, in order; empty clears it) and the doctor summary returns it;
+the drawer's picker shows all eleven with the order picked and a line when none is. The spellings the migration maps
+are listed in it (Arabic, plus English case-folded); the backfill binds the system actor for its session and clears it
+after, because a transaction-local binding did not reach the insert under the migration runner.
+
 ## 10. Rulings on the open questions (2026-11-03)
 
 1. **The fields in §4:** approved as proposed, with the additions marked there: HbA1c (internal medicine), abortions and

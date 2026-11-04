@@ -32,6 +32,7 @@ const BRANCH_POLICY = {
   OperatorMessageRead: "clinic-level",
   Membership: "clinic-level",
   Doctor: "clinic-level",
+  DoctorSpecialty: "clinic-level",
   Service: "clinic-level",
   ChargeableMaterial: "clinic-level",
   InsuranceCompany: "clinic-level",

@@ -2,6 +2,7 @@ import { LIVE_STATUSES } from "../appointments/domain/transition.ts";
 import { injected } from "../../prisma/injected.ts";
 import type { RefusalCode, RefusalParams } from "../../common/refusals.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
+import { uuidv7 } from "uuidv7";
 
 /**
  * Doctors — the clinic's own roster, not global identity.
@@ -45,6 +46,8 @@ export interface DoctorSummary {
   profileLinesAr: string[];
   profileLinesEn: string[];
   syndicateNumber: string | null;
+  /** F1: the fixed-list specialty codes, in section order. */
+  specialties: string[];
   /** R1 and R2: whether this doctor may move a visit total, and whether they take payment. */
   mayAdjustPrices: boolean;
   /** How far they may move a total. Null means unlimited; the lower of the two binds. */
@@ -94,6 +97,7 @@ export interface UpdateDoctorInput {
   profileLinesAr?: string[];
   profileLinesEn?: string[];
   syndicateNumber?: string | null;
+  specialties?: string[];
   /** R1 and R2, set by an admin on the doctor form. Booleans, so there is nothing to clear. */
   mayAdjustPrices?: boolean;
   /** `null` clears the cap, which means unlimited. Omitting leaves it alone. */
@@ -112,6 +116,7 @@ export type CreateDoctorResult =
  */
 const WITH_NAME = {
   membership: { select: { user: { select: { fullName: true, photoStorageKey: true } } } },
+  specialties: { select: { code: true }, orderBy: { position: "asc" as const } },
 };
 
 interface DoctorRow {
@@ -135,6 +140,7 @@ interface DoctorRow {
   stampStorageKey: string | null;
   isActive: boolean;
   membership: { user: { fullName: string; photoStorageKey: string | null } };
+  specialties: { code: string }[];
 }
 
 const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummary => ({
@@ -153,6 +159,7 @@ const toSummary = (row: DoctorRow, futureAppointmentCount: number): DoctorSummar
   profileLinesAr: row.profileLinesAr,
   profileLinesEn: row.profileLinesEn,
   syndicateNumber: row.syndicateNumber,
+  specialties: row.specialties.map((specialty) => specialty.code),
   mayAdjustPrices: row.mayAdjustPrices,
   priceAdjustmentCapPercent: row.priceAdjustmentCapPercent,
   priceAdjustmentCapMinor: row.priceAdjustmentCapMinor,
@@ -296,7 +303,14 @@ export async function updateDoctor(
     // `YYYY-MM-DD` and the column is `@db.Date`, so it needs converting -- and `undefined` (leave
     // alone) has to stay distinct from `null` (clear it), which a blanket spread would preserve but
     // a naive `?? null` would destroy.
-    const { licenseExpiry, ...rest } = input;
+    const { licenseExpiry, specialties, ...rest } = input;
+    // F1: the whole list, in order, replaces the last one. The CHECK holds the codes even if a caller skips the DTO.
+    if (specialties !== undefined) {
+      await tx.doctorSpecialty.deleteMany({ where: { doctorId } });
+      await tx.doctorSpecialty.createMany({
+        data: specialties.map((code, index) => injected({ id: uuidv7(), doctorId, code, position: index + 1 })),
+      });
+    }
     const updated = await tx.doctor.update({
       where: { id: doctorId },
       data: {

@@ -15,7 +15,7 @@ const DOCTOR: Doctor = {
   id: "d1", membershipId: "m3", fullName: "Hesham", title: "Dr.", specialty: "Dermatology", licenseNumber: "L1", licenseExpiry: null, roomNumber: null,
   printedName: null, hasPhoto: false, printedNameEn: null, profileLinesAr: [], profileLinesEn: ["Consultant Dermatologist"], syndicateNumber: null,
   mayAdjustPrices: false, priceAdjustmentCapPercent: null, priceAdjustmentCapMinor: null, collectsPayments: false, hasSignature: false, hasStamp: false,
-  isActive: true, futureAppointmentCount: 0,
+  isActive: true, futureAppointmentCount: 0, specialties: [],
 };
 
 function renderDrawer() {

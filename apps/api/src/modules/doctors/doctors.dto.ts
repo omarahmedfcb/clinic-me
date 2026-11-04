@@ -14,6 +14,9 @@ import {
   MinLength,
   ValidateIf,
 } from "class-validator";
+import { SPECIALTY_CODES } from "./specialties.ts";
+// F1's own import line, apart from the shared list above, so it merges beside release C's additions to that list.
+import { ArrayUnique, IsArray as IsSpecialtyList, IsIn } from "class-validator";
 
 export class CreateDoctorDto {
   @IsUUID()
@@ -77,6 +80,10 @@ export class UpdateDoctorDto {
 
   @IsOptional() @IsString() @MaxLength(60)
   syndicateNumber?: string | null;
+
+  /** Release F1: the fixed-list specialties, in section order; the whole list replaces the last one. Empty clears them. */
+  @IsOptional() @IsSpecialtyList() @ArrayUnique() @IsIn([...SPECIALTY_CODES], { each: true })
+  specialties?: string[];
 
   /**
    * R1 and R2: «يُسمح له بتعديل الأسعار» and «يحصّل المدفوعات بنفسه».

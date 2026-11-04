@@ -33,6 +33,8 @@ export interface Doctor {
   fullName: string;
   title: string;
   specialty: string;
+  /** Release F1: the fixed-list specialty codes, in section order. */
+  specialties: string[];
   licenseNumber: string;
   /** `YYYY-MM-DD`, or null when nobody has recorded it. A calendar day, never an instant. */
   licenseExpiry: string | null;
@@ -142,6 +144,7 @@ export async function updateDoctor(
   input: {
     title?: string;
     specialty?: string;
+    specialties?: string[];
     licenseNumber?: string;
     licenseExpiry?: string | null;
     roomNumber?: string | null;

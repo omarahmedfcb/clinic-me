@@ -417,4 +417,23 @@ describe("doctors management", () => {
       expect(response.status).toBe(404);
     });
   });
+
+  describe("release F1: the doctor's fixed-list specialties", () => {
+    const patch = (body: unknown) => request(`/doctors/${clinic.doctorId}`, adminToken, { method: "PATCH", body: JSON.stringify(body) });
+    const specialtiesOf = async () => ((await listAs(adminToken)).find((d) => d.id === clinic.doctorId) as DoctorRow & { specialties: string[] }).specialties;
+
+    test("the list is kept in the order chosen, replaced whole, and cleared by an empty list", async () => {
+      expect((await patch({ specialties: ["OPHTHALMOLOGY", "ENT"] })).status).toBe(200);
+      expect(await specialtiesOf()).toEqual(["OPHTHALMOLOGY", "ENT"]);
+      expect((await patch({ specialties: ["ENT", "DERMATOLOGY"] })).status).toBe(200);
+      expect(await specialtiesOf()).toEqual(["ENT", "DERMATOLOGY"]);
+      expect((await patch({ specialties: [] })).status).toBe(200);
+      expect(await specialtiesOf()).toEqual([]);
+    });
+
+    test("a code outside the eleven, or one twice, is refused at the boundary", async () => {
+      expect((await patch({ specialties: ["NEUROLOGY"] })).status).toBe(400);
+      expect((await patch({ specialties: ["ENT", "ENT"] })).status).toBe(400);
+    });
+  });
 });

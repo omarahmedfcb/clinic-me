@@ -37,6 +37,7 @@ const TENANT_POLICY = {
 
   Membership: "scoped",
   Doctor: "scoped",
+  DoctorSpecialty: "scoped",
   Service: "scoped",
   ScheduleTemplate: "scoped",
   ScheduleBreak: "scoped",
