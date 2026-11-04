@@ -6,6 +6,7 @@ import { HandoffBanner } from "./HandoffBanner.tsx";
 import { ClinicBadge } from "./ClinicBadge.tsx";
 import { useClinicLogo } from "./use-clinic-logo.ts";
 import { HelpPage } from "./HelpPage.tsx";
+import { SubscriptionNotice } from "./SubscriptionNotice.tsx";
 import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -295,6 +296,7 @@ export function AppShell() {
             {t("branch.readOnlyNotice")}
           </p>
         )}
+        <SubscriptionNotice notice={me.subscriptionNotice} />
 
         {switchError && (
           <p

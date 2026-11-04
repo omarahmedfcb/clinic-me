@@ -72,6 +72,12 @@ export async function login(
     return { ok: false, messageKey: "login.error.server", retryable: true };
   }
 
+  // From #204: the server says this only after the password verified, so it tells nothing to someone guessing.
+  if (response.status === 403) {
+    const body = (await response.json().catch(() => ({}))) as { code?: string };
+    if (body.code === "SUBSCRIPTION_EXPIRED") return { ok: false, messageKey: "login.error.subscriptionExpired", retryable: false };
+  }
+
   // Every other 4xx. Includes 400 from the validation pipe: a malformed body is our bug, not the
   // user's, and telling her the request shape was wrong helps nobody at a reception desk.
   return { ok: false, messageKey: "login.error.invalid", retryable: true };

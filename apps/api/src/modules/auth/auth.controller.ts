@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { SkipThrottle, ThrottlerGuard } from "@nestjs/throttler";
 import { skipAllExcept } from "../../common/throttlers.ts";
 import type { Request, Response } from "express";
@@ -7,6 +7,9 @@ import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts
 import { permissionSummary } from "../../common/permissions.ts";
 import { practisingDoctorId } from "../../common/practising-doctor.ts";
 import { withoutBranchWrites } from "../../common/branch-write-capabilities.ts";
+import { refusal } from "../../common/refusals.ts";
+import { daysLeft, SUBSCRIPTION_NOTICE_DAYS } from "../platform/subscription-dates.ts";
+import { hasExpiredSubscription, subscriptionEndForAdmin } from "../platform/subscription-reads.ts";
 import { prisma } from "../../prisma/client.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
@@ -157,7 +160,11 @@ export class AuthController {
     const first = memberships[0];
     // A real account with no active membership gets the same answer as a wrong password. Whether an
     // account exists but is unattached is not something an unauthenticated caller should learn.
-    if (!first) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    if (!first) {
+      // From #204, approved 2026-11-03: the password was right, so naming an expiry tells only its owner why. Authentication is unchanged.
+      if (await hasExpiredSubscription(user.id)) throw new ForbiddenException(refusal("SUBSCRIPTION_EXPIRED", {}));
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
 
     const facts = clientFacts(request);
     const pair = await issueSession(user.id, first.membershipId, facts.ip, facts.userAgent);
@@ -329,9 +336,14 @@ export class AuthController {
     // Filtered by the tenant id from the validated token, never from anything the client sent.
     const tenant = await prisma.tenant.findUnique({
       where: { id: claims.tenantId },
-      select: { currency: true },
+      select: { currency: true, timezone: true },
     });
     if (!tenant) throw new UnauthorizedException("Not authenticated.");
+
+    // From #204: "the subscription ends in N days" for an admin or owner, inside the window. A display hint, like `permissions`.
+    const endsOn = claims.role === "ADMIN" || claims.role === "OWNER" ? await subscriptionEndForAdmin(claims.sub, claims.membershipId) : null;
+    const left = endsOn === null ? null : daysLeft(endsOn, new Date(), tenant.timezone);
+    const subscriptionNotice = endsOn !== null && left !== null && left >= 0 && left <= SUBSCRIPTION_NOTICE_DAYS ? { endsOn, daysLeft: left } : null;
 
     return {
       user,
@@ -358,6 +370,7 @@ export class AuthController {
       practisingDoctorId: practisingDoctor,
       // Q9: the selected branch is suspended, so the screens are read-only for this selection.
       branchReadOnly: branchContext.tryGet()?.readOnly === true,
+      subscriptionNotice,
     };
   }
 }

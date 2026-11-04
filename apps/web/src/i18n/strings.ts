@@ -274,6 +274,10 @@ const AR = {
   // One message for a wrong password AND for an account that does not exist. The API returns the
   // same 401 for both on purpose; a distinct message here would hand back exactly what it hides.
   "login.error.invalid": "رقم الموبايل أو كلمة المرور غير صحيحة",
+  "login.error.subscriptionExpired": "انتهى اشتراك العيادة في النظام، فالدخول متوقف حتى يُجدَّد. تواصل مع إدارة العيادة.",
+  "shell.subscription.endsToday": "ينتهي اشتراك العيادة في النظام اليوم.",
+  "shell.subscription.endsTomorrow": "ينتهي اشتراك العيادة في النظام غدًا.",
+  "shell.subscription.endsIn": "الأيام المتبقية على انتهاء اشتراك العيادة في النظام: {days}",
   "login.error.rateLimited": "محاولات دخول كثيرة. من فضلك انتظر ربع ساعة ثم حاول مرة أخرى، أو تواصل مع مسؤول العيادة",
   "login.error.network": "تعذّر الاتصال بالخادم. تحقّق من الاتصال ثم حاول مرة أخرى",
   "login.error.server": "حدث خطأ غير متوقع. حاول مرة أخرى",
@@ -1985,6 +1989,10 @@ const EN: Partial<Record<TranslationKey, string>> = {
 
   // One message for a wrong password AND for an account that does not exist, in both languages.
   "login.error.invalid": "The mobile number or password is incorrect",
+  "login.error.subscriptionExpired": "The clinic's subscription to the system has expired, so sign-in is stopped until it is renewed. Contact the clinic's management.",
+  "shell.subscription.endsToday": "The clinic's subscription to the system ends today.",
+  "shell.subscription.endsTomorrow": "The clinic's subscription to the system ends tomorrow.",
+  "shell.subscription.endsIn": "Days left on the clinic's subscription to the system: {days}",
   "login.error.rateLimited":
     "Too many sign-in attempts. Please wait fifteen minutes and try again, or contact your clinic administrator",
   "login.error.network": "Could not reach the server. Check your connection and try again",

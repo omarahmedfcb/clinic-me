@@ -113,3 +113,12 @@ export function isSubscriptionExpired(renewalOn: string, now: Date, timeZone: st
 
 /** The bot is silent only before an explicit first day. Ruled 2026-11-03, departing from #204: no range at all is unlimited. */
 export const botIsPausedIn = (phase: SubscriptionPhase): boolean => phase === "NOT_STARTED";
+
+/** The in-app notice opens this many days before the last paid day, matching the console's renewal window. */
+export const SUBSCRIPTION_NOTICE_DAYS = 14;
+
+/** Whole days from today (in the clinic's zone) to the last paid day; 0 on the day itself. */
+export function daysLeft(renewalOn: string, now: Date, timeZone: string): number {
+  const DAY = 24 * 60 * 60 * 1000;
+  return Math.round((Date.parse(`${renewalOn}T00:00:00Z`) - Date.parse(`${localDay(now, timeZone)}T00:00:00Z`)) / DAY);
+}
