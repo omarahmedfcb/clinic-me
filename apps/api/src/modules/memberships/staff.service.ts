@@ -25,7 +25,8 @@ export type StaffRefusalReason =
   | "DUPLICATE_PHONE"
   | "NOT_EDITABLE_HERE"
   | "OWNER_ROLE_FIXED"
-  | "SELF_ROLE_CHANGE";
+  | "SELF_ROLE_CHANGE"
+  | "PHONE_SHARED";
 
 export type StaffResult<T> =
   | { ok: true; value: T }
@@ -200,9 +201,8 @@ export async function createStaff(
 /**
  * Edits a staff account: the name, the phone number, the role. Any subset.
  *
- * **A doctor is not editable here.** Their record is a `Doctor` row the Doctors tab owns, and a
- * second place to edit one is a second place for its rules to be forgotten — the screen links
- * across instead, which is what `editableHere` on the list is for.
+ * **A doctor's phone only.** Their record is a `Doctor` row the Doctors tab owns; the phone is the
+ * login, which is this screen's subject, so it alone is changed here.
  *
  * **The phone is the login, and it is the person's, not the clinic's.** `users` is not tenant-scoped,
  * so changing it here changes how that human signs in to every clinic they work at. That is correct —
@@ -226,8 +226,17 @@ export async function updateStaff(
   if (row === null) {
     return { ok: false, code: "NOT_FOUND", params: { resource: "membership" } };
   }
-  if (row.doctor !== null) {
+  // A doctor's phone is their login, so it is changed here too; the rest of their record stays with the Doctors tab.
+  if (row.doctor !== null && (input.fullName !== undefined || input.role !== undefined)) {
     return { ok: false, code: "NOT_EDITABLE_HERE", params: { name: row.user.fullName } };
+  }
+
+  // ACCOUNTS-DESIGN rule 5: a phone that is also this person's login at another clinic is not this clinic's to change.
+  if (phoneE164 !== undefined && phoneE164 !== row.user.phoneE164) {
+    const [{ shared }] = await withTenant(caller.tenantId, caller.actor, (tx) =>
+      tx.$queryRaw<[{ shared: boolean }]>`SELECT person_shared_beyond_clinic(${row.user.id}::uuid) AS shared`,
+    );
+    if (shared) return { ok: false, code: "PHONE_SHARED", params: {} };
   }
 
   // Platform-wide: `users.phone_e164` is unique across every clinic, so the clash may be with

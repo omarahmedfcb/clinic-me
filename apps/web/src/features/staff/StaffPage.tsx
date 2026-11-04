@@ -27,6 +27,7 @@ import {
   type StaffRole,
 } from "./staff-api.ts";
 import { useUserPhoto } from "./use-user-photo.ts";
+import { ChangePhoneDialog } from "./ChangePhoneDialog.tsx";
 
 /**
  * Whether this row's role may be changed from the users list.
@@ -57,6 +58,7 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
   const [creating, setCreating] = useState(false);
   /** The row being edited, or null. Holds the original values, so only changes are sent. */
   const [editing, setEditing] = useState<StaffMember | null>(null);
+  const [changingPhone, setChangingPhone] = useState<StaffMember | null>(null);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   // Widened past the two the create form offers, because the edit dialog has to be able to hold an
@@ -240,7 +242,10 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
             </Button>
           </div>
         ) : (
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" data-testid={`change-phone-${row.membershipId}`} onClick={() => setChangingPhone(row)}>
+              {t("staff.changePhone")}
+            </Button>
             {/* The same "تعديل" the other rows carry, going where that record actually lives: the
                 Doctors tab, with this doctor's drawer already open. */}
             <Button
@@ -333,6 +338,11 @@ export function StaffPage({ onOpenDoctor }: { onOpenDoctor: (doctorId: string | 
           <p className="text-xs text-ink-muted">{t("staff.doctorsElsewhere")}</p>
         </div>
       </Modal>
+
+      {changingPhone !== null && (
+        <ChangePhoneDialog authFetch={authFetch} member={changingPhone} onClose={() => setChangingPhone(null)}
+          onChanged={() => { setChangingPhone(null); void refresh(); }} />
+      )}
 
       <Modal
         open={editing !== null}

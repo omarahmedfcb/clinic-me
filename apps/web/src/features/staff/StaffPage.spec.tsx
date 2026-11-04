@@ -296,3 +296,37 @@ describe("the staff list", () => {
     expect(alert.textContent?.length ?? 0).toBeGreaterThan(10);
   });
 });
+
+describe("changing a doctor's phone (release B)", () => {
+  test("a doctor's row offers the phone alone, and sends only the phone", async () => {
+    const { fetchMock } = renderPage(async (_path, init) => {
+      if (init?.method === "PATCH") return json({ ...DOCTOR, phoneE164: "+201233333333" });
+      return json([RECEPTIONIST, DOCTOR]);
+    });
+    fireEvent.click(await screen.findByTestId("change-phone-m3"));
+    fireEvent.change(await screen.findByTestId("change-phone-input"), { target: { value: "+201233333333" } });
+    fireEvent.click(screen.getByTestId("change-phone-save"));
+
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
+      expect(String((patch as [string, RequestInit])[0])).toContain("/api/staff/m3");
+      expect(JSON.parse((patch as [string, RequestInit])[1].body as string)).toEqual({ phone: "+201233333333" });
+    });
+    await waitFor(() => expect(screen.queryByTestId("change-phone-input")).toBeNull());
+  });
+
+  test("a person who signs in elsewhere is refused with a sentence, and the dialog stays open", async () => {
+    renderPage(async (_path, init) => {
+      if (init?.method === "PATCH") return json({ code: "PHONE_SHARED", params: {} }, 422);
+      return json([RECEPTIONIST, DOCTOR]);
+    });
+    fireEvent.click(await screen.findByTestId("change-phone-m3"));
+    fireEvent.change(await screen.findByTestId("change-phone-input"), { target: { value: "+201233333333" } });
+    fireEvent.click(screen.getByTestId("change-phone-save"));
+
+    const alert = await screen.findByTestId("change-phone-refusal");
+    expect(alert.textContent).not.toContain("PHONE_SHARED");
+    expect(alert.textContent?.length ?? 0).toBeGreaterThan(10);
+    expect(screen.getByTestId("change-phone-input")).toBeDefined();
+  });
+});

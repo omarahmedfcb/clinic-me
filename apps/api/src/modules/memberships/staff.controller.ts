@@ -103,6 +103,7 @@ export class StaffController {
       case "NOT_EDITABLE_HERE":
       case "OWNER_ROLE_FIXED":
       case "SELF_ROLE_CHANGE":
+      case "PHONE_SHARED":
         // Well formed, and refused on content: that record belongs elsewhere, or to somebody else.
         throw new UnprocessableEntityException(body);
       case "LAST_ADMIN":

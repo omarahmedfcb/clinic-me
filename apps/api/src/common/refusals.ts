@@ -260,6 +260,8 @@ export const REFUSAL_CODES = [
   "OWNER_ROLE_FIXED",
   // The other half of SELF_SUSPEND: ask a colleague, rather than correct anything.
   "SELF_ROLE_CHANGE",
+  // That phone is also the person's login at another clinic (ACCOUNTS-DESIGN rule 5). Different action from DUPLICATE_PHONE: the person changes it.
+  "PHONE_SHARED",
   "OVERLAPPING_TEMPLATE",
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",
