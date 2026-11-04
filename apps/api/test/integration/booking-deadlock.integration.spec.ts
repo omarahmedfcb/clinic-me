@@ -181,8 +181,14 @@ describe("the exclusion constraint can deadlock, and the retry survives it", () 
     // It said so, on 2026-09-19: Prisma 7.10.0 renamed `cause.code` to `cause.originalCode` and
     // this line went red while every unit spec stayed green. Read through `driverCause` now, so the
     // assertion follows the classifier rather than one version's field name.
-    expect(isDeadlock(rejected[0]?.reason)).toBe(true);
-    expect(driverCause(rejected[0]?.reason).code).toBe("40P01");
+    // An unrecognised rejection fails by naming itself: its SQLSTATE, Prisma code and message, not just `false`.
+    const reason: unknown = rejected[0]?.reason;
+    const cause = driverCause(reason);
+    if (!isDeadlock(reason)) {
+      const prismaCode = (reason as { code?: unknown } | null)?.code;
+      throw new Error(`not a deadlock: SQLSTATE ${cause.code ?? "none"}, Prisma ${String(prismaCode ?? "none")}: ${cause.message ?? String(reason)}`);
+    }
+    expect(cause.code).toBe("40P01");
   }, 30_000);
 
   /**
