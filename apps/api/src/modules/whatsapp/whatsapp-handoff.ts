@@ -261,6 +261,17 @@ export async function listPausedChats(tenantId: string, actor: ActorContext): Pr
 }
 
 /** `false` when there is no such conversation in this clinic. Resuming one that is not paused is fine. */
+/** From #204: every chat of this clinic still paused is handed back to the bot. Returns how many were paused. */
+export async function resumeAllBots(tenantId: string, actor: ActorContext, now: Date = new Date()): Promise<number> {
+  return withTenant(tenantId, actor, async (tx) => {
+    const result = await tx.conversation.updateMany({
+      where: { botPausedUntil: { gt: now } },
+      data: { botPausedUntil: null, botPausedReason: null },
+    });
+    return result.count;
+  });
+}
+
 export async function resumeBot(tenantId: string, actor: ActorContext, conversationId: string): Promise<boolean> {
   return withTenant(tenantId, actor, async (tx) => {
     const existing = await tx.conversation.findFirst({ where: { id: conversationId }, select: { id: true } });

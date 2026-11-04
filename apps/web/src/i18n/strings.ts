@@ -1658,6 +1658,9 @@ const AR = {
   "notifications.handoff.title": "محادثات واتساب أوقف المساعد الرد فيها",
   "notifications.handoff.until": "موقوف حتى",
   "notifications.handoff.resume": "أعِد المساعد",
+  "handoff.banner.text": "المساعد متوقف عن الرد في {count} من محادثات واتساب ليرد عليها أحد من العيادة. يعود تلقائيًا بعد ساعات، أو أعِده الآن.",
+  "handoff.banner.resumeAll": "أعِد المساعد لكل المحادثات",
+  "handoff.banner.error": "تعذّرت إعادة المساعد. حاول مرة أخرى.",
   // --- Clinic self-signup through Meta Embedded Signup (/signup) ---
   "signup.title": "سجّل عيادتك",
   "signup.subtitle": "أنشئ حساب العيادة واربط رقم واتساب لتفعيل البوت",
@@ -3319,6 +3322,9 @@ const EN: Partial<Record<TranslationKey, string>> = {
   "notifications.handoff.title": "WhatsApp chats paused for the assistant",
   "notifications.handoff.until": "Paused until",
   "notifications.handoff.resume": "Return to assistant",
+  "handoff.banner.text": "The assistant is paused on {count} WhatsApp chat(s) so that someone at the clinic can answer. It returns by itself after a few hours, or return it now.",
+  "handoff.banner.resumeAll": "Return all chats to the assistant",
+  "handoff.banner.error": "Couldn't return the assistant. Please try again.",
   // --- Clinic self-signup through Meta Embedded Signup (/signup) ---
   "signup.numberType.title": "Which number will the assistant use?",
   "signup.numberType.new.title": "A new number",

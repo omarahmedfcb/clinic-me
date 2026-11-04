@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BRAND } from "../../brand/brand.ts";
 import { BrandMark } from "../../brand/Logo.tsx";
 import { BranchPicker } from "./BranchPicker.tsx";
+import { HandoffBanner } from "./HandoffBanner.tsx";
 import { ClinicBadge } from "./ClinicBadge.tsx";
 import { useClinicLogo } from "./use-clinic-logo.ts";
 import { HelpPage } from "./HelpPage.tsx";
@@ -287,6 +288,7 @@ export function AppShell() {
         </header>
 
         <ConnectionBanner />
+        <HandoffBanner />
 
         {me.branchReadOnly === true && (
           <p role="status" data-testid="branch-read-only" className="border-b border-border bg-surface px-4 py-2 text-sm text-ink-muted">

@@ -165,6 +165,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /whatsapp/connection/reconnect": "clinic-level",
   "GET /whatsapp/handoffs": "clinic-level",
   "POST /whatsapp/handoffs/:conversationId/resume": "clinic-level",
+  "POST /whatsapp/handoffs/resume-all": "clinic-level",
 
   "GET /memberships": "clinic-level",
   "GET /staff": "clinic-level",
