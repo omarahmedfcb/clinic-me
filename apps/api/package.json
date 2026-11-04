@@ -15,7 +15,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "start:fresh": "npm run build && npm start",
-    "test": "jest --selectProjects unit",
+    "test": "jest --selectProjects unit --maxWorkers=4",
     "test:integration": "jest --selectProjects integration --maxWorkers=1",
     "test:no-dotenv": "node scripts/run-without-dotenv.mjs unit",
     "test:integration:no-dotenv": "node scripts/run-without-dotenv.mjs integration",
