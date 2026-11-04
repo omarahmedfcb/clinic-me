@@ -20,6 +20,7 @@ import {
   type Operator,
 } from "./platform-api.ts";
 import { refusalText } from "./refusal-text.ts";
+import { RenewSubscription } from "./RenewSubscription.tsx";
 
 const ACCOUNT_STATUSES = ["TRIAL", "ACTIVE", "OVERDUE", "SUSPENDED"] as const;
 
@@ -167,6 +168,7 @@ export function ClientFilePanel({
           />
         )}
       </div>
+      <RenewSubscription tenantId={clinic.tenantId} startsOn={file.subscriptionStartsOn} endsOn={file.renewalOn} onRenewed={() => void refresh()} />
 
       <div className="mt-3">
         <label className="block text-sm text-ink-muted" htmlFor="client-notes">

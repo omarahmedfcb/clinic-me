@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { STORAGE_PROVIDER, type StorageProvider } from "../attachments/storage/storage-provider.ts";
 import { createStorageProvider } from "../attachments/storage/storage.factory.ts";
 import { PlatformBuildController } from "./platform-build.controller.ts";
+import { PlatformSubscriptionController } from "./platform-subscription.controller.ts";
 import { PlatformClientFileController } from "./platform-client-file.controller.ts";
 import { PlatformBranchGracesController } from "./platform-branch-graces.controller.ts";
 import { PlatformBranchLimitController } from "./platform-branch-limit.controller.ts";
@@ -30,6 +31,7 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformOperatorsController,
     PlatformClientFileController,
     PlatformBuildController,
+    PlatformSubscriptionController,
   ],
   providers: [
     {

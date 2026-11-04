@@ -78,6 +78,8 @@ export interface ClientFile {
   discountPercent: number | null;
   accountStatus: string;
   trialEndsOn: string | null;
+  /** From #204: the subscription's first working day; with `renewalOn` (the last), the clinic's range. */
+  subscriptionStartsOn: string | null;
   renewalOn: string | null;
   notes: string | null;
   contacts: { id: string; fullName: string; role: string | null; phoneE164: string | null; email: string | null }[];
@@ -379,12 +381,19 @@ export type ClientFileEdit = Partial<{
   discountPercent: number | null;
   accountStatus: string;
   trialEndsOn: string | null;
+  subscriptionStartsOn: string | null;
   renewalOn: string | null;
   notes: string | null;
 }>;
 
 export const saveClientFile = (tenantId: string, edit: ClientFileEdit): Promise<{ ok: true } | Refused> =>
   post(`/platform/clinics/${tenantId}/file`, edit);
+
+/** From #204: a renewal paid outside the platform; the server merges it into the current range or refuses a gap. */
+export const renewSubscription = (
+  tenantId: string,
+  input: { subscriptionStartsOn: string; renewalOn: string },
+): Promise<({ ok: true } & { subscriptionStartsOn: string; renewalOn: string }) | Refused> => post(`/platform/clinics/${tenantId}/renewal`, input);
 
 export const addContact = (
   tenantId: string,

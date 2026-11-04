@@ -46,6 +46,8 @@ export interface ClientFile {
   discountPercent: number | null;
   accountStatus: string;
   trialEndsOn: string | null;
+  /** From #204: the subscription's first working day; with `renewalOn`, the clinic's range. */
+  subscriptionStartsOn: string | null;
   renewalOn: string | null;
   notes: string | null;
   contacts: {
@@ -91,10 +93,10 @@ export const renewalIsDue = (days: number | null): boolean =>
 export async function accountStatesFor(
   actor: ActorContext,
   today: Date,
-): Promise<Map<string, { accountStatus: string; renewalOn: string | null; renewalInDays: number | null; renewalDue: boolean }>> {
+): Promise<Map<string, { accountStatus: string; subscriptionStartsOn: string | null; renewalOn: string | null; renewalInDays: number | null; renewalDue: boolean }>> {
   const files = await withPlatformActor(actor, (tx) =>
     tx.platformClinicFile.findMany({
-      select: { tenantId: true, accountStatus: true, renewalOn: true },
+      select: { tenantId: true, accountStatus: true, subscriptionStartsOn: true, renewalOn: true },
     }),
   );
 
@@ -105,6 +107,7 @@ export async function accountStatesFor(
         file.tenantId,
         {
           accountStatus: file.accountStatus,
+          subscriptionStartsOn: asDay(file.subscriptionStartsOn),
           renewalOn: asDay(file.renewalOn),
           renewalInDays: days,
           renewalDue: renewalIsDue(days),
@@ -142,6 +145,7 @@ export async function readClientFile(actor: ActorContext, tenantId: string): Pro
         discountPercent: file?.discountPercent ?? null,
         accountStatus: file?.accountStatus ?? "TRIAL",
         trialEndsOn: asDay(file?.trialEndsOn ?? null),
+        subscriptionStartsOn: asDay(file?.subscriptionStartsOn ?? null),
         renewalOn: asDay(file?.renewalOn ?? null),
         notes: file?.notes ?? null,
         contacts: contacts.map((contact) => ({
@@ -171,6 +175,8 @@ export interface ClientFileEdit {
   discountPercent?: number | null;
   accountStatus?: AccountStatus;
   trialEndsOn?: string | null;
+  /** Sent with `renewalOn`: the range is both days or neither, and in order. */
+  subscriptionStartsOn?: string | null;
   renewalOn?: string | null;
   notes?: string | null;
 }
@@ -209,11 +215,15 @@ export async function saveClientFile(
 
   const trialEndsOn = asDate(edit.trialEndsOn);
   if (trialEndsOn === undefined && edit.trialEndsOn !== undefined) {
-    return { ok: false, code: "INVALID_DATE_RANGE", params: { field: "startsOn" } };
+    return { ok: false, code: "INVALID_DATE_RANGE", params: { field: "trialEndsOn" } };
   }
   const renewalOn = asDate(edit.renewalOn);
   if (renewalOn === undefined && edit.renewalOn !== undefined) {
     return { ok: false, code: "INVALID_DATE_RANGE", params: { field: "renewalOn" } };
+  }
+  const subscriptionStartsOn = asDate(edit.subscriptionStartsOn);
+  if (subscriptionStartsOn === undefined && edit.subscriptionStartsOn !== undefined) {
+    return { ok: false, code: "INVALID_DATE_RANGE", params: { field: "subscriptionStartsOn" } };
   }
 
   return withPlatformActor<ClientFileResult<{ tenantId: string }>>(actor, async (tx) => {
@@ -222,7 +232,28 @@ export async function saveClientFile(
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "clinic" as const } };
     }
 
-    const existing = await tx.platformClinicFile.findFirst({ where: { tenantId }, select: { id: true } });
+    const existing = await tx.platformClinicFile.findFirst({ where: { tenantId }, select: { id: true, accountStatus: true, trialEndsOn: true, subscriptionStartsOn: true, renewalOn: true } });
+
+    // From #204: the database refuses a TRIAL with no trial date, and a first save used to create the row as a TRIAL whatever it
+    // held. The status is worked out here, ACTIVE when no trial date exists, and a TRIAL without one is a refusal, not a 500.
+    const finalTrial = trialEndsOn !== undefined ? trialEndsOn : (existing?.trialEndsOn ?? null);
+    const finalStatus = edit.accountStatus ?? existing?.accountStatus ?? (finalTrial === null ? "ACTIVE" : "TRIAL");
+    if (finalStatus === "TRIAL" && finalTrial === null) {
+      return { ok: false as const, code: "INVALID_DATE_RANGE" as const, params: { field: "trialEndsOn" as const } };
+    }
+
+    // From #204: a start day needs a last day, in order (the CHECK holds the order too). A last day alone is the legacy shape,
+    // which the range rules read as already started, so the console's renewal date keeps saving on its own.
+    if (subscriptionStartsOn !== undefined || renewalOn !== undefined) {
+      const start = subscriptionStartsOn !== undefined ? subscriptionStartsOn : (existing?.subscriptionStartsOn ?? null);
+      const end = renewalOn !== undefined ? renewalOn : (existing?.renewalOn ?? null);
+      if (start !== null && end === null) {
+        return { ok: false as const, code: "INVALID_DATE_RANGE" as const, params: { field: "renewalOn" as const } };
+      }
+      if (start !== null && end !== null && end.getTime() < start.getTime()) {
+        return { ok: false as const, code: "INVALID_DATE_RANGE" as const, params: { field: "renewalOn" as const } };
+      }
+    }
 
     // Only the keys actually supplied reach the database, so an untouched field keeps its value.
     const data = {
@@ -233,11 +264,12 @@ export async function saveClientFile(
       ...(edit.accountStatus === undefined ? {} : { accountStatus: edit.accountStatus }),
       ...(trialEndsOn === undefined ? {} : { trialEndsOn }),
       ...(renewalOn === undefined ? {} : { renewalOn }),
+      ...(subscriptionStartsOn === undefined ? {} : { subscriptionStartsOn }),
       ...(edit.notes === undefined ? {} : { notes: edit.notes }),
     };
 
     if (existing === null) {
-      await tx.platformClinicFile.create({ data: { id: uuidv7(), tenantId, ...data } });
+      await tx.platformClinicFile.create({ data: { id: uuidv7(), tenantId, accountStatus: finalStatus, ...data } });
     } else {
       await tx.platformClinicFile.update({ where: { id: existing.id }, data });
     }

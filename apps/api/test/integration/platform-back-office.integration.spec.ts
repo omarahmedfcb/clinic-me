@@ -15,6 +15,7 @@ import { STORAGE_PROVIDER } from "../../src/modules/attachments/storage/storage-
 import { hashPassword } from "../../src/modules/auth/password.ts";
 import { PlatformClientFileController } from "../../src/modules/platform/platform-client-file.controller.ts";
 import { PlatformClinicsController } from "../../src/modules/platform/platform-clinics.controller.ts";
+import { PlatformSubscriptionController } from "../../src/modules/platform/platform-subscription.controller.ts";
 import { PlatformOperatorsController } from "../../src/modules/platform/platform-operators.controller.ts";
 import { PlatformController } from "../../src/modules/platform/platform.controller.ts";
 import { daysUntil, RENEWAL_REMINDER_DAYS, renewalIsDue } from "../../src/modules/platform/platform-client-file.ts";
@@ -52,6 +53,7 @@ const STORAGE_ROOT = mkdtempSync(path.join(tmpdir(), "back-office-"));
   controllers: [
     PlatformController,
     PlatformClinicsController,
+    PlatformSubscriptionController,
     PlatformOperatorsController,
     PlatformClientFileController,
   ],
@@ -375,6 +377,40 @@ describe("the platform back office", () => {
         renewalOn: "2027-01-31",
       });
       expect(read.salesOwnerName).not.toBe("");
+    });
+
+    test("a first save that names no status and no trial date is kept as ACTIVE, and a TRIAL without its date is refused, never a 500", async () => {
+      const fresh = (JSON.parse((await call("POST", "/platform/clinics", ownerToken, newClinicBody())).text) as { tenantId: string }).tenantId;
+      const first = await call("POST", `/platform/clinics/${fresh}/file`, ownerToken, { discountPercent: 5 });
+      expect(first.status).toBe(200);
+      const read = JSON.parse((await call("GET", `/platform/clinics/${fresh}/file`, ownerToken)).text) as { accountStatus: string };
+      expect(read.accountStatus).toBe("ACTIVE");
+      const trial = await call("POST", `/platform/clinics/${fresh}/file`, ownerToken, { accountStatus: "TRIAL" });
+      expect(trial.status).toBe(422);
+      expect(JSON.parse(trial.text)).toMatchObject({ code: "INVALID_DATE_RANGE", params: { field: "trialEndsOn" } });
+    });
+
+    test("from #204: a start day needs a last day, the two in order, and the range reads back", async () => {
+      const fresh = (JSON.parse((await call("POST", "/platform/clinics", ownerToken, newClinicBody())).text) as { tenantId: string }).tenantId;
+      const file = (body: unknown) => call("POST", `/platform/clinics/${fresh}/file`, ownerToken, body);
+      expect(JSON.parse((await file({ subscriptionStartsOn: "2099-01-01" })).text)).toMatchObject({ code: "INVALID_DATE_RANGE", params: { field: "renewalOn" } });
+      expect(JSON.parse((await file({ subscriptionStartsOn: "2099-02-01", renewalOn: "2099-01-01" })).text)).toMatchObject({ code: "INVALID_DATE_RANGE", params: { field: "renewalOn" } });
+      expect((await file({ subscriptionStartsOn: "2099-01-01", renewalOn: "2099-12-31" })).status).toBe(200);
+      const read = JSON.parse((await call("GET", `/platform/clinics/${fresh}/file`, ownerToken)).text) as { subscriptionStartsOn: string; renewalOn: string };
+      expect(read).toMatchObject({ subscriptionStartsOn: "2099-01-01", renewalOn: "2099-12-31" });
+    });
+
+    test("from #204: a renewal extends a range it touches, refuses a gap and a past day, and needs an operator", async () => {
+      const fresh = (JSON.parse((await call("POST", "/platform/clinics", ownerToken, newClinicBody())).text) as { tenantId: string }).tenantId;
+      const renew = (startsOn: string, endsOn: string, token = ownerToken) =>
+        call("POST", `/platform/clinics/${fresh}/renewal`, token, { subscriptionStartsOn: startsOn, renewalOn: endsOn });
+      expect(JSON.parse((await renew("2099-01-01", "2099-12-31")).text)).toEqual({ subscriptionStartsOn: "2099-01-01", renewalOn: "2099-12-31" });
+      expect(JSON.parse((await renew("2100-01-01", "2100-06-30")).text)).toEqual({ subscriptionStartsOn: "2099-01-01", renewalOn: "2100-06-30" });
+      const gap = await renew("2100-08-01", "2100-12-31");
+      expect(gap.status).toBe(422);
+      expect(JSON.parse(gap.text)).toMatchObject({ code: "SUBSCRIPTION_GAP" });
+      expect(JSON.parse((await renew("2020-01-01", "2100-12-31")).text)).toMatchObject({ code: "DATE_IN_PAST" });
+      expect((await renew("2099-01-01", "2099-12-31", "not-a-token")).status).toBe(401);
     });
 
     test("a discount outside 0-100 is refused by the service and by the database", async () => {

@@ -62,6 +62,8 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   { route: "POST /platform/clinics/:tenantId/admins/:userId/password", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/contracts", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/file", audited: "trigger" },
+  // From #204: the renewal writes the client file (its trigger) and names the range in the clinic's trail.
+  { route: "POST /platform/clinics/:tenantId/renewal", audited: "clinic-trail" },
   { route: "POST /platform/clinics/:tenantId/contacts", audited: "trigger" },
   { route: "POST /platform/clinics/:tenantId/contacts/:contactId/remove", audited: "trigger" },
   { route: "POST /platform/operators", audited: "vendor-trail" },

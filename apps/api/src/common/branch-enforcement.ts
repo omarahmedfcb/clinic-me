@@ -227,6 +227,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "GET /platform/clinics/:tenantId/branch-limit": "no-clinic",
   "POST /platform/clinics/:tenantId/support-access": "no-clinic",
   "POST /platform/clinics/:tenantId/whatsapp-enabled": "no-clinic",
+  "POST /platform/clinics/:tenantId/renewal": "no-clinic",
   "GET /platform/branch-requests": "no-clinic",
   "GET /platform/branch-limit-graces": "no-clinic",
   "GET /platform/messages": "no-clinic",
