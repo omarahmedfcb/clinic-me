@@ -151,7 +151,7 @@ export function PrintSheets({
   const sheet = (kind: SheetKind, title: string, body: React.ReactNode) =>
     only !== undefined && only !== kind ? null : (
     <article className="print-sheet mb-8 bg-white p-6 text-black" dir="ltr" lang="en" data-sheet={kind}>
-      <Letterhead clinic={branding.clinic} logo={branding.logo} />
+      <Letterhead clinic={branding.clinic} logo={branding.logo} doctor={branding.doctor} />
       <h2 className="mt-4 text-center text-base font-bold tracking-wide">{title}</h2>
       <PatientBlock patient={visit.patient} />
       <VisitBlock visitDate={visit.visitDate} doctor={branding.doctor} />

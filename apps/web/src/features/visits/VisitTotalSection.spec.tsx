@@ -43,16 +43,18 @@ function renderSection(pricing: unknown, onPut?: (body: unknown) => unknown) {
 
 afterEach(cleanup);
 
+// The section renders a zero total until its fetch lands; reading the first render raced it under load.
+const loaded = () => waitFor(() => expect(screen.getByTestId("visit-total-amount").textContent).toContain("1,000"));
+
 describe("the visit total", () => {
   test("shows what the visit will cost before it is finished", async () => {
     renderSection(PRICING);
-    const total = await screen.findByTestId("visit-total-amount");
-    expect(total.textContent).toContain("1,000");
+    await loaded();
   });
 
   test("a doctor the clinic has not allowed sees the total and no control", async () => {
     renderSection({ ...PRICING, mayAdjust: false });
-    await screen.findByTestId("visit-total-amount");
+    await loaded();
     expect(screen.queryByTestId("save-adjustment")).toBeNull();
   });
 
@@ -97,7 +99,7 @@ describe("the cap on the pricing permission (R1 as amended)", () => {
 
   test("no cap means no sentence about one", async () => {
     renderSection(PRICING);
-    await screen.findByTestId("visit-total-amount");
+    await loaded();
     expect(screen.queryByTestId("cap-hint")).toBeNull();
   });
 

@@ -43,6 +43,9 @@ export interface Doctor {
   hasPhoto: boolean;
   /** Q45: what the English sheet prints under the signature. */
   printedNameEn: string | null;
+  /** Release C: printed under the name on the sheets and letterhead. At most five each. */
+  profileLinesAr: string[];
+  profileLinesEn: string[];
   syndicateNumber: string | null;
   /** R1 and R2, set by an admin on the doctor form. */
   mayAdjustPrices: boolean;
@@ -144,6 +147,8 @@ export async function updateDoctor(
     roomNumber?: string | null;
     printedName?: string | null;
     printedNameEn?: string | null;
+    profileLinesAr?: string[];
+    profileLinesEn?: string[];
     syndicateNumber?: string | null;
     mayAdjustPrices?: boolean;
     priceAdjustmentCapPercent?: number | null;

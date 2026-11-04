@@ -27,6 +27,20 @@ function Field({ label, value, auto }: { label: string; value: string; auto?: bo
   );
 }
 
+/** Release C: the doctor's free lines, English when any were written, as the printed name falls back to Arabic. */
+const profileLinesOf = (doctor: DoctorPrintIdentity | null): string[] =>
+  (doctor?.profileLinesEn ?? []).length > 0 ? (doctor?.profileLinesEn ?? []) : (doctor?.profileLinesAr ?? []);
+
+function ProfileLines({ doctor, testId }: { doctor: DoctorPrintIdentity | null; testId: string }) {
+  const lines = profileLinesOf(doctor);
+  if (lines.length === 0) return null;
+  return (
+    <div data-testid={testId}>
+      {lines.map((line, i) => <p key={i} className="text-xs" dir="auto">{line}</p>)}
+    </div>
+  );
+}
+
 /**
  * The large letterhead: logo, clinic name, tagline, address, phones, email.
  *
@@ -34,7 +48,8 @@ function Field({ label, value, auto }: { label: string; value: string; auto?: bo
  * not been through the settings screen still prints a usable sheet — refusing would make a
  * settings box a precondition for handing a patient a prescription.
  */
-export function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; logo: string | null }) {
+export function Letterhead({ clinic, logo, doctor = null }: { clinic: ClinicIdentity | null; logo: string | null; doctor?: DoctorPrintIdentity | null }) {
+  const doctorName = doctor?.printedNameEn?.trim() || doctor?.printedName?.trim() || "";
   const name = clinic?.nameEn?.trim() || clinic?.name || "";
   // Multi-branch: the branch's address, phones and hours under the clinic's name; otherwise the clinic's own (Q3).
   const place = clinic?.printBranch ?? clinic;
@@ -61,6 +76,12 @@ export function Letterhead({ clinic, logo }: { clinic: ClinicIdentity | null; lo
         {phones !== "" && <p className="text-xs">{phones}</p>}
         {clinic?.email != null && clinic.email !== "" && <p className="text-xs">{clinic.email}</p>}
         {hours != null && hours !== "" && <p className="text-xs">{hours}</p>}
+        {doctorName !== "" && profileLinesOf(doctor).length > 0 && (
+          <div className="mt-2">
+            <p className="text-sm font-semibold">{doctorName}</p>
+            <ProfileLines doctor={doctor} testId="letterhead-profile-lines" />
+          </div>
+        )}
       </div>
       {/* RIGHT: the clinic's logo (size: max-h-28 / max-w-[45mm]). `justify-between` above pins it right. */}
       {logo !== null && <img src={logo} alt="" className="max-h-28 max-w-[45mm] w-auto shrink-0 object-contain" />}
@@ -124,7 +145,7 @@ export function SignatureBlock({
       <div>
         <p className="mb-6 text-[10px] uppercase tracking-wide text-neutral-600">{EN.signature}</p>
         <p className="border-t border-black pt-1 text-sm font-semibold">{name}</p>
-        {doctor?.syndicateNumber != null && doctor.syndicateNumber !== "" && (
+        <ProfileLines doctor={doctor} testId="signature-profile-lines" />        {doctor?.syndicateNumber != null && doctor.syndicateNumber !== "" && (
           <p className="text-xs">{`${EN.syndicate} ${doctor.syndicateNumber}`}</p>
         )}
       </div>

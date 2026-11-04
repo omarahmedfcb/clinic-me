@@ -1,4 +1,7 @@
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsNotEmpty,
   IsBoolean,
   IsInt,
   IsISO8601,
@@ -60,6 +63,17 @@ export class UpdateDoctorDto {
   /** The name as it should appear on a prescription, when that differs from the login name. Q28. */
   @IsOptional() @IsString() @MaxLength(120)
   printedName?: string | null;
+
+  /** Q45: the name the English sheets print. The drawer sends it with every save. */
+  @IsOptional() @IsString() @MaxLength(120)
+  printedNameEn?: string | null;
+
+  /** Release C: free lines printed under the name. The whole list is sent; the database caps it at five. */
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @IsString({ each: true }) @IsNotEmpty({ each: true }) @MaxLength(120, { each: true })
+  profileLinesAr?: string[];
+
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @IsString({ each: true }) @IsNotEmpty({ each: true }) @MaxLength(120, { each: true })
+  profileLinesEn?: string[];
 
   @IsOptional() @IsString() @MaxLength(60)
   syndicateNumber?: string | null;

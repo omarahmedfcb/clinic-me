@@ -55,6 +55,8 @@ export interface PublicVisitDocuments {
     doctorId: string;
     printedName: string | null;
     printedNameEn: string | null;
+    profileLinesAr: string[];
+    profileLinesEn: string[];
     title: string;
     syndicateNumber: string | null;
     licenseNumber: string;
@@ -151,6 +153,8 @@ export async function loadVisitDocuments(
             id: true,
             printedName: true,
             printedNameEn: true,
+            profileLinesAr: true,
+            profileLinesEn: true,
             title: true,
             syndicateNumber: true,
             licenseNumber: true,
@@ -251,6 +255,8 @@ export async function loadVisitDocuments(
       doctorId: visit.doctor.id,
       printedName: visit.doctor.printedName ?? visit.doctor.membership.user.fullName,
       printedNameEn: visit.doctor.printedNameEn,
+      profileLinesAr: visit.doctor.profileLinesAr,
+      profileLinesEn: visit.doctor.profileLinesEn,
       title: visit.doctor.title,
       syndicateNumber: visit.doctor.syndicateNumber,
       licenseNumber: visit.doctor.licenseNumber,

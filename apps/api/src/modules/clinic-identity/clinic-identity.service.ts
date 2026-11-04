@@ -43,6 +43,8 @@ export interface DoctorPrintIdentity {
   printedName: string | null;
   /** Q45: what the English sheet prints under the signature. */
   printedNameEn: string | null;
+  profileLinesAr: string[];
+  profileLinesEn: string[];
   title: string;
   syndicateNumber: string | null;
   licenseNumber: string;
@@ -264,6 +266,8 @@ export async function getDoctorPrintIdentity(
         id: true,
         printedName: true,
         printedNameEn: true,
+        profileLinesAr: true,
+        profileLinesEn: true,
         title: true,
         syndicateNumber: true,
         licenseNumber: true,
@@ -276,6 +280,8 @@ export async function getDoctorPrintIdentity(
       doctorId: doctor.id,
       printedName: doctor.printedName,
       printedNameEn: doctor.printedNameEn,
+      profileLinesAr: doctor.profileLinesAr,
+      profileLinesEn: doctor.profileLinesEn,
       title: doctor.title,
       syndicateNumber: doctor.syndicateNumber,
       licenseNumber: doctor.licenseNumber,

@@ -7,6 +7,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { DoctorsController } from "../../src/modules/doctors/doctors.controller.ts";
+import { getDoctorPrintIdentity } from "../../src/modules/clinic-identity/clinic-identity.service.ts";
 import { MembershipsController } from "../../src/modules/memberships/memberships.controller.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
@@ -309,6 +310,43 @@ describe("doctors management", () => {
    * `GET /memberships` — the listing half of item 2. It exists so the doctors screen can offer a
    * picker; it deliberately cannot create anyone, because nothing in this API can.
    */
+  describe("the doctor form's print fields", () => {
+    test("the English printed name round-trips through the doctor form, as the drawer sends it", async () => {
+      const result = await request(`/doctors/${clinic.doctorId}`, adminToken, { method: "PATCH", body: JSON.stringify({ printedNameEn: "Dr. Hesham Fawzy" }) });
+      expect(result.status).toBe(200);
+      const row = (await listAs(adminToken)).find((d) => d.id === clinic.doctorId) as DoctorRow & { printedNameEn: string | null };
+      expect(row.printedNameEn).toBe("Dr. Hesham Fawzy");
+    });
+
+    const patchLines = (body: unknown) => request(`/doctors/${clinic.doctorId}`, adminToken, { method: "PATCH", body: JSON.stringify(body) });
+    const ctx = () => ({ tenantId: clinic.tenantId, actor: actorFor(clinic.userId), role: "DOCTOR" as const, membershipId: clinic.membershipId });
+
+    test("up to five profile lines per language round-trip, and reach the sheets' print identity", async () => {
+      const en = ["Consultant Dermatologist", "MD, Cairo University", "Fellow, ESLD", "Member, EADV", "Laser and aesthetics"];
+      const ar = ["استشاري الأمراض الجلدية", "دكتوراه جامعة القاهرة"];
+      expect((await patchLines({ profileLinesEn: en, profileLinesAr: ar })).status).toBe(200);
+
+      const row = (await listAs(adminToken)).find((d) => d.id === clinic.doctorId) as DoctorRow & { profileLinesEn: string[]; profileLinesAr: string[] };
+      expect(row.profileLinesEn).toEqual(en);
+      expect(row.profileLinesAr).toEqual(ar);
+      const identity = await getDoctorPrintIdentity(ctx(), clinic.doctorId);
+      expect(identity?.profileLinesEn).toEqual(en);
+      expect(identity?.profileLinesAr).toEqual(ar);
+    });
+
+    test("a sixth line, or an empty one, is refused at the boundary", async () => {
+      expect((await patchLines({ profileLinesEn: ["1", "2", "3", "4", "5", "6"] })).status).toBe(400);
+      expect((await patchLines({ profileLinesAr: ["سطر", ""] })).status).toBe(400);
+    });
+
+    test("the database holds five whatever the caller", async () => {
+      const six = ["1", "2", "3", "4", "5", "6"];
+      await expect(
+        withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.doctor.update({ where: { id: clinic.doctorId }, data: { profileLinesAr: six } })),
+      ).rejects.toThrow(/doctors_profile_lines_at_most_five/);
+    });
+  });
+
   describe("the memberships listing", () => {
     const memberships = async (token: string): Promise<MembershipRow[]> =>
       (await request("/memberships", token)).body as MembershipRow[];

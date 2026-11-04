@@ -16,6 +16,7 @@ import {
   uploadStamp,
 } from "../settings/settings-api.ts";
 import { loadUserPhoto, removeUserPhoto, uploadUserPhoto } from "../staff/staff-api.ts";
+import { PROFILE_LINES_MAX, ProfileLinesFields, sameLines, toLines } from "./ProfileLinesFields.tsx";
 
 /**
  * A doctor's details, and the only place room number and licence expiry can be set.
@@ -67,6 +68,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
   const [printedName, setPrintedName] = useState("");
   const [printedNameEn, setPrintedNameEn] = useState("");
   const [syndicateNumber, setSyndicateNumber] = useState("");
+  const [linesAr, setLinesAr] = useState("");
+  const [linesEn, setLinesEn] = useState("");
   // R1 and R2, both set here because both are facts about this person rather than about the role.
   const [mayAdjustPrices, setMayAdjustPrices] = useState(false);
   const [collectsPayments, setCollectsPayments] = useState(false);
@@ -90,6 +93,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
     setPrintedName(doctor.printedName ?? "");
     setPrintedNameEn(doctor.printedNameEn ?? "");
     setSyndicateNumber(doctor.syndicateNumber ?? "");
+    setLinesAr((doctor.profileLinesAr ?? []).join("\n"));
+    setLinesEn((doctor.profileLinesEn ?? []).join("\n"));
     setMayAdjustPrices(doctor.mayAdjustPrices);
     setCollectsPayments(doctor.collectsPayments);
     setCapPercent(doctor.priceAdjustmentCapPercent === null ? "" : String(doctor.priceAdjustmentCapPercent));
@@ -99,7 +104,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
   }, [doctor]);
 
   const required =
-    title.trim().length > 0 && specialty.trim().length > 0 && licenseNumber.trim().length > 0;
+    title.trim().length > 0 && specialty.trim().length > 0 && licenseNumber.trim().length > 0 &&
+    toLines(linesAr).length <= PROFILE_LINES_MAX && toLines(linesEn).length <= PROFILE_LINES_MAX;
 
   async function save(): Promise<void> {
     if (doctor === null || !required || busy) return;
@@ -124,6 +130,8 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
       if (printedEn !== doctor.printedNameEn) patch.printedNameEn = printedEn;
       const syndicate = syndicateNumber.trim() === "" ? null : syndicateNumber.trim();
       if (syndicate !== doctor.syndicateNumber) patch.syndicateNumber = syndicate;
+      if (!sameLines(toLines(linesAr), doctor.profileLinesAr ?? [])) patch.profileLinesAr = toLines(linesAr);
+      if (!sameLines(toLines(linesEn), doctor.profileLinesEn ?? [])) patch.profileLinesEn = toLines(linesEn);
       // Booleans: there is no "clear it", so the only question is whether they moved.
       if (mayAdjustPrices !== doctor.mayAdjustPrices) patch.mayAdjustPrices = mayAdjustPrices;
       if (collectsPayments !== doctor.collectsPayments) patch.collectsPayments = collectsPayments;
@@ -162,7 +170,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
             <Button variant="secondary" onClick={onClose}>
               {t("doctors.cancel")}
             </Button>
-            <Button disabled={!required} loading={busy} onClick={() => void save()}>
+            <Button disabled={!required} loading={busy} data-testid="doctor-save" onClick={() => void save()}>
               {t("doctors.detail.save")}
             </Button>
           </div>
@@ -275,6 +283,7 @@ export function DoctorDetailDrawer({ doctor, onClose, onSaved, canManage }: Prop
             value={syndicateNumber}
             onChange={(event) => setSyndicateNumber(event.target.value)}
           />
+          <ProfileLinesFields ar={linesAr} en={linesEn} disabled={!canManage} onAr={setLinesAr} onEn={setLinesEn} />
 
           {/* R1 and R2. Both default off: a permission that arrives switched on is one nobody
               decided to grant, and both of these are about money. */}

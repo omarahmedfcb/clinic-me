@@ -37,6 +37,8 @@ export interface DoctorPrintIdentity {
   doctorId: string;
   printedName: string | null;
   printedNameEn: string | null;
+  profileLinesAr: string[];
+  profileLinesEn: string[];
   title: string;
   syndicateNumber: string | null;
   licenseNumber: string;

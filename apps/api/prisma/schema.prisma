@@ -791,6 +791,9 @@ model Doctor {
   printedName               String?   @map("printed_name")
   /// Q45: what the English sheet prints under the signature.
   printedNameEn             String?   @map("printed_name_en")
+  /// Release C: up to five lines each (CHECK), printed under the name on the sheets and letterhead.
+  profileLinesAr            String[]  @default([]) @map("profile_lines_ar")
+  profileLinesEn            String[]  @default([]) @map("profile_lines_en")
   syndicateNumber           String?   @map("syndicate_number")
   signatureStorageKey       String?   @map("signature_storage_key")
   stampStorageKey           String?   @map("stamp_storage_key")
