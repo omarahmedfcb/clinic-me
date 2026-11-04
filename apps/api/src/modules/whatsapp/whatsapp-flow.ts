@@ -498,7 +498,8 @@ async function beginTurn(ctx: FlowContext, lang: Lang, openingText: string | nul
   // A closing remark ("شكرا", "تمام", "thanks") is very often the very next message after this file
   // itself just said "تم الحجز ... لو محتاج حاجة تانية أنا موجود" (bookingSuccess), and starting a
   // brand-new booking in reply to "thanks" reads as not having listened.
-  if (openingText !== null && (await isClosing(ctx, openingText))) {
+  // Never on a new session (#204): that turn carries the welcome, or the next message finds the session open, unwelcomed.
+  if (!ctx.isNewSession && openingText !== null && (await isClosing(ctx, openingText))) {
     return { handled: true, nextState: null, outgoing: { kind: "text", text: T.closingAcknowledge(lang) } };
   }
 
