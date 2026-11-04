@@ -173,6 +173,8 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   // «سجل التدقيق» (PR 11). Read-only; the only control on the screen is a filter.
   "/audit-log": "audit",
   "/settings": "settings",
+  // Step 8 C: the operator's messages to the clinic's admins, under `clinicSettings.manage` like the inbox routes.
+  "/messages": "operator-messages",
 };
 
 describe("a nav item is gated on a capability its own screen actually needs", () => {

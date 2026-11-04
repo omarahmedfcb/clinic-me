@@ -122,6 +122,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log" },
   // The قريبًا badge came off when the screen shipped (PR 7h). It comes off for work that lands,
   // and stays on for work that is deferred — the founder's distinction, ruled 2026-09-03.
+  // Step 8 C (ruling D): messages from the system's operator, to the clinic's admins. In-system only, never WhatsApp.
+  { key: "shell.nav.messages", capability: "clinicSettings.manage", path: "/messages" },
   { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings" },
   // Q38 removed «بيانات الطبيب المطبوعة» from the sidebar. Its fields are on the doctor's own
   // record in the Doctors screen, where the rest of that record already lives; a doctor edits their

@@ -21,7 +21,7 @@ describe("operator messages (step 6.4)", () => {
   let b: ClinicFixture;
   let operatorId = "";
   const users: string[] = [];
-  const tokens = { operator: "", adminA: "", secondAdminA: "", receptionA: "", adminB: "" };
+  const tokens = { operator: "", adminA: "", secondAdminA: "", receptionA: "", adminB: "", lateAdminA: "" };
 
   async function member(clinic: ClinicFixture, role: MembershipRole): Promise<string> {
     const userId = await createTestUser();
@@ -69,15 +69,28 @@ describe("operator messages (step 6.4)", () => {
     expect(await inbox("adminB")).toEqual([]);
   });
 
-  test("a read is counted once, the unread count follows it, and nobody marks another admin's copy", async () => {
+  test("a read is counted once, the unread count follows it, and one admin's read is not another's", async () => {
     const [mine] = await inbox("adminA");
     expect((await call("adminA", "GET", "/operator-messages/unread")).body).toEqual({ unread: 1 });
     expect((await call("adminA", "POST", `/operator-messages/${mine!.id}/read`)).status).toBe(200);
     expect((await call("adminA", "POST", `/operator-messages/${mine!.id}/read`)).status).toBe(200);
     expect((await call("adminA", "GET", "/operator-messages/unread")).body).toEqual({ unread: 0 });
     expect((await inbox("adminA"))[0]!.readAt).not.toBeNull();
-    expect((await call("secondAdminA", "POST", `/operator-messages/${mine!.id}/read`)).status).toBe(404);
     expect((await call("secondAdminA", "GET", "/operator-messages/unread")).body).toEqual({ unread: 1 });
+    expect((await call("adminB", "POST", `/operator-messages/${mine!.id}/read`)).status).toBe(404);
+    expect((await call("adminA", "POST", `/operator-messages/${randomUUID()}/read`)).status).toBe(404);
+  });
+
+  test("ruled 2026-11-01: an admin who joined after a message was sent sees it, and their read is recorded on a copy of their own", async () => {
+    const late = await member(a, "ADMIN");
+    tokens.lateAdminA = late;
+    const seen = await inbox("lateAdminA");
+    expect(seen.map((m) => m.body)).toContain("Maintenance tonight at 02:00.");
+    const message = seen.find((m) => m.body === "Maintenance tonight at 02:00.")!;
+    expect(message.readAt).toBeNull();
+    expect((await call("lateAdminA", "POST", `/operator-messages/${message.id}/read`)).status).toBe(200);
+    expect((await inbox("lateAdminA")).find((m) => m.id === message.id)!.readAt).not.toBeNull();
+    expect((await call("adminA", "GET", "/operator-messages/unread")).body).toEqual({ unread: 0 });
   });
 
   test("a message to every clinic reaches both, and the operator's history counts recipients and reads", async () => {
@@ -86,7 +99,7 @@ describe("operator messages (step 6.4)", () => {
     expect((await inbox("adminB")).map((m) => m.body)).toEqual(["New feature: branch reports."]);
     expect((await inbox("adminA")).map((m) => m.body)).toEqual(["New feature: branch reports.", "Maintenance tonight at 02:00."]);
     const history = (await call("operator", "GET", "/platform/messages")).body["messages"] as Record<string, unknown>[];
-    expect(history.find((m) => m["body"] === "Maintenance tonight at 02:00.")).toMatchObject({ audience: "ONE_CLINIC", targetTenantId: a.tenantId, clinics: 1, recipients: 2, reads: 1 });
+    expect(history.find((m) => m["body"] === "Maintenance tonight at 02:00.")).toMatchObject({ audience: "ONE_CLINIC", targetTenantId: a.tenantId, clinics: 1, recipients: 3, reads: 2 }); // the late admin's copy and read
     expect(history.find((m) => m["id"] === sent.body["id"])).toMatchObject({ audience: "ALL_CLINICS", targetTenantId: null });
   });
 

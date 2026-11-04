@@ -71,10 +71,14 @@ describe("an operator message's recipients (step 9 B)", () => {
     expect(before).toHaveLength(2);
     expect(before.every((r) => r.tenantId === a.tenantId && r.readAt === null)).toBe(true);
 
-    const [copy] = (await call("adminA", "GET", "/operator-messages")).body["messages"] as { id: string }[];
-    expect((await call("adminA", "POST", `/operator-messages/${copy!.id}/read`)).status).toBe(200);
+    const [listed] = (await call("adminA", "GET", "/operator-messages")).body["messages"] as { id: string }[];
+    expect(listed!.id).toBe(messageId);
+    expect((await call("adminA", "POST", `/operator-messages/${messageId}/read`)).status).toBe(200);
+    const mine = await withTenant(a.tenantId, actorFor(a.userId), (tx) =>
+      tx.operatorMessageRecipient.findFirstOrThrow({ where: { messageId, userId: ids.adminA }, select: { id: true } }),
+    );
     const after = await recipientsOf(messageId);
-    expect(after.filter((r) => r.readAt !== null).map((r) => r.id)).toEqual([copy!.id]);
+    expect(after.filter((r) => r.readAt !== null).map((r) => r.id)).toEqual([mine.id]);
   });
 
   test("a message to every clinic lists admins in both, by clinic", async () => {

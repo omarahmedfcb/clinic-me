@@ -623,6 +623,9 @@ clinics: text, optionally images through the existing attachments path, size-cap
   `POST|GET /platform/messages`, and `GET /operator-messages`, `/unread`, `POST /:id/read` for admins.
 
 Step 6 builds it; the console screen is step 9.
+- Step 8 C, as built (release E): the inbox lists the clinic's 50 latest messages to any current OWNER or ADMIN, keyed by
+  message id; an admin who joined later gets a copy of their own on first read, so the console's per-admin read state stays
+  true. The notice bar polls the unread count every 15 s on every screen; «رسائل إدارة النظام» in the sidebar opens the inbox.
 
 Step 9 B, as built: the console's «رسائل للعيادات» tab composes to one clinic or every active clinic (asked twice for
 all), text only up to 4,000 characters, and lists each message with each admin's copy, read or unread, through

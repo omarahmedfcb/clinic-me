@@ -13,6 +13,8 @@ import { LanguageToggle } from "../auth/LanguageToggle.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { AppointmentBookPage } from "../appointments/AppointmentBookPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
+import { OperatorInboxPage } from "../operator-messages/OperatorInboxPage.tsx";
+import { OperatorNoticeBar } from "../operator-messages/OperatorNoticeBar.tsx";
 import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { SupportLink } from "./SupportLink.tsx";
 import { QueuePage } from "../queue/QueuePage.tsx";
@@ -301,6 +303,10 @@ export function AppShell() {
           </p>
         )}
 
+        {me.permissions["clinicSettings.manage"] === "full" && (
+          <OperatorNoticeBar authFetch={authFetch} refreshKey={path} onOpen={() => navigate("/messages")} />
+        )}
+
         {/* Keyed by branch: switching remounts the screen, so each one reads again under the new X-Branch-Id. */}
         <main key={selectedBranchId ?? "single"} className="flex-1 p-4 md:p-6">
           {path === "/appointments" ? (
@@ -325,6 +331,8 @@ export function AppShell() {
               authFetch={authFetch}
               membershipId={me.membershipId}
             />
+          ) : path === "/messages" ? (
+            <OperatorInboxPage authFetch={authFetch} />
           ) : path === "/audit-log" ? (
             <AuditLogPage authFetch={authFetch} />
           ) : path === "/reports" ? (
