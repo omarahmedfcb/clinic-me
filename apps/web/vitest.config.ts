@@ -41,5 +41,7 @@ export default defineConfig({
     // `npm run smoke`. Without this, vitest collects its files as unit tests and they fail on the
     // missing Playwright runner, which reads as a broken test suite rather than a misconfiguration.
     exclude: ["node_modules/**", "dist/**", "e2e/**", "tests/**"],
+    // Two at a time: the default (cores - 1) started 42 jsdom workers and failed the gate on Windows with 0xC0000142.
+    maxWorkers: 2,
   },
 });
