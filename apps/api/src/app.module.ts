@@ -20,6 +20,7 @@ import { ComplaintsModule } from "./modules/complaints/complaints.module.ts";
 import { AttachmentsModule } from "./modules/attachments/attachments.module.ts";
 import { ClinicIdentityModule } from "./modules/clinic-identity/clinic-identity.module.ts";
 import { DoctorsModule } from "./modules/doctors/doctors.module.ts";
+import { SectionTemplatesModule } from "./modules/section-templates/section-templates.module.ts";
 import { NotificationsModule } from "./modules/notifications/notifications.module.ts";
 import { SchedulesModule } from "./modules/schedules/schedules.module.ts";
 import { ServicesModule } from "./modules/services/services.module.ts";
@@ -56,6 +57,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     PatientsModule,
     MembershipsModule,
     DoctorsModule,
+    SectionTemplatesModule,
     ServicesModule,
     SchedulesModule,
     AppointmentsModule,

@@ -38,6 +38,9 @@ const TENANT_POLICY = {
   Membership: "scoped",
   Doctor: "scoped",
   DoctorSpecialty: "scoped",
+  DoctorSectionTemplate: "scoped",
+  // The vendor's default fields per specialty: no clinic owns a row, and the application may only read them (F2).
+  SpecialtyTemplate: "none",
   Service: "scoped",
   ScheduleTemplate: "scoped",
   ScheduleBreak: "scoped",

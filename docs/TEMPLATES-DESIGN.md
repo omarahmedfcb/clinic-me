@@ -161,9 +161,21 @@ least **two doctors** added it, which also makes the list about patterns rather 
 | F3 | `visit_specialty_sections`, the endpoints and the visit-screen section | reception reading a section is refused at the route; a section stores the snapshot it was opened with |
 | F4 | revisions and the amendment window; the append-only trigger on the new table | an edit after 24 hours is refused; UPDATE and DELETE on the revisions table raise |
 | F5 | the report sheet prints sections as written | changing the doctor's copy after the visit does not change the printed section |
+| F3b | the doctor's own-copy screen, from the account menu (ruled 2026-11-03: its own PR, after F3) | another doctor's copy is never offered; a refused rename shows its sentence |
 | F6 | the operator's read | no value or visit id leaves the function; a label added by one doctor is not shown |
 
-Each is a screen PR (F1, F3, F5, F6) or carries one, so each waits for the founder's preview.
+Each is a screen PR (F1, F3, F3b, F5, F6) or carries one, so each waits for the founder's preview.
+
+**F2, as built.** The eleven lists at version 1; the application role may only read them, by explicit `REVOKE`, since
+default privileges grant writes on every new table. Copies are listed, created on first use and edited at
+`/me/section-templates` and `/section-templates/:id`, narrowed to the caller's own doctor record; a trigger refuses a
+default field renamed, retyped or left out even with the service bypassed. Own labels are refused as `LABEL_NOT_LATIN`.
+
+**F1, as built.** `doctor_specialties` with the CHECK on the eleven codes, one row per code and per position, RLS and audit;
+`PATCH /doctors/:id` takes `specialties` (the whole list, in order; empty clears it) and the doctor summary returns it;
+the drawer's picker shows all eleven with the order picked and a line when none is. The spellings the migration maps
+are listed in it (Arabic, plus English case-folded); the backfill binds the system actor for its session and clears it
+after, because a transaction-local binding did not reach the insert under the migration runner.
 
 **F1, as built.** `doctor_specialties` with the CHECK on the eleven codes, one row per code and per position, RLS and audit;
 `PATCH /doctors/:id` takes `specialties` (the whole list, in order; empty clears it) and the doctor summary returns it;
@@ -180,3 +192,7 @@ after, because a transaction-local binding did not reach the insert under the mi
 3. **The picker:** a clinic admin does not restrict it; the full list of eleven is always offered.
 4. **Print order:** the section prints on the report sheet after the examination and the diagnosis, before the treatment
    plan.
+5. **The own-copy screen** (§5) is its own PR, F3b, after F3.
+6. **Adopting a newer default version** is built with the first version 2, after the rollout. Until then the copy and
+   the list carry `basedOnVersion` and `latestVersion`, and nothing offers an adoption.
+7. **Own field labels** are Latin letters, digits and spaces only, refused at the DTO with `LABEL_NOT_LATIN`.

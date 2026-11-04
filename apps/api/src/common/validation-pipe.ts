@@ -3,13 +3,26 @@
 
 import { BadRequestException, Logger, ValidationPipe } from "@nestjs/common";
 import type { ValidationError } from "class-validator";
-import { FIELD_NAMES, type FieldName } from "./refusals.ts";
+import { FIELD_NAMES, REFUSAL_CODES, type FieldName, type RefusalCode } from "./refusals.ts";
 
 /** The first field the validator complained about, or null if it named none the registry knows. */
 export function firstInvalidField(errors: readonly ValidationError[]): FieldName | null {
   for (const error of errors) {
     if ((FIELD_NAMES as readonly string[]).includes(error.property)) return error.property as FieldName;
     const nested = firstInvalidField(error.children ?? []);
+    if (nested !== null) return nested;
+  }
+  return null;
+}
+
+/** A rule declared with `context: { refusal }` answers with that code rather than the generic INVALID_FIELD. */
+export function firstRuleRefusal(errors: readonly ValidationError[]): RefusalCode | null {
+  for (const error of errors) {
+    for (const context of Object.values(error.contexts ?? {})) {
+      const code = (context as { refusal?: unknown } | undefined)?.refusal;
+      if (typeof code === "string" && (REFUSAL_CODES as readonly string[]).includes(code)) return code as RefusalCode;
+    }
+    const nested = firstRuleRefusal(error.children ?? []);
     if (nested !== null) return nested;
   }
   return null;
@@ -65,7 +78,7 @@ export const refusingValidationPipe = (): ValidationPipe =>
       logger.warn(`Request rejected by validation -- ${describeValidationErrors(errors).join("; ")}`);
       const field = firstInvalidField(errors);
       return new BadRequestException({
-        code: "INVALID_FIELD",
+        code: firstRuleRefusal(errors) ?? "INVALID_FIELD",
         params: field === null ? {} : { field },
         message: errors.flatMap((error) => Object.values(error.constraints ?? {})),
         error: "Bad Request",

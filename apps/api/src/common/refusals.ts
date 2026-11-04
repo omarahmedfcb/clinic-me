@@ -163,6 +163,8 @@ export const RESOURCE_NAMES = [
   "patient",
   "policy",
   "procedure",
+  // A doctor's own copy of a specialty's fields (release F2).
+  "sectionTemplate",
   "service",
   "transfer",
   "visit",
@@ -325,6 +327,10 @@ export const REFUSAL_CODES = [
   // A record not in the selected branch but in another the caller may select (§5). Different action: switch branch.
   // Anyone who may not select that branch gets the plain NOT_FOUND, which confirms nothing.
   "RECORD_IN_OTHER_BRANCH",
+  // Release F2: a default specialty field, `name` its key, sent changed or left out. Different action: hide it, or add an own field.
+  "DEFAULT_FIELD_FIXED",
+  // Release F2, ruled 2026-11-03: a doctor's own field label holds only Latin letters, digits and spaces, since charting is English.
+  "LABEL_NOT_LATIN",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

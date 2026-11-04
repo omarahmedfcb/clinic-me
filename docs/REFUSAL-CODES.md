@@ -64,7 +64,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`,
-`procedure`, `service`, `transfer`, `visit`, `whatsappConnection`.
+`procedure`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -149,6 +149,8 @@ the code.
 | `LAST_ACTIVE_BRANCH` | — | Suspending the clinic's only active branch. Nothing to do: a clinic keeps one | 422 |
 | `CREDENTIAL_IN_USE` | `resource` | Revoking the bot credential the WhatsApp connection signs in with. Different action: reissue, which re-keys both | 409 |
 | `RECORD_IN_OTHER_BRANCH` | `resource`, `branchId` | A record not in the selected branch but in another the caller may select (BRANCHES-DESIGN §5). The screen offers the switch. To anyone who may not select that branch, the plain `NOT_FOUND`, which confirms nothing | 404 |
+| `DEFAULT_FIELD_FIXED` | `name` | A doctor's edit to their own specialty fields that renames, changes or leaves out a default field, `name` its key (TEMPLATES-DESIGN §5). Different action: hide it, or add a field of their own | 422 |
+| `LABEL_NOT_LATIN` | — | A doctor's own field label with anything but Latin letters, digits and spaces (ruled 2026-11-03: charting is English, TEMPLATES-DESIGN §1). Refused at the DTO. Different action: retype it in English | 400 |
 | `SUPPORT_READ_ONLY` | — | A write under a support session the approving admin has not allowed changes on, refused by the request check and again by the database. Different action: ask that admin | 403 |
 | `NOT_THE_APPROVER` | — | "Allow changes" on a support session asked by anyone but the admin who approved it, the support token included. Different action: ask that admin | 422 |
 | `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |

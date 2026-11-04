@@ -561,6 +561,7 @@ model Tenant {
   visitCharges             VisitCharge[]
   visitChargeLines         VisitChargeLine[]
   doctorSpecialties        DoctorSpecialty[]
+  doctorSectionTemplates   DoctorSectionTemplate[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -827,6 +828,7 @@ model Doctor {
   treatmentPlans     TreatmentPlan[]
   followupTasks      FollowupTask[]
   specialties        DoctorSpecialty[]
+  sectionTemplates   DoctorSectionTemplate[]
 
   @@index([tenantId])
   @@map("doctors")
@@ -2806,4 +2808,37 @@ model DoctorSpecialty {
   @@unique([doctorId, position])
   @@index([tenantId])
   @@map("doctor_specialties")
+}
+
+/// Release F2: the vendor's default fields for one specialty, one row per version (TEMPLATES-DESIGN §4).
+model SpecialtyTemplate {
+  code      String
+  version   Int
+  fields    Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  copies DoctorSectionTemplate[]
+
+  @@id([code, version])
+  @@map("specialty_templates")
+}
+
+/// A doctor's own copy of a specialty's fields (§5); a trigger refuses a default field that differs from its version.
+model DoctorSectionTemplate {
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  doctorId       String   @map("doctor_id") @db.Uuid
+  code           String
+  basedOnVersion Int      @map("based_on_version")
+  fields         Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  doctor   Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  template SpecialtyTemplate @relation(fields: [code, basedOnVersion], references: [code, version], onDelete: Restrict, onUpdate: Restrict, map: "doctor_section_templates_template_fkey")
+
+  @@unique([doctorId, code])
+  @@index([tenantId])
+  @@map("doctor_section_templates")
 }

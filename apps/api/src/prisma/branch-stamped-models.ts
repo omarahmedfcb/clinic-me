@@ -33,6 +33,7 @@ const BRANCH_POLICY = {
   Membership: "clinic-level",
   Doctor: "clinic-level",
   DoctorSpecialty: "clinic-level",
+  DoctorSectionTemplate: "clinic-level",
   Service: "clinic-level",
   ChargeableMaterial: "clinic-level",
   InsuranceCompany: "clinic-level",
@@ -72,6 +73,7 @@ const BRANCH_POLICY = {
   MessageTemplate: "clinic-level",
 
   Tenant: "not-clinic",
+  SpecialtyTemplate: "not-clinic",
   OperatorMessage: "not-clinic",
   User: "not-clinic",
   RefreshToken: "not-clinic",

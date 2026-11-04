@@ -37,7 +37,8 @@ describe("tenant-scoped-models registry", () => {
     // 70 as of 2026-11-01: SupportSessionRequest, scoped (support access PR 4).
     // 71 as of 2026-11-03: SubscriptionPassReport, platform (the expiry pass's report-only first run, from #204).
     // 72 as of 2026-11-03: DoctorSpecialty, scoped (release F1, TEMPLATES-DESIGN.md §3).
-    expect(allModelNames).toHaveLength(72);
+    // 74 as of 2026-11-03: DoctorSectionTemplate, scoped, and SpecialtyTemplate, none (release F2, §4–5).
+    expect(allModelNames).toHaveLength(74);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -76,7 +77,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 61 scoped, 2 nullable, 5 none and 4 platform models (61 + 2 + 5 + 4 = 72)", () => {
+  test("has exactly 62 scoped, 2 nullable, 6 none and 4 platform models (62 + 2 + 6 + 4 = 74)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -109,6 +110,7 @@ describe("tenant-scoped-models registry", () => {
     // its read marks); operator_messages as "none": the vendor's record, RLS platform-only, no tenantId column.
     // 2026-11-01: branch_exception_reviews joined as "scoped": one clinic's review of its own exceptions.
     // 2026-11-01: support_session_requests joined as "scoped": one clinic's record of a support session's requests.
-    expect(counts).toEqual({ scoped: 61, nullable: 2, none: 5, platform: 4 });
+    // 2026-11-03: doctor_section_templates joined as "scoped"; specialty_templates as "none", the vendor's, read-only (F2).
+    expect(counts).toEqual({ scoped: 62, nullable: 2, none: 6, platform: 4 });
   });
 });
