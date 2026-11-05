@@ -169,6 +169,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
 
   "GET /memberships": "clinic-level",
   "GET /staff": "clinic-level",
+  "PUT /staff/human-support": "clinic-level",
   "POST /staff": "clinic-level",
   "PATCH /staff/me": "clinic-level",
   "GET /me/section-templates": "clinic-level",

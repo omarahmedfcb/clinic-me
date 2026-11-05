@@ -269,6 +269,8 @@ export const REFUSAL_CODES = [
   "SELF_ROLE_CHANGE",
   // That phone is also the person's login at another clinic (ACCOUNTS-DESIGN rule 5). Different action from DUPLICATE_PHONE: the person changes it.
   "PHONE_SHARED",
+  // Human support on WhatsApp has to be an active receptionist; the action is to pick one.
+  "NOT_A_RECEPTIONIST",
   "OVERLAPPING_TEMPLATE",
   "INVALID_WINDOW",
   "DUPLICATE_POLICY",
