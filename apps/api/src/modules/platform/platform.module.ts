@@ -12,6 +12,7 @@ import { PlatformDoctorLimitController } from "./platform-doctor-limit.controlle
 import { PlatformDoctorLimitRequestsController } from "./platform-doctor-limit-requests.controller.ts";
 import { PlatformMessagesController } from "./platform-messages.controller.ts";
 import { PlatformSupportSessionsController } from "./platform-support-sessions.controller.ts";
+import { PlatformClinicListController } from "./platform-clinic-list.controller.ts";
 import { PlatformClinicsController } from "./platform-clinics.controller.ts";
 import { PlatformOperatorsController } from "./platform-operators.controller.ts";
 import { PlatformController } from "./platform.controller.ts";
@@ -26,6 +27,7 @@ import { PlatformController } from "./platform.controller.ts";
   controllers: [
     PlatformController,
     PlatformClinicsController,
+    PlatformClinicListController,
     PlatformBranchRequestsController,
     PlatformBranchGracesController,
     PlatformBranchLimitController,

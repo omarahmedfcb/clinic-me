@@ -42,3 +42,19 @@ the operator's name, contradicting the older guard that no test had exercised on
 
 **`max_doctors` is protected as `max_branches` is,** by no clinic-side route writing it; accepted, and listed as open in
 `SECURITY-REVIEW.md` A01.
+
+## G1b: the clinic list
+
+**View-only, every filter, a name search and the count** (`GET /platform/clinic-list`). The facts come from one definer
+function, `platform_clinic_list_facts()`: active doctors, active branches, a WhatsApp-connected flag and the active
+doctors' specialty codes, so nothing in its return type can widen into a record. Filtering is pure
+(`clinic-list-filter.ts`) and takes the clock as a parameter.
+
+- **Subscription** has five states, not four: running, ending (inside the 14-day notice window of #254), ended, no
+  range, and **not started**, a range whose first day is ahead. Without the fifth those clinics would match no filter.
+- **WhatsApp** filters on the operator's switch (enabled) or a live connection (connected). **Branches**: single or
+  multi by active branches, not by `max_branches`.
+- **Specialties** are a clinic's active doctors' fixed codes (F1); free-text `doctors.specialty` is not searched.
+- **Name search** is a case-insensitive substring over the Arabic and English names, with no Arabic letter folding
+  (alef, ya, ta marbuta): a near spelling does not match. Rejected for now: folding, whose false positives across
+  clinic names nobody has listed.

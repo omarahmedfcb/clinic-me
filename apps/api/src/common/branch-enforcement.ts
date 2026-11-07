@@ -242,6 +242,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "GET /platform/branch-requests": "no-clinic",
   "GET /platform/branch-limit-graces": "no-clinic",
   "GET /platform/doctor-limit-requests": "no-clinic",
+  "GET /platform/clinic-list": "no-clinic",
   "POST /platform/doctor-limit-requests/:requestId/decision": "no-clinic",
   "GET /platform/messages": "no-clinic",
   "GET /platform/messages/:messageId/recipients": "no-clinic",

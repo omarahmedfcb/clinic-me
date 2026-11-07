@@ -11,6 +11,7 @@ const READ_ROUTES: { route: string; read: "both-trails" | "vendor-trail" | "no-c
   { route: "GET /platform/clinics/:tenantId/contracts/:contractId/content", read: "both-trails" },
   { route: "GET /platform/clinics/:tenantId/branch-limit", read: "both-trails" },
   { route: "GET /platform/clinics", read: "vendor-trail" },
+  { route: "GET /platform/clinic-list", read: "vendor-trail" },
   { route: "GET /platform/branch-requests", read: "vendor-trail" },
   { route: "GET /platform/branch-limit-graces", read: "vendor-trail" },
   { route: "GET /platform/clinics/:tenantId/doctor-limit", read: "both-trails" },
