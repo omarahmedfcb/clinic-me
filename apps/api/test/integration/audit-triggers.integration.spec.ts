@@ -326,7 +326,8 @@ describe("audit triggers", () => {
     // 66 as of 2026-11-03: doctor_specialties (release F1).
     // 67 as of 2026-11-03: doctor_section_templates (release F2). specialty_templates is the vendor's, read-only to clinics.
     // 69 as of 2026-11-04: doctor_limit_changes and doctor_limit_requests (G1a).
-    expect(Number(counted[0]?.n)).toBe(69);
+    // 73 as of 2026-11-07: the four team-thread tables (G2a).
+    expect(Number(counted[0]?.n)).toBe(73);
   });
 
   /**

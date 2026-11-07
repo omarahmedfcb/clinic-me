@@ -279,6 +279,8 @@ describe("the manifest itself is legible", () => {
       "GET /platform/operators",
       "GET /platform/subscription-pass",
       "GET /platform/support-sessions",
+      "GET /platform/team-threads",
+      "GET /platform/team-threads/:threadId/messages",
       /**
        * **The public surface: no login, so no membership, so no capability to ask.** Each is
        * governed by something other than the matrix, and is listed one by one (not by a
@@ -334,6 +336,8 @@ describe("the manifest itself is legible", () => {
       "POST /platform/support-sessions/clinics/:tenantId",
       "POST /platform/support-sessions/clinics/:tenantId/:sessionId/token",
       "POST /platform/support-sessions/clinics/:tenantId/:sessionId/withdraw",
+      "POST /platform/team-threads/:threadId/close",
+      "POST /platform/team-threads/:threadId/messages",
       "POST /platform/totp/confirm",
       "POST /platform/totp/enrol",
       "POST /platform/totp/recovery",

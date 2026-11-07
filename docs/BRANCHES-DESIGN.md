@@ -631,6 +631,10 @@ Step 9 B, as built: the console's «رسائل للعيادات» tab composes t
 all), text only up to 4,000 characters, and lists each message with each admin's copy, read or unread, through
 `platform_operator_message_recipients()` at `GET /platform/messages/:messageId/recipients`.
 
+**D amended 2026-11-07 (G2): messages are two-way, "NOMED team messages".** A clinic admin replies to an operator message
+or starts a thread; the console has an inbox of threads, new / answered / closed, with who on the team answered. The
+channel is for administration, operations and billing, never patient data. Design and rulings: `docs/TEAM-MESSAGES.md`.
+
 ## Open questions
 
 - **Q3** ~~Address and phone live on the branch; does the tenant keep its own for the legal letterhead?~~

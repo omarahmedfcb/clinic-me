@@ -63,7 +63,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 | `NO_CONTACT_RECORD` | — | No household to attach a policy to. Different action: add contact details first | 422 |
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
-`coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`,
+`coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
 `procedure`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.

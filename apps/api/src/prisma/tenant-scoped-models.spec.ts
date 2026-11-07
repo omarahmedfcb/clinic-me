@@ -39,7 +39,8 @@ describe("tenant-scoped-models registry", () => {
     // 72 as of 2026-11-03: DoctorSpecialty, scoped (release F1, TEMPLATES-DESIGN.md §3).
     // 74 as of 2026-11-03: DoctorSectionTemplate, scoped, and SpecialtyTemplate, none (release F2, §4–5).
     // 76 as of 2026-11-04: DoctorLimitChange and DoctorLimitRequest, scoped (G1a).
-    expect(allModelNames).toHaveLength(76);
+    // 80 as of 2026-11-07: TeamThread, TeamThreadMessage, TeamThreadClosure and TeamThreadRead, scoped (G2a).
+    expect(allModelNames).toHaveLength(80);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -78,7 +79,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 64 scoped, 2 nullable, 6 none and 4 platform models (64 + 2 + 6 + 4 = 76)", () => {
+  test("has exactly 68 scoped, 2 nullable, 6 none and 4 platform models (68 + 2 + 6 + 4 = 80)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -113,6 +114,7 @@ describe("tenant-scoped-models registry", () => {
     // 2026-11-01: support_session_requests joined as "scoped": one clinic's record of a support session's requests.
     // 2026-11-03: doctor_section_templates joined as "scoped"; specialty_templates as "none", the vendor's, read-only (F2).
     // 2026-11-04: doctor_limit_changes and doctor_limit_requests joined as "scoped" (G1a).
-    expect(counts).toEqual({ scoped: 64, nullable: 2, none: 6, platform: 4 });
+    // 2026-11-07: the four team-thread tables joined as "scoped" (G2a).
+    expect(counts).toEqual({ scoped: 68, nullable: 2, none: 6, platform: 4 });
   });
 });

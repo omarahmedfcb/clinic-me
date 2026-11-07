@@ -532,6 +532,7 @@ model Tenant {
   operatorMessagesReceived OperatorMessage[]          @relation("OperatorMessageTarget")
   operatorMessageCopies    OperatorMessageRecipient[]
   operatorMessageReads     OperatorMessageRead[]
+  teamThreads              TeamThread[]
   doctors                  Doctor[]
   services                 Service[]
   scheduleTemplates        ScheduleTemplate[]
@@ -638,6 +639,9 @@ model User {
   doctorLimitChanges        DoctorLimitChange[]
   branchGraceChoices        BranchGraceChoice[]
   operatorMessagesSent      OperatorMessage[]
+  teamMessagesWritten       TeamThreadMessage[]
+  teamThreadsClosed         TeamThreadClosure[]
+  teamThreadReads           TeamThreadRead[]
   subscriptionPassesConfirmed SubscriptionPassReport[]
   exceptionReviewsDecided   BranchExceptionReview[]
   operatorMessageCopies     OperatorMessageRecipient[]
@@ -2753,8 +2757,78 @@ model OperatorMessage {
   sender       User                       @relation(fields: [senderId], references: [id], onDelete: Restrict)
   targetTenant Tenant?                    @relation("OperatorMessageTarget", fields: [targetTenantId], references: [id], onDelete: Restrict)
   recipients   OperatorMessageRecipient[]
+  threads      TeamThread[]
 
   @@map("operator_messages")
+}
+
+enum TeamSide {
+  TEAM
+  CLINIC
+}
+
+/// G2a: one clinic's conversation with the NOMED team (ruling D amended). Append-only; the state is `team_thread_state()`.
+model TeamThread {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  startedBy       TeamSide @map("started_by")
+  originMessageId String?  @map("origin_message_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  originMessage OperatorMessage?    @relation(fields: [originMessageId], references: [id], onDelete: Restrict)
+  messages      TeamThreadMessage[]
+  closures      TeamThreadClosure[]
+  reads         TeamThreadRead[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@map("team_threads")
+}
+
+model TeamThreadMessage {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  threadId     String   @map("thread_id") @db.Uuid
+  side         TeamSide
+  authorUserId String   @map("author_user_id") @db.Uuid
+  body         String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  thread TeamThread @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, map: "team_thread_messages_thread_fkey")
+  author User       @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([threadId, createdAt])
+  @@map("team_thread_messages")
+}
+
+model TeamThreadClosure {
+  id       String   @id @db.Uuid
+  tenantId String   @map("tenant_id") @db.Uuid
+  threadId String   @map("thread_id") @db.Uuid
+  closedBy String   @map("closed_by") @db.Uuid
+  closedAt DateTime @default(now()) @map("closed_at") @db.Timestamptz(6)
+
+  thread TeamThread @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, map: "team_thread_closures_thread_fkey")
+  closer User       @relation(fields: [closedBy], references: [id], onDelete: Restrict)
+
+  @@index([threadId, closedAt])
+  @@map("team_thread_closures")
+}
+
+/// One row each time an admin opens a thread; the bell counts team messages newer than that admin's latest.
+model TeamThreadRead {
+  id       String   @id @db.Uuid
+  tenantId String   @map("tenant_id") @db.Uuid
+  threadId String   @map("thread_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  readAt   DateTime @default(now()) @map("read_at") @db.Timestamptz(6)
+
+  thread TeamThread @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, map: "team_thread_reads_thread_fkey")
+  user   User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([threadId, userId, readAt])
+  @@map("team_thread_reads")
 }
 
 /// One clinic admin's copy of a message, in that clinic; append-only. Read marks are rows of their own.

@@ -160,6 +160,7 @@ export const RESOURCE_NAMES = [
   "operatorMessage",
   "subscriptionPassReport",
   "supportSession",
+  "teamThread",
   "membership",
   "patient",
   "policy",
