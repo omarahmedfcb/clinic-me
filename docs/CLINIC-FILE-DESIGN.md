@@ -55,6 +55,27 @@ doctors' specialty codes, so nothing in its return type can widen into a record.
 - **WhatsApp** filters on the operator's switch (enabled) or a live connection (connected). **Branches**: single or
   multi by active branches, not by `max_branches`.
 - **Specialties** are a clinic's active doctors' fixed codes (F1); free-text `doctors.specialty` is not searched.
-- **Name search** is a case-insensitive substring over the Arabic and English names, with no Arabic letter folding
-  (alef, ya, ta marbuta): a near spelling does not match. Rejected for now: folding, whose false positives across
-  clinic names nobody has listed.
+- **Name search** is a case-insensitive substring over the Arabic and English names. **Tracked for after the G1 preview**
+  (ruled 2026-11-04): folding on both sides through one shared normaliser — ا/أ/إ/آ, ي/ى, ة/ه, tatweel removed — because
+  Egyptian clinic names are spelled both ways. Its own PR, with its false positives listed.
+
+## G1c: the screens
+
+- **The list only views.** Name, status, subscription, size (package, active and allowed doctors) and last activity,
+  every G1b filter, the count; each row opens the file. The old plan-price column is gone with it: it computed the
+  superseded model (`PRICING.md` §4).
+- **The file is its own page,** `/platform/clinics/<id>`, reachable by link and the browser's back. It holds every action:
+  suspend, WhatsApp, the temporary admin password, the package and limits (G1a), the client file and its renewal, the
+  branch limit and history, and messages. Messages there go to that clinic only; "all clinics" is not offered on a file.
+- **The inbox** holds the cross-clinic queues: the subscription pass report, requests for more doctors, branch
+  requests and graces, each row opening the file. The pass report moved into it; while any report awaits
+  confirmation, the Inbox tab carries a count badge and a thin bar sits at the top of every page, both gone once it
+  is confirmed (ruled 2026-11-04).
+- **The clinic admin asks for more doctors where adding one is refused,** in the add-doctor dialog, rather than on a
+  settings page they would have to find.
+
+## Carried to G3
+
+- **Editing a doctor still renders `PATCH /doctors/<id> -> 422`** — the detail drawer's save and the doctors page's
+  activate toggle — because a refusal body carries a code and no sentence. Since G1c, adding a doctor renders every coded
+  refusal as its sentence. Ruled 2026-11-04: the rest belongs to G3's unified user screen, which replaces those forms.

@@ -12,11 +12,13 @@ import { refusalText } from "./refusal-text.ts";
 
 const ALL = "ALL";
 
-export function OperatorMessagesPanel({ clinics }: { clinics: Clinic[] }) {
+/** `only`: on one clinic's file (G1c) — the target is that clinic, and the history is what reached it. */
+export function OperatorMessagesPanel({ clinics, only }: { clinics: Clinic[]; only?: Clinic }) {
   const { t, locale } = useLocale();
-  const [messages, setMessages] = useState<SentMessage[] | null>(null);
+  const [loaded, setMessages] = useState<SentMessage[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(only?.tenantId ?? "");
+  const messages = only === undefined || loaded === null ? loaded : loaded.filter((m) => m.audience === "ALL_CLINICS" || m.targetTenantId === only.tenantId);
   const [body, setBody] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,14 +76,18 @@ export function OperatorMessagesPanel({ clinics }: { clinics: Clinic[] }) {
     <div className="space-y-4" data-testid="operator-messages-panel">
       <Card title={t("console.messages.compose")} subtitle={t("console.messages.inSystemOnly")}>
         <div className="space-y-3">
-          <Select
-            label={t("console.messages.to")}
-            value={target}
-            placeholder={t("console.messages.pickTarget")}
-            options={[{ value: ALL, label: t("console.messages.allClinics") }, ...clinics.map((clinic) => ({ value: clinic.tenantId, label: clinic.name }))]}
-            data-testid="message-target"
-            onChange={(e) => { setTarget(e.target.value); setConfirmAll(false); }}
-          />
+          {only === undefined ? (
+            <Select
+              label={t("console.messages.to")}
+              value={target}
+              placeholder={t("console.messages.pickTarget")}
+              options={[{ value: ALL, label: t("console.messages.allClinics") }, ...clinics.map((clinic) => ({ value: clinic.tenantId, label: clinic.name }))]}
+              data-testid="message-target"
+              onChange={(e) => { setTarget(e.target.value); setConfirmAll(false); }}
+            />
+          ) : (
+            <p className="text-sm text-ink-muted" data-testid="message-fixed-target">{t("console.messages.to")}: {only.name}</p>
+          )}
           <Textarea label={t("console.messages.body")} rows={5} value={body} data-testid="message-body" onChange={(e) => setBody(e.target.value)} />
           <p className={body.length > MESSAGE_MAX ? "numeric text-xs text-danger" : "numeric text-xs text-ink-subtle"} data-testid="message-length">
             {body.length} / {MESSAGE_MAX}

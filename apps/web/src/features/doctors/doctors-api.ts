@@ -74,7 +74,7 @@ export async function loadDoctors(authFetch: AuthFetch): Promise<Doctor[]> {
  * the API answers with a message naming what it refused, and that is more use to an admin than
  * "save failed".
  */
-export type WriteResult = { ok: true; doctor: Doctor } | { ok: false; message: string };
+export type WriteResult = { ok: true; doctor: Doctor } | { ok: false; message: string; code?: string; params?: Record<string, unknown> };
 
 /**
  * Deactivation and reactivation are the same call, because on the server they are the same write.
@@ -122,7 +122,7 @@ export async function createDoctor(
   });
 
   if (response.ok) return { ok: true, doctor: (await response.json()) as Doctor };
-  return { ok: false, message: await refusalMessage(response, "POST /doctors") };
+  return { ok: false, ...(await refusalOf(response, "POST /doctors")) };
 }
 
 /**
@@ -177,7 +177,12 @@ export async function updateDoctor(
  * that fails exactly when it has the most to say.
  */
 async function refusalMessage(response: Response, route: string): Promise<string> {
-  const body = (await response.json().catch(() => null)) as { message?: string | string[] } | null;
+  return (await refusalOf(response, route)).message;
+}
+
+/** The sentence, and the code and params when the server sent them (G1c: the doctor-limit refusal needs its `limit`). */
+async function refusalOf(response: Response, route: string): Promise<{ message: string; code?: string; params?: Record<string, unknown> }> {
+  const body = (await response.json().catch(() => null)) as { message?: string | string[]; code?: string; params?: Record<string, unknown> } | null;
   const message = Array.isArray(body?.message) ? body.message.join(", ") : body?.message;
-  return message ?? `${route} -> ${response.status}`;
+  return { message: message ?? `${route} -> ${response.status}`, ...(body?.code === undefined ? {} : { code: body.code, params: body.params ?? {} }) };
 }

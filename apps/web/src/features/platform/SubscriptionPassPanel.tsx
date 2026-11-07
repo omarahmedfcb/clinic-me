@@ -10,7 +10,7 @@ import { refusalText } from "./refusal-text.ts";
 
 const LISTS = ["wouldSuspend", "wouldPause", "wouldResume"] as const;
 
-export function SubscriptionPassPanel() {
+export function SubscriptionPassPanel({ onConfirmed }: { onConfirmed?: () => void }) {
   const { t } = useLocale();
   const [waiting, setWaiting] = useState<PassReport[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -26,6 +26,7 @@ export function SubscriptionPassPanel() {
     setBusy(null);
     if (!result.ok) return setRefusal(refusalText(t, result.code, result.params));
     await refresh();
+    onConfirmed?.();
   }
 
   if (waiting.length === 0) return null;

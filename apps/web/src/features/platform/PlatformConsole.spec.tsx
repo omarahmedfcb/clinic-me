@@ -4,13 +4,10 @@ import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { PlatformConsole } from "./PlatformConsole.tsx";
 
 /**
- * «لوحة المشغّل» — pilot-readiness 0b–0f, and the back office of 2026-09-15.
- *
- * The wall is the server's, and `platform-isolation.integration.spec.ts` holds it. What this screen
- * owes: it must not render a confident empty list out of a failed read, it must show a one-time
- * password exactly once, it must offer a reset only for somebody the server would accept, and —
- * since the founder's report — it must render a rejected field as a sentence naming that field
- * rather than as the system-error apology.
+ * «لوحة المشغّل» — organised around the clinic's file since G1. The wall is the server's
+ * (`platform-isolation.integration.spec.ts`). What this screen owes: a view-only list that never renders a confident
+ * empty list out of a failed read; every action on the clinic's own page; a one-time password shown exactly once; a
+ * reset offered only for somebody the server would accept; a rejected field rendered as a sentence naming it.
  */
 
 const CLINIC = {
@@ -34,6 +31,30 @@ const CLINIC = {
   renewalOn: "2027-01-31",
   renewalInDays: 120,
   renewalDue: false,
+  whatsappEnabled: false,
+  maxBranches: 1,
+};
+
+const ROW = {
+  tenantId: CLINIC.tenantId,
+  name: CLINIC.name,
+  status: "ACTIVE",
+  subscription: { state: "RUNNING", startsOn: "2026-02-01", endsOn: "2027-01-31" },
+  size: { package: 1, maxDoctors: 3, activeDoctors: 3 },
+  lastActivity: CLINIC.lastActivity,
+  whatsappEnabled: false,
+  whatsappConnected: false,
+  activeBranches: 1,
+  specialties: [],
+  city: "Giza",
+  accountOwner: null,
+};
+
+const FILE = {
+  tenantId: CLINIC.tenantId, salesOwnerUserId: null, salesOwnerName: null, agreedPlan: null, agreedMonthlyMinor: null,
+  accountStatus: "ACTIVE", trialEndsOn: null, subscriptionStartsOn: "2026-02-01", renewalOn: "2027-01-31",
+  maxDoctors: 3, package: 1, multiBranchAddon: false, city: "Giza", storageCapMb: null, aiScribeHoursCap: null,
+  notes: null, contacts: [], contracts: [],
 };
 
 const OPERATOR = {
@@ -50,31 +71,37 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
+/** The reads every page makes, answered as the server would; `handler` answers the rest. */
+function standard(url: string, init: RequestInit | undefined, list: unknown, reports: () => unknown[]): Response | null {
+  if (init?.method !== undefined && init.method !== "GET") return null;
+  if (url.endsWith("/platform/subscription-pass")) return json({ reports: reports() });
+  if (url.includes("/platform/clinic-list")) return list === "fail" ? json({ code: "INTERNAL", params: {} }, 500) : json(list);
+  if (url.endsWith("/file")) return json(FILE);
+  if (url.endsWith("/doctor-limit")) return json({ maxDoctors: 3, activeDoctors: 3, package: 1, history: [] });
+  if (url.endsWith("/branch-limit")) return json({ maxBranches: 1, activeBranches: 1, grace: null, branches: [], history: [] });
+  if (url.endsWith("/platform/messages")) return json({ messages: [] });
+  if (url.endsWith("/platform/branch-requests")) return json({ requests: [] });
+  if (url.endsWith("/platform/branch-limit-graces")) return json({ graces: [] });
+  return null;
+}
+
 /**
  * Signs the operator in through **both** steps, then hands control to the caller's handler.
  *
- * The password step answers `pendingToken`, never `accessToken`: that field name is the contract
- * that the password alone opens nothing, and a harness that faked an access token here would let a
- * regression to one-step sign-in pass every test in this file.
+ * The password step answers `pendingToken`, never `accessToken`: that field name is the contract that the password
+ * alone opens nothing, and a harness that faked an access token here would let a regression to one-step sign-in pass.
  */
 function renderConsole(
   handler: (path: string, init?: RequestInit) => Promise<Response>,
-  options: { totpEnrolled?: boolean; role?: string; totpRequired?: boolean } = {},
+  options: { totpEnrolled?: boolean; role?: string; totpRequired?: boolean; list?: unknown; reports?: () => unknown[] } = {},
 ) {
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     const url = String(path);
     if (url.endsWith("/platform/login")) {
-      // `totpRequired` is the server's decision, and the harness must carry it: without it every
-      // test here would exercise the OPERATOR_TOTP=off path and none would cover the second factor.
       if (options.totpRequired === false) {
         return json({ accessToken: "operator-token", fullName: "مشغّل المنصة", totpEnrolled: false, totpRequired: false });
       }
-      return json({
-        pendingToken: "pending-token",
-        fullName: "مشغّل المنصة",
-        totpEnrolled: options.totpEnrolled ?? true,
-        totpRequired: true,
-      });
+      return json({ pendingToken: "pending-token", fullName: "مشغّل المنصة", totpEnrolled: options.totpEnrolled ?? true, totpRequired: true });
     }
     if (url.endsWith("/platform/totp/enrol")) {
       return json({ secretBase32: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/clinic-os%3A%2B20?secret=JBSWY3DPEHPK3PXP" });
@@ -86,7 +113,7 @@ function renderConsole(
       return json({ userId: OPERATOR.userId, fullName: OPERATOR.fullName, platformRole: options.role ?? "OWNER" });
     }
     if (url.endsWith("/platform/operators")) return json({ operators: [OPERATOR] });
-    return handler(url, init);
+    return standard(url, init, options.list ?? { count: 1, clinics: [ROW] }, options.reports ?? (() => [])) ?? handler(url, init);
   });
   vi.stubGlobal("fetch", fetchMock);
 
@@ -107,6 +134,11 @@ async function signIn(): Promise<void> {
   fireEvent.click(screen.getByTestId("operator-verify"));
 }
 
+async function openTheFile(): Promise<void> {
+  fireEvent.click(await screen.findByTestId(`open-file-${CLINIC.tenantId}`));
+  await screen.findByTestId("file-actions");
+}
+
 const fillNewClinic = (over: Record<string, string> = {}): void => {
   const values: Record<string, string> = {
     "clinic-name": "عيادة جديدة",
@@ -125,6 +157,7 @@ const fillNewClinic = (over: Record<string, string> = {}): void => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/platform");
 });
 
 describe("the platform console", () => {
@@ -134,12 +167,7 @@ describe("the platform console", () => {
     expect(screen.queryByTestId("clinic-list")).toBeNull();
   });
 
-  /**
-   * **The password alone opens nothing** — the property "2FA required for every operator" means.
-   *
-   * Asserted on the screen rather than on the wire: after a correct password the console must show
-   * the code field, not the clinic list. A regression to one-step sign-in fails here first.
-   */
+  /** **The password alone opens nothing**: after a correct password the console shows the code field, not the list. */
   test("a correct password leads to the second factor, not to the console", async () => {
     renderConsole(async () => json({ clinics: [CLINIC] }));
     fireEvent.change(await screen.findByTestId("operator-identifier"), { target: { value: "+201000000000" } });
@@ -157,20 +185,12 @@ describe("the platform console", () => {
     fireEvent.click(screen.getByTestId("operator-sign-in"));
 
     expect((await screen.findByTestId("totp-secret")).textContent).toBe("JBSWY3DPEHPK3PXP");
-    // And the QR beside it, drawn from the same URI — one <svg>, no raster.
     const qr = screen.getByTestId("totp-qr");
     expect(qr.querySelector("svg")).not.toBeNull();
     expect(qr.innerHTML.includes("<image")).toBe(false);
   });
 
-  /**
-   * `OPERATOR_TOTP=off` — a development and review build.
-   *
-   * The screen does not decide this and must not: the server answers `totpRequired: false` and has
-   * already issued a usable token, and the API refuses to boot with that flag when
-   * `NODE_ENV=production`. What this asserts is that the console honours the answer rather than
-   * showing a code prompt nobody can satisfy — which is the thing that blocked a review.
-   */
+  /** `OPERATOR_TOTP=off`: the server decides, and the console honours the answer rather than prompting for a code. */
   test("when the server says the second factor is off, the password alone opens the console", async () => {
     renderConsole(async () => json({ clinics: [CLINIC] }), { totpRequired: false });
     fireEvent.change(await screen.findByTestId("operator-identifier"), { target: { value: "+201000000000" } });
@@ -181,24 +201,60 @@ describe("the platform console", () => {
     expect(screen.queryByTestId("operator-second-factor")).toBeNull();
   });
 
-  test("the list shows size, plan and last activity", async () => {
+  /** G1: the list only views. Name, status, subscription, size, last activity, the count; no action on any row. */
+  test("the list shows the clinic, its subscription and size, counted, and offers no action", async () => {
     renderConsole(async () => json({ clinics: [CLINIC] }));
     await signIn();
 
     const list = await screen.findByTestId("clinic-list");
     expect(list.textContent).toContain("عيادة النيل");
-    expect(list.textContent).toContain("214");
-    // The plan is 1,500 + 2 × 900 = 3,300 EGP, rendered as money by the shared formatter.
-    expect(list.textContent).toContain("3,300");
+    expect(list.textContent).toContain("ساري");
+    expect(list.textContent).toContain("الباقة 1");
+    expect(screen.getByText("العيادات (1)")).toBeTruthy();
+    expect(screen.queryByTestId(`suspend-${CLINIC.tenantId}`)).toBeNull();
+    expect(screen.queryByTestId(`reset-${CLINIC.admins[0]?.userId ?? ""}`)).toBeNull();
+  });
+
+  test("a filter is sent to the server, and the name search with it", async () => {
+    const fetchMock = renderConsole(async () => json({ clinics: [CLINIC] }));
+    await signIn();
+    await screen.findByTestId("clinic-list");
+
+    fireEvent.change(screen.getByTestId("filter-subscription"), { target: { value: "ENDING" } });
+    fireEvent.change(screen.getByTestId("list-search"), { target: { value: "النيل" } });
+    await waitFor(() => {
+      const last = fetchMock.mock.calls.map(([path]) => String(path)).filter((path) => path.includes("/platform/clinic-list")).at(-1) ?? "";
+      expect(new URLSearchParams(last.split("?")[1])).toEqual(new URLSearchParams({ subscription: "ENDING", q: "النيل" }));
+    });
+  });
+
+  test("a clinic ending within 14 days says so in the list", async () => {
+    renderConsole(async () => json({ clinics: [CLINIC] }), { list: { count: 1, clinics: [{ ...ROW, subscription: { ...ROW.subscription, state: "ENDING" } }] } });
+    await signIn();
+    expect((await screen.findByTestId("clinic-list")).textContent).toContain("ينتهي خلال 14 يومًا");
   });
 
   test("a failed read says so, and never renders an empty list of clinics", async () => {
-    renderConsole(async (path) =>
-      path.includes("/platform/clinics") ? json({ code: "INTERNAL", params: {} }, 500) : json({}),
-    );
+    renderConsole(async () => json({}), { list: "fail" });
     await signIn();
-    expect(await screen.findByTestId("platform-failed")).toBeTruthy();
+    expect(await screen.findByTestId("list-failed")).toBeTruthy();
     expect(screen.queryByTestId("clinic-list")).toBeNull();
+  });
+
+  /** G1: the file is its own page, at its own address, and the browser's way back returns to the list. */
+  test("a clinic opens its file at its own address, and back returns to the list", async () => {
+    renderConsole(async () => json({ clinics: [CLINIC] }));
+    await signIn();
+    await openTheFile();
+
+    expect(window.location.pathname).toBe(`/platform/clinics/${CLINIC.tenantId}`);
+    expect(screen.getByTestId("file-title").textContent).toBe("عيادة النيل");
+    expect((await screen.findByTestId("clinic-commercial")).textContent).toContain("3 طبيب نشط من 3 مسموح");
+    expect(screen.queryByTestId("clinic-list")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("file-back"));
+    expect(await screen.findByTestId("clinic-list")).toBeTruthy();
+    expect(window.location.pathname).toBe("/platform");
   });
 
   /** **The clinic's own country is the phone-parsing hint** — §18b, and a column since 0b. */
@@ -213,21 +269,12 @@ describe("the platform console", () => {
 
     fireEvent.click(await screen.findByTestId("new-clinic"));
     fireEvent.change(screen.getByTestId("clinic-country"), { target: { value: "SA" } });
-    fillNewClinic({
-      "clinic-name": "عيادة الرياض",
-      "clinic-slug": "riyadh-clinic",
-      "clinic-phone": "0500000001",
-      "admin-phone": "0500000002",
-    });
+    fillNewClinic({ "clinic-name": "عيادة الرياض", "clinic-slug": "riyadh-clinic", "clinic-phone": "0500000001", "admin-phone": "0500000002" });
     fireEvent.click(screen.getByTestId("create-clinic"));
 
     await waitFor(() => {
-      const call = fetchMock.mock.calls.find(
-        ([path, init]) =>
-          String(path).endsWith("/platform/clinics") && (init as RequestInit | undefined)?.method === "POST",
-      );
+      const call = fetchMock.mock.calls.find(([path, init]) => String(path).endsWith("/platform/clinics") && (init as RequestInit | undefined)?.method === "POST");
       expect(call).toBeDefined();
-      // A Saudi clinic parses its own numbers as SA, not against one process-wide default.
       expect(JSON.parse((call as [string, RequestInit])[1].body as string)).toMatchObject({ country: "SA" });
     });
   });
@@ -245,9 +292,7 @@ describe("the platform console", () => {
     fillNewClinic();
     fireEvent.click(screen.getByTestId("create-clinic"));
 
-    const shown = await screen.findByTestId("issued-password");
-    expect(shown.textContent).toBe("Temp1234abcd");
-
+    expect((await screen.findByTestId("issued-password")).textContent).toBe("Temp1234abcd");
     fireEvent.click(screen.getByTestId("dismiss-password"));
     await waitFor(() => expect(screen.queryByTestId("issued-password")).toBeNull());
   });
@@ -265,17 +310,10 @@ describe("the platform console", () => {
     fillNewClinic({ "clinic-slug": "nile-family-clinic" });
     fireEvent.click(screen.getByTestId("create-clinic"));
 
-    const refusal = await screen.findByTestId("platform-refusal");
-    expect(refusal.textContent).toContain("nile-family-clinic");
+    expect((await screen.findByTestId("platform-refusal")).textContent).toContain("nile-family-clinic");
   });
 
-  /**
-   * **The founder's 2026-09-15 report, as a screen test.**
-   *
-   * A DTO rejection now arrives as `INVALID_FIELD` with the field's name, and the console must
-   * render the Arabic noun for that field — not the raw property name, and above all not
-   * "حدث خطأ في النظام", which is what he actually read and which blames the server for a typo.
-   */
+  /** **The founder's 2026-09-15 report**: a DTO rejection names the field in Arabic, never as a system error. */
   test("a rejected field is named in Arabic, never rendered as a system error", async () => {
     renderConsole(async (path, init) => {
       if (init?.method === "POST" && path.endsWith("/platform/clinics")) {
@@ -286,8 +324,6 @@ describe("the platform console", () => {
     await signIn();
 
     fireEvent.click(await screen.findByTestId("new-clinic"));
-    // A slug the client itself accepts, so the request is actually sent and the server's refusal is
-    // what gets rendered — the point of this test is the rendering, not the client-side hint.
     fillNewClinic({ "clinic-slug": "some-clinic" });
     fireEvent.click(screen.getByTestId("create-clinic"));
 
@@ -307,79 +343,123 @@ describe("the platform console", () => {
 
     expect(screen.getByTestId("create-clinic").hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByTestId("create-clinic"));
-    expect(
-      fetchMock.mock.calls.some(
-        ([path, init]) =>
-          String(path).endsWith("/platform/clinics") && (init as RequestInit | undefined)?.method === "POST",
-      ),
-    ).toBe(false);
+    expect(fetchMock.mock.calls.some(([path, init]) => String(path).endsWith("/platform/clinics") && (init as RequestInit | undefined)?.method === "POST")).toBe(false);
   });
 
-  /** **A reset is offered only for an admin the server would accept.** */
-  test("there is a reset button for the admin and none for anybody else", async () => {
-    renderConsole(async () => json({ clinics: [CLINIC] }));
-    await signIn();
-    await screen.findByTestId("clinic-list");
+  describe("on the clinic's file", () => {
+    /** **A reset is offered only for an admin the server would accept.** */
+    test("there is a reset button for the admin and none for anybody else", async () => {
+      renderConsole(async () => json({ clinics: [CLINIC] }));
+      await signIn();
+      await openTheFile();
 
-    expect(screen.getByTestId(`reset-${CLINIC.admins[0]?.userId ?? ""}`)).toBeTruthy();
-    // One admin on the fixture, so exactly one button — a doctor is not in `admins` at all.
-    expect(screen.getAllByText("كلمة مرور مؤقتة للمدير")).toHaveLength(1);
+      expect(screen.getByTestId(`reset-${CLINIC.admins[0]?.userId ?? ""}`)).toBeTruthy();
+      // One admin on the fixture, so exactly one button — a doctor is not in `admins` at all.
+      expect(screen.getAllByText(/كلمة مرور مؤقتة للمدير/)).toHaveLength(1);
+    });
+
+    test("suspending asks for a reason and sends it", async () => {
+      vi.spyOn(window, "prompt").mockReturnValue("لم تُسدَّد الاشتراكات");
+      const fetchMock = renderConsole(async (path, init) => {
+        if (init?.method === "POST" && path.includes("/suspension")) return json({ status: "SUSPENDED" });
+        return json({ clinics: [CLINIC] });
+      });
+      await signIn();
+      await openTheFile();
+
+      fireEvent.click(screen.getByTestId(`suspend-${CLINIC.tenantId}`));
+      await waitFor(() => {
+        const call = fetchMock.mock.calls.find(([path, init]) => String(path).includes("/suspension") && (init as RequestInit | undefined)?.method === "POST");
+        expect(call).toBeDefined();
+        expect(JSON.parse((call as [string, RequestInit])[1].body as string)).toMatchObject({ suspended: true, reason: "لم تُسدَّد الاشتراكات" });
+      });
+    });
+
+    test("a cancelled reason sends nothing at all", async () => {
+      vi.spyOn(window, "prompt").mockReturnValue(null);
+      const fetchMock = renderConsole(async () => json({ clinics: [CLINIC] }));
+      await signIn();
+      await openTheFile();
+
+      fireEvent.click(screen.getByTestId(`suspend-${CLINIC.tenantId}`));
+      await waitFor(() => expect(screen.getByTestId("file-actions")).toBeTruthy());
+      expect(fetchMock.mock.calls.some(([path, init]) => String(path).includes("/suspension") && (init as RequestInit | undefined)?.method === "POST")).toBe(false);
+    });
+
+    test("raising the allowed doctors needs a reason and sends both", async () => {
+      const fetchMock = renderConsole(async (path, init) => {
+        if (init?.method === "POST" && path.endsWith("/doctor-limit")) return json({ maxDoctors: 5, previousLimit: 3, package: 2 });
+        return json({ clinics: [CLINIC] });
+      });
+      await signIn();
+      await openTheFile();
+
+      fireEvent.change(await screen.findByTestId("doctor-limit-input"), { target: { value: "5" } });
+      expect(screen.getByTestId("doctor-limit-save").hasAttribute("disabled")).toBe(true);
+      fireEvent.change(screen.getByTestId("doctor-limit-reason"), { target: { value: "الباقة الثانية" } });
+      fireEvent.click(screen.getByTestId("doctor-limit-save"));
+      await waitFor(() => {
+        const call = fetchMock.mock.calls.find(([path, init]) => String(path).endsWith("/doctor-limit") && (init as RequestInit | undefined)?.method === "POST");
+        expect(JSON.parse((call as [string, RequestInit])[1].body as string)).toEqual({ maxDoctors: 5, reason: "الباقة الثانية" });
+      });
+    });
+
+    test("messages on the file go to this clinic only: no picker, and no way to reach every clinic", async () => {
+      renderConsole(async () => json({ clinics: [CLINIC] }));
+      await signIn();
+      await openTheFile();
+
+      expect((await screen.findByTestId("message-fixed-target")).textContent).toContain("عيادة النيل");
+      expect(screen.queryByTestId("message-target")).toBeNull();
+    });
   });
 
-  test("suspending asks for a reason and sends it", async () => {
-    vi.spyOn(window, "prompt").mockReturnValue("لم تُسدَّد الاشتراكات");
-    const fetchMock = renderConsole(async (path, init) => {
-      if (init?.method === "POST" && path.includes("/suspension")) return json({ status: "SUSPENDED" });
+  /** G1: the cross-clinic queues are the operator's inbox, each row opening the clinic's file. */
+  test("the inbox lists a request for more doctors, and its clinic opens the file", async () => {
+    renderConsole(async (path) => {
+      if (path.endsWith("/platform/doctor-limit-requests")) {
+        return json({ requests: [{ id: "r1", tenantId: CLINIC.tenantId, clinicName: CLINIC.name, status: "PENDING", requestedLimit: 5, currentLimit: 3, activeDoctors: 3, note: null, requestedByName: "منى", createdAt: "2026-11-04T08:00:00.000Z", decisionReason: null }] });
+      }
       return json({ clinics: [CLINIC] });
     });
     await signIn();
+    fireEvent.click(await screen.findByTestId("tab-inbox"));
 
-    fireEvent.click(await screen.findByTestId(`suspend-${CLINIC.tenantId}`));
-
-    await waitFor(() => {
-      const call = fetchMock.mock.calls.find(
-        ([path, init]) =>
-          String(path).includes("/suspension") && (init as RequestInit | undefined)?.method === "POST",
-      );
-      expect(call).toBeDefined();
-      const body = JSON.parse((call as [string, RequestInit])[1].body as string) as Record<string, unknown>;
-      expect(body).toMatchObject({ suspended: true, reason: "لم تُسدَّد الاشتراكات" });
-    });
+    expect((await screen.findByTestId("doctor-request-r1")).textContent).toContain("3 → 5");
+    fireEvent.click(screen.getByTestId(`open-file-${CLINIC.tenantId}`));
+    expect(await screen.findByTestId("file-actions")).toBeTruthy();
   });
 
-  test("a cancelled reason sends nothing at all", async () => {
-    vi.spyOn(window, "prompt").mockReturnValue(null);
-    const fetchMock = renderConsole(async () => json({ clinics: [CLINIC] }));
+  /** Ruled 2026-11-04: a report awaiting confirmation is visible on every page — a badge on the inbox and a bar — until confirmed. */
+  test("an unconfirmed pass report shows a badge and a bar everywhere, and both go once it is confirmed", async () => {
+    let confirmedAt: string | null = null;
+    const fetchMock = renderConsole(async (path, init) => {
+      if (init?.method === "POST" && path.includes("/platform/subscription-pass/")) {
+        confirmedAt = "2026-11-04T12:00:00.000Z";
+        return json({ confirmed: true });
+      }
+      return json({ clinics: [CLINIC] });
+    }, { reports: () => [{ deployedCommit: "abc123def4567", reportedAt: "2026-11-04T10:00:00.000Z", report: { wouldSuspend: [] }, confirmedAt, confirmedByName: null, confirmedVia: null }] });
     await signIn();
 
-    fireEvent.click(await screen.findByTestId(`suspend-${CLINIC.tenantId}`));
-    await waitFor(() => expect(screen.getByTestId("clinic-list")).toBeTruthy());
-    expect(
-      fetchMock.mock.calls.some(([path, init]) =>
-        String(path).includes("/suspension") && (init as RequestInit | undefined)?.method === "POST",
-      ),
-    ).toBe(false);
+    expect((await screen.findByTestId("inbox-badge")).textContent).toBe("1");
+    expect(screen.getByTestId("pass-waiting-bar")).toBeTruthy();
+    await openTheFile();
+    expect(screen.getByTestId("pass-waiting-bar")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("pass-waiting-open"));
+    fireEvent.click(await screen.findByTestId("pass-confirm-abc123def4567"));
+    await waitFor(() => expect(screen.queryByTestId("pass-waiting-bar")).toBeNull());
+    expect(screen.queryByTestId("inbox-badge")).toBeNull();
+    expect(fetchMock.mock.calls.some(([path, init]) => String(path).includes("/subscription-pass/abc123def4567/confirm") && (init as RequestInit | undefined)?.method === "POST")).toBe(true);
   });
 
-  /** 2c — the fourteen-day warning, decided by the server and only rendered here. */
-  describe("the renewal reminder", () => {
-    test("a clinic inside the window is flagged", async () => {
-      renderConsole(async () =>
-        json({ clinics: [{ ...CLINIC, accountStatus: "OVERDUE", renewalInDays: 7, renewalDue: true }] }),
-      );
-      await signIn();
-
-      const flag = await screen.findByTestId(`renewal-due-${CLINIC.tenantId}`);
-      expect(flag.textContent).toContain("التجديد قريب");
-      expect((await screen.findByTestId("clinic-list")).textContent).toContain("متأخر السداد");
-    });
-
-    test("and one outside it is not", async () => {
-      renderConsole(async () => json({ clinics: [CLINIC] }));
-      await signIn();
-      await screen.findByTestId("clinic-list");
-      expect(screen.queryByTestId(`renewal-due-${CLINIC.tenantId}`)).toBeNull();
-    });
+  test("with nothing awaiting confirmation there is no badge and no bar", async () => {
+    renderConsole(async () => json({ clinics: [CLINIC] }));
+    await signIn();
+    await screen.findByTestId("clinic-list");
+    expect(screen.queryByTestId("inbox-badge")).toBeNull();
+    expect(screen.queryByTestId("pass-waiting-bar")).toBeNull();
   });
 
   /** 2a — the console shows the OWNER's controls only to an OWNER. */
@@ -394,8 +474,7 @@ describe("the platform console", () => {
     });
 
     test("a SUPPORT operator is offered no seating control at all", async () => {
-      // Not a disabled button: a control that is always refused teaches somebody to click it and
-      // read a refusal, which is the same mistake as offering a reset for a doctor's account.
+      // Not a disabled button: a control that is always refused teaches somebody to click it and read a refusal.
       renderConsole(async () => json({ clinics: [CLINIC] }), { role: "SUPPORT" });
       await signIn();
       fireEvent.click(await screen.findByTestId("tab-operators"));

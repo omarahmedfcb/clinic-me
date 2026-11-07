@@ -1,23 +1,21 @@
-// Step 9 A: the console's branch-limit tab — requests to raise a limit, graces running out, and any clinic's limit.
+// Step 9 A, in the operator's inbox since G1c: requests to raise a branch limit and graces running out, each row opening the
+// clinic's file, where its limit and history now live.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
-import { Select, Textarea } from "../../design-system/fields.tsx";
+import { Textarea } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { decideRequest, loadGraces, loadRequestQueue, type Grace, type QueuedRequest } from "./branch-limits-api.ts";
-import { ClinicBranchLimit } from "./ClinicBranchLimit.tsx";
-import type { Clinic } from "./platform-api.ts";
 import { refusalText } from "./refusal-text.ts";
 
-export function BranchLimitsPanel({ clinics, now = new Date() }: { clinics: Clinic[]; now?: Date }) {
+export function BranchLimitsPanel({ onOpen }: { onOpen: (tenantId: string) => void }) {
   const { t, locale } = useLocale();
   const [requests, setRequests] = useState<QueuedRequest[] | null>(null);
   const [graces, setGraces] = useState<Grace[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState<string>("");
   const [declining, setDeclining] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +53,6 @@ export function BranchLimitsPanel({ clinics, now = new Date() }: { clinics: Clin
 
   if (failed) return <p role="alert" className="text-sm text-danger" data-testid="limits-failed">{t("console.limits.loadFailed")}</p>;
   if (requests === null || graces === null) return <Spinner />;
-  const openClinic = clinics.find((clinic) => clinic.tenantId === open);
 
   return (
     <div className="space-y-4" data-testid="branch-limits-panel">
@@ -69,7 +66,7 @@ export function BranchLimitsPanel({ clinics, now = new Date() }: { clinics: Clin
             {requests.map((request) => (
               <li key={request.id} className="space-y-2 p-3" data-testid={`request-${request.id}`}>
                 <p className="text-ink">
-                  <span className="font-medium">{request.clinicName}</span>{" · "}
+                  <Button size="sm" variant="ghost" data-testid={`open-file-${request.tenantId}`} onClick={() => onOpen(request.tenantId)}>{request.clinicName}</Button>{" · "}
                   <span className="numeric">{request.currentLimit} → {request.requestedLimit}</span>{" · "}
                   {t("console.limits.activeNow")} <span className="numeric">{request.activeBranches}</span>
                 </p>
@@ -124,22 +121,12 @@ export function BranchLimitsPanel({ clinics, now = new Date() }: { clinics: Clin
                   </span>{" · "}
                   <span className="numeric">{day.format(new Date(grace.endsAt))}</span>
                 </span>
-                <Button size="sm" variant="ghost" onClick={() => setOpen(grace.tenantId)}>{t("console.limits.open")}</Button>
+                <Button size="sm" variant="ghost" data-testid={`open-grace-${grace.tenantId}`} onClick={() => onOpen(grace.tenantId)}>{t("console.limits.open")}</Button>
               </li>
             ))}
           </ul>
         )}
       </Card>
-
-      <Select
-        label={t("console.limits.clinic")}
-        value={open}
-        placeholder={t("console.limits.pickClinic")}
-        options={clinics.map((clinic) => ({ value: clinic.tenantId, label: clinic.name }))}
-        data-testid="limit-clinic"
-        onChange={(e) => setOpen(e.target.value)}
-      />
-      {openClinic !== undefined && <ClinicBranchLimit tenantId={openClinic.tenantId} clinicName={openClinic.name} now={now} onChanged={() => void refresh()} />}
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadMemberships, type Membership } from "../memberships/memberships-api.ts";
 import { roleLabel } from "../memberships/role-label.ts";
 import { useSession } from "../auth/session.tsx";
+import { refusalText } from "../../i18n/refusals.ts";
 import { createDoctor, type Doctor } from "./doctors-api.ts";
+import { DoctorLimitRequest } from "./DoctorLimitRequest.tsx";
 
 const PRACTISING_ROLES: readonly string[] = ["DOCTOR", "ADMIN", "OWNER"];
 
@@ -57,6 +59,7 @@ export function AddDoctorDialog({ open, onOpenChange, onCreated }: Props) {
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [limit, setLimit] = useState<number | null>(null);
 
   /**
    * Fetched when the dialog opens rather than when the screen mounts.
@@ -126,6 +129,7 @@ export function AddDoctorDialog({ open, onOpenChange, onCreated }: Props) {
     if (!complete || busy) return;
     setBusy(true);
     setError(null);
+    setLimit(null);
     try {
       const result = await createDoctor(authFetch, {
         membershipId,
@@ -138,9 +142,10 @@ export function AddDoctorDialog({ open, onOpenChange, onCreated }: Props) {
         onOpenChange(false);
         return;
       }
-      // The server's own sentence, not a status code translated here. It names which membership it
-      // could not find or which one is already a doctor, and that is the useful half.
-      setError(result.message);
+      // The refusal's sentence when it sent a code, else the server's text. At the doctor limit (G1a) the
+      // admin is offered the request for more, here rather than a dead end.
+      setError(result.code === undefined ? result.message : refusalText({ code: result.code, params: result.params ?? {} }, t));
+      setLimit(result.code === "DOCTOR_LIMIT_REACHED" && typeof result.params?.["limit"] === "number" ? result.params["limit"] : null);
     } finally {
       setBusy(false);
     }
@@ -169,6 +174,7 @@ export function AddDoctorDialog({ open, onOpenChange, onCreated }: Props) {
             {error}
           </p>
         )}
+        {limit !== null && <DoctorLimitRequest limit={limit} />}
 
         {loadFailed ? (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">

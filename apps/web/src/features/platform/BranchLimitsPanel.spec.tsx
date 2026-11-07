@@ -1,13 +1,12 @@
-// Step 9 A: the console's branch-limit tab. A failed read is never an empty queue, a decline carries its reason, and a
-// clinic's view shows the admin's choice, the 30-day clock from an explicit instant, and warns before a limit is lowered.
+// Step 9 A: the branch queues in the inbox — a failed read is never an empty queue, a decline carries its reason, each row
+// opens the file — and the file's limit view: the admin's choice, the 30-day clock from an explicit instant, the warning.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { BranchLimitsPanel } from "./BranchLimitsPanel.tsx";
-import type { Clinic } from "./platform-api.ts";
+import { ClinicBranchLimit } from "./ClinicBranchLimit.tsx";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
-const CLINIC = { tenantId: TENANT, name: "Shifa" } as Clinic;
 const NOW = new Date("2026-06-01T10:00:00.000Z");
 
 const REQUEST = {
@@ -29,10 +28,19 @@ const VIEW = {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
+const onOpen = vi.fn();
+
 function renderPanel(handler: (url: string, init?: RequestInit) => Response) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(String(url), init));
   vi.stubGlobal("fetch", fetchMock);
-  render(<LocaleProvider><BranchLimitsPanel clinics={[CLINIC]} now={NOW} /></LocaleProvider>);
+  render(<LocaleProvider><BranchLimitsPanel onOpen={onOpen} /></LocaleProvider>);
+  return fetchMock;
+}
+
+function renderLimit(handler: (url: string, init?: RequestInit) => Response) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(String(url), init));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<LocaleProvider><ClinicBranchLimit tenantId={TENANT} clinicName="Shifa" now={NOW} onChanged={() => undefined} /></LocaleProvider>);
   return fetchMock;
 }
 
@@ -77,17 +85,23 @@ describe("the console's branch limits", () => {
     expect((await screen.findByTestId("limits-refusal")).textContent).toContain("WITHDRAWN");
   });
 
-  test("a clinic's view shows the admin's choice, the days left counted from the given instant, and the history", async () => {
+  test("G1c: a request and a grace each open the clinic's file", async () => {
+    onOpen.mockClear();
     renderPanel(standard);
-    fireEvent.change(await screen.findByTestId("limit-clinic"), { target: { value: TENANT } });
+    fireEvent.click(await screen.findByTestId(`open-file-${TENANT}`));
+    fireEvent.click(screen.getByTestId(`open-grace-${TENANT}`));
+    expect(onOpen.mock.calls).toEqual([[TENANT], [TENANT]]);
+  });
+
+  test("a clinic's view shows the admin's choice, the days left counted from the given instant, and the history", async () => {
+    renderLimit(standard);
     expect((await screen.findByTestId("grace-choice")).textContent).toContain("Miami");
     expect(screen.getByTestId("grace-days-left").textContent).toBe("27");
     expect(screen.getByTestId("limit-history").textContent).toContain("add-on cancelled");
   });
 
   test("lowering below the active branches warns before saving, and saving needs a reason", async () => {
-    const fetchMock = renderPanel((url, init) => (init?.method === "POST" ? json({ maxBranches: 1 }) : standard(url)));
-    fireEvent.change(await screen.findByTestId("limit-clinic"), { target: { value: TENANT } });
+    const fetchMock = renderLimit((url, init) => (init?.method === "POST" ? json({ maxBranches: 1 }) : standard(url)));
     fireEvent.change(await screen.findByTestId("limit-input"), { target: { value: "2" } });
     expect(screen.queryByTestId("limit-lowering-warning")).toBeNull();
     fireEvent.change(screen.getByTestId("limit-input"), { target: { value: "1" } });
