@@ -108,6 +108,7 @@ noun rather than leaving a hole in the sentence.
 | `UNSUPPORTED_TYPE` | — | Not an accepted image or PDF | 415 |
 | `HEIC_NOT_CONVERTED` | — | An iPhone photograph that reached the API unconverted | 415 |
 | `TYPE_MISMATCH` | `claimed`, `detected` | The declared type and the magic bytes disagree | 415 |
+| `TOO_MANY_ATTACHMENTS` | `limit` | A NOMED team message already carries its files (three, G2b). Different action: send the rest with another message | 422 |
 | `VISIT_MISMATCH` | — | That visit belongs to a different patient | 422 |
 
 ### Transfers

@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const testDatabaseUrl = process.env["TEST_DATABASE_URL"];
 const testAppDatabaseUrl = process.env["TEST_APP_DATABASE_URL"];
@@ -21,3 +23,5 @@ if (!testDatabaseUrl || !testAppDatabaseUrl) {
 // between environments, not a parallel test-only code path that could drift from the real one.
 process.env["DATABASE_URL"] = testDatabaseUrl;
 process.env["APP_DATABASE_URL"] = testAppDatabaseUrl;
+// G2b: every spec that boots the app builds the team store; give it a temporary root rather than a sibling of the repository.
+process.env["TEAM_MESSAGES_STORAGE_ROOT"] ??= join(tmpdir(), "clinic-os-team-messages-test");

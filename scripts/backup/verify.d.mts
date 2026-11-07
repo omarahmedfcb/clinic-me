@@ -6,6 +6,8 @@ export interface BackupPair {
   at: Date;
   dump: string;
   attachments: string;
+  /** G2b: the team messages' archive of the same run, absent on backups taken before it existed. */
+  team?: string;
 }
 
 /** The newest stamp for which both artefacts exist, or null when no pair is complete. */
@@ -29,6 +31,11 @@ export function compareStorageKeys(input: {
 export function storageKeyProblems(input: {
   referenced: readonly string[];
   restoredFiles: readonly string[];
+  /** Which archive the message names; "attachment" when omitted. */
+  archive?: string;
 }): string[];
+
+/** G2b: which archive a key belongs to; team message files are keyed `team/…`. */
+export function splitByStore(keys: readonly string[]): { team: string[]; attachments: string[] };
 
 export function compareDigests(source: Record<string, string>, restored: Record<string, string>): string[];

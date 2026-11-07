@@ -83,6 +83,8 @@ services:
       ATTACHMENTS_S3_ACCESS_KEY_ID: ${ATTACHMENTS_S3_ACCESS_KEY_ID:-}
       ATTACHMENTS_S3_SECRET_ACCESS_KEY: ${ATTACHMENTS_S3_SECRET_ACCESS_KEY:-}
       ATTACHMENTS_S3_PREFIX: ${ATTACHMENTS_S3_PREFIX:-}
+      # G2b: NOMED team messages' files, their own store apart from patient attachments (Q13), on the volume below.
+      TEAM_MESSAGES_STORAGE_ROOT: ${TEAM_MESSAGES_STORAGE_ROOT:-/srv/clinic-os/team-messages}
       # Behind Caddy, so the client IP arrives in X-Forwarded-For. Without this the audit trail
       # records the proxy's address on every row. See DEPLOY.md -- this is correctness, not config.
       TRUST_PROXY: "1"
@@ -99,6 +101,7 @@ services:
     # how the two drift.
     volumes:
       - attachments:/srv/clinic-os/attachments
+      - team-messages:/srv/clinic-os/team-messages
     depends_on:
       postgres:
         condition: service_healthy
@@ -136,3 +139,4 @@ volumes:
   caddy_data:
   caddy_config:
   attachments:
+  team-messages:

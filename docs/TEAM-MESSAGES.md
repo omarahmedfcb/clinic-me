@@ -24,3 +24,23 @@ team's, never a named operator's.
 
 **The bell is per admin.** Opening a thread writes a read mark for that admin; a thread is unread for an admin while it has
 a team message newer than their latest mark. Another admin's bell clears only when they open it.
+
+## G2b: files
+
+**Images and PDF, in their own small store** (Q13, answered 2026-11-01): `TEAM_MESSAGES_STORAGE_ROOT`, never the
+attachments root nor inside it, under `team/<clinic>/<file>` keys with their own validator. On a laptop it defaults to a
+sibling of the attachments root; **in production it is required** and has its own volume (`docker-compose.server.yml`),
+because the server mounts a volume at the attachments root only, so a sibling there is the container's own disk. Proven
+by pointing the store at the attachments root: the root rules' unit cases and "never to the attachments store" fail.
+
+**Capped three times:** 5 MB a file, cut at the upload edge one byte past the cap as patient attachments are, checked
+again by the service and by the table's CHECK; three files a message (`TOO_MANY_ATTACHMENTS`); the type is sniffed from the
+bytes. Proven by raising the cap to 6 MB: the oversized file still fails, at the CHECK.
+
+**Only a message's own author attaches to it,** refused by the database too. Both inboxes list and download a thread's
+files, always as a download with `nosniff`.
+
+**The nightly backup covers it, like the attachments root** (ruled 2026-11-07): a third artefact,
+`clinic-os-team-messages-<stamp>.tar.gz.age`, taken after the attachments; the backup refuses to run without the store's
+root, and the drill checks each `team/` key against that archive and opens one restored team file. Proven by
+`team-store-drill.mjs`: the referenced file restored and opened, and a backup missing the store failing the drill by name.

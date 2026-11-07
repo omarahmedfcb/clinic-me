@@ -16,7 +16,7 @@ describe("the backup plan", () => {
     MONTHLY_RETAINED: number;
     stampFor: (instant: Date) => string;
     parseStamp: (key: string) => Date | null;
-    artefactNames: (stamp: string) => { dump: string; attachments: string };
+    artefactNames: (stamp: string) => { dump: string; attachments: string; team: string };
     checkSize: (kind: string, bytes: number) => string | null;
     kindOf: (key: string) => string | null;
     selectForRetention: (keys: string[], referenceDate: Date) => RetentionSplit;
@@ -50,6 +50,13 @@ describe("the backup plan", () => {
     test("reads each kind from its own key", () => {
       expect(plan.kindOf("clinic-os-20260916T023000Z.dump.age")).toBe("dump");
       expect(plan.kindOf("clinic-os-attachments-20260916T023000Z.tar.gz.age")).toBe("attachments");
+      expect(plan.kindOf("clinic-os-team-messages-20260916T023000Z.tar.gz.age")).toBe("team");
+    });
+
+    test("G2b: the team messages' store is its own artefact, named for its run, with a floor that admits an empty store", () => {
+      expect(plan.artefactNames("20260916T023000Z").team).toBe("clinic-os-team-messages-20260916T023000Z.tar.gz.age");
+      expect(plan.checkSize("team", 300)).toBeNull();
+      expect(plan.checkSize("team", 0)).not.toBeNull();
     });
 
     test("claims nothing it does not own", () => {

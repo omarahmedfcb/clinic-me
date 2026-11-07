@@ -11,6 +11,7 @@ import {
   compareRowCounts,
   compareStorageKeys,
   newestCompletePair,
+  splitByStore,
   storageKeyProblems,
 } from "./verify.mjs";
 
@@ -21,6 +22,8 @@ const REQUIRED = [
   "DRILL_DATABASE_URL",
   "SOURCE_DATABASE_URL",
   "DRILL_APP_DATABASE_URL",
+  // G2b: the live team store the restored one is compared against.
+  "SOURCE_TEAM_MESSAGES_ROOT",
 ];
 
 /**
@@ -195,12 +198,17 @@ async function main() {
 
   const work = join(process.env["DRILL_WORK_DIR"] ?? tmpdir(), `clinic-os-drill-${pair.stamp}`);
   const restoredFiles = join(work, "attachments");
+  const restoredTeam = join(work, "team-messages");
   await rm(work, { recursive: true, force: true });
   await mkdir(restoredFiles, { recursive: true });
+  await mkdir(restoredTeam, { recursive: true });
 
   try {
-    for (const key of [pair.dump, pair.attachments]) {
+    for (const key of [pair.dump, pair.attachments, ...(pair.team ? [pair.team] : [])]) {
       await run("aws", awsArgs("s3", "cp", `${s3Base()}/${key}`, join(work, key)));
+    }
+    if (pair.team) {
+      await run("sh", ["-c", `age -d -i "${identity}" "${join(work, pair.team)}" | tar -xzf - -C "${restoredTeam}"`]);
     }
 
     await run("sh", [
@@ -237,12 +245,25 @@ async function main() {
       await digestTree(restoredFiles),
     ];
 
-    const referenced = await referencedStorageKeys(restoredUrl);
+    // G2b: each key is checked against its own store's archive; a team key with no team archive is missing, never skipped.
+    const stores = splitByStore(await referencedStorageKeys(restoredUrl));
+    const referenced = stores.attachments;
     const { orphans } = compareStorageKeys({ referenced, restoredFiles: Object.keys(restoredDigests) });
+    const [sourceTeam, restoredTeamDigests] = [await digestTree(process.env["SOURCE_TEAM_MESSAGES_ROOT"].trim()), await digestTree(restoredTeam)];
     problems.push(
       ...storageKeyProblems({ referenced, restoredFiles: Object.keys(restoredDigests) }),
       ...compareDigests(sourceDigests, restoredDigests),
+      ...storageKeyProblems({ referenced: stores.team, restoredFiles: Object.keys(restoredTeamDigests), archive: "team messages" }),
+      ...compareDigests(sourceTeam, restoredTeamDigests),
     );
+    log(`team messages: ${Object.keys(restoredTeamDigests).length} restored, ${stores.team.length} referenced${pair.team ? "" : " (no team archive in this backup)"}`);
+    // Opened, as below for attachments: one team file restored readable end to end, when the store holds any.
+    const [firstTeamFile] = Object.keys(restoredTeamDigests);
+    if (firstTeamFile !== undefined) {
+      const opened = await stat(join(restoredTeam, firstTeamFile));
+      if (opened.size === 0) problems.push(`${firstTeamFile}: restored as an empty file`);
+      else log(`opened team file ${firstTeamFile} (${opened.size} bytes)`);
+    } else if (stores.team.length > 0) problems.push("no team message file was restored, so none could be opened");
     log(
       `files: ${Object.keys(restoredDigests).length} restored, ${referenced.length} referenced by the ` +
         `database, ${orphans.length} orphaned (tolerated — §7 takes the dump first)`,

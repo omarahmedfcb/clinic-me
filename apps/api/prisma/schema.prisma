@@ -642,6 +642,7 @@ model User {
   teamMessagesWritten       TeamThreadMessage[]
   teamThreadsClosed         TeamThreadClosure[]
   teamThreadReads           TeamThreadRead[]
+  teamAttachmentsUploaded   TeamThreadAttachment[]
   subscriptionPassesConfirmed SubscriptionPassReport[]
   exceptionReviewsDecided   BranchExceptionReview[]
   operatorMessageCopies     OperatorMessageRecipient[]
@@ -2780,6 +2781,7 @@ model TeamThread {
   messages      TeamThreadMessage[]
   closures      TeamThreadClosure[]
   reads         TeamThreadRead[]
+  attachments   TeamThreadAttachment[]
 
   @@unique([tenantId, id])
   @@index([tenantId, createdAt])
@@ -2795,8 +2797,9 @@ model TeamThreadMessage {
   body         String
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  thread TeamThread @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, map: "team_thread_messages_thread_fkey")
-  author User       @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+  thread      TeamThread             @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, map: "team_thread_messages_thread_fkey")
+  author      User                   @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+  attachments TeamThreadAttachment[]
 
   @@index([threadId, createdAt])
   @@map("team_thread_messages")
@@ -2829,6 +2832,27 @@ model TeamThreadRead {
 
   @@index([threadId, userId, readAt])
   @@map("team_thread_reads")
+}
+
+/// G2b: an image or PDF on a team message, its bytes in the team store (never the attachments store); capped by CHECK.
+model TeamThreadAttachment {
+  id          String   @id @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  threadId    String   @map("thread_id") @db.Uuid
+  messageId   String   @map("message_id") @db.Uuid
+  fileName    String   @map("file_name")
+  contentType String   @map("content_type")
+  sizeBytes   Int      @map("size_bytes")
+  storageKey  String   @unique @map("storage_key")
+  uploadedBy  String   @map("uploaded_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  thread   TeamThread        @relation(fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, map: "team_thread_attachments_thread_fkey")
+  message  TeamThreadMessage @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  uploader User              @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+
+  @@index([messageId])
+  @@map("team_thread_attachments")
 }
 
 /// One clinic admin's copy of a message, in that clinic; append-only. Read marks are rows of their own.

@@ -162,6 +162,7 @@ password corrupts the URL and produces a failure that looks like a database prob
 | `JWT_SECRET` | secret 3 |
 | `SLOT_TOKEN_SECRET` | secret 4 — a distinct value, minimum 32 characters |
 | `ATTACHMENTS_STORAGE_ROOT` | an absolute path **inside the API container**, e.g. `/var/lib/clinic-os/attachments`, backed by a named volume or bind mount. Not a secret. The API refuses to start without it |
+| `TEAM_MESSAGES_STORAGE_ROOT` | G2b: NOMED team messages' files, an absolute path inside the API container on **its own** volume, never the attachments root nor inside it (`/srv/clinic-os/team-messages` in `docker-compose.server.yml`). Required in production; the API refuses to start without it |
 | `SITE_ADDRESS` | the public hostname, e.g. `staging.example.com` |
 
 Note the host is `postgres`, not `localhost` — these are container-to-container connections.
@@ -183,6 +184,11 @@ services:
 volumes:
   attachments:
 ```
+
+**`TEAM_MESSAGES_STORAGE_ROOT` (G2b) is a second store with the same two needs:** its own volume, or team files go with
+the container, and a place in the nightly backup. `scripts/backup/backup.mjs` refuses to run without the variable and
+archives the store as `clinic-os-team-messages-<stamp>.tar.gz.age`; the drill restores it and opens a team file the
+database references. `node scripts/backup/team-store-drill.mjs` proves both, and that a backup missing the store fails.
 
 And keep it out of anything Caddy serves. `PHASE-4.md` Q11 requires attachments to be fetched
 through the API under `visits.readContent`; a storage root inside the static site root would put

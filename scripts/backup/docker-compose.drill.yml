@@ -30,6 +30,7 @@ services:
     environment:
       BACKUP_DATABASE_URL: ${BACKUP_DATABASE_URL}
       ATTACHMENTS_STORAGE_ROOT: /attachments
+      TEAM_MESSAGES_STORAGE_ROOT: /team-messages
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT}
       BACKUP_S3_ENDPOINT: http://minio:9000
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-clinic-os-backups}
@@ -39,6 +40,7 @@ services:
       BACKUP_WORK_DIR: /tmp
     volumes:
       - ./drill-attachments:/attachments:ro
+      - ./drill-team-messages:/team-messages:ro
 
   drill:
     build:
@@ -59,9 +61,11 @@ services:
       SOURCE_DATABASE_URL: ${SOURCE_DATABASE_URL}
       DRILL_APP_DATABASE_URL: ${DRILL_APP_DATABASE_URL}
       SOURCE_ATTACHMENTS_ROOT: /attachments
+      SOURCE_TEAM_MESSAGES_ROOT: /team-messages
       DRILL_WORK_DIR: /tmp
     volumes:
       - ./drill-attachments:/attachments:ro
+      - ./drill-team-messages:/team-messages:ro
       - ./drill-identity.txt:/identity/key.txt:ro
 
 volumes:

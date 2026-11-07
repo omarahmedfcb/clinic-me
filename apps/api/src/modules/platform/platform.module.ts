@@ -13,6 +13,8 @@ import { PlatformDoctorLimitRequestsController } from "./platform-doctor-limit-r
 import { PlatformMessagesController } from "./platform-messages.controller.ts";
 import { PlatformSupportSessionsController } from "./platform-support-sessions.controller.ts";
 import { PlatformTeamThreadsController } from "./platform-team-threads.controller.ts";
+import { PlatformTeamAttachmentsController } from "./platform-team-attachments.controller.ts";
+import { createTeamStore, TEAM_STORE } from "../operator-messages/team-store.ts";
 import { PlatformClinicListController } from "./platform-clinic-list.controller.ts";
 import { PlatformClinicsController } from "./platform-clinics.controller.ts";
 import { PlatformOperatorsController } from "./platform-operators.controller.ts";
@@ -37,6 +39,7 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformMessagesController,
     PlatformSupportSessionsController,
     PlatformTeamThreadsController,
+    PlatformTeamAttachmentsController,
     PlatformOperatorsController,
     PlatformClientFileController,
     PlatformBuildController,
@@ -48,6 +51,7 @@ import { PlatformController } from "./platform.controller.ts";
       provide: STORAGE_PROVIDER,
       useFactory: (): StorageProvider => createStorageProvider(),
     },
+    { provide: TEAM_STORE, useFactory: (): StorageProvider => createTeamStore() },
   ],
 })
 export class PlatformModule {}

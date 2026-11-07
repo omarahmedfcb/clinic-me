@@ -222,6 +222,8 @@ export const REFUSAL_CODES = [
   "UNSUPPORTED_TYPE",
   "HEIC_NOT_CONVERTED",
   "TYPE_MISMATCH",
+  // G2b: a team message already carries its three files. Different action: send the rest with another message.
+  "TOO_MANY_ATTACHMENTS",
   "VISIT_MISMATCH",
   // ---- transfers -------------------------------------------------------------------------
   "ALREADY_OPEN",

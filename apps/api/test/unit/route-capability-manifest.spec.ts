@@ -280,6 +280,8 @@ describe("the manifest itself is legible", () => {
       "GET /platform/subscription-pass",
       "GET /platform/support-sessions",
       "GET /platform/team-threads",
+      "GET /platform/team-threads/:threadId/files",
+      "GET /platform/team-threads/:threadId/files/:fileId/content",
       "GET /platform/team-threads/:threadId/messages",
       /**
        * **The public surface: no login, so no membership, so no capability to ask.** Each is
@@ -338,6 +340,7 @@ describe("the manifest itself is legible", () => {
       "POST /platform/support-sessions/clinics/:tenantId/:sessionId/withdraw",
       "POST /platform/team-threads/:threadId/close",
       "POST /platform/team-threads/:threadId/messages",
+      "POST /platform/team-threads/:threadId/messages/:messageId/files",
       "POST /platform/totp/confirm",
       "POST /platform/totp/enrol",
       "POST /platform/totp/recovery",

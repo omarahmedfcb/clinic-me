@@ -1,8 +1,9 @@
 // The parts of a backup run that are decisions rather than I/O: what an artefact is called, whether
 // a file is big enough to be a backup, and which stored objects a retention policy keeps.
 
-/** Bytes below which an artefact is not a backup. A compressed empty dump is ~1.5kB; an empty tar ~45B. */
-export const SIZE_FLOORS = { dump: 100_000, attachments: 1_000 };
+/** Bytes below which an artefact is not a backup. A compressed empty dump is ~1.5kB; an empty tar ~45B. The team store (G2b)
+ * starts empty and legitimately stays small, so its floor only catches an archive that is not there at all. */
+export const SIZE_FLOORS = { dump: 100_000, attachments: 1_000, team: 100 };
 
 export const DAILY_RETAINED = 30;
 export const MONTHLY_RETAINED = 12;
@@ -31,12 +32,17 @@ export function parseStamp(key) {
 }
 
 export function artefactNames(stamp) {
-  return { dump: `clinic-os-${stamp}.dump.age`, attachments: `clinic-os-attachments-${stamp}.tar.gz.age` };
+  return {
+    dump: `clinic-os-${stamp}.dump.age`,
+    attachments: `clinic-os-attachments-${stamp}.tar.gz.age`,
+    team: `clinic-os-team-messages-${stamp}.tar.gz.age`,
+  };
 }
 
-/** Which artefact a key is, or null when it is not ours. Attachments first: both start `clinic-os-`. */
+/** Which artefact a key is, or null when it is not ours. The archives first: every key starts `clinic-os-`. */
 export function kindOf(key) {
   if (/^clinic-os-attachments-\d{8}T\d{6}Z\.tar\.gz\.age$/.test(key)) return "attachments";
+  if (/^clinic-os-team-messages-\d{8}T\d{6}Z\.tar\.gz\.age$/.test(key)) return "team";
   if (/^clinic-os-\d{8}T\d{6}Z\.dump\.age$/.test(key)) return "dump";
   return null;
 }

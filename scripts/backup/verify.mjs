@@ -68,11 +68,16 @@ export function compareStorageKeys({ referenced, restoredFiles }) {
 }
 
 /** The problems that fail a drill. Orphans are reported by the caller, never failed on. */
-export function storageKeyProblems({ referenced, restoredFiles }) {
+export function storageKeyProblems({ referenced, restoredFiles, archive = "attachment" }) {
   const { missing } = compareStorageKeys({ referenced, restoredFiles });
   return missing.map(
-    (key) => `${key}: referenced by the restored database and absent from the attachment archive`,
+    (key) => `${key}: referenced by the restored database and absent from the ${archive} archive`,
   );
+}
+
+/** G2b: which archive a key belongs to. Team message files are keyed `team/…` and live in their own store. */
+export function splitByStore(keys) {
+  return { team: keys.filter((key) => key.startsWith("team/")), attachments: keys.filter((key) => !key.startsWith("team/")) };
 }
 
 /** Digests that disagree, named by the path whose bytes changed. */

@@ -60,6 +60,8 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   // G2a: the reply and the closure are rows of the clinic's team-thread tables, each audited by its trigger into that clinic's trail.
   { route: "POST /platform/team-threads/:threadId/messages", audited: "trigger" },
   { route: "POST /platform/team-threads/:threadId/close", audited: "trigger" },
+  // G2b: the file's row, audited by its trigger into the clinic's trail.
+  { route: "POST /platform/team-threads/:threadId/messages/:messageId/files", audited: "trigger" },
   // Ruled 2026-11-03: the confirmation is an UPDATE of subscription_pass_reports, audited by its trigger with who and how.
   { route: "POST /platform/subscription-pass/:commit/confirm", audited: "trigger" },
   // The support_sessions trigger writes each request and withdrawal into the clinic's own trail.

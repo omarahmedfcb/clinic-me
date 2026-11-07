@@ -5,6 +5,7 @@ import { isSafeBrandingKey } from "../domain/branding-key.ts";
 import { isSafePhotoKey } from "../domain/photo-key.ts";
 import { isSafeStorageKey } from "../domain/storage-key.ts";
 import { isSafeContractKey } from "../../platform/contract-key.ts";
+import { isSafeTeamKey } from "../../operator-messages/team-key.ts";
 import {
   ObjectAlreadyExists,
   ObjectNotFound,
@@ -59,7 +60,7 @@ export class LocalFilesystemStorageProvider implements StorageProvider {
     // Four validators rather than one widened regex, so no read path's guard can be loosened by
     // another's requirements — each read checks its own, and this is the last-resort path check
     // underneath all of them.
-    if (!isSafeStorageKey(key) && !isSafeBrandingKey(key) && !isSafePhotoKey(key) && !isSafeContractKey(key)) {
+    if (!isSafeStorageKey(key) && !isSafeBrandingKey(key) && !isSafePhotoKey(key) && !isSafeContractKey(key) && !isSafeTeamKey(key)) {
       throw new ObjectNotFound(key);
     }
     const path = resolve(join(this.root, key));

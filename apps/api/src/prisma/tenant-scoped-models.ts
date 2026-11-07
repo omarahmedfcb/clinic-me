@@ -105,6 +105,7 @@ const TENANT_POLICY = {
   TeamThreadMessage: "scoped",
   TeamThreadClosure: "scoped",
   TeamThreadRead: "scoped",
+  TeamThreadAttachment: "scoped",
   BranchLimitGrace: "scoped",
   BranchGraceChoice: "scoped",
   OperatorMessageRecipient: "scoped",

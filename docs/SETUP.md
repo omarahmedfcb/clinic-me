@@ -111,6 +111,10 @@ Cairo — `docs/HOSTING.md`) is a server concern; `apps/api/.env.example` lists 
 `node scripts/backup/s3-attachments-drill.mjs` exercises it against MinIO in Docker if you want to
 see it work.
 
+`TEAM_MESSAGES_STORAGE_ROOT` (G2b) is the separate store for NOMED team messages' files. A laptop needs nothing: unset,
+it is the attachments root with `-team-messages` appended, beside it and never inside it. In production it is required
+and must be its own mounted volume; the API refuses to start otherwise, and refuses a root shared with attachments.
+
 `ATTACHMENTS_STORAGE_ROOT` is not a secret, and it is the one variable here that is a **path rather
 than a credential**. It has no default on purpose (`PHASE-4.md` Q11): the API refuses to start
 without it, because every plausible default fails silently — `./uploads` ends up committed by a

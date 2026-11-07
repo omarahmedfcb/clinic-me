@@ -13,6 +13,8 @@ const REQUIRED = [
   "BACKUP_AGE_RECIPIENT",
   "BACKUP_S3_BUCKET",
   "BACKUP_S3_ENDPOINT",
+  // G2b: the team messages' own store, archived like the attachments root. Required: a store left out is a silent gap.
+  "TEAM_MESSAGES_STORAGE_ROOT",
 ];
 
 /**
@@ -224,8 +226,21 @@ async function main() {
     if (attachmentsProblem !== null) fail(attachmentsProblem);
     log(`attachments ${attachmentsSize} bytes`);
 
+    // Third, after the attachments, for the same reason: a file written between them is an orphan, never a missing one.
+    const teamPath = join(work, names.team);
+    await encryptTo(
+      { command: "tar", args: ["-czf", "-", "-C", process.env["TEAM_MESSAGES_STORAGE_ROOT"].trim(), "."] },
+      recipient,
+      teamPath,
+    );
+    const teamSize = await sizeOf(teamPath);
+    const teamProblem = checkSize("team", teamSize);
+    if (teamProblem !== null) fail(teamProblem);
+    log(`team messages ${teamSize} bytes`);
+
     await upload(dumpPath, names.dump);
     await upload(attachmentsPath, names.attachments);
+    await upload(teamPath, names.team);
     await prune(startedAt);
 
     log(`ok ${stampFor(startedAt)}`);

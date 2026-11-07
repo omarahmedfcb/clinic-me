@@ -33,6 +33,7 @@ const BRANCH_POLICY = {
   TeamThreadMessage: "clinic-level",
   TeamThreadClosure: "clinic-level",
   TeamThreadRead: "clinic-level",
+  TeamThreadAttachment: "clinic-level",
   BranchLimitGrace: "clinic-level",
   OperatorMessageRecipient: "clinic-level",
   OperatorMessageRead: "clinic-level",
