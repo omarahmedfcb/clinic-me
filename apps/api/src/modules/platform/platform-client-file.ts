@@ -6,6 +6,7 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { prisma } from "../../prisma/client.ts";
 import { withPlatformActor, type ActorContext } from "../../prisma/with-tenant.ts";
 import { normalisePhone } from "../auth/phone.ts";
+import { packageFor, type CommercialPackage } from "./commercial-package.ts";
 import { contractKeyFor } from "./contract-key.ts";
 import type { SupportedCountry } from "./new-clinic.ts";
 
@@ -43,12 +44,18 @@ export interface ClientFile {
   salesOwnerName: string | null;
   agreedPlan: string | null;
   agreedMonthlyMinor: number | null;
-  discountPercent: number | null;
   accountStatus: string;
   trialEndsOn: string | null;
-  /** From #204: the subscription's first working day; with `renewalOn`, the clinic's range. */
+  /** From #204: the subscription's first working day; with `renewalOn`, the clinic's range. Written only by a renewal (G1a). */
   subscriptionStartsOn: string | null;
   renewalOn: string | null;
+  /** G1a, PRICING.md §1: the package follows the allowed doctor count; the multi-branch add-on is max_branches above 1. */
+  maxDoctors: number;
+  package: CommercialPackage;
+  multiBranchAddon: boolean;
+  city: string | null;
+  storageCapMb: number | null;
+  aiScribeHoursCap: number | null;
   notes: string | null;
   contacts: {
     id: string;
@@ -120,7 +127,7 @@ export async function accountStatesFor(
 /** The whole file for one clinic. Creates nothing: a clinic with no file reads as an empty one. */
 export async function readClientFile(actor: ActorContext, tenantId: string): Promise<ClientFileResult<ClientFile>> {
   return withPlatformActor<ClientFileResult<ClientFile>>(actor, async (tx) => {
-    const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { id: true } });
+    const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { id: true, maxDoctors: true, maxBranches: true } });
     if (tenant === null) {
       return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "clinic" as const } };
     }
@@ -142,11 +149,16 @@ export async function readClientFile(actor: ActorContext, tenantId: string): Pro
         salesOwnerName: file?.salesOwner?.fullName ?? null,
         agreedPlan: file?.agreedPlan ?? null,
         agreedMonthlyMinor: file?.agreedMonthlyMinor ?? null,
-        discountPercent: file?.discountPercent ?? null,
         accountStatus: file?.accountStatus ?? "TRIAL",
         trialEndsOn: asDay(file?.trialEndsOn ?? null),
         subscriptionStartsOn: asDay(file?.subscriptionStartsOn ?? null),
         renewalOn: asDay(file?.renewalOn ?? null),
+        maxDoctors: tenant.maxDoctors,
+        package: packageFor(tenant.maxDoctors),
+        multiBranchAddon: tenant.maxBranches > 1,
+        city: file?.city ?? null,
+        storageCapMb: file?.storageCapMb ?? null,
+        aiScribeHoursCap: file?.aiScribeHoursCap ?? null,
         notes: file?.notes ?? null,
         contacts: contacts.map((contact) => ({
           id: contact.id,
@@ -172,12 +184,14 @@ export interface ClientFileEdit {
   salesOwnerUserId?: string | null;
   agreedPlan?: string | null;
   agreedMonthlyMinor?: number | null;
-  discountPercent?: number | null;
   accountStatus?: AccountStatus;
   trialEndsOn?: string | null;
-  /** Sent with `renewalOn`: the range is both days or neither, and in order. */
+  /** Only the renewal sends these (G1a), never the console's PATCH: the range is both days or neither, and in order. */
   subscriptionStartsOn?: string | null;
   renewalOn?: string | null;
+  city?: string | null;
+  storageCapMb?: number | null;
+  aiScribeHoursCap?: number | null;
   notes?: string | null;
 }
 
@@ -204,13 +218,6 @@ export async function saveClientFile(
 ): Promise<ClientFileResult<{ tenantId: string }>> {
   if (edit.agreedMonthlyMinor !== undefined && edit.agreedMonthlyMinor !== null && edit.agreedMonthlyMinor < 0) {
     return { ok: false, code: "INVALID_AMOUNT", params: { field: "agreedMonthlyMinor" } };
-  }
-  if (
-    edit.discountPercent !== undefined &&
-    edit.discountPercent !== null &&
-    (edit.discountPercent < 0 || edit.discountPercent > 100)
-  ) {
-    return { ok: false, code: "INVALID_AMOUNT", params: { field: "discountPercent" } };
   }
 
   const trialEndsOn = asDate(edit.trialEndsOn);
@@ -243,7 +250,7 @@ export async function saveClientFile(
     }
 
     // From #204: a start day needs a last day, in order (the CHECK holds the order too). A last day alone is the legacy shape,
-    // which the range rules read as already started, so the console's renewal date keeps saving on its own.
+    // which the range rules read as already started. Only the renewal reaches this since G1a.
     if (subscriptionStartsOn !== undefined || renewalOn !== undefined) {
       const start = subscriptionStartsOn !== undefined ? subscriptionStartsOn : (existing?.subscriptionStartsOn ?? null);
       const end = renewalOn !== undefined ? renewalOn : (existing?.renewalOn ?? null);
@@ -260,11 +267,13 @@ export async function saveClientFile(
       ...(edit.salesOwnerUserId === undefined ? {} : { salesOwnerUserId: edit.salesOwnerUserId }),
       ...(edit.agreedPlan === undefined ? {} : { agreedPlan: edit.agreedPlan }),
       ...(edit.agreedMonthlyMinor === undefined ? {} : { agreedMonthlyMinor: edit.agreedMonthlyMinor }),
-      ...(edit.discountPercent === undefined ? {} : { discountPercent: edit.discountPercent }),
       ...(edit.accountStatus === undefined ? {} : { accountStatus: edit.accountStatus }),
       ...(trialEndsOn === undefined ? {} : { trialEndsOn }),
       ...(renewalOn === undefined ? {} : { renewalOn }),
       ...(subscriptionStartsOn === undefined ? {} : { subscriptionStartsOn }),
+      ...(edit.city === undefined ? {} : { city: edit.city === null ? null : edit.city.trim() || null }),
+      ...(edit.storageCapMb === undefined ? {} : { storageCapMb: edit.storageCapMb }),
+      ...(edit.aiScribeHoursCap === undefined ? {} : { aiScribeHoursCap: edit.aiScribeHoursCap }),
       ...(edit.notes === undefined ? {} : { notes: edit.notes }),
     };
 

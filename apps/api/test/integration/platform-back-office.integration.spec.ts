@@ -350,38 +350,37 @@ describe("the platform back office", () => {
       const first = await call("POST", `/platform/clinics/${tenantId}/file`, ownerToken, {
         agreedPlan: "خطة الطبيبين",
         agreedMonthlyMinor: 240_000,
-        discountPercent: 10,
         accountStatus: "ACTIVE",
-        renewalOn: "2027-01-31",
+        city: "Giza",
         notes: "تم الاتفاق في اجتماع سبتمبر.",
         salesOwnerUserId: ownerId,
       });
       expect(first.status).toBe(200);
 
       // A second save naming one field must not blank the rest — the failure a whole-object PUT has.
-      expect((await call("POST", `/platform/clinics/${tenantId}/file`, ownerToken, { discountPercent: 15 })).status).toBe(200);
+      expect((await call("POST", `/platform/clinics/${tenantId}/file`, ownerToken, { storageCapMb: 15 })).status).toBe(200);
 
       const read = JSON.parse((await call("GET", `/platform/clinics/${tenantId}/file`, ownerToken)).text) as {
         agreedPlan: string;
         agreedMonthlyMinor: number;
-        discountPercent: number;
+        storageCapMb: number;
         accountStatus: string;
-        renewalOn: string;
+        city: string;
         salesOwnerName: string;
       };
       expect(read).toMatchObject({
         agreedPlan: "خطة الطبيبين",
         agreedMonthlyMinor: 240_000,
-        discountPercent: 15,
+        storageCapMb: 15,
         accountStatus: "ACTIVE",
-        renewalOn: "2027-01-31",
+        city: "Giza",
       });
       expect(read.salesOwnerName).not.toBe("");
     });
 
     test("a first save that names no status and no trial date is kept as ACTIVE, and a TRIAL without its date is refused, never a 500", async () => {
       const fresh = (JSON.parse((await call("POST", "/platform/clinics", ownerToken, newClinicBody())).text) as { tenantId: string }).tenantId;
-      const first = await call("POST", `/platform/clinics/${fresh}/file`, ownerToken, { discountPercent: 5 });
+      const first = await call("POST", `/platform/clinics/${fresh}/file`, ownerToken, { agreedMonthlyMinor: 100_000 });
       expect(first.status).toBe(200);
       const read = JSON.parse((await call("GET", `/platform/clinics/${fresh}/file`, ownerToken)).text) as { accountStatus: string };
       expect(read.accountStatus).toBe("ACTIVE");
@@ -390,12 +389,13 @@ describe("the platform back office", () => {
       expect(JSON.parse(trial.text)).toMatchObject({ code: "INVALID_DATE_RANGE", params: { field: "trialEndsOn" } });
     });
 
-    test("from #204: a start day needs a last day, the two in order, and the range reads back", async () => {
+    test("G1a: the file's save no longer writes the range; the renewal does, and the range reads back", async () => {
       const fresh = (JSON.parse((await call("POST", "/platform/clinics", ownerToken, newClinicBody())).text) as { tenantId: string }).tenantId;
       const file = (body: unknown) => call("POST", `/platform/clinics/${fresh}/file`, ownerToken, body);
-      expect(JSON.parse((await file({ subscriptionStartsOn: "2099-01-01" })).text)).toMatchObject({ code: "INVALID_DATE_RANGE", params: { field: "renewalOn" } });
-      expect(JSON.parse((await file({ subscriptionStartsOn: "2099-02-01", renewalOn: "2099-01-01" })).text)).toMatchObject({ code: "INVALID_DATE_RANGE", params: { field: "renewalOn" } });
-      expect((await file({ subscriptionStartsOn: "2099-01-01", renewalOn: "2099-12-31" })).status).toBe(200);
+      expect((await file({ subscriptionStartsOn: "2099-01-01", renewalOn: "2099-12-31" })).status).toBe(400);
+      expect((await file({ renewalOn: "2099-12-31" })).status).toBe(400);
+      const renewed = await call("POST", `/platform/clinics/${fresh}/renewal`, ownerToken, { subscriptionStartsOn: "2099-01-01", renewalOn: "2099-12-31" });
+      expect(renewed.status).toBe(200);
       const read = JSON.parse((await call("GET", `/platform/clinics/${fresh}/file`, ownerToken)).text) as { subscriptionStartsOn: string; renewalOn: string };
       expect(read).toMatchObject({ subscriptionStartsOn: "2099-01-01", renewalOn: "2099-12-31" });
     });
@@ -413,8 +413,8 @@ describe("the platform back office", () => {
       expect((await renew("2099-01-01", "2099-12-31", "not-a-token")).status).toBe(401);
     });
 
-    test("a discount outside 0-100 is refused by the service and by the database", async () => {
-      const refused = await call("POST", `/platform/clinics/${tenantId}/file`, ownerToken, { discountPercent: 140 });
+    test("G1a: the console no longer writes a discount, and the database still refuses one outside 0-100", async () => {
+      const refused = await call("POST", `/platform/clinics/${tenantId}/file`, ownerToken, { discountPercent: 10 });
       expect(refused.status).toBe(400);
 
       // And the CHECK refuses it even when the service is bypassed — D5's reasoning, applied here.
@@ -508,10 +508,10 @@ describe("the platform back office", () => {
 
     test("the clinic list carries the account status and flags a renewal inside the window", async () => {
       const soon = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      await call("POST", `/platform/clinics/${tenantId}/file`, ownerToken, {
-        accountStatus: "OVERDUE",
-        renewalOn: soon,
-      });
+      // G1a: the range is written only by a renewal. A clinic of its own, so the trail test below reads one never renewed.
+      const tenantId = (JSON.parse((await call("POST", "/platform/clinics", ownerToken, newClinicBody())).text) as { tenantId: string }).tenantId;
+      await call("POST", `/platform/clinics/${tenantId}/file`, ownerToken, { accountStatus: "OVERDUE" });
+      expect((await call("POST", `/platform/clinics/${tenantId}/renewal`, ownerToken, { subscriptionStartsOn: soon, renewalOn: soon })).status).toBe(200);
 
       const listed = JSON.parse((await call("GET", "/platform/clinics", ownerToken)).text) as {
         clinics: { tenantId: string; accountStatus: string; renewalDue: boolean; renewalInDays: number | null }[];
@@ -562,9 +562,12 @@ describe("the platform back office", () => {
       // `audit_row_change()` stores `to_jsonb(NEW)`. Had the back-office tables used it, the agreed
       // discount and the sales notes would be on the clinic's audit screen. They are written with
       // `tenant_id = NULL` instead, which the D17 policy shows to no tenant session.
+      // Ruled 2026-11-04: a renewal reaches this trail as a "subscription" row with the two paid days, nothing from the file.
+      expect((await call("POST", `/platform/clinics/${tenantId}/renewal`, ownerToken, { subscriptionStartsOn: "2099-03-01", renewalOn: "2099-03-31" })).status).toBe(200);
       const rows = await withTenant(tenantId, actorFor(clinic.userId), (tx) =>
         tx.auditLog.findMany({ select: { entityType: true, newState: true } }),
       );
+      expect(rows.filter((row) => row.entityType === "subscription").map((row) => row.newState)).toEqual([{ firstPaidDay: "2099-03-01", lastPaidDay: "2099-03-31" }]);
 
       // Not vacuous: the clinic's trail has rows — it was created by the console and a contract was
       // filed against it — so "the terms are not in it" is a finding rather than an empty table.

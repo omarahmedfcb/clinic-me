@@ -30,6 +30,9 @@ const ALLOWED = new Map<string, number>([
   ["platform-branch-limit.ts", 1],
   // Branches 6.2: decides a raise-limit request, reading that request and writing the limit through 6.1's path.
   ["platform-branch-requests.ts", 1],
+  // G1a: the same two writes for the allowed doctor count: the limit and its history row, and deciding a raise request.
+  ["platform-doctor-limit.ts", 1],
+  ["platform-doctor-limit-requests.ts", 1],
   // Support access PR 2–3: requesting a session, withdrawing it, and issuing a token for one of the operator's own live
   // sessions (reading that session and its approver's membership). No record is read.
   ["platform-support-sessions.ts", 3],

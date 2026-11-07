@@ -325,7 +325,8 @@ describe("audit triggers", () => {
     // 65 as of 2026-11-03: subscription_pass_reports, so who confirmed a deploy's report is in the vendor's trail (from #204).
     // 66 as of 2026-11-03: doctor_specialties (release F1).
     // 67 as of 2026-11-03: doctor_section_templates (release F2). specialty_templates is the vendor's, read-only to clinics.
-    expect(Number(counted[0]?.n)).toBe(67);
+    // 69 as of 2026-11-04: doctor_limit_changes and doctor_limit_requests (G1a).
+    expect(Number(counted[0]?.n)).toBe(69);
   });
 
   /**

@@ -69,6 +69,14 @@ enum BranchRequestStatus {
   WITHDRAWN
 }
 
+/// G1a: its own type, so reversing the branches feature never has to reach into doctor requests.
+enum DoctorLimitRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
 enum OperatorMessageAudience {
   ONE_CLINIC
   ALL_CLINICS
@@ -463,6 +471,8 @@ model Tenant {
   suspendedAt              DateTime?    @map("suspended_at") @db.Timestamptz(6)
   /// The operator's limit on ACTIVE branches (BRANCHES-DESIGN §9 A); every change is a `branch_limit_changes` row.
   maxBranches              Int          @default(1) @map("max_branches")
+  /// G1a: the operator's limit on active doctor records, admin- and owner-doctors included; every change is a `doctor_limit_changes` row.
+  maxDoctors               Int          @default(1) @map("max_doctors")
   /// Support access (docs/SUPPORT-ACCESS.md). A trigger refuses true without a current contract carrying the clause.
   supportAccessEnabled     Boolean      @default(false) @map("support_access_enabled")
   /// Step 8 B. Set by the operator only (a trigger refuses a clinic-bound session); a connection needs it.
@@ -516,6 +526,8 @@ model Tenant {
   membershipBranches       MembershipBranch[]
   branchRequests           BranchRequest[]
   branchLimitChanges       BranchLimitChange[]
+  doctorLimitRequests      DoctorLimitRequest[]
+  doctorLimitChanges       DoctorLimitChange[]
   branchLimitGraces        BranchLimitGrace[]
   operatorMessagesReceived OperatorMessage[]          @relation("OperatorMessageTarget")
   operatorMessageCopies    OperatorMessageRecipient[]
@@ -621,6 +633,9 @@ model User {
   branchRequestsMade        BranchRequest[]     @relation("BranchRequestRequestedBy")
   branchRequestsDecided     BranchRequest[]     @relation("BranchRequestDecidedBy")
   branchLimitChanges        BranchLimitChange[]
+  doctorLimitRequestsMade   DoctorLimitRequest[] @relation("DoctorLimitRequestRequestedBy")
+  doctorLimitRequestsDecided DoctorLimitRequest[] @relation("DoctorLimitRequestDecidedBy")
+  doctorLimitChanges        DoctorLimitChange[]
   branchGraceChoices        BranchGraceChoice[]
   operatorMessagesSent      OperatorMessage[]
   subscriptionPassesConfirmed SubscriptionPassReport[]
@@ -699,6 +714,11 @@ model PlatformClinicFile {
   renewalOn          DateTime? @map("renewal_on") @db.Date
   /// From #204: the range's first working day; with `renewalOn` (the last) it is the subscription. Both or neither.
   subscriptionStartsOn DateTime? @map("subscription_starts_on") @db.Date
+  /// G1a: the operator's filter field, not something the clinic manages.
+  city               String?
+  /// G1a: the package's caps for this clinic, set by the operator; null is not yet set (PRICING.md §4).
+  storageCapMb       Int?      @map("storage_cap_mb")
+  aiScribeHoursCap   Int?      @map("ai_scribe_hours_cap")
   notes              String?
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -2657,6 +2677,48 @@ model BranchRequest {
 
   @@index([tenantId, status])
   @@map("branch_requests")
+}
+
+/// G1a: every change to `tenants.max_doctors`, append-only, as `branch_limit_changes` is for branches.
+model DoctorLimitChange {
+  id            String   @id @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  previousLimit Int      @map("previous_limit")
+  newLimit      Int      @map("new_limit")
+  reason        String
+  changedBy     String   @map("changed_by") @db.Uuid
+  changedAt     DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  changer User   @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+
+  requests DoctorLimitRequest[]
+
+  @@index([tenantId, changedAt])
+  @@map("doctor_limit_changes")
+}
+
+/// G1a: the clinic's request to raise its doctor limit, `branch_requests`' shape; one pending at a time.
+model DoctorLimitRequest {
+  id             String              @id @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  requestedLimit Int                 @map("requested_limit")
+  note           String?
+  status         DoctorLimitRequestStatus @default(PENDING)
+  requestedBy    String              @map("requested_by") @db.Uuid
+  decidedBy      String?             @map("decided_by") @db.Uuid
+  decisionReason String?             @map("decision_reason")
+  limitChangeId  String?             @map("limit_change_id") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedAt      DateTime?           @map("decided_at") @db.Timestamptz(6)
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requester   User               @relation("DoctorLimitRequestRequestedBy", fields: [requestedBy], references: [id])
+  decider     User?              @relation("DoctorLimitRequestDecidedBy", fields: [decidedBy], references: [id])
+  limitChange DoctorLimitChange? @relation(fields: [limitChangeId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status])
+  @@map("doctor_limit_requests")
 }
 
 /// Every change to a clinic's `max_branches`, append-only: who, when, from what, to what, and why (§9 A).

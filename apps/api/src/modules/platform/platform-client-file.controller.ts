@@ -44,11 +44,11 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 export class SaveClientFileDto {
   @IsOptional() @IsString() @MaxLength(200) agreedPlan?: string | null;
   @IsOptional() @IsInt() @Min(0) agreedMonthlyMinor?: number | null;
-  @IsOptional() @IsInt() @Min(0) @Max(100) discountPercent?: number | null;
   @IsOptional() @IsIn([...ACCOUNT_STATUSES]) accountStatus?: AccountStatus;
   @IsOptional() @IsString() @Matches(ISO_DAY) trialEndsOn?: string | null;
-  @IsOptional() @IsString() @Matches(ISO_DAY) subscriptionStartsOn?: string | null;
-  @IsOptional() @IsString() @Matches(ISO_DAY) renewalOn?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) city?: string | null;
+  @IsOptional() @IsInt() @Min(0) @Max(10_000_000) storageCapMb?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(100_000) aiScribeHoursCap?: number | null;
   @IsOptional() @IsString() @MaxLength(4000) notes?: string | null;
   @IsOptional() @IsString() salesOwnerUserId?: string | null;
 }

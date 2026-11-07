@@ -107,6 +107,8 @@ export async function seedStaff(
 
   await withTenant(tenantId, actor, async (tx) => {
     branchId = (await tx.branch.findFirstOrThrow({ where: { isDefault: true }, select: { id: true } })).id;
+    // G1a: allowed exactly the doctors the blueprint gives the clinic, as an operator would set at onboarding.
+    await tx.tenant.update({ where: { id: tenantId }, data: { maxDoctors: Math.max(1, clinic.staff.filter((m) => m.doctor !== undefined).length) } });
     for (const member of clinic.staff) {
       const userId = userIdByKey.get(member.key);
       if (userId === undefined) throw new Error(`seedStaff: no user seeded for "${member.key}".`);

@@ -55,7 +55,8 @@ describeRoundTrip("the doctor-specialties migration maps only exact spellings", 
     deploy();
     await runDownMigration(url, MIGRATIONS, NAME);
     await query(
-      `INSERT INTO tenants (id, name, slug, phone, address, locale, currency, status, settings, updated_at, country) VALUES ($1::uuid, 'Clinic', 'spec-' || $1::text, '+201000000001', 'Cairo', 'ar', 'EGP', 'ACTIVE', '{}', now(), 'EG')`,
+      // max_doctors: room for the six doctors below; G1a's limit is applied here and tested in doctor-limit.
+      `INSERT INTO tenants (id, name, slug, phone, address, locale, currency, status, settings, updated_at, country, max_doctors) VALUES ($1::uuid, 'Clinic', 'spec-' || $1::text, '+201000000001', 'Cairo', 'ar', 'EGP', 'ACTIVE', '{}', now(), 'EG', 50)`,
       [tenant],
     );
     for (const [i, c] of cases.entries()) {

@@ -8,6 +8,8 @@ import { PlatformClientFileController } from "./platform-client-file.controller.
 import { PlatformBranchGracesController } from "./platform-branch-graces.controller.ts";
 import { PlatformBranchLimitController } from "./platform-branch-limit.controller.ts";
 import { PlatformBranchRequestsController } from "./platform-branch-requests.controller.ts";
+import { PlatformDoctorLimitController } from "./platform-doctor-limit.controller.ts";
+import { PlatformDoctorLimitRequestsController } from "./platform-doctor-limit-requests.controller.ts";
 import { PlatformMessagesController } from "./platform-messages.controller.ts";
 import { PlatformSupportSessionsController } from "./platform-support-sessions.controller.ts";
 import { PlatformClinicsController } from "./platform-clinics.controller.ts";
@@ -27,6 +29,8 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformBranchRequestsController,
     PlatformBranchGracesController,
     PlatformBranchLimitController,
+    PlatformDoctorLimitController,
+    PlatformDoctorLimitRequestsController,
     PlatformMessagesController,
     PlatformSupportSessionsController,
     PlatformOperatorsController,

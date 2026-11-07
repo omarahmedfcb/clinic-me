@@ -99,6 +99,8 @@ const TENANT_POLICY = {
   MembershipBranch: "scoped",
   BranchRequest: "scoped",
   BranchLimitChange: "scoped",
+  DoctorLimitChange: "scoped",
+  DoctorLimitRequest: "scoped",
   BranchLimitGrace: "scoped",
   BranchGraceChoice: "scoped",
   OperatorMessageRecipient: "scoped",

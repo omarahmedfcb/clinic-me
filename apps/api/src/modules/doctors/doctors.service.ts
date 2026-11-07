@@ -3,6 +3,7 @@ import { injected } from "../../prisma/injected.ts";
 import type { RefusalCode, RefusalParams } from "../../common/refusals.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { uuidv7 } from "uuidv7";
+import { refuseIfNoRoomForDoctor, type DoctorLimitRefusal } from "./doctor-limit.ts";
 
 /**
  * Doctors — the clinic's own roster, not global identity.
@@ -256,6 +257,9 @@ export async function createDoctor(
       return { ok: false as const, code: "ALREADY_A_DOCTOR" as const, params: {} };
     }
 
+    const noRoom = await refuseIfNoRoomForDoctor(tx, caller.tenantId);
+    if (noRoom !== null) return noRoom;
+
     const created = await tx.doctor.create({
       data: injected({
         membershipId: input.membershipId,
@@ -294,10 +298,14 @@ export async function updateDoctor(
   doctorId: string,
   input: UpdateDoctorInput,
   now: Date,
-): Promise<DoctorSummary | null> {
+): Promise<DoctorSummary | null | DoctorLimitRefusal> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const existing = await tx.doctor.findFirst({ where: { id: doctorId } });
     if (existing === null) return null;
+    if (input.isActive === true && !existing.isActive) {
+      const noRoom = await refuseIfNoRoomForDoctor(tx, caller.tenantId);
+      if (noRoom !== null) return noRoom;
+    }
 
     // Spread field by field rather than handing `input` to Prisma whole. `licenseExpiry` arrives as
     // `YYYY-MM-DD` and the column is `@db.Date`, so it needs converting -- and `undefined` (leave

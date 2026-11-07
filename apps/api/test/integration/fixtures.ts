@@ -61,6 +61,8 @@ export async function createTestTenant(): Promise<string> {
       status: "ACTIVE",
       // Room for the extra branches the branch specs create; the limit itself is tested in branch-limit.
       maxBranches: 5,
+      // Room for the extra doctors many specs create; the limit itself is tested in doctor-limit (G1a).
+      maxDoctors: 50,
       settings: {},
     },
   });

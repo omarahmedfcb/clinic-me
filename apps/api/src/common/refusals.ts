@@ -156,6 +156,7 @@ export const RESOURCE_NAMES = [
   // issued" and "not found" need to be able to name it.
   "botCredential",
   "branchRequest",
+  "doctorLimitRequest",
   "operatorMessage",
   "subscriptionPassReport",
   "supportSession",
@@ -312,6 +313,8 @@ export const REFUSAL_CODES = [
   // ---- branches managed by the clinic admin, step 8 ------------------------------------------------
   // A branch past the operator's max_branches. Different action: ask the operator to raise the limit.
   "BRANCH_LIMIT_REACHED",
+  // G1a: an active doctor past the operator's max_doctors. Different action: ask the operator to raise the limit.
+  "DOCTOR_LIMIT_REACHED",
   // Suspension refused while live bookings are ahead in the branch. Different action: move them first, from the book.
   "BRANCH_HAS_FUTURE_BOOKINGS",
   // A receipt or invoice prefix another branch of the clinic already uses. Different action: choose another.

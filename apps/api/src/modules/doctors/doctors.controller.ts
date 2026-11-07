@@ -54,6 +54,7 @@ export class DoctorsController {
   ) {
     const doctor = await updateDoctor(this.caller(request), id, body, new Date());
     if (doctor === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "doctor" }));
+    if ("ok" in doctor) throw new UnprocessableEntityException(refusal(doctor.code, doctor.params));
     return doctor;
   }
 }

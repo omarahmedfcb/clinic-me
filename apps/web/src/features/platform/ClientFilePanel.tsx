@@ -24,12 +24,6 @@ import { RenewSubscription } from "./RenewSubscription.tsx";
 
 const ACCOUNT_STATUSES = ["TRIAL", "ACTIVE", "OVERDUE", "SUSPENDED"] as const;
 
-/** A whole number typed into a field — a percentage, never money. Money goes through MoneyInput. */
-const wholeNumber = (typed: string): number | null => {
-  const digits = typed.replace(/[^\d]/g, "");
-  return digits === "" ? null : Number.parseInt(digits, 10);
-};
-
 export function ClientFilePanel({
   clinic,
   operators,
@@ -144,20 +138,6 @@ export function ClientFilePanel({
             onChangeMinor={setAgreedDraft}
           />
         </div>
-        <TextInput
-          label={t("platform.discountPercent")}
-          numeric
-          defaultValue={file.discountPercent === null ? "" : String(file.discountPercent)}
-          data-testid="discount-percent"
-          onBlur={(event) => save({ discountPercent: wholeNumber(event.target.value) })}
-        />
-        <TextInput
-          label={t("platform.renewalOn")}
-          type="date"
-          defaultValue={file.renewalOn ?? ""}
-          data-testid="renewal-on"
-          onBlur={(event) => save({ renewalOn: event.target.value === "" ? null : event.target.value })}
-        />
         {file.accountStatus === "TRIAL" && (
           <TextInput
             label={t("platform.trialEndsOn")}

@@ -75,12 +75,18 @@ export interface ClientFile {
   salesOwnerName: string | null;
   agreedPlan: string | null;
   agreedMonthlyMinor: number | null;
-  discountPercent: number | null;
   accountStatus: string;
   trialEndsOn: string | null;
-  /** From #204: the subscription's first working day; with `renewalOn` (the last), the clinic's range. */
+  /** From #204: the subscription's first working day; with `renewalOn` (the last), the clinic's range. Set only by a renewal. */
   subscriptionStartsOn: string | null;
   renewalOn: string | null;
+  /** G1a: the package follows the allowed doctor count; the add-on is a branch limit above 1. Read, never written here. */
+  maxDoctors: number;
+  package: 1 | 2 | 3;
+  multiBranchAddon: boolean;
+  city: string | null;
+  storageCapMb: number | null;
+  aiScribeHoursCap: number | null;
   notes: string | null;
   contacts: { id: string; fullName: string; role: string | null; phoneE164: string | null; email: string | null }[];
   contracts: { id: string; fileName: string; sizeBytes: number; startsOn: string; endsOn: string; uploadedAt: string }[];
@@ -378,11 +384,11 @@ export type ClientFileEdit = Partial<{
   salesOwnerUserId: string | null;
   agreedPlan: string | null;
   agreedMonthlyMinor: number | null;
-  discountPercent: number | null;
   accountStatus: string;
   trialEndsOn: string | null;
-  subscriptionStartsOn: string | null;
-  renewalOn: string | null;
+  city: string | null;
+  storageCapMb: number | null;
+  aiScribeHoursCap: number | null;
   notes: string | null;
 }>;
 

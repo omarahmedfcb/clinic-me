@@ -42,6 +42,10 @@ DTOs, never a filtered response (`docs/ARCHITECTURE.md` §8). Swept end to end b
 `apps/api/test/integration/clinical-leak-guard.integration.spec.ts`, which is the sweep the release
 gate runs (§4d below).
 
+> **Still open: the commercial limits rest on the absence of a route.** `tenants.max_branches` and
+> `tenants.max_doctors` are writable by `clinic_os_app`, as all of `tenants` is; what keeps a clinic from
+> raising its own limit is that no clinic-side route writes either column. Accepted 2026-11-04 (G1a).
+
 ---
 
 ## A02 — Cryptographic failures
@@ -249,8 +253,9 @@ reception-facing response, the gate refuses and names the endpoint that leaked.
 It is not a penetration test and does not claim to be. It records which mechanism answers which class
 of attack, and where the honest answer is still "nothing does yet".
 
-**Open items: 1.** A08 carries a `Still open` note — nothing is signed, and a digest comparison
-proves two builds agree rather than proving either is ours. The five items that were unanswered when
+**Open items: 2.** A08 carries a `Still open` note — nothing is signed, and a digest comparison
+proves two builds agree rather than proving either is ours. A01 carries one since G1a: the commercial
+limits are protected by having no clinic-side route that writes them. The five items that were unanswered when
 this document was written on 2026-09-19 were closed the same day, and each now cites the mechanism
 and the test that answers it.
 

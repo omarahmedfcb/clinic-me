@@ -62,7 +62,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 | `NO_VISIT_YET` | — | The appointment exists; no visit has been recorded against it. Different action: wait | 404 |
 | `NO_CONTACT_RECORD` | — | No household to attach a policy to. Different action: add contact details first | 422 |
 
-`resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`,
+`resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`,
 `procedure`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`.
 An unknown value renders a generic
@@ -143,6 +143,7 @@ the code.
 | `ALREADY_IN_THAT_STATE` | `status` | Suspending a suspended clinic, or reactivating a live one | 422 |
 | `DATA_PROCESSOR_CLAUSE_REQUIRED` | — | Support access switched on with no current contract naming support as a data processor. Different action: record that contract | 422 |
 | `BRANCH_LIMIT_REACHED` | `limit` | A branch past the operator's `max_branches` (step 8). Different action: request a higher limit | 422 |
+| `DOCTOR_LIMIT_REACHED` | `limit` | An active doctor record past the operator's `max_doctors`, admin- and owner-doctors included (G1a). Different action: request a higher limit | 422 |
 | `BRANCH_HAS_FUTURE_BOOKINGS` | `count`, `at` | Suspending a branch with live bookings ahead; `at` is the first. Different action: move them from the book first | 409 |
 | `PREFIX_TAKEN` | — | A receipt or invoice prefix another branch of the clinic uses. Different action: choose another | 409 |
 | `PREFIX_FIXED` | — | Changing a prefix whose numbers have been issued (§3). Nothing to do: it stays | 409 |
