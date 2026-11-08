@@ -7,7 +7,7 @@
 //
 //   2. Staff reply from the WhatsApp Business app on a COEXISTENCE number (Meta's echo). Clinics are
 //      asked not to, but if someone does, the bot goes quiet on THAT chat so a patient is not answered
-//      by a person and the bot at once. The pause is per chat, ends by itself after 2 hours from the
+//      by a person and the bot at once. The pause is per chat, ends by itself after 2 minutes from the
 //      last reply, and the desk can end it sooner:
 //
 //        - staff reply from the Business app (Meta's echo)   -> pause, extended on every reply
@@ -23,9 +23,7 @@ import type { FlowState } from "./whatsapp-flow.ts";
 import { sendWhatsAppText, sendWhatsAppUrlButton } from "./whatsapp-graph-client.ts";
 import type { MetaEchoMessage } from "./meta-webhook-payload.ts";
 import { resolveTenantByPhoneNumberId, type ResolvedWhatsAppTenant } from "./whatsapp-tenants.ts";
-
-/** How long a pause lasts, from the last staff reply. */
-export const HANDOFF_PAUSE_MS = 2 * 60 * 1000;
+import { staffPauseUntil } from "./handoff-pause.ts";
 
 /** A bot reply that goes out is logged a moment later; Meta's echo of a human message can race it. */
 const ECHO_SETTLE_MS = 3000;
@@ -120,7 +118,7 @@ async function pauseInTx(tx: TransactionClient, conversationId: string, now: Dat
   });
   if (conversation === null) return;
 
-  const target = new Date(now.getTime() + HANDOFF_PAUSE_MS);
+  const target = staffPauseUntil(now);
   const alreadyPaused = conversation.botPausedUntil !== null && conversation.botPausedUntil.getTime() > now.getTime();
   const until = alreadyPaused && (conversation.botPausedUntil as Date).getTime() > target.getTime()
     ? (conversation.botPausedUntil as Date)

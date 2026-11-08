@@ -2023,7 +2023,7 @@ model Conversation {
   flowState              Json?              @map("flow_state")
   /// While this is in the future the bot stays silent on this conversation: staff replied from the
   /// WhatsApp Business app (a patient asking for a person no longer pauses anything).
-  /// It simply lapses (2 hours, whatsapp-handoff.ts) unless staff hand the chat back sooner.
+  /// It simply lapses (2 minutes, handoff-pause.ts) unless staff hand the chat back sooner.
   botPausedUntil         DateTime?          @map("bot_paused_until") @db.Timestamptz(6)
   /// PATIENT_REQUEST | STAFF_REPLY, by a CHECK.
   botPausedReason        String?            @map("bot_paused_reason")
