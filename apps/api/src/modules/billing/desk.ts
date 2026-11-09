@@ -11,6 +11,7 @@ import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
 import { printedReceiptNumber, RECEIPT_PREFIX_SELECT } from "./receipt-number.ts";
 import { branchMiss } from "../../common/branch-miss.ts";
+import { notifyPatientPaid } from "../notifications/desk-notifications.ts";
 
 export type DeskRefusalReason =
   | "NOT_FOUND"
@@ -386,6 +387,15 @@ export async function recordPayment(
         paidAt: now,
       }),
       select: { id: true, receiptNumber: true, receiptDate: true, amountMinor: true, method: true, branchId: true },
+    });
+
+    // The patient's doctor hears that the patient paid (not when the doctor took the money themselves).
+    await notifyPatientPaid(tx, caller, {
+      appointmentId: input.appointmentId,
+      visitId,
+      patientId: input.patientId,
+      collectorDoctorId: doctorId,
+      now,
     });
 
     // Read back separately: `create` with a relation in its select is not available on this model,
