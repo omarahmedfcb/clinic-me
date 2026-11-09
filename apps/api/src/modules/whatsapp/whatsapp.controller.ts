@@ -17,16 +17,11 @@ import { checkSpamLimit, debounceMessage, SPAM_LIMIT_REPLY } from "./whatsapp-th
 import { sendWhatsAppText } from "./whatsapp-graph-client.ts";
 import { ResolvedWhatsAppTenant, resolveTenantWithReason, type WhatsAppTenant } from "./whatsapp-tenants.ts";
 import { handleInboundWhatsAppMessage } from "./whatsapp-orchestrator.ts";
+import { maskSender, notAPhoneWarning } from "./whatsapp-log-lines.ts";
 import { handleStaffEchoes } from "./whatsapp-handoff.ts";
 import { handleReminderTap } from "./reminder-reply.ts";
 import { REMINDER_PAYLOAD_PREFIX } from "./whatsapp-templates.ts";
 import { setConnectionStatus, tenantsByWaba } from "./whatsapp-connections.ts";
-
-/** Last four digits only: enough to tell two senders apart in a log, not enough to identify one. */
-function maskSender(from: string | undefined): string {
-  if (!from) return "unknown";
-  return from.length <= 4 ? "****" : `***${from.slice(-4)}`;
-}
 
 /** A message that reached a clinic but that nothing will answer. Silent before; now one line each. */
 function ignored(tenant: ResolvedWhatsAppTenant, message: MetaInboundMessage, why: string): void {
@@ -170,10 +165,7 @@ export class WhatsAppWebhookController {
     // the sender hides their number behind a WhatsApp username. This code builds "+<from>" as a phone, so
     // say so loudly instead of failing later in a way nobody connects to this.
     if (!/^\d{6,15}$/.test(message.from)) {
-      console.warn(
-        `${new Date().toISOString()} WhatsApp: sender id ${maskSender(message.from)} is not a phone number ` +
-          `(username/BSUID sender, user_id ${message.user_id ?? "absent"}); the pipeline below assumes a phone number`,
-      );
+      console.warn(notAPhoneWarning(new Date(), message.from, message.user_id));
     }
 
     const waId = message.from;

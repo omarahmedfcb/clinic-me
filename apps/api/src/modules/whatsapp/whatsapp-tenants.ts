@@ -52,14 +52,14 @@ export type TenantResolution =
 export async function resolveTenantWithReason(phoneNumberId: string): Promise<TenantResolution> {
   const tenant = await prisma.tenant.findFirst({
     where: { whatsappPhoneNumberId: phoneNumberId },
-    select: { id: true, timezone: true, whatsappPhoneNumberId: true, name: true, nameEn: true, botPaused: true, status: true, suspensionReason: true },
+    select: { id: true, timezone: true, whatsappPhoneNumberId: true, name: true, nameEn: true, botPaused: true, status: true },
   });
   if (tenant === null || tenant.whatsappPhoneNumberId === null) {
     return { ok: false, reason: "NO_CLINIC_OWNS_THIS_NUMBER (no tenants row has this whatsapp_phone_number_id)" };
   }
   const who = `tenant ${tenant.id}`;
   if (tenant.status !== "ACTIVE") {
-    return { ok: false, reason: `CLINIC_NOT_ACTIVE (${who}, status ${tenant.status}, suspension_reason ${tenant.suspensionReason ?? "none"})` };
+    return { ok: false, reason: `CLINIC_NOT_ACTIVE (${who}, status ${tenant.status})` };
   }
   if (tenant.botPaused && !isSubscriptionExempt(tenant.whatsappPhoneNumberId)) {
     return { ok: false, reason: `BOT_PAUSED_NO_RUNNING_SUBSCRIPTION (${who}, bot_paused = true)` };
