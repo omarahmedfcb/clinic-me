@@ -265,6 +265,9 @@ describe("audit triggers", () => {
         -- (support access PR 4), append-only, written by one definer function; auditing it would
         -- write a second copy of each request into the clinic's trail.
         AND c.relname <> 'support_session_requests'
+        -- timestamp_corrections (2c) is written once, by an operations script running as superuser with triggers off
+        -- (session_replication_role = replica); an audit trigger there could never fire. It is its own record.
+        AND c.relname <> 'timestamp_corrections'
         AND NOT EXISTS (
           SELECT 1 FROM pg_trigger t
           WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgname = c.relname || '_audit'

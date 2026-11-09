@@ -506,6 +506,24 @@ Run these **before** the `migrate` step of a release that contains the named mig
 A result other than the one stated **stops the rollout**: do not migrate, and bring the number back to
 Amir. The migration would refuse it anyway, but halfway through a deploy rather than before one.
 
+**`20261109071500_utc_database_and_clinic_dates` and the timestamp correction (ruled 2026-11-09).** Production's sessions
+ran at +08, so every timestamp Prisma wrote is stored eight hours early; what SQL stamped is right. The release that pins
+UTC must correct the data first, **in the same deploy, with the API down**. The correction measures the offset from the
+data, shifts only what Prisma wrote, keeps every receipt's date, refuses on ~0 or an odd offset, and runs once.
+
+1. **Stop the API and the outbound worker.** Downtime starts here.
+2. **Take the backup** (§8) and confirm its files exist before going on.
+3. **Measure:** `CORRECTION_DATABASE_URL=<superuser URL> node scripts/ops/timestamp-correction/correct-timestamps.mjs measure --rulings <file>`.
+   It changes nothing. Exit 0 means it would apply; exit 3 names refused tables or unexplained rows, ruled by Amir into the
+   rulings file before going on; exit 2 or 4 means do not continue.
+4. **Apply:** the same command with `apply`. One transaction; its record is `timestamp_corrections`.
+5. **`migrate deploy`**, which pins the database to UTC.
+6. **Verify:** the same command with `verify`. Every audited table's `shifted` band must be 0.
+7. **Start the API** on the release. Downtime ends here.
+
+The rehearsal runs exactly this on the dump in a throwaway container first and reports, per table, the bands before and
+after, the receipts whose day would have changed (`receiptsThatWouldChangeDay`, left as they are), and the downtime.
+
 **The subscription expiry pass (from #204)** suspends every ACTIVE clinic whose explicit last paid day (`renewal_on`) is
 before today in its own timezone, and pauses the bot of one whose explicit first day is still ahead; a clinic with no
 dates is never touched. **After each deploy it acts on nothing until an operator confirms its report** (ruled 2026-11-03):

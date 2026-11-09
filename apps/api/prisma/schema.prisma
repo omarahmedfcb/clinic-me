@@ -3009,6 +3009,21 @@ model SubscriptionPassReport {
   @@map("subscription_pass_reports")
 }
 
+/// 2c (ruled 2026-11-09): what the one-time timestamp correction shifted, written by scripts/ops only. Append-only.
+model TimestampCorrection {
+  id            String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  runId         String   @map("run_id") @db.Uuid
+  kind          String
+  tableName     String?  @map("table_name")
+  columnName    String?  @map("column_name")
+  rowsShifted   Int?     @map("rows_shifted")
+  offsetSeconds Int      @map("offset_seconds")
+  ranAt         DateTime @default(dbgenerated("CURRENT_TIMESTAMP")) @map("ran_at") @db.Timestamptz(6)
+  ranBy         String   @default(dbgenerated("CURRENT_USER")) @map("ran_by")
+
+  @@map("timestamp_corrections")
+}
+
 /// Release F1 (TEMPLATES-DESIGN.md §3): a doctor's fixed-list specialties, one specialty section each, in `position` order.
 /// The codes are a CHECK; `doctors.specialty` stays the doctor's own wording and chooses nothing.
 model DoctorSpecialty {

@@ -42,7 +42,8 @@ describe("tenant-scoped-models registry", () => {
     // 80 as of 2026-11-07: TeamThread, TeamThreadMessage, TeamThreadClosure and TeamThreadRead, scoped (G2a).
     // 81 as of 2026-11-07: TeamThreadAttachment, scoped (G2b).
     // 83 as of 2026-11-08: OperatorMessageClinicFile, scoped, and OperatorMessageFile, none (G2c).
-    expect(allModelNames).toHaveLength(83);
+    // 84 as of 2026-11-09: TimestampCorrection, none (2c, the operations script's record).
+    expect(allModelNames).toHaveLength(84);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -81,7 +82,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 70 scoped, 2 nullable, 7 none and 4 platform models (70 + 2 + 7 + 4 = 83)", () => {
+  test("has exactly 70 scoped, 2 nullable, 8 none and 4 platform models (70 + 2 + 8 + 4 = 84)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -120,6 +121,7 @@ describe("tenant-scoped-models registry", () => {
     // 2026-11-07: team_thread_attachments joined as "scoped" (G2b).
     // 2026-11-08: operator_message_clinic_files joined as "scoped" (one clinic's copy); operator_message_files as "none",
     // the vendor's record like operator_messages (G2c).
-    expect(counts).toEqual({ scoped: 70, nullable: 2, none: 7, platform: 4 });
+    // 2026-11-09: timestamp_corrections joined as "none", the record of a one-time operations script (2c).
+    expect(counts).toEqual({ scoped: 70, nullable: 2, none: 8, platform: 4 });
   });
 });

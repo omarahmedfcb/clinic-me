@@ -1,0 +1,19 @@
+{
+  "_comment": "2c, ruled 2026-11-09. Tables with timestamptz columns and no audit trigger, so no per-row evidence: each column is shifted (app), kept (database), refused by name (mixed), or refused if it holds any value (unwritten). From the static reading of the schema and every writer; the rehearsal report rules the mixed ones one by one.",
+  "tables": {
+    "bot_credentials": { "created_at": "app", "issued_at": "app", "last_used_at": "mixed", "revoked_at": "mixed", "updated_at": "mixed" },
+    "message_templates": { "approved_at": "unwritten", "created_at": "unwritten", "updated_at": "unwritten" },
+    "notification_reads": { "read_at": "app" },
+    "operator_recovery_codes": { "created_at": "app" },
+    "outbound_message_intents": { "appointment_start": "mixed", "created_at": "mixed", "expires_at": "mixed", "failed_at": "mixed", "next_attempt_at": "mixed", "respond_by": "mixed", "responded_at": "mixed", "sent_at": "mixed", "updated_at": "mixed" },
+    "refresh_tokens": { "created_at": "app", "expires_at": "app", "revoked_at": "app", "updated_at": "app" },
+    "specialty_templates": { "created_at": "database" },
+    "support_session_requests": { "created_at": "database" },
+    "tenants": { "branches_enabled_at": "database", "created_at": "app", "suspended_at": "app", "updated_at": "app" },
+    "users": { "created_at": "mixed", "last_login_at": "mixed", "totp_confirmed_at": "mixed", "updated_at": "mixed" },
+    "visit_document_links": { "created_at": "app", "expires_at": "app", "first_viewed_at": "app", "last_viewed_at": "app", "revoked_at": "app", "updated_at": "app" },
+    "webhook_deliveries": { "created_at": "mixed", "delivered_at": "mixed", "failed_at": "mixed", "next_attempt_at": "mixed", "occurred_at": "mixed", "updated_at": "mixed" },
+    "whatsapp_connections": { "connected_at": "app", "created_at": "app", "status_changed_at": "app", "sync_requested_at": "app", "updated_at": "app" }
+  },
+  "neverCorrected": ["_prisma_migrations", "audit_logs", "timestamp_corrections"]
+}

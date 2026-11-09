@@ -84,6 +84,7 @@ const BRANCH_POLICY = {
   SpecialtyTemplate: "not-clinic",
   OperatorMessage: "not-clinic",
   OperatorMessageFile: "not-clinic",
+  TimestampCorrection: "not-clinic",
   User: "not-clinic",
   RefreshToken: "not-clinic",
   OperatorRecoveryCode: "not-clinic",
