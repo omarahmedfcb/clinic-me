@@ -513,13 +513,21 @@ data, shifts only what Prisma wrote, keeps every receipt's date, refuses on ~0 o
 
 1. **Stop the API and the outbound worker.** Downtime starts here.
 2. **Take the backup** (§8) and confirm its files exist before going on.
-3. **Measure:** `CORRECTION_DATABASE_URL=<superuser URL> node scripts/ops/timestamp-correction/correct-timestamps.mjs measure --rulings <file>`.
-   It changes nothing. Exit 0 means it would apply; exit 3 names refused tables or unexplained rows, ruled by Amir into the
-   rulings file before going on; exit 2 or 4 means do not continue.
-4. **Apply:** the same command with `apply`. One transaction; its record is `timestamp_corrections`.
-5. **`migrate deploy`**, which pins the database to UTC.
-6. **Verify:** the same command with `verify`. Every audited table's `shifted` band must be 0.
-7. **Start the API** on the release. Downtime ends here.
+3. **Propose the rulings for today's data:** `CORRECTION_DATABASE_URL=<superuser URL> node scripts/ops/timestamp-correction/propose-rulings.mjs --out /root/rulings-deploy.json`.
+   It reads only. Production kept writing after the dump of 2026-11-08, so the committed
+   `rulings-production-2026-11.json` no longer covers every row; this applies the evidence rules ruled 2026-11-09 (users
+   shift except the machine identities; intents by writer, trigger-created kept; conversations against their last
+   message) to the live data and writes each row's ruling with its evidence. A row whose proposal disagrees with the
+   committed file is left unruled. **Exit 3 means some row is outside the known classes or disagrees**: it is left
+   without a ruling on purpose, so measure stops on it; bring the file to Amir. Exit 2 means the offset could not be measured.
+4. **Measure:** `CORRECTION_DATABASE_URL=<superuser URL> node scripts/ops/timestamp-correction/correct-timestamps.mjs measure --rulings /root/rulings-deploy.json`.
+   It changes nothing, and prints the file's sha256 as `rulingsSha256`; apply must print the same one. Exit 0 means it
+   would apply. Exit 3 means the data does not match the file (a refused table, an unexplained value, or a ruling that
+   matches nothing): stop and bring the report to Amir. Exit 2 or 4 means do not continue.
+5. **Apply:** the same command with `apply`. One transaction; its record is `timestamp_corrections`.
+6. **`migrate deploy`**, which pins the database to UTC.
+7. **Verify:** the same command with `verify`. Every audited table's `shifted` band must be 0.
+8. **Start the API** on the release. Downtime ends here.
 
 The rehearsal runs exactly this on the dump in a throwaway container first and reports, per table, the bands before and
 after, the receipts whose day would have changed (`receiptsThatWouldChangeDay`, left as they are), and the downtime.

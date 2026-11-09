@@ -2,7 +2,7 @@
 // Prisma's values return to the instants sent, SQL's stay, receipts keep their date; the refusals hold.
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -39,7 +39,6 @@ describeRoundTrip("the one-time timestamp correction (2c)", () => {
   let before: Record<string, Record<string, unknown>> = {};
 
   beforeAll(async () => {
-    writeFileSync(RULINGS, JSON.stringify({ tables: { users: { created_at: "database", last_login_at: "database", totp_confirmed_at: "database", updated_at: "database" } } }));
     const admin = new Client({ connectionString: process.env["TEST_DATABASE_URL"] });
     await admin.connect();
     await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
@@ -65,11 +64,16 @@ describeRoundTrip("the one-time timestamp correction (2c)", () => {
     await plus8.operatorRecoveryCode.create({ data: { id: ids.code, userId: ids.user, codeHash: "x" } });
     await plus8.$disconnect();
 
+    const userIds = await utc(async (c) => (await c.query<{ id: string }>("SELECT id::text AS id FROM users")).rows.map((r) => r.id));
+    const rows = userIds.flatMap((id) => ["created_at", "updated_at"].map((column) => ({ table: "users", id, column, decision: id === ids.user ? "shift" : "keep" })));
+    writeFileSync(RULINGS, JSON.stringify({ tables: { users: { created_at: "mixed", updated_at: "mixed", last_login_at: "app", totp_confirmed_at: "app" } }, rows }));
+
     before = {
       sqlPatient: await at("SELECT created_at FROM patients WHERE id = $1", ids.sqlPatient),
       branch: await at("SELECT created_at FROM branches WHERE tenant_id = $1 AND is_default", ids.tenant),
       receipt: await at("SELECT receipt_date::text AS d FROM payments WHERE id = $1", ids.payment),
       user: await at("SELECT created_at FROM users WHERE id = $1", ids.user),
+      systemUsers: await at("SELECT string_agg(id::text || '=' || created_at::text, ',' ORDER BY id) AS v FROM users WHERE id <> $1", ids.user),
     };
   }, 240_000);
 
@@ -88,6 +92,36 @@ describeRoundTrip("the one-time timestamp correction (2c)", () => {
     const r = run("measure", DB, false);
     expect(r.code).toBe(3);
     expect(r.out.refusedTables.map((t: { table: string }) => t.table)).toContain("users");
+  });
+
+  test("a row ruling that matches nothing in the data refuses the run, so the file must fit the database exactly", () => {
+    const stale = path.join(tmpdir(), `tzfix-stale-${randomUUID()}.json`);
+    const good = JSON.parse(readFileSync(RULINGS, "utf8"));
+    writeFileSync(stale, JSON.stringify({ ...good, rows: [...good.rows, { table: "users", id: randomUUID(), column: "created_at", decision: "shift" }] }));
+    const r = spawnSync(process.execPath, [SCRIPT, "measure", "--rulings", stale], { env: { ...process.env, CORRECTION_DATABASE_URL: urlFor(DB) }, encoding: "utf8" });
+    expect(r.status).toBe(3);
+    expect(JSON.parse(r.stdout).refusedTables.map((t: { why: string }) => t.why)).toContain("STALE_ROW_RULINGS");
+  });
+
+  test("the rulings generator proposes, from the live data, exactly what measure needs: the writer shifted, the machine identities kept", () => {
+    const out = path.join(tmpdir(), `tzfix-proposed-${randomUUID()}.json`);
+    const proposed = spawnSync(process.execPath, [path.join(path.dirname(SCRIPT), "propose-rulings.mjs"), "--out", out], { env: { ...process.env, CORRECTION_DATABASE_URL: urlFor(DB) }, encoding: "utf8" });
+    expect(proposed.status).toBe(0);
+    const file = JSON.parse(readFileSync(out, "utf8")) as { rows: { table: string; id: string; column: string; decision: string }[]; unruled: unknown[] };
+    expect(file.unruled).toEqual([]);
+    expect(file.rows.filter((r) => r.table === "users" && r.id === ids.user).map((r) => r.decision)).toEqual(["shift", "shift"]);
+    expect(file.rows.filter((r) => r.table === "users" && r.id !== ids.user).every((r) => r.decision === "keep")).toBe(true);
+    const r = spawnSync(process.execPath, [SCRIPT, "measure", "--rulings", out], { env: { ...process.env, CORRECTION_DATABASE_URL: urlFor(DB) }, encoding: "utf8" });
+    expect(r.status).toBe(0);
+  });
+
+  test("a mixed column with a value no row ruling covers is refused, never guessed", () => {
+    const partial = path.join(tmpdir(), `tzfix-partial-${randomUUID()}.json`);
+    const good = JSON.parse(readFileSync(RULINGS, "utf8"));
+    writeFileSync(partial, JSON.stringify({ ...good, rows: good.rows.filter((row: { id: string }) => row.id !== ids.user) }));
+    const r = spawnSync(process.execPath, [SCRIPT, "measure", "--rulings", partial], { env: { ...process.env, CORRECTION_DATABASE_URL: urlFor(DB) }, encoding: "utf8" });
+    expect(r.status).toBe(3);
+    expect(JSON.parse(r.stdout).refusedTables).toEqual(expect.arrayContaining([expect.objectContaining({ table: "users", why: "MIXED_WITHOUT_ROW_RULING", missing: 1 })]));
   });
 
   test("measure finds the offset in the data and would apply, changing nothing", async () => {
@@ -109,7 +143,9 @@ describeRoundTrip("the one-time timestamp correction (2c)", () => {
     expect(Math.abs((await ts("SELECT created_at FROM patients WHERE id = $1", ids.prismaPatient)) - audit)).toBeLessThan(10 * 60_000);
     expect(await at("SELECT created_at FROM patients WHERE id = $1", ids.sqlPatient)).toEqual(before["sqlPatient"]);
     expect(await at("SELECT created_at FROM branches WHERE tenant_id = $1 AND is_default", ids.tenant)).toEqual(before["branch"]);
-    expect(await at("SELECT created_at FROM users WHERE id = $1", ids.user)).toEqual(before["user"]);
+    const userBefore = new Date(String(before["user"]?.["created_at"])).getTime();
+    expect(await ts("SELECT created_at FROM users WHERE id = $1", ids.user)).toBe(userBefore + 8 * H);
+    expect(await at("SELECT string_agg(id::text || '=' || created_at::text, ',' ORDER BY id) AS v FROM users WHERE id <> $1", ids.user)).toEqual(before["systemUsers"]);
     expect(await at("SELECT receipt_date::text AS d FROM payments WHERE id = $1", ids.payment)).toEqual(before["receipt"]);
     expect(r.out.receiptsThatWouldChangeDay).toBe(1);
     expect(await at("SELECT count(*) FILTER (WHERE kind = 'RUN')::int AS runs, count(*) FILTER (WHERE kind = 'SHIFTED')::int > 0 AS shifted FROM timestamp_corrections")).toEqual({ runs: 1, shifted: true });

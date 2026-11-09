@@ -9,4 +9,5 @@ export function measureOffset(deltasMs: number[]): Measured;
 export function changedColumns(write: Write, columns: string[]): { column: string; value: number | null }[];
 export function pathOf(changed: { value: number | null }[], atMs: number, offsetMs: number): "prisma" | "sql" | "CONFLICTING" | "UNDETERMINED";
 export function decideAuditedRow(current: Record<string, unknown>, writes: Write[], columns: string[], offsetMs: number): { shift: string[]; unexplained: { column: string; why: string }[] };
-export function decideUnauditedTable(classes: Record<string, string>, nonNullCounts: Record<string, number>): { shift: string[]; refused: { column: string; kind: string; values: number }[] };
+export function decideUnauditedTable(classes: Record<string, string>, nonNullCounts: Record<string, number>): { shift: string[]; perRow: string[]; refused: { column: string; kind: string; values: number }[] };
+export function applyRowRulings(values: { id: string; column: string }[], rulings: Map<string, "keep" | "shift">): { shift: { id: string; column: string }[]; keep: { id: string; column: string }[]; missing: { id: string; column: string }[] };

@@ -59,12 +59,24 @@ export function decideAuditedRow(current, writes, columns, offsetMs) {
 
 export function decideUnauditedTable(classes, nonNullCounts) {
   const shift = [];
+  const perRow = [];
   const refused = [];
   for (const [column, count] of Object.entries(nonNullCounts)) {
     const kind = classes[column];
     if (count === 0 || kind === "database") continue;
     if (kind === "app") shift.push(column);
+    else if (kind === "mixed") perRow.push(column);
     else refused.push({ column, kind: kind ?? "UNLISTED", values: count });
   }
-  return { shift, refused };
+  return { shift, perRow, refused };
+}
+
+export function applyRowRulings(values, rulings) {
+  const decided = { shift: [], keep: [], missing: [] };
+  for (const { id, column } of values) {
+    const ruling = rulings.get(`${id}|${column}`);
+    if (ruling === undefined) decided.missing.push({ id, column });
+    else decided[ruling === "shift" ? "shift" : "keep"].push({ id, column });
+  }
+  return decided;
 }

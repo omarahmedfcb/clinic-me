@@ -1,0 +1,386 @@
+{
+  "_comment": "Ruled 2026-11-09 from the rehearsal on the server's dump of 2026-11-08 03:35 UTC. The deploy runs the correction with exactly this file (SERVER-SETUP 11b); a row ruling that matches nothing refuses the run.",
+  "tables": {
+    "users": {
+      "created_at": "mixed",
+      "updated_at": "mixed",
+      "last_login_at": "app",
+      "totp_confirmed_at": "app"
+    },
+    "bot_credentials": {
+      "created_at": "app",
+      "issued_at": "app",
+      "last_used_at": "app",
+      "revoked_at": "app",
+      "updated_at": "app"
+    },
+    "outbound_message_intents": {
+      "appointment_start": "app",
+      "created_at": "mixed",
+      "expires_at": "app",
+      "failed_at": "app",
+      "next_attempt_at": "app",
+      "respond_by": "app",
+      "responded_at": "app",
+      "sent_at": "app",
+      "updated_at": "app"
+    }
+  },
+  "columnEvidence": {
+    "users.created_at, users.updated_at": "Written by SQL for the system actor (migration 20260822170100) and by Prisma for every other user: per row.",
+    "users.last_login_at": "Only auth.controller.ts (prisma.user.update, lastLoginAt: new Date()): Prisma.",
+    "users.totp_confirmed_at": "Only the operator enrolment path, through Prisma.",
+    "bot_credentials.created_at, issued_at": "bot-credential.service.ts and bot-credential-rekey.ts, tx.botCredential.create: Prisma. Each is 8.000 h before its bot membership's audited CREATE.",
+    "bot_credentials.last_used_at, updated_at": "note_bot_credential_use(id, p_at) stores p_at, which bot-credential.service.ts passes from the app through prisma.$queryRaw (`${now}::timestamptz`): a Prisma-sent instant, shifted under +08 as proven 2026-11-09. Not SQL now(), against the first reading. updated_at equals last_used_at exactly where both are set.",
+    "bot_credentials.revoked_at": "bot-credential-rekey.ts, tx.botCredential.update: Prisma. No row revoked in the dump.",
+    "outbound_message_intents.created_at": "SQL DEFAULT now() for the trigger's CALL_IN and VISIT_DOCUMENTS rows; Prisma createMany for APPOINTMENT_REMINDER: per row.",
+    "outbound_message_intents.next_attempt_at, expires_at": "The trigger copies the enqueuing appointment_events.created_at (Prisma-written, shifted); later retries are Prisma updates: shifted throughout.",
+    "outbound_message_intents.updated_at, sent_at, failed_at, responded_at, respond_by": "Prisma updates (outbound-messages.ts, reminder-reply.ts). On every trigger row updated_at is 480 min before created_at, a later Prisma write.",
+    "outbound_message_intents.appointment_start": "Set only by Prisma createMany for reminders; every value equals its appointment's stored scheduled_start, so it follows the appointment's correction."
+  },
+  "rows": [
+    {
+      "table": "users",
+      "id": "01a119ab-0a64-7ae2-8514-dfbc4b6cc416",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "An operator account (totp confirmed, no membership), created by Prisma's platform-admin path: shifted."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0a64-7ae2-8514-dfbc4b6cc416",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "An operator account (totp confirmed, no membership), created by Prisma's platform-admin path: shifted."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ab3-7712-98db-b4744e0c2c39",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ab3-7712-98db-b4744e0c2c39",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ab8-7074-b46b-41d545b9034c",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ab8-7074-b46b-41d545b9034c",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0abd-792f-b132-73e2cf5923ec",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0abd-792f-b132-73e2cf5923ec",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ac1-7725-9839-02195d7f2515",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ac1-7725-9839-02195d7f2515",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ac4-7520-8497-e9313f17f8bf",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-0ac4-7520-8497-e9313f17f8bf",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-1575-7324-86c7-96091011be9a",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-1575-7324-86c7-96091011be9a",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-157b-7d70-a288-6bbcf9df4a56",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a119ab-157b-7d70-a288-6bbcf9df4a56",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "019b76da-a800-7000-8000-000000000001",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "The system actor, inserted by migration 20260822170100_system_actor (SQL, created_at true): kept."
+    },
+    {
+      "table": "users",
+      "id": "019b76da-a800-7000-8000-000000000001",
+      "column": "updated_at",
+      "decision": "keep",
+      "evidence": "The system actor, inserted by migration 20260822170100_system_actor (SQL, created_at true): kept."
+    },
+    {
+      "table": "users",
+      "id": "01a122f4-12b8-78f0-bd9b-c9d85a5036f0",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a122f4-12b8-78f0-bd9b-c9d85a5036f0",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a165fb-f78d-7c2e-9bfa-1db56440399b",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a165fb-f78d-7c2e-9bfa-1db56440399b",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a165fb-f7b1-736a-9ba6-165774b94628",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a165fb-f7b1-736a-9ba6-165774b94628",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a18858-fa9a-7162-9694-c4584e18207e",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "An operator account (totp confirmed, no membership), created by Prisma's platform-admin path: shifted."
+    },
+    {
+      "table": "users",
+      "id": "01a18858-fa9a-7162-9694-c4584e18207e",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "An operator account (totp confirmed, no membership), created by Prisma's platform-admin path: shifted."
+    },
+    {
+      "table": "users",
+      "id": "01a19c28-5388-7ec0-a216-a00af17082ce",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a19c28-5388-7ec0-a216-a00af17082ce",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a19c28-53a3-749d-8641-dad30beadb1e",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "01a19c28-53a3-749d-8641-dad30beadb1e",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "5776b054-5ab4-485d-a390-e209395b3c9e",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "5776b054-5ab4-485d-a390-e209395b3c9e",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "7565ee7c-adce-4658-956a-a4ddb1d816f1",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "users",
+      "id": "7565ee7c-adce-4658-956a-a4ddb1d816f1",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Created by Prisma: its membership's audited CREATE is 8.000 h after the stored created_at."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a14314-d8f2-7c86-8578-4fb39ac654f7",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "APPOINTMENT_REMINDER, created by Prisma createMany (outbound-messages.ts): shifted."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1436e-d3bb-735d-8191-3e654da1cd68",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "CALL_IN, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a14370-e2ab-7883-8393-cec7e2faac44",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "VISIT_DOCUMENTS, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a15288-1bb3-7344-9ba8-855cc081887b",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "APPOINTMENT_REMINDER, created by Prisma createMany (outbound-messages.ts): shifted."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1530c-1929-7aa1-8eb1-880e2973b23d",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "CALL_IN, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1530f-b045-72a9-a689-5039397181ce",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "VISIT_DOCUMENTS, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a192b0-acd1-755c-a5fd-17a091f0344b",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "CALL_IN, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a19bed-236f-791a-8652-96118c4f8eff",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "CALL_IN, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a19bed-5be1-75bc-bb82-33f44fee319f",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "VISIT_DOCUMENTS, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1a6e8-1281-7bc0-9c45-8a8e7b877429",
+      "column": "created_at",
+      "decision": "shift",
+      "evidence": "APPOINTMENT_REMINDER, created by Prisma createMany (outbound-messages.ts): shifted."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1a6d6-77a6-7d4b-adcc-c3963d84b1b0",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "CALL_IN, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1a6d6-d5b6-76ae-81ea-9f24ded4e9c0",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "VISIT_DOCUMENTS, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1b6c7-e748-7604-802e-1eebfe0be2d3",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "CALL_IN, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "outbound_message_intents",
+      "id": "01a1b6e4-38b0-7ff2-8afd-d90b841290c1",
+      "column": "created_at",
+      "decision": "keep",
+      "evidence": "VISIT_DOCUMENTS, inserted by the SQL trigger enqueue_message_intent() (created_at DEFAULT now()): 0.000 h from the enqueuing event's audited time. Kept."
+    },
+    {
+      "table": "conversations",
+      "id": "01a16cf5-4154-7e84-af37-82a10560acf4",
+      "column": "updated_at",
+      "decision": "shift",
+      "evidence": "Stored 2026-10-24T00:09:34.820Z, 0.00 min after its last message's stored 2026-10-24T00:09:34.810Z: written with that message by Prisma. Kept, it would sit 8 h before the corrected message (2026-10-24T08:09:34.810Z); shifted, it is 10 ms after. Ruled 2026-11-09: whichever leaves updated_at >= the last message."
+    }
+  ]
+}

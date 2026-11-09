@@ -52,9 +52,17 @@ describe("the timestamp correction's decisions (2c)", () => {
     expect(d.decideAuditedRow(row, [{ atMs: T, previous: null, next: row }], ["created_at"], 8 * H).unexplained[0]?.why).toBe("UNDETERMINED");
   });
 
-  test("an unaudited table shifts app columns, keeps database ones, and refuses mixed or unwritten ones holding values", () => {
-    expect(d.decideUnauditedTable({ a: "app", b: "database", c: "mixed", e: "unwritten" }, { a: 3, b: 2, c: 0, e: 0 })).toEqual({ shift: ["a"], refused: [] });
-    expect(d.decideUnauditedTable({ c: "mixed" }, { c: 1 }).refused).toEqual([{ column: "c", kind: "mixed", values: 1 }]);
+  test("an unaudited table shifts app columns, keeps database ones, sends mixed ones to row rulings, and refuses the rest holding values", () => {
+    expect(d.decideUnauditedTable({ a: "app", b: "database", c: "mixed", e: "unwritten" }, { a: 3, b: 2, c: 0, e: 0 })).toEqual({ shift: ["a"], perRow: [], refused: [] });
+    expect(d.decideUnauditedTable({ c: "mixed" }, { c: 1 })).toEqual({ shift: [], perRow: ["c"], refused: [] });
+    expect(d.decideUnauditedTable({ e: "unwritten" }, { e: 2 }).refused).toEqual([{ column: "e", kind: "unwritten", values: 2 }]);
     expect(d.decideUnauditedTable({}, { z: 4 }).refused).toEqual([{ column: "z", kind: "UNLISTED", values: 4 }]);
+  });
+
+  test("row rulings decide each value they name, and a value without one is missing, never guessed", () => {
+    const rulings = new Map<string, "keep" | "shift">([["r1|created_at", "keep"], ["r2|created_at", "shift"]]);
+    expect(d.applyRowRulings([{ id: "r1", column: "created_at" }, { id: "r2", column: "created_at" }, { id: "r3", column: "created_at" }], rulings)).toEqual({
+      keep: [{ id: "r1", column: "created_at" }], shift: [{ id: "r2", column: "created_at" }], missing: [{ id: "r3", column: "created_at" }],
+    });
   });
 });

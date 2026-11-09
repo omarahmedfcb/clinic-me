@@ -1,0 +1,170 @@
+{
+  "_comment": "The evidence the 2026-11-09 rulings were made from (the server's dump of 2026-11-08), as propose.mjs takes it. Ids and intervals only.",
+  "offsetMs": 28800000,
+  "users": [
+    {
+      "id": "01a119ab-0a64-7ae2-8514-dfbc4b6cc416",
+      "isOperator": true,
+      "membershipAuditMinusCreatedMs": null
+    },
+    {
+      "id": "01a119ab-0ab3-7712-98db-b4744e0c2c39",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a119ab-0ab8-7074-b46b-41d545b9034c",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a119ab-0abd-792f-b132-73e2cf5923ec",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a119ab-0ac1-7725-9839-02195d7f2515",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a119ab-0ac4-7520-8497-e9313f17f8bf",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a119ab-1575-7324-86c7-96091011be9a",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a119ab-157b-7d70-a288-6bbcf9df4a56",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "019b76da-a800-7000-8000-000000000001",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": null
+    },
+    {
+      "id": "01a122f4-12b8-78f0-bd9b-c9d85a5036f0",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a165fb-f78d-7c2e-9bfa-1db56440399b",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a165fb-f7b1-736a-9ba6-165774b94628",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a18858-fa9a-7162-9694-c4584e18207e",
+      "isOperator": true,
+      "membershipAuditMinusCreatedMs": null
+    },
+    {
+      "id": "01a19c28-5388-7ec0-a216-a00af17082ce",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "01a19c28-53a3-749d-8641-dad30beadb1e",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "5776b054-5ab4-485d-a390-e209395b3c9e",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    },
+    {
+      "id": "7565ee7c-adce-4658-956a-a4ddb1d816f1",
+      "isOperator": false,
+      "membershipAuditMinusCreatedMs": 28800000
+    }
+  ],
+  "intents": [
+    {
+      "id": "01a14314-d8f2-7c86-8578-4fb39ac654f7",
+      "kind": "APPOINTMENT_REMINDER",
+      "eventAuditMinusCreatedMs": null
+    },
+    {
+      "id": "01a1436e-d3bb-735d-8191-3e654da1cd68",
+      "kind": "CALL_IN",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a14370-e2ab-7883-8393-cec7e2faac44",
+      "kind": "VISIT_DOCUMENTS",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a15288-1bb3-7344-9ba8-855cc081887b",
+      "kind": "APPOINTMENT_REMINDER",
+      "eventAuditMinusCreatedMs": null
+    },
+    {
+      "id": "01a1530c-1929-7aa1-8eb1-880e2973b23d",
+      "kind": "CALL_IN",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a1530f-b045-72a9-a689-5039397181ce",
+      "kind": "VISIT_DOCUMENTS",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a192b0-acd1-755c-a5fd-17a091f0344b",
+      "kind": "CALL_IN",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a19bed-236f-791a-8652-96118c4f8eff",
+      "kind": "CALL_IN",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a19bed-5be1-75bc-bb82-33f44fee319f",
+      "kind": "VISIT_DOCUMENTS",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a1a6e8-1281-7bc0-9c45-8a8e7b877429",
+      "kind": "APPOINTMENT_REMINDER",
+      "eventAuditMinusCreatedMs": null
+    },
+    {
+      "id": "01a1a6d6-77a6-7d4b-adcc-c3963d84b1b0",
+      "kind": "CALL_IN",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a1a6d6-d5b6-76ae-81ea-9f24ded4e9c0",
+      "kind": "VISIT_DOCUMENTS",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a1b6c7-e748-7604-802e-1eebfe0be2d3",
+      "kind": "CALL_IN",
+      "eventAuditMinusCreatedMs": 0
+    },
+    {
+      "id": "01a1b6e4-38b0-7ff2-8afd-d90b841290c1",
+      "kind": "VISIT_DOCUMENTS",
+      "eventAuditMinusCreatedMs": 0
+    }
+  ],
+  "conversations": [
+    {
+      "id": "01a16cf5-4154-7e84-af37-82a10560acf4",
+      "updatedMs": 1792800574820,
+      "lastMessageCorrectedMs": 1792829374810
+    }
+  ]
+}
