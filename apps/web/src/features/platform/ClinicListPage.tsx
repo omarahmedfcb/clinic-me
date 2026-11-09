@@ -3,13 +3,12 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
-import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
-import { SPECIALTY_CODES } from "../doctors/SpecialtyPicker.tsx";
-import { loadClinicList, SUBSCRIPTION_STATES, type ClinicListQuery, type ClinicListRow } from "./clinic-file-api.ts";
+import { ClinicFilters } from "./ClinicFilters.tsx";
+import { loadClinicList, type ClinicListQuery, type ClinicListRow } from "./clinic-file-api.ts";
 import type { Operator } from "./platform-api.ts";
 
 export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; onOpen: (tenantId: string) => void }) {
@@ -29,9 +28,6 @@ export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; o
       clearTimeout(timer);
     };
   }, [query]);
-
-  const set = (key: keyof ClinicListQuery) => (event: { target: { value: string } }) => setQuery((before) => ({ ...before, [key]: event.target.value }));
-  const choices = (prefix: string, values: readonly string[]) => values.map((value) => ({ value, label: t(`${prefix}.${value}` as TranslationKey) }));
 
   const columns: Column<ClinicListRow>[] = [
     {
@@ -74,16 +70,7 @@ export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; o
 
   return (
     <div className="space-y-4" data-testid="clinic-list-page">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <TextInput label={t("console.list.search")} value={query.q ?? ""} data-testid="list-search" onChange={set("q")} />
-        <Select label={t("platform.status")} value={query.status ?? ""} placeholder={t("console.list.any")} options={choices("platform.status", ["ACTIVE", "SUSPENDED", "ARCHIVED"])} data-testid="filter-status" onChange={set("status")} />
-        <Select label={t("console.list.subscription")} value={query.subscription ?? ""} placeholder={t("console.list.any")} options={choices("console.list.subscription", SUBSCRIPTION_STATES)} data-testid="filter-subscription" onChange={set("subscription")} />
-        <Select label={t("console.list.whatsapp")} value={query.whatsapp ?? ""} placeholder={t("console.list.any")} options={choices("console.list.whatsapp", ["ENABLED", "CONNECTED"])} data-testid="filter-whatsapp" onChange={set("whatsapp")} />
-        <Select label={t("console.list.branches")} value={query.branches ?? ""} placeholder={t("console.list.any")} options={choices("console.list.branches", ["SINGLE", "MULTI"])} data-testid="filter-branches" onChange={set("branches")} />
-        <Select label={t("console.list.specialty")} value={query.specialty ?? ""} placeholder={t("console.list.any")} options={choices("specialty", SPECIALTY_CODES)} data-testid="filter-specialty" onChange={set("specialty")} />
-        <TextInput label={t("console.list.city")} value={query.city ?? ""} data-testid="filter-city" onChange={set("city")} />
-        <Select label={t("console.list.accountOwner")} value={query.accountOwner ?? ""} placeholder={t("console.list.any")} options={operators.map((person) => ({ value: person.userId, label: person.fullName }))} data-testid="filter-owner" onChange={set("accountOwner")} />
-      </div>
+      <ClinicFilters query={query} onChange={setQuery} operators={operators} />
 
       {result === "failed" ? (
         <p role="alert" className="text-sm text-danger" data-testid="list-failed">{t("platform.loadFailed")}</p>

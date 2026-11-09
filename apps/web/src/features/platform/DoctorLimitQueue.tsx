@@ -49,7 +49,7 @@ export function DoctorLimitQueue({ onOpen }: { onOpen: (tenantId: string) => voi
     <Card title={t("console.inbox.doctorRequests")} padded={false}>
       {refusal !== null && <p role="alert" className="p-3 text-sm text-danger" data-testid="doctor-queue-refusal">{refusal}</p>}
       {requests === "failed" ? (
-        <p role="alert" className="p-3 text-sm text-danger" data-testid="doctor-queue-failed">{t("console.limits.loadFailed")}</p>
+        <p role="alert" className="p-3 text-sm text-danger" data-testid="doctor-queue-failed">{t("console.inbox.doctorRequestsFailed")}</p>
       ) : requests === null ? (
         <Spinner />
       ) : requests.length === 0 ? (

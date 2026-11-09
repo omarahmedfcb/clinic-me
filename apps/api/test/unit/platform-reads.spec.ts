@@ -22,6 +22,7 @@ const READ_ROUTES: { route: string; read: "both-trails" | "vendor-trail" | "no-c
   { route: "GET /platform/team-threads/:threadId/files", read: "vendor-trail" },
   { route: "GET /platform/team-threads/:threadId/files/:fileId/content", read: "vendor-trail" },
   { route: "GET /platform/messages/:messageId/recipients", read: "vendor-trail" },
+  { route: "GET /platform/messages/files/:fileId/content", read: "vendor-trail" },
   { route: "GET /platform/support-sessions", read: "vendor-trail" },
   { route: "GET /platform/me", read: "no-clinic-data" },
   { route: "GET /platform/subscription-pass", read: "vendor-trail" },

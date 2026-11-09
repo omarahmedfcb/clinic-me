@@ -151,7 +151,7 @@ export function SessionProvider({
 }: {
   initialToken: string;
   initialMe: CurrentUser;
-  onSignedOut: () => void;
+  onSignedOut: (expired: boolean) => void;
   children: ReactNode;
 }) {
   const token = useRef(initialToken);
@@ -186,14 +186,14 @@ export function SessionProvider({
    * profile: without this, a doctor's English preference persists into whoever signs in next. A
    * second implementation here would be a second thing to keep correct, and the one nobody tests.
    */
-  const endSession = useCallback(() => {
+  const endSession = useCallback((expired = false) => {
     token.current = "";
     try {
       clearCachedLocale(window.localStorage);
     } catch {
       // Storage unavailable. Nothing cached means nothing to leak.
     }
-    onSignedOut();
+    onSignedOut(expired);
   }, [onSignedOut]);
 
   const refresh = useCallback(async (): Promise<boolean> => {
@@ -220,7 +220,7 @@ export function SessionProvider({
       if (first.status !== 401) return first;
 
       if (!(await refresh())) {
-        endSession();
+        endSession(true);
         return first;
       }
       return send();

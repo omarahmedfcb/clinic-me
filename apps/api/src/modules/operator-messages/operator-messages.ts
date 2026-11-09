@@ -15,6 +15,7 @@ export interface InboxMessage {
   body: string;
   sentAt: Date;
   readAt: Date | null;
+  files: { id: string; fileName: string; contentType: string; sizeBytes: number }[];
 }
 
 /** How many of the clinic's latest messages the inbox and the notice bar consider. */
@@ -41,9 +42,21 @@ export async function listInbox(caller: InboxCaller): Promise<{ messages: InboxM
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const recent = await recentMessages(tx);
     const reads = await readsByCaller(tx, caller.actor.userId, recent.map((m) => m.messageId));
-    const messages = recent.map((m) => ({ id: m.messageId, body: m.body, sentAt: m.sentAt, readAt: reads.get(m.messageId) ?? null }));
+    const copies = await tx.operatorMessageClinicFile.findMany({
+      where: { messageId: { in: recent.map((m) => m.messageId) } },
+      select: { fileId: true, messageId: true, fileName: true, contentType: true, sizeBytes: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const files = (messageId: string) => copies.filter((c) => c.messageId === messageId).map(({ fileId, fileName, contentType, sizeBytes }) => ({ id: fileId, fileName, contentType, sizeBytes }));
+    const messages = recent.map((m) => ({ id: m.messageId, body: m.body, sentAt: m.sentAt, readAt: reads.get(m.messageId) ?? null, files: files(m.messageId) }));
     return { messages, unread: messages.filter((m) => m.readAt === null).length };
   });
+}
+
+/** This clinic's copy of one file of one message, or null: another clinic's file is not found, never forbidden. */
+export async function clinicFileCopy(caller: InboxCaller, messageId: string, fileId: string): Promise<{ fileName: string; contentType: string; storageKey: string } | null> {
+  return withTenant(caller.tenantId, caller.actor, (tx) =>
+    tx.operatorMessageClinicFile.findFirst({ where: { messageId, fileId }, select: { fileName: true, contentType: true, storageKey: true } }));
 }
 
 export async function unreadCount(caller: InboxCaller): Promise<number> {

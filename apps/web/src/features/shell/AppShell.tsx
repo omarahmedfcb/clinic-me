@@ -120,6 +120,7 @@ export function AppShell() {
   const clinicLogo = useClinicLogo(me.tenantId);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
+  const [messagesRead, setMessagesRead] = useState(0);
 
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -308,7 +309,7 @@ export function AppShell() {
         )}
 
         {me.permissions["clinicSettings.manage"] === "full" && (
-          <OperatorNoticeBar authFetch={authFetch} refreshKey={path} onOpen={() => navigate("/messages")} />
+          <OperatorNoticeBar authFetch={authFetch} refreshKey={`${path}:${messagesRead}`} onOpen={() => navigate("/messages")} />
         )}
 
         {/* Keyed by branch: switching remounts the screen, so each one reads again under the new X-Branch-Id. */}
@@ -336,7 +337,7 @@ export function AppShell() {
               membershipId={me.membershipId}
             />
           ) : path === "/messages" ? (
-            <OperatorInboxPage authFetch={authFetch} />
+            <OperatorInboxPage authFetch={authFetch} onChanged={() => setMessagesRead((n) => n + 1)} />
           ) : path === "/audit-log" ? (
             <AuditLogPage authFetch={authFetch} />
           ) : path === "/reports" ? (

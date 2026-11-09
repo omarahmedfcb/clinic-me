@@ -7,6 +7,7 @@ export interface InboxMessage {
   body: string;
   sentAt: string;
   readAt: string | null;
+  files?: { id: string; fileName: string; contentType: string; sizeBytes: number }[];
 }
 
 export async function loadInbox(authFetch: AuthFetch): Promise<{ messages: InboxMessage[]; unread: number } | null> {
@@ -17,6 +18,11 @@ export async function loadInbox(authFetch: AuthFetch): Promise<{ messages: Inbox
 export async function loadUnread(authFetch: AuthFetch): Promise<number | null> {
   const response = await authFetch("/api/operator-messages/unread");
   return response.ok ? ((await response.json()) as { unread: number }).unread : null;
+}
+
+export async function operatorFileBlob(authFetch: AuthFetch, messageId: string, fileId: string): Promise<Blob | null> {
+  const response = await authFetch(`/api/operator-messages/${messageId}/files/${fileId}/content`);
+  return response.ok ? response.blob() : null;
 }
 
 export async function markRead(authFetch: AuthFetch, id: string): Promise<boolean> {

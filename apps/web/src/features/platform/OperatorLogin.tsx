@@ -22,7 +22,7 @@ type Step =
   /** The first set, at enrolment. Shown here because there is no route that reads them back. */
   | { kind: "codes"; fullName: string; codes: string[] };
 
-export function OperatorLogin({ onSignedIn }: { onSignedIn: (name: string) => void }) {
+export function OperatorLogin({ onSignedIn, sessionEnded = false }: { onSignedIn: (name: string) => void; sessionEnded?: boolean }) {
   const { t } = useLocale();
   const [step, setStep] = useState<Step>({ kind: "password" });
   const [identifier, setIdentifier] = useState("");
@@ -102,6 +102,9 @@ export function OperatorLogin({ onSignedIn }: { onSignedIn: (name: string) => vo
         <LanguageToggle inline />
       </div>
       <p className="mb-4 text-sm text-ink-muted">{t("platform.loginHint")}</p>
+      {sessionEnded && step.kind === "password" && (
+        <p role="status" className="mb-4 rounded-lg border border-warning bg-warning-soft px-3 py-2 text-sm text-ink" data-testid="operator-session-ended">{t("platform.sessionEnded")}</p>
+      )}
 
       {step.kind === "password" ? (
         <div className="flex flex-col gap-3">

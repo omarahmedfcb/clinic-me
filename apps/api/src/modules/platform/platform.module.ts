@@ -11,6 +11,7 @@ import { PlatformBranchRequestsController } from "./platform-branch-requests.con
 import { PlatformDoctorLimitController } from "./platform-doctor-limit.controller.ts";
 import { PlatformDoctorLimitRequestsController } from "./platform-doctor-limit-requests.controller.ts";
 import { PlatformMessagesController } from "./platform-messages.controller.ts";
+import { PlatformMessageFilesController } from "./platform-message-files.controller.ts";
 import { PlatformSupportSessionsController } from "./platform-support-sessions.controller.ts";
 import { PlatformTeamThreadsController } from "./platform-team-threads.controller.ts";
 import { PlatformTeamAttachmentsController } from "./platform-team-attachments.controller.ts";
@@ -37,6 +38,7 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformDoctorLimitController,
     PlatformDoctorLimitRequestsController,
     PlatformMessagesController,
+    PlatformMessageFilesController,
     PlatformSupportSessionsController,
     PlatformTeamThreadsController,
     PlatformTeamAttachmentsController,

@@ -106,7 +106,7 @@ export function ClinicFilePage({ tenantId, operators, onBack, onIssued }: {
       <ClinicCommercial tenantId={row.tenantId} />
       <ClientFilePanel clinic={row} operators={operators} onClose={onBack} />
       <ClinicBranchLimit tenantId={row.tenantId} clinicName={t("platform.branchLimits")} now={new Date()} onChanged={() => void refresh()} />
-      <OperatorMessagesPanel clinics={[row]} only={row} />
+      <OperatorMessagesPanel only={row} />
     </div>
   );
 }

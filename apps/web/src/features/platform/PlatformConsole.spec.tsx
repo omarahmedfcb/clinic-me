@@ -410,8 +410,17 @@ describe("the platform console", () => {
       await openTheFile();
 
       expect((await screen.findByTestId("message-fixed-target")).textContent).toContain("عيادة النيل");
-      expect(screen.queryByTestId("message-target")).toBeNull();
+      expect(screen.queryByTestId("clinic-picker")).toBeNull();
     });
+  });
+
+  test("each inbox panel's failure is its own: the doctor requests never borrow the branch limits' sentence", async () => {
+    renderConsole(async (path) => (path.endsWith("/platform/doctor-limit-requests") ? json({}, 500) : json({ clinics: [CLINIC] })));
+    await signIn();
+    fireEvent.click(await screen.findByTestId("tab-inbox"));
+    const failed = (await screen.findByTestId("doctor-queue-failed")).textContent ?? "";
+    expect(failed).toMatch(/الأطباء|doctors/);
+    expect(failed).not.toMatch(/الفروع|Branch limits/);
   });
 
   /** G1: the cross-clinic queues are the operator's inbox, each row opening the clinic's file. */
@@ -452,6 +461,56 @@ describe("the platform console", () => {
     await waitFor(() => expect(screen.queryByTestId("pass-waiting-bar")).toBeNull());
     expect(screen.queryByTestId("inbox-badge")).toBeNull();
     expect(fetchMock.mock.calls.some(([path, init]) => String(path).includes("/subscription-pass/abc123def4567/confirm") && (init as RequestInit | undefined)?.method === "POST")).toBe(true);
+  });
+
+  /** Ruled 2026-11-08: a clinic thread in state NEW counts on the badge and the bar too, until it is answered. */
+  test("a clinic thread needing a reply counts on the badge and the bar, and leaves both once answered", async () => {
+    let answered = false;
+    const thread = { id: "t1", tenantId: CLINIC.tenantId, clinicName: CLINIC.name, state: "NEW", startedBy: "CLINIC", messages: 1, lastMessageAt: "2026-11-07T09:00:00Z", lastBody: "Please renew.", answeredByName: null, createdAt: "2026-11-07T09:00:00Z" };
+    renderConsole(async (path, init) => {
+      if (path.includes("/platform/team-threads?state=NEW")) return json({ threads: answered ? [] : [thread] });
+      if (path.endsWith("/t1/messages") && init?.method === "POST") {
+        answered = true;
+        return json({ id: "x1" }, 201);
+      }
+      if (path.endsWith("/t1/messages")) return json({ messages: [] });
+      if (path.endsWith("/t1/files")) return json({ attachments: [] });
+      return json({ clinics: [CLINIC] });
+    });
+    await signIn();
+    expect((await screen.findByTestId("inbox-badge")).textContent).toBe("1");
+    expect(screen.getByTestId("bar-new-threads").textContent).toContain("1");
+    expect(screen.queryByTestId("bar-pass-reports")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("tab-inbox"));
+    fireEvent.click(await screen.findByTestId("team-inbox-t1"));
+    fireEvent.change(await screen.findByTestId("team-reply-body"), { target: { value: "Renewed." } });
+    fireEvent.click(screen.getByTestId("team-reply-send"));
+    await waitFor(() => expect(screen.queryByTestId("inbox-badge")).toBeNull());
+    expect(screen.queryByTestId("pass-waiting-bar")).toBeNull();
+  });
+
+  /** Ruled 2026-11-08: an expired session returns to sign-in with one line, and no panel shows a failure for it. */
+  test("an expired session returns the operator to sign-in, saying so, with no panel's failure line", async () => {
+    renderConsole(async () => json({ clinics: [CLINIC] }));
+    await signIn();
+    await screen.findByTestId("clinic-list");
+    vi.stubGlobal("fetch", vi.fn(async () => json({ statusCode: 401, message: "Platform token is invalid." }, 401)));
+    fireEvent.click(screen.getByTestId("tab-inbox"));
+    expect(await screen.findByTestId("operator-session-ended")).toBeTruthy();
+    expect(screen.getByTestId("platform-login")).toBeTruthy();
+    expect(screen.queryByTestId("team-inbox-failed")).toBeNull();
+    expect(screen.queryAllByRole("alert")).toHaveLength(0);
+  });
+
+  test("a wrong password on a signed-in write is a refusal, never the end of the session", async () => {
+    renderConsole(async (path, init) => (init?.method === "POST" && path.includes("/recovery-codes/regenerate") ? json({ code: "INVALID_CREDENTIALS", params: {} }, 401) : json({ clinics: [CLINIC] })));
+    await signIn();
+    await screen.findByTestId("clinic-list");
+    const { regenerateRecoveryCodes } = await import("./platform-api.ts");
+    await regenerateRecoveryCodes("wrong", "000000");
+    expect(screen.queryByTestId("operator-session-ended")).toBeNull();
+    expect(screen.getByTestId("platform-console")).toBeTruthy();
   });
 
   test("with nothing awaiting confirmation there is no badge and no bar", async () => {

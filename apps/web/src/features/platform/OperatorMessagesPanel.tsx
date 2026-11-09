@@ -1,28 +1,24 @@
-// Step 9 B: the console's messages tab — compose to one clinic's admins or to all, the history, and per message who read it.
+// Step 9 B and G2: the console's messages tab — compose (the team threads' box, with files) to chosen clinics, each its own
+// message, or on a clinic's file to that clinic; the history with each message's files, and per message who read it.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
-import { Select, Textarea } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import { loadRecipients, loadSentMessages, MESSAGE_MAX, sendMessage, type Recipient, type SentMessage } from "./operator-messages-api.ts";
-import type { Clinic } from "./platform-api.ts";
-import { refusalText } from "./refusal-text.ts";
-
-const ALL = "ALL";
+import { MessageFiles } from "../operator-messages/MessageFiles.tsx";
+import { TeamComposer } from "../operator-messages/TeamComposer.tsx";
+import { ClinicPicker } from "./ClinicPicker.tsx";
+import { attachToSend, loadRecipients, loadSentMessages, operatorFileBlob, sendMessage, sendToClinics, type Recipient, type SentMessage } from "./operator-messages-api.ts";
+import type { Clinic, Operator } from "./platform-api.ts";
 
 /** `only`: on one clinic's file (G1c) — the target is that clinic, and the history is what reached it. */
-export function OperatorMessagesPanel({ clinics, only }: { clinics: Clinic[]; only?: Clinic }) {
+export function OperatorMessagesPanel({ operators = [], only }: { operators?: Operator[]; only?: Clinic }) {
   const { t, locale } = useLocale();
   const [loaded, setMessages] = useState<SentMessage[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [target, setTarget] = useState(only?.tenantId ?? "");
+  const [chosen, setChosen] = useState<Map<string, string>>(new Map());
   const messages = only === undefined || loaded === null ? loaded : loaded.filter((m) => m.audience === "ALL_CLINICS" || m.targetTenantId === only.tenantId);
-  const [body, setBody] = useState("");
-  const [confirmAll, setConfirmAll] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<{ clinics: number; recipients: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [recipients, setRecipients] = useState<Recipient[] | "failed" | null>(null);
@@ -55,61 +51,40 @@ export function OperatorMessagesPanel({ clinics, only }: { clinics: Clinic[]; on
     }
   }
 
-  async function submit(): Promise<void> {
-    setBusy(true);
-    setRefusal(null);
-    const result = await sendMessage(target === ALL ? { body } : { body, tenantId: target });
-    setBusy(false);
-    setConfirmAll(false);
-    if (!result.ok) {
-      setRefusal(refusalText(t, result.code, result.params));
-      return;
-    }
-    setSentTo({ clinics: result.clinics, recipients: result.recipients });
-    setBody("");
-    await refresh();
-  }
-
-  const ready = target !== "" && body.trim() !== "" && body.length <= MESSAGE_MAX;
+  const composerApi = {
+    send: async (body: string) => {
+      setSentTo(null);
+      const result = only !== undefined ? await sendMessage({ body, tenantId: only.tenantId }) : await sendToClinics({ body, tenantIds: [...chosen.keys()] });
+      if (!result.ok) return result;
+      setSentTo({ clinics: result.clinics, recipients: result.recipients });
+      return { ok: true as const, id: result.batchId };
+    },
+    attach: (batchId: string, file: File) => attachToSend(batchId, file),
+  };
 
   return (
     <div className="space-y-4" data-testid="operator-messages-panel">
       <Card title={t("console.messages.compose")} subtitle={t("console.messages.inSystemOnly")}>
         <div className="space-y-3">
           {only === undefined ? (
-            <Select
-              label={t("console.messages.to")}
-              value={target}
-              placeholder={t("console.messages.pickTarget")}
-              options={[{ value: ALL, label: t("console.messages.allClinics") }, ...clinics.map((clinic) => ({ value: clinic.tenantId, label: clinic.name }))]}
-              data-testid="message-target"
-              onChange={(e) => { setTarget(e.target.value); setConfirmAll(false); }}
-            />
+            <ClinicPicker operators={operators} chosen={chosen} onChange={setChosen} />
           ) : (
             <p className="text-sm text-ink-muted" data-testid="message-fixed-target">{t("console.messages.to")}: {only.name}</p>
           )}
-          <Textarea label={t("console.messages.body")} rows={5} value={body} data-testid="message-body" onChange={(e) => setBody(e.target.value)} />
-          <p className={body.length > MESSAGE_MAX ? "numeric text-xs text-danger" : "numeric text-xs text-ink-subtle"} data-testid="message-length">
-            {body.length} / {MESSAGE_MAX}
-          </p>
-          {refusal !== null && <p role="alert" className="text-sm text-danger" data-testid="message-refusal">{refusal}</p>}
+          <TeamComposer
+            api={composerApi}
+            testId="message"
+            disabled={only === undefined && chosen.size === 0}
+            confirm={only === undefined ? t("console.messages.confirmChosen").replace("{n}", String(chosen.size)) : undefined}
+            onSent={() => {
+              if (only === undefined) setChosen(new Map());
+              void refresh();
+            }}
+          />
           {sentTo !== null && (
             <p className="text-sm text-success" data-testid="message-sent">
               {t("console.messages.sent").replace("{recipients}", String(sentTo.recipients)).replace("{clinics}", String(sentTo.clinics))}
             </p>
-          )}
-          {confirmAll ? (
-            <div className="space-y-2 rounded-lg border border-warning bg-warning-soft p-3">
-              <p className="text-sm text-ink" data-testid="message-confirm-all">{t("console.messages.confirmAll")}</p>
-              <div className="flex gap-2">
-                <Button size="sm" loading={busy} data-testid="message-send-all" onClick={() => void submit()}>{t("console.messages.sendAll")}</Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmAll(false)}>{t("platform.dismiss")}</Button>
-              </div>
-            </div>
-          ) : (
-            <Button size="sm" loading={busy} disabled={!ready} data-testid="message-send" onClick={() => (target === ALL ? setConfirmAll(true) : void submit())}>
-              {t("console.messages.send")}
-            </Button>
           )}
         </div>
       </Card>
@@ -130,7 +105,8 @@ export function OperatorMessagesPanel({ clinics, only }: { clinics: Clinic[]; on
                   {message.audience === "ALL_CLINICS" ? t("console.messages.allClinics") : message.targetClinicName}{" · "}
                   {message.senderName}
                 </p>
-                <p className="whitespace-pre-wrap text-ink">{message.body}</p>
+                <p className="whitespace-pre-wrap text-ink" dir="auto">{message.body}</p>
+                <MessageFiles files={message.files ?? []} download={(file) => operatorFileBlob(file.id)} testIdPrefix={`history-file-${message.id}`} />
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-xs text-ink-muted" data-testid={`message-counts-${message.id}`}>
                     {t("console.messages.counts").replace("{reads}", String(message.reads)).replace("{recipients}", String(message.recipients))}

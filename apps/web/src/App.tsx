@@ -43,7 +43,7 @@ export const isWebchatPath = (): boolean =>
 
 type Screen =
   | { kind: "loading" }
-  | { kind: "login" }
+  | { kind: "login"; sessionEnded?: boolean }
   // PR 10: a session that exists and may do nothing until its temporary password is replaced.
   | { kind: "password"; token: string }
   | { kind: "shell"; token: string; me: CurrentUser };
@@ -60,9 +60,9 @@ export function App() {
   }, []);
 
   // Logout forgets the screen: the next login, whoever it is, lands on home, never on the last person's page.
-  const signedOut = useCallback(() => {
+  const signedOut = useCallback((expired: boolean) => {
     window.history.replaceState(null, "", HOME_PATH);
-    setScreen({ kind: "login" });
+    setScreen({ kind: "login", sessionEnded: expired });
   }, []);
 
   useEffect(() => {
@@ -138,6 +138,7 @@ export function App() {
       <LoginPage
         onSignedIn={signedIn}
         onMustChangePassword={mustChangePassword}
+        sessionEnded={screen.sessionEnded === true}
       />
     );
   }

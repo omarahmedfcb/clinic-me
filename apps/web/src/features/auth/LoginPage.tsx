@@ -75,10 +75,12 @@ function fieldErrors(
 export function LoginPage({
   onSignedIn,
   onMustChangePassword,
+  sessionEnded = false,
 }: {
   onSignedIn: (token: string, me: CurrentUser) => void;
   /** PR 10: the account holds a temporary password and must replace it before anything else. */
   onMustChangePassword: (token: string) => void;
+  sessionEnded?: boolean;
 }) {
   // Reactive, not the module-level `t`: that one is bound to Arabic at import time, so the toggle
   // would flip the direction and leave every string in the language it started in.
@@ -230,6 +232,11 @@ export function LoginPage({
               {t("login.title")}
             </h1>
             <p className="mt-1 text-sm text-ink-muted">{t("login.subtitle")}</p>
+            {sessionEnded && (
+              <p role="status" className="mt-3 rounded-lg border border-warning bg-warning-soft px-3 py-2 text-sm text-ink" data-testid="login-session-ended">
+                {t("platform.sessionEnded")}
+              </p>
+            )}
           </header>
 
           <form

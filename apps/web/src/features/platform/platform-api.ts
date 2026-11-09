@@ -128,15 +128,30 @@ export const platformToken = {
   },
 };
 
+const sessionEndedListeners = new Set<() => void>();
+
+/** A 401 on a read that carried the session's token ended the session. Writes are excluded: a wrong password there is 401 too. */
+export function onSessionEnded(listener: () => void): () => void {
+  sessionEndedListeners.add(listener);
+  return () => sessionEndedListeners.delete(listener);
+}
+
 export async function send(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`/api${path}`, {
+  const sentWith = token;
+  const response = await fetch(`/api${path}`, {
     ...init,
     headers: {
       ...(init?.headers ?? {}),
-      ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+      ...(sentWith === null ? {} : { authorization: `Bearer ${sentWith}` }),
       ...(init?.body === undefined || init.body instanceof FormData ? {} : { "content-type": "application/json" }),
     },
   });
+  const read = (init?.method ?? "GET").toUpperCase() === "GET";
+  if (response.status === 401 && read && sentWith !== null && token === sentWith) {
+    token = null;
+    for (const listener of sessionEndedListeners) listener();
+  }
+  return response;
 }
 
 export async function post<T>(path: string, body?: unknown): Promise<({ ok: true } & T) | Refused> {

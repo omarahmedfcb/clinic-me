@@ -110,9 +110,11 @@ const TENANT_POLICY = {
   BranchGraceChoice: "scoped",
   OperatorMessageRecipient: "scoped",
   OperatorMessageRead: "scoped",
+  OperatorMessageClinicFile: "scoped",
   BranchExceptionReview: "scoped",
   // The vendor's record of what it sent: no tenantId column (the target is optional, and named for what it is).
   OperatorMessage: "none",
+  OperatorMessageFile: "none",
   // The vendor's file on a clinic, not the clinic's own data. See "platform" above.
   PlatformClinicFile: "platform",
   PlatformClinicContact: "platform",

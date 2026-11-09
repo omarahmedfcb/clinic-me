@@ -16,7 +16,9 @@ import { OperatorsPanel } from "./OperatorsPanel.tsx";
 import { RecoveryCodesBanner } from "./RecoveryCodesBanner.tsx";
 import { ReplaceAuthenticator } from "./ReplaceAuthenticator.tsx";
 import { SubscriptionPassPanel } from "./SubscriptionPassPanel.tsx";
-import { createClinic, loadClinics, loadMe, loadOperators, loadPassReports, type Clinic, type Me, type NewClinicInput, type Operator } from "./platform-api.ts";
+import { TeamInboxPanel } from "./TeamInboxPanel.tsx";
+import { loadTeamInbox } from "./team-inbox-api.ts";
+import { createClinic, loadMe, loadOperators, loadPassReports, onSessionEnded, type Me, type NewClinicInput, type Operator } from "./platform-api.ts";
 import { refusalText } from "./refusal-text.ts";
 
 /** A password shown once. Held in state only until the operator dismisses it. */
@@ -41,7 +43,6 @@ export function PlatformConsole() {
   const [replacePostponed, setReplacePostponed] = useState(false);
   const [tab, setTab] = useState<Tab>("clinics");
   const [file, setFile] = useState<string | null>(fileFromPath);
-  const [clinics, setClinics] = useState<Clinic[]>([]);
   const [operators, setOperators] = useState<Operator[]>([]);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
@@ -51,24 +52,36 @@ export function PlatformConsole() {
   const [listKey, setListKey] = useState(0);
   /** Ruled 2026-11-04: an unconfirmed pass report is visible on every page, as a badge and a bar, until confirmed. */
   const [waitingReports, setWaitingReports] = useState(0);
+  const [waitingThreads, setWaitingThreads] = useState(0);
 
   const countReports = useCallback(async () => {
     setWaitingReports(((await loadPassReports()) ?? []).filter((report) => report.confirmedAt === null).length);
   }, []);
+  const countThreads = useCallback(async () => {
+    setWaitingThreads(await loadTeamInbox("NEW").then((threads) => threads.length, () => 0));
+  }, []);
 
   useEffect(() => {
-    if (me !== null) void countReports();
-  }, [me, countReports]);
+    if (me !== null) {
+      void countReports();
+      void countThreads();
+    }
+  }, [me, countReports, countThreads]);
+  const waiting = waitingReports + waitingThreads;
 
   const refresh = useCallback(async () => {
-    const [rows, people] = await Promise.all([loadClinics().catch(() => [] as Clinic[]), loadOperators().catch(() => [] as Operator[])]);
-    setClinics(rows);
-    setOperators(people);
+    setOperators(await loadOperators().catch(() => [] as Operator[]));
   }, []);
 
   useEffect(() => {
     if (me !== null) void refresh();
   }, [me, refresh]);
+
+  const [sessionEnded, setSessionEnded] = useState(false);
+  useEffect(() => onSessionEnded(() => {
+    setMe(null);
+    setSessionEnded(true);
+  }), []);
 
   useEffect(() => {
     const follow = () => setFile(fileFromPath());
@@ -84,7 +97,9 @@ export function PlatformConsole() {
   if (me === null) {
     return (
       <OperatorLogin
+        sessionEnded={sessionEnded}
         onSignedIn={(fullName) => {
+          setSessionEnded(false);
           // `/platform/me` says which seat they hold, read from the server rather than trusted from the login response.
           void (async () => setMe((await loadMe()) ?? { userId: "", fullName, platformRole: "SUPPORT", recoveryCodesRemaining: 0, via: null }))();
         }}
@@ -109,9 +124,12 @@ export function PlatformConsole() {
 
   return (
     <main className="mx-auto max-w-6xl p-6" data-testid="platform-console">
-      {waitingReports > 0 && (
+      {waiting > 0 && (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning bg-warning-soft px-3 py-2 text-sm text-ink" data-testid="pass-waiting-bar">
-          <span>{t("console.inbox.passWaiting").replace("{n}", String(waitingReports))}</span>
+          <span className="flex flex-col gap-1">
+            {waitingReports > 0 && <span data-testid="bar-pass-reports">{t("console.inbox.passWaiting").replace("{n}", String(waitingReports))}</span>}
+            {waitingThreads > 0 && <span data-testid="bar-new-threads">{t("console.inbox.threadsWaiting").replace("{n}", String(waitingThreads))}</span>}
+          </span>
           <Button size="sm" variant="secondary" data-testid="pass-waiting-open" onClick={() => { setTab("inbox"); if (file !== null) openFile(null); }}>
             {t("console.inbox.open")}
           </Button>
@@ -131,8 +149,8 @@ export function PlatformConsole() {
         {TABS.map((name) => (
           <Button key={name} size="sm" variant={tab === name && file === null ? "primary" : "ghost"} data-testid={`tab-${name}`} onClick={() => { setTab(name); if (file !== null) openFile(null); }}>
             {t(TAB_LABEL[name])}
-            {name === "inbox" && waitingReports > 0 && (
-              <span className="numeric ms-2 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning" data-testid="inbox-badge">{waitingReports}</span>
+            {name === "inbox" && waiting > 0 && (
+              <span className="numeric ms-2 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning" data-testid="inbox-badge">{waiting}</span>
             )}
           </Button>
         ))}
@@ -161,12 +179,13 @@ export function PlatformConsole() {
         <ClinicFilePage tenantId={file} operators={operators} onBack={() => openFile(null)} onIssued={(who, password) => setIssued({ what: "reset", who, password })} />
       ) : tab === "inbox" ? (
         <div className="space-y-4" data-testid="operator-inbox">
+          <TeamInboxPanel onOpenClinic={openFile} onChanged={() => void countThreads()} />
           <SubscriptionPassPanel onConfirmed={() => void countReports()} />
           <DoctorLimitQueue onOpen={openFile} />
           <BranchLimitsPanel onOpen={openFile} />
         </div>
       ) : tab === "messages" ? (
-        <OperatorMessagesPanel clinics={clinics.filter((clinic) => clinic.status === "ACTIVE")} />
+        <OperatorMessagesPanel operators={operators} />
       ) : tab === "operators" ? (
         <OperatorsPanel me={me} onIssued={(who, password) => setIssued({ what: "operator", who, password })} onChanged={() => void refresh()} />
       ) : (

@@ -57,6 +57,8 @@ const WRITE_ROUTES: { route: string; audited: "clinic-trail" | "vendor-trail" | 
   { route: "POST /platform/doctor-limit-requests/:requestId/decision", audited: "clinic-trail" },
   // The message is audited by its platform trigger, and each clinic's copies by theirs, into that clinic's trail.
   { route: "POST /platform/messages", audited: "trigger" },
+  { route: "POST /platform/messages/to-clinics", audited: "trigger" },
+  { route: "POST /platform/messages/batches/:batchId/files", audited: "trigger" },
   // G2a: the reply and the closure are rows of the clinic's team-thread tables, each audited by its trigger into that clinic's trail.
   { route: "POST /platform/team-threads/:threadId/messages", audited: "trigger" },
   { route: "POST /platform/team-threads/:threadId/close", audited: "trigger" },

@@ -1,8 +1,16 @@
-// Step 9 B: the console's operator messages (ruling D) — send to one clinic's admins or to all, read the history and,
-// per message, which admin received a copy and whether they read it. Text only (Q13); never WhatsApp.
+// Step 9 B and G2c: the console's operator messages — send to chosen clinics or one, with up to three images or PDFs a send,
+// read the history with each message's files and, per message, which admin received a copy and whether they read it.
+import { refusedFrom } from "../operator-messages/team-threads-api.ts";
 import { post, send, type Refused } from "./platform-api.ts";
 
 export const MESSAGE_MAX = 4000;
+
+export interface MessageFile {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+}
 
 export interface SentMessage {
   id: string;
@@ -15,6 +23,7 @@ export interface SentMessage {
   clinics: number;
   recipients: number;
   reads: number;
+  files?: MessageFile[];
 }
 
 export interface Recipient {
@@ -26,7 +35,6 @@ export interface Recipient {
   readAt: string | null;
 }
 
-/** Throws on a failed read: "nothing sent yet" is a claim a failed request must not make. */
 export async function loadSentMessages(): Promise<SentMessage[]> {
   const response = await send("/platform/messages");
   if (!response.ok) throw new Error(`GET /platform/messages -> ${response.status}`);
@@ -43,6 +51,21 @@ export async function loadRecipients(messageId: string): Promise<Recipient[]> {
   return body.recipients as Recipient[];
 }
 
-/** No tenantId: every active clinic. */
-export const sendMessage = (input: { body: string; tenantId?: string }): Promise<{ ok: true; id: string; clinics: number; recipients: number } | Refused> =>
-  post("/platform/messages", input);
+export type Sent = { ok: true; batchId: string; clinics: number; recipients: number };
+
+export const sendMessage = (input: { body: string; tenantId: string }): Promise<Sent | Refused> => post("/platform/messages", input);
+
+export const sendToClinics = (input: { body: string; tenantIds: string[] }): Promise<Sent | Refused> => post("/platform/messages/to-clinics", input);
+
+/** One upload per file, shared by every clinic of the send. */
+export async function attachToSend(batchId: string, file: File): Promise<{ ok: true } | Refused> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await send(`/platform/messages/batches/${batchId}/files`, { method: "POST", body: form });
+  return response.ok ? { ok: true } : refusedFrom(response);
+}
+
+export async function operatorFileBlob(fileId: string): Promise<Blob | null> {
+  const response = await send(`/platform/messages/files/${fileId}/content`);
+  return response.ok ? response.blob() : null;
+}

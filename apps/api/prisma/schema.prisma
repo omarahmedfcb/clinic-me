@@ -531,6 +531,7 @@ model Tenant {
   branchLimitGraces        BranchLimitGrace[]
   operatorMessagesReceived OperatorMessage[]          @relation("OperatorMessageTarget")
   operatorMessageCopies    OperatorMessageRecipient[]
+  operatorMessageFiles     OperatorMessageClinicFile[]
   operatorMessageReads     OperatorMessageRead[]
   teamThreads              TeamThread[]
   doctors                  Doctor[]
@@ -643,6 +644,7 @@ model User {
   teamThreadsClosed         TeamThreadClosure[]
   teamThreadReads           TeamThreadRead[]
   teamAttachmentsUploaded   TeamThreadAttachment[]
+  operatorFilesUploaded     OperatorMessageFile[]
   subscriptionPassesConfirmed SubscriptionPassReport[]
   exceptionReviewsDecided   BranchExceptionReview[]
   operatorMessageCopies     OperatorMessageRecipient[]
@@ -2754,13 +2756,56 @@ model OperatorMessage {
   targetTenantId String?                 @map("target_tenant_id") @db.Uuid
   body           String
   createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// G2c: shared by every message of one send; its files are `OperatorMessageFile` rows. Null before G2c.
+  batchId        String?                 @map("batch_id") @db.Uuid
 
-  sender       User                       @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  targetTenant Tenant?                    @relation("OperatorMessageTarget", fields: [targetTenantId], references: [id], onDelete: Restrict)
+  sender       User                        @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  targetTenant Tenant?                     @relation("OperatorMessageTarget", fields: [targetTenantId], references: [id], onDelete: Restrict)
   recipients   OperatorMessageRecipient[]
   threads      TeamThread[]
+  clinicFiles  OperatorMessageClinicFile[]
 
+  @@index([batchId])
   @@map("operator_messages")
+}
+
+/// G2c: one file of an operator send, stored once in the team store; platform-only, append-only.
+model OperatorMessageFile {
+  id          String   @id @db.Uuid
+  batchId     String   @map("batch_id") @db.Uuid
+  fileName    String   @map("file_name")
+  contentType String   @map("content_type")
+  sizeBytes   Int      @map("size_bytes")
+  storageKey  String   @unique @map("storage_key")
+  uploadedBy  String   @map("uploaded_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  uploader     User                        @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+  clinicCopies OperatorMessageClinicFile[]
+
+  @@index([batchId])
+  @@map("operator_message_files")
+}
+
+/// G2c: a receiving clinic's copy of an operator file, under its RLS; written by `deliver_operator_message_file()` only.
+model OperatorMessageClinicFile {
+  id          String   @id @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  messageId   String   @map("message_id") @db.Uuid
+  fileId      String   @map("file_id") @db.Uuid
+  fileName    String   @map("file_name")
+  contentType String   @map("content_type")
+  sizeBytes   Int      @map("size_bytes")
+  storageKey  String   @map("storage_key")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  message OperatorMessage     @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  file    OperatorMessageFile @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@unique([fileId, messageId])
+  @@index([tenantId, messageId])
+  @@map("operator_message_clinic_files")
 }
 
 enum TeamSide {

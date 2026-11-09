@@ -44,3 +44,26 @@ files, always as a download with `nosniff`.
 `clinic-os-team-messages-<stamp>.tar.gz.age`, taken after the attachments; the backup refuses to run without the store's
 root, and the drill checks each `team/` key against that archive and opens one restored team file. Proven by
 `team-store-drill.mjs`: the referenced file restored and opened, and a backup missing the store failing the drill by name.
+
+## G2c: screens
+
+**The console's count is NEW threads** (ruled 2026-11-08): the Inbox badge and bar count clinic threads in state NEW beside
+pass reports awaiting confirmation; answering or closing moves a thread out of NEW. An operator opening a thread records
+nothing, so opening alone does not clear it. Rejected: operator read marks, a new table for a count the state already gives.
+
+**Several clinics, one message each** (ruled 2026-11-08): `POST /platform/messages/to-clinics` writes one ONE_CLINIC message
+per chosen clinic in one transaction; one unknown clinic refuses the send and nothing is written. The console chooses with
+G1b's filters and checkboxes and names the count before sending; "all clinics" leaves the dialog, so no new cross-clinic row.
+Only an ACTIVE clinic can be chosen (ruled 2026-11-08), because `deliver_operator_message()` copies to ACTIVE clinics only: any
+other is shown with its checkbox disabled and "receives no messages" beside it, and "choose those shown" skips it.
+
+**Files on operator messages, the team threads' rules** (ruled 2026-11-08): up to three images or PDFs a send, 5 MB each,
+only the sender attaches, under `team/operator/<id>` in the team store, so the nightly backup already covers them. One
+stored object per file for the whole send (`operator_message_files`, platform-only); `deliver_operator_message_file()` writes
+each receiving clinic its own `operator_message_clinic_files` row, which the app role can only read. A clinic's download is
+held twice, by RLS and by the tenant extension: proven by breaking each alone (5 of 5 still pass) and both (the cross-clinic
+read answered 200).
+
+**An expired session is not a broken system** (ruled 2026-11-08): a 401 on a console read returns the operator to sign-in
+with one line, and no panel shows a failure for it. Writes are excluded: a wrong password there is a 401 too. The clinic app
+already returned to login when the refresh failed; it now says the session ended.
