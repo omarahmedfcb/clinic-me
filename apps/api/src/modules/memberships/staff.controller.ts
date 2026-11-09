@@ -32,14 +32,12 @@ import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
+import { resetStaffPassword, setStaffStatus } from "./staff-access.service.ts";
+import { updateMyDetails, updateStaff } from "./staff-edit.service.ts";
 import {
   createStaff,
   listStaff,
-  resetStaffPassword,
   setHumanSupport,
-  setStaffStatus,
-  updateMyDetails,
-  updateStaff,
   STAFF_ROLES,
   type StaffRefusalReason,
   type StaffResult,
