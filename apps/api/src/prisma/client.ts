@@ -24,6 +24,8 @@ const pool = new Pool({
   connectionString,
   connectionTimeoutMillis: 5000,
   max: 10,
+  // Prisma's adapter round-trips timestamptz correctly only in UTC (ruled 2026-11-09); a server default must not undo it.
+  options: "-c TimeZone=UTC",
 });
 
 // Without disposeExternalPool, $disconnect() leaves this pool's sockets open until pg's idle timeout.
