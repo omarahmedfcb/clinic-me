@@ -28,7 +28,8 @@ export type StaffRefusalReason =
   | "OWNER_ROLE_FIXED"
   | "SELF_ROLE_CHANGE"
   | "PHONE_SHARED"
-  | "NOT_A_RECEPTIONIST";
+  | "NOT_A_RECEPTIONIST"
+  | "MEMBERSHIP_CANNOT_PRACTISE";
 
 export type StaffResult<T> =
   | { ok: true; value: T }
@@ -48,13 +49,9 @@ export interface StaffMember {
   lastLoginAt: string | null;
   /** True while a temporary password is outstanding — the account cannot do anything else yet. */
   mustChangePassword: boolean;
-  /**
-   * Doctors are listed so the answer to "who has an account here" is complete, and are not editable
-   * here: their record is a `Doctor` row the Doctors tab owns, and a second place to edit one is a
-   * second place for its rules to be forgotten.
-   */
-  editableHere: boolean;
-  /** Set for a doctor, so the screen can link across rather than duplicate the form. */
+  /** False for the bot (AI_AGENT): it signs in with its credential, never a password. */
+  canResetPassword: boolean;
+  /** Set when this membership carries a doctor record: a doctor, or a practising admin or owner. */
   doctorId: string | null;
   /** Whether a photo is stored. The bytes come from the route, never a URL — see photo-key.ts. */
   hasPhoto: boolean;
@@ -103,7 +100,7 @@ const toMember = (row: Row, humanSupportMembershipId: string | null = null): Sta
   status: row.status,
   lastLoginAt: row.user.lastLoginAt?.toISOString() ?? null,
   mustChangePassword: row.user.mustChangePassword,
-  editableHere: row.doctor === null,
+  canResetPassword: row.role !== "AI_AGENT",
   doctorId: row.doctor?.id ?? null,
   hasPhoto: row.user.photoStorageKey !== null,
   isHumanSupport: humanSupportMembershipId !== null && row.id === humanSupportMembershipId,
@@ -263,8 +260,8 @@ export async function updateStaff(
   if (row === null) {
     return { ok: false, code: "NOT_FOUND", params: { resource: "membership" } };
   }
-  // A doctor's phone is their login, so it is changed here too; the rest of their record stays with the Doctors tab.
-  if (row.doctor !== null && (input.fullName !== undefined || input.role !== undefined)) {
+  // G3: every person is edited here except the bot, whose identity is its credential, not a name, number or role.
+  if (row.role === "AI_AGENT") {
     return { ok: false, code: "NOT_EDITABLE_HERE", params: { name: row.user.fullName } };
   }
 
@@ -298,6 +295,12 @@ export async function updateStaff(
   // loses the screen that would undo it.
   if (changesRole && row.user.id === caller.actor.userId) {
     return { ok: false, code: "SELF_ROLE_CHANGE", params: {} };
+  }
+
+  // Release D: a doctor record stays on a DOCTOR, ADMIN or OWNER membership, so a doctor becomes an admin and keeps it,
+  // and nobody with one becomes reception. The trigger refuses it too; this is the sentence.
+  if (changesRole && row.doctor !== null && input.role === "RECEPTIONIST") {
+    return { ok: false, code: "MEMBERSHIP_CANNOT_PRACTISE", params: {} };
   }
 
   // The same rule suspension has, through the other door. The trigger refuses this too; the point
@@ -469,10 +472,14 @@ export async function resetStaffPassword(
   membershipId: string,
 ): Promise<StaffResult<{ temporaryPassword: string }>> {
   const row = await withTenant(caller.tenantId, caller.actor, (tx) =>
-    tx.membership.findFirst({ where: { id: membershipId }, select: { userId: true } }),
+    tx.membership.findFirst({ where: { id: membershipId }, select: { userId: true, role: true, user: { select: { fullName: true } } } }),
   );
   if (row === null) {
     return { ok: false, code: "NOT_FOUND", params: { resource: "membership" } };
+  }
+  // The bot has no password: a reset would set must-change-password on its user, which refuses every request it makes.
+  if (row.role === "AI_AGENT") {
+    return { ok: false, code: "NOT_EDITABLE_HERE", params: { name: row.user.fullName } };
   }
 
   const temporaryPassword = generateTemporaryPassword();

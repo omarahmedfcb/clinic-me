@@ -327,7 +327,7 @@ export function AppShell() {
           ) : path === "/doctors" ? (
             <DoctorsPage />
           ) : openDoctorId !== null ? (
-            // The users list links here for a doctor row: the Doctors tab with that drawer open.
+            // A link to one doctor: the Doctors tab with that person's drawer open.
             <DoctorsPage openDoctorId={openDoctorId} />
           ) : path === "/help" ? (
             <HelpPage />
@@ -347,13 +347,7 @@ export function AppShell() {
           ) : path === "/patients" ? (
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
           ) : path === "/users" ? (
-            <StaffPage
-              onOpenDoctor={(doctorId) =>
-                navigate(
-                  doctorId === null ? "/doctors" : `/doctors/${doctorId}`,
-                )
-              }
-            />
+            <StaffPage />
           ) : path === "/appointments" ? (
             <AppointmentBookPage />
           ) : path === "/payments" ? (

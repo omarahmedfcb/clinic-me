@@ -15,8 +15,9 @@ export interface StaffMember {
   /** ISO instant, or null for somebody who has never signed in. */
   lastLoginAt: string | null;
   mustChangePassword: boolean;
-  /** False for a doctor: their record belongs to the Doctors tab, and this row links across. */
-  editableHere: boolean;
+  /** False for the bot (AI_AGENT): it signs in with its credentials, never a password. */
+  canResetPassword: boolean;
+  /** Set when this membership carries a doctor record: a doctor, or a practising admin or owner (G3). */
   doctorId: string | null;
   /** Whether a photo is stored, so a row with none draws initials instead of asking for a 404. */
   hasPhoto: boolean;

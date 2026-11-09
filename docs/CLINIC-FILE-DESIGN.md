@@ -79,3 +79,5 @@ doctors' specialty codes, so nothing in its return type can widen into a record.
 - **Editing a doctor still renders `PATCH /doctors/<id> -> 422`** — the detail drawer's save and the doctors page's
   activate toggle — because a refusal body carries a code and no sentence. Since G1c, adding a doctor renders every coded
   refusal as its sentence. Ruled 2026-11-04: the rest belongs to G3's unified user screen, which replaces those forms.
+  **Done in G3:** the person screen and the doctors page's activate toggle render a coded refusal as its sentence; the
+  API still answers 422.

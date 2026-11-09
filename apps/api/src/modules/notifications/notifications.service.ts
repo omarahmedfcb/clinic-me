@@ -89,9 +89,22 @@ async function visibleTo(
   const NOBODY: Prisma.NotificationWhereInput = { id: { in: [] } };
   switch (caller.role) {
     case "OWNER":
-    case "ADMIN":
-      // The desk/doctor kinds are for the two people they are addressed to, not for management.
-      return { kind: { notIn: [...RECEPTION_KINDS, ...DOCTOR_KINDS] } };
+    case "ADMIN": {
+      // The desk/doctor kinds are for the two people they are addressed to, not for management; a practising
+      // admin (release D, G3) is also the doctor, and hears the doctor's two for their own patients.
+      const management: Prisma.NotificationWhereInput = { kind: { notIn: [...RECEPTION_KINDS, ...DOCTOR_KINDS] } };
+      const doctor = await tx.doctor.findFirst({ where: { membershipId: caller.membershipId, isActive: true }, select: { id: true } });
+      if (doctor === null) return management;
+      return {
+        OR: [
+          management,
+          {
+            kind: { in: [...DOCTOR_KINDS] },
+            OR: [{ appointment: { doctorId: doctor.id } }, { payload: { path: ["toDoctorId"], equals: doctor.id } }],
+          },
+        ],
+      };
+    }
     case "RECEPTIONIST":
       return { kind: { notIn: ["COMPLAINT_RECEIVED", ...DOCTOR_KINDS] } };
     case "DOCTOR": {

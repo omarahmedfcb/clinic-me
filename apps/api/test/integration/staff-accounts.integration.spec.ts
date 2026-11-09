@@ -140,7 +140,7 @@ describe("staff accounts", () => {
     };
   }
 
-  test("the list carries what the screen shows, and doctors are listed but not editable here", async () => {
+  test("the list carries what the screen shows: a doctor's row names its record, and every person's password can be reset", async () => {
     const response = await call(adminToken, "GET", "/staff");
     expect(response.status).toBe(200);
     const rows = (await response.json()) as {
@@ -148,16 +148,14 @@ describe("staff accounts", () => {
       role: string;
       status: string;
       lastLoginAt: string | null;
-      editableHere: boolean;
+      canResetPassword: boolean;
       doctorId: string | null;
     }[];
 
     const doctor = rows.find((row) => row.role === "DOCTOR");
     expect(doctor).toBeDefined();
-    // Listed so "who has an account here" is a complete answer; linked rather than duplicated, so
-    // the Doctors tab stays the one place a doctor's record is edited.
-    expect(doctor?.editableHere).toBe(false);
     expect(doctor?.doctorId).not.toBeNull();
+    expect(doctor?.canResetPassword).toBe(true);
   });
 
   test("creating an account returns a temporary password once, and stores no plaintext", async () => {
@@ -692,10 +690,13 @@ describe("staff accounts", () => {
       expect(response.status).toBe(200);
     });
 
-    test("a doctor is not editable here: the screen is told to go to the Doctors tab", async () => {
-      const response = await call(adminToken, "PATCH", `/staff/${clinic.membershipId}`, { fullName: "x" });
-      expect(response.status).toBe(422);
-      expect((await response.json()) as { code: string }).toMatchObject({ code: "NOT_EDITABLE_HERE" });
+    test("G3: a doctor's name is edited here too, on the one screen per person", async () => {
+      const before = (await (await call(adminToken, "GET", "/staff")).json()) as { membershipId: string; fullName: string }[];
+      const original = before.find((row) => row.membershipId === clinic.membershipId)?.fullName ?? "";
+      const response = await call(adminToken, "PATCH", `/staff/${clinic.membershipId}`, { fullName: "د. سامح عادل" });
+      expect(response.status).toBe(200);
+      expect((await response.json()) as unknown).toMatchObject({ fullName: "د. سامح عادل", role: "DOCTOR" });
+      expect((await call(adminToken, "PATCH", `/staff/${clinic.membershipId}`, { fullName: original })).status).toBe(200);
     });
 
     /**

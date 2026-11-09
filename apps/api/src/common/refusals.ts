@@ -263,7 +263,7 @@ export const REFUSAL_CODES = [
   // Another patient at this clinic already has that national ID. Different action from
   // DUPLICATE_PHONE: open the existing patient instead of registering a second one.
   "DUPLICATE_NATIONAL_ID",
-  // A doctor's record belongs to the Doctors tab. The action is to go there, not to correct input.
+  // G3: the bot's account signs in with its credentials, has no password, and is not renamed or re-roled on the users screen.
   "NOT_EDITABLE_HERE",
   // The slot has already happened. Different action from EXPIRED_TOKEN: no fresh offer would help.
   "PAST_SLOT",

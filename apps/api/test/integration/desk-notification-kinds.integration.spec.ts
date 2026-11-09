@@ -81,4 +81,19 @@ describe("the desk/doctor notification kinds from 60dbd01", () => {
   test("an admin sees none of the four: they are for the two people they are addressed to", async () => {
     expect(await newKindsSeenBy(callers.admin)).toEqual([]);
   });
+
+  test("G3: a practising admin hears the doctor's two for their own patients, like any doctor, and not another doctor's", async () => {
+    const membershipId = await member("ADMIN");
+    const own = await withTenant(fixture.tenantId, actorFor(fixture.userId), async (tx) => {
+      const doctor = await tx.doctor.create({ data: injected({ membershipId, title: "د.", specialty: "باطنة", licenseNumber: `L-${randomUUID().slice(0, 8)}` }) });
+      for (const kind of ["PATIENT_CHECKED_IN", "PATIENT_PAID", "CONSULTATION_STARTED"] as const) {
+        await recordNotification(tx, fixture.userId, { kind, appointmentId: null, patientId: null, source: "RECEPTION", occurredAt: new Date("2026-11-05T10:00:00Z"), payload: { patientName: "مريض المدير", toDoctorId: doctor.id } });
+      }
+      return doctor.id;
+    });
+    const practising: NotificationCaller = { tenantId: fixture.tenantId, membershipId, role: "ADMIN", actor: actorFor(fixture.userId) };
+    const seen = (await listNotifications(practising, 50)).filter((item) => (NEW_KINDS as string[]).includes(String(item.kind)));
+    expect(seen.map((item) => String(item.kind)).sort()).toEqual(["PATIENT_CHECKED_IN", "PATIENT_PAID"]);
+    expect(seen.every((item) => (item.payload as { toDoctorId: string }).toDoctorId === own)).toBe(true);
+  });
 });

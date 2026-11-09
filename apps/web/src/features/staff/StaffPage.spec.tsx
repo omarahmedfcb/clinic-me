@@ -31,7 +31,7 @@ const RECEPTIONIST = {
   status: "ACTIVE",
   lastLoginAt: "2026-09-10T08:00:00.000Z",
   mustChangePassword: false,
-  editableHere: true,
+  canResetPassword: true,
   doctorId: null,
   hasPhoto: false,
   isHumanSupport: false,
@@ -46,30 +46,35 @@ const DOCTOR = {
   status: "ACTIVE",
   lastLoginAt: null,
   mustChangePassword: false,
-  editableHere: false,
+  canResetPassword: true,
   doctorId: "d1",
   hasPhoto: false,
   isHumanSupport: false,
+};
+
+const BOT = { ...RECEPTIONIST, membershipId: "m8", userId: "u8", fullName: "WhatsApp bot", phoneE164: "+99900000000001", role: "AI_AGENT", canResetPassword: false };
+
+const DOCTOR_RECORD = {
+  id: "d1", membershipId: "m3", fullName: "د. هشام", title: "د.", specialty: "جلدية", specialties: [], licenseNumber: "L1", licenseExpiry: null, roomNumber: null,
+  printedName: null, hasPhoto: false, printedNameEn: null, profileLinesAr: [], profileLinesEn: [], syndicateNumber: null, mayAdjustPrices: false,
+  priceAdjustmentCapPercent: null, priceAdjustmentCapMinor: null, collectsPayments: false, hasSignature: false, hasStamp: false, isActive: true, futureAppointmentCount: 0,
 };
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-function renderPage(
-  handler: (path: string, init?: RequestInit) => Promise<Response>,
-  onOpenDoctor = vi.fn(),
-) {
+function renderPage(handler: (path: string, init?: RequestInit) => Promise<Response>) {
   const fetchMock = vi.fn(handler);
   vi.stubGlobal("fetch", fetchMock);
   render(
     <LocaleProvider>
       <SessionProvider initialToken="token" initialMe={ME} onSignedOut={() => {}}>
-        <StaffPage onOpenDoctor={onOpenDoctor} />
+        <StaffPage />
       </SessionProvider>
     </LocaleProvider>,
   );
-  return { fetchMock, onOpenDoctor };
+  return { fetchMock };
 }
 
 afterEach(() => {
@@ -140,19 +145,22 @@ describe("the staff list", () => {
     });
   });
 
-  test("a doctor is listed and linked, never edited here", async () => {
-    const { onOpenDoctor } = renderPage(async () => json([RECEPTIONIST, DOCTOR]));
+  test("G3: every row carries the same actions, a doctor's too; the bot's has no edit and no password reset", async () => {
+    renderPage(async () => json([RECEPTIONIST, DOCTOR, BOT]));
     await screen.findByTestId("staff-page");
+    for (const id of ["m2", "m3"]) {
+      for (const action of ["edit", "reset", "status"]) expect(screen.getByTestId(`${action}-${id}`)).toBeTruthy();
+    }
+    expect(screen.queryByTestId("reset-m8")).toBeNull();
+    expect(screen.queryByTestId("edit-m8")).toBeNull();
+    expect(screen.getByTestId("status-m8")).toBeTruthy();
+  });
 
-    // No suspend and no reset on a doctor's row: that record belongs to the Doctors tab, and a
-    // second place to edit it is a second place for its rules to be forgotten.
-    expect(screen.queryByTestId("reset-m3")).toBeNull();
-    expect(screen.queryByTestId("status-m3")).toBeNull();
-
-    // The row still carries "تعديل" — it goes to the Doctors tab, carrying *that doctor*, so the
-    // drawer opens on them rather than on a list the reader has to search again.
-    fireEvent.click(screen.getByTestId("edit-m3"));
-    expect(onOpenDoctor).toHaveBeenCalledWith(DOCTOR.doctorId);
+  test("G3: a practising admin's row says so", async () => {
+    renderPage(async () => json([{ ...RECEPTIONIST, role: "ADMIN", doctorId: "d2" }, DOCTOR]));
+    await screen.findByTestId("staff-page");
+    expect(screen.getByTestId("practises-m2")).toBeTruthy();
+    expect(screen.queryByTestId("practises-m3")).toBeNull();
   });
 
   /**
@@ -202,12 +210,11 @@ describe("the staff list", () => {
     await screen.findByTestId("staff-page");
 
     fireEvent.click(screen.getByTestId("edit-m2"));
-    const name = await screen.findByTestId("edit-staff-name");
-    // The dialog opens on what is stored, so an edit is a correction rather than a re-entry.
-    expect((name as HTMLInputElement).value).toBe("منى سعيد");
+    await waitFor(() => expect((screen.getByTestId("person-name") as HTMLInputElement).value).toBe("منى سعيد"));
+    const name = screen.getByTestId("person-name");
 
     fireEvent.change(name, { target: { value: "منى سعيد علي" } });
-    fireEvent.click(screen.getByTestId("edit-staff-save"));
+    fireEvent.click(screen.getByTestId("person-save"));
 
     await waitFor(() => {
       const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
@@ -237,11 +244,11 @@ describe("the staff list", () => {
 
     fireEvent.click(screen.getByTestId("edit-m9"));
     // Shown, not offered: there is no select to default to the wrong value.
-    expect(await screen.findByTestId("edit-staff-role-fixed")).toBeTruthy();
-    expect(screen.queryByTestId("edit-staff-role")).toBeNull();
+    expect(await screen.findByTestId("person-role-fixed")).toBeTruthy();
+    expect(screen.queryByTestId("person-role")).toBeNull();
 
-    fireEvent.change(screen.getByTestId("edit-staff-name"), { target: { value: "أحمد عبد الرحمن الشناوي" } });
-    fireEvent.click(screen.getByTestId("edit-staff-save"));
+    fireEvent.change(screen.getByTestId("person-name"), { target: { value: "أحمد عبد الرحمن الشناوي" } });
+    fireEvent.click(screen.getByTestId("person-save"));
 
     await waitFor(() => {
       const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
@@ -260,10 +267,11 @@ describe("the staff list", () => {
     await screen.findByTestId("staff-page");
 
     fireEvent.click(screen.getByTestId("edit-m2"));
-    fireEvent.change(await screen.findByTestId("edit-staff-phone"), { target: { value: "+201222222222" } });
-    fireEvent.click(screen.getByTestId("edit-staff-save"));
+    await waitFor(() => expect((screen.getByTestId("person-phone") as HTMLInputElement).value).toBe(RECEPTIONIST.phoneE164));
+    fireEvent.change(screen.getByTestId("person-phone"), { target: { value: "+201222222222" } });
+    fireEvent.click(screen.getByTestId("person-save"));
 
-    const alert = await screen.findByTestId("staff-failure");
+    const alert = await screen.findByTestId("person-error");
     expect(alert.textContent).not.toContain("DUPLICATE_PHONE");
     expect(alert.textContent?.length ?? 0).toBeGreaterThan(5);
   });
@@ -352,36 +360,88 @@ describe("the staff list", () => {
   });
 });
 
-describe("changing a doctor's phone (release B)", () => {
-  test("a doctor's row offers the phone alone, and sends only the phone", async () => {
-    const { fetchMock } = renderPage(async (_path, init) => {
-      if (init?.method === "PATCH") return json({ ...DOCTOR, phoneE164: "+201233333333" });
+describe("one screen per person (G3)", () => {
+  const route = (patches: { url: string; body: unknown }[], refuse?: { url: string; code: string }) =>
+    async (path: string, init?: RequestInit): Promise<Response> => {
+      const url = String(path);
+      if (init?.method === "PATCH") {
+        patches.push({ url, body: JSON.parse(String(init.body)) });
+        if (refuse !== undefined && url.includes(refuse.url)) return json({ code: refuse.code, params: {} }, 422);
+        return json(url.includes("/doctors/") ? DOCTOR_RECORD : DOCTOR);
+      }
+      if (url === "/api/doctors/d1") return json(DOCTOR_RECORD);
       return json([RECEPTIONIST, DOCTOR]);
-    });
-    fireEvent.click(await screen.findByTestId("change-phone-m3"));
-    fireEvent.change(await screen.findByTestId("change-phone-input"), { target: { value: "+201233333333" } });
-    fireEvent.click(screen.getByTestId("change-phone-save"));
+    };
 
-    await waitFor(() => {
-      const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PATCH");
-      expect(String((patch as [string, RequestInit])[0])).toContain("/api/staff/m3");
-      expect(JSON.parse((patch as [string, RequestInit])[1].body as string)).toEqual({ phone: "+201233333333" });
-    });
-    await waitFor(() => expect(screen.queryByTestId("change-phone-input")).toBeNull());
+  test("a doctor's name, phone and doctor fields are saved from the same screen, each to its own record", async () => {
+    const patches: { url: string; body: unknown }[] = [];
+    renderPage(route(patches));
+    fireEvent.click(await screen.findByTestId("edit-m3"));
+    await screen.findByTestId("doctor-fields");
+    fireEvent.change(screen.getByTestId("person-name"), { target: { value: "د. هشام فؤاد" } });
+    fireEvent.change(screen.getByTestId("person-phone"), { target: { value: "+201233333333" } });
+    fireEvent.click(screen.getByTestId("doctor-collects-payments"));
+    fireEvent.click(screen.getByTestId("person-save"));
+    await waitFor(() => expect(patches).toHaveLength(2));
+    expect(patches).toEqual([
+      { url: "/api/staff/m3", body: { fullName: "د. هشام فؤاد", phone: "+201233333333" } },
+      { url: "/api/doctors/d1", body: { collectsPayments: true } },
+    ]);
   });
 
-  test("a person who signs in elsewhere is refused with a sentence, and the dialog stays open", async () => {
-    renderPage(async (_path, init) => {
-      if (init?.method === "PATCH") return json({ code: "PHONE_SHARED", params: {} }, 422);
-      return json([RECEPTIONIST, DOCTOR]);
-    });
-    fireEvent.click(await screen.findByTestId("change-phone-m3"));
-    fireEvent.change(await screen.findByTestId("change-phone-input"), { target: { value: "+201233333333" } });
-    fireEvent.click(screen.getByTestId("change-phone-save"));
+  test("a doctor's role may become admin, never reception", async () => {
+    renderPage(route([]));
+    fireEvent.click(await screen.findByTestId("edit-m3"));
+    const select = (await screen.findByTestId("person-role")) as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual(["DOCTOR", "ADMIN"]);
+  });
 
-    const alert = await screen.findByTestId("change-phone-refusal");
+  test("a refused doctor field is a sentence, never 'PATCH /doctors -> 422'", async () => {
+    renderPage(route([], { url: "/doctors/", code: "DOCTOR_LIMIT_REACHED" }));
+    fireEvent.click(await screen.findByTestId("edit-m3"));
+    await screen.findByTestId("doctor-fields");
+    fireEvent.click(screen.getByTestId("doctor-collects-payments"));
+    fireEvent.click(screen.getByTestId("person-save"));
+    const alert = await screen.findByTestId("person-error");
+    expect(alert.textContent).not.toContain("422");
+    expect(alert.textContent).not.toContain("DOCTOR_LIMIT_REACHED");
+  });
+
+  test("a person who signs in elsewhere is refused with a sentence, and the screen stays open", async () => {
+    renderPage(route([], { url: "/staff/", code: "PHONE_SHARED" }));
+    fireEvent.click(await screen.findByTestId("edit-m3"));
+    await screen.findByTestId("doctor-fields");
+    fireEvent.change(screen.getByTestId("person-phone"), { target: { value: "+201233333333" } });
+    fireEvent.click(screen.getByTestId("person-save"));
+    const alert = await screen.findByTestId("person-error");
     expect(alert.textContent).not.toContain("PHONE_SHARED");
-    expect(alert.textContent?.length ?? 0).toBeGreaterThan(10);
-    expect(screen.getByTestId("change-phone-input")).toBeDefined();
+    expect(screen.getByTestId("person-phone")).toBeDefined();
+  });
+
+  test("an admin is given a doctor record only when it is ticked, and keeps the role", async () => {
+    const admin = { ...RECEPTIONIST, role: "ADMIN" };
+    const posts: unknown[] = [];
+    renderPage(async (path, init) => {
+      if (init?.method === "POST" && String(path) === "/api/doctors") {
+        posts.push(JSON.parse(String(init.body)));
+        return json({ ...DOCTOR_RECORD, id: "d2", membershipId: "m2" }, 201);
+      }
+      return json([admin, DOCTOR]);
+    });
+    fireEvent.click(await screen.findByTestId("edit-m2"));
+    expect((await screen.findByTestId("person-practises") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByTestId("person-practises"));
+    fireEvent.change(screen.getByTestId("new-doctor-title"), { target: { value: "د." } });
+    fireEvent.change(screen.getByTestId("new-doctor-specialty"), { target: { value: "باطنة" } });
+    fireEvent.change(screen.getByTestId("new-doctor-license"), { target: { value: "L-9" } });
+    fireEvent.click(screen.getByTestId("person-save"));
+    await waitFor(() => expect(posts).toEqual([{ membershipId: "m2", title: "د.", specialty: "باطنة", licenseNumber: "L-9" }]));
+  });
+
+  test("reception is never offered a doctor record", async () => {
+    renderPage(async () => json([RECEPTIONIST, DOCTOR]));
+    fireEvent.click(await screen.findByTestId("edit-m2"));
+    await screen.findByTestId("person-name");
+    expect(screen.queryByTestId("person-practises")).toBeNull();
   });
 });

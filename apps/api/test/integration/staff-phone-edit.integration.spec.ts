@@ -104,10 +104,11 @@ describe("an admin changes a person's phone", () => {
     expect((await call("POST", "/auth/login", { identifier: before, password: PASSWORD }, "")).status).toBe(401);
   });
 
-  test("a doctor's name or role is still the Doctors tab's", async () => {
-    const response = await call("PATCH", `/staff/${clinic.membershipId}`, { fullName: "Renamed", phone: newPhone() });
-    expect(response.status).toBe(422);
-    expect(((await response.json()) as { code: string }).code).toBe("NOT_EDITABLE_HERE");
+  test("G3: a doctor's name and phone are saved together, from the one screen per person", async () => {
+    const phone = newPhone();
+    const response = await call("PATCH", `/staff/${clinic.membershipId}`, { fullName: "Renamed", phone });
+    expect(response.status).toBe(200);
+    expect((await response.json()) as unknown).toMatchObject({ fullName: "Renamed", phoneE164: phone, role: "DOCTOR" });
   });
 
   test("a person who is also at another clinic is refused, and their phone is unchanged", async () => {

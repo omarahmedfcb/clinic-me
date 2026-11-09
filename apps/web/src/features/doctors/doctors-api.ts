@@ -1,3 +1,6 @@
+import { refusalText } from "../../i18n/refusals.ts";
+import type { TranslationKey } from "../../i18n/strings.ts";
+
 /**
  * The doctors screen's view of the API. Types only, plus thin fetch wrappers.
  *
@@ -95,7 +98,13 @@ export async function setDoctorActive(
   });
 
   if (response.ok) return { ok: true, doctor: (await response.json()) as Doctor };
-  return { ok: false, message: await refusalMessage(response, `PATCH /doctors/${id}`) };
+  return { ok: false, ...(await refusalOf(response, `PATCH /doctors/${id}`)) };
+}
+
+export async function loadDoctor(authFetch: AuthFetch, id: string): Promise<Doctor> {
+  const response = await authFetch(`/api/doctors/${id}`);
+  if (!response.ok) throw new Error(`GET /doctors/${id} -> ${response.status}`);
+  return (await response.json()) as Doctor;
 }
 
 /**
@@ -166,18 +175,12 @@ export async function updateDoctor(
   });
 
   if (response.ok) return { ok: true, doctor: (await response.json()) as Doctor };
-  return { ok: false, message: await refusalMessage(response, `PATCH /doctors/${id}`) };
+  return { ok: false, ...(await refusalOf(response, `PATCH /doctors/${id}`)) };
 }
 
-/**
- * The refusal the server wrote, or the status if it wrote none.
- *
- * Extracted rather than repeated a third time. `class-validator` returns `message` as an array when
- * several fields fail at once, and a screen that renders `[object Object]` at that moment is one
- * that fails exactly when it has the most to say.
- */
-async function refusalMessage(response: Response, route: string): Promise<string> {
-  return (await refusalOf(response, route)).message;
+/** A failed write as a sentence: the refusal's own when the server sent a code (G3), else the server's text. */
+export function writeFailureText(result: { message: string; code?: string; params?: Record<string, unknown> }, t: (key: TranslationKey) => string): string {
+  return result.code === undefined ? result.message : refusalText({ code: result.code, params: result.params ?? {} }, t);
 }
 
 /** The sentence, and the code and params when the server sent them (G1c: the doctor-limit refusal needs its `limit`). */

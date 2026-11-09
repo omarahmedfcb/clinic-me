@@ -5,11 +5,11 @@ import { Card, DataTable, EmptyState, type Column } from "../../design-system/di
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { PersonDrawer } from "../staff/PersonDrawer.tsx";
 import { useUserPhoto } from "../staff/use-user-photo.ts";
-import { loadDoctors, setDoctorActive, type Doctor } from "./doctors-api.ts";
+import { loadDoctors, setDoctorActive, writeFailureText, type Doctor } from "./doctors-api.ts";
 import { AddDoctorDialog } from "./AddDoctorDialog.tsx";
 import { DeactivateDoctorDialog } from "./DeactivateDoctorDialog.tsx";
-import { DoctorDetailDrawer } from "./DoctorDetailDrawer.tsx";
 
 /**
  * The clinic's doctors — list and deactivate. Ruled 2026-09-05.
@@ -111,7 +111,7 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
     }
     // Surfaced rather than swallowed into the generic load-failure state: the API names what it
     // refused, and that message is the useful half.
-    setActionError(result.message);
+    setActionError(writeFailureText(result, t));
   }
 
   const columns = useMemo<Column<Doctor>[]>(
@@ -271,8 +271,9 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
         }}
       />
 
-      <DoctorDetailDrawer
-        doctor={doctors?.find((row) => row.id === openId) ?? null}
+      <PersonDrawer
+        membershipId={doctors.find((row) => row.id === openId)?.membershipId ?? null}
+        doctorId={openId}
         canManage={canManage}
         onClose={() => setOpenId(null)}
         onSaved={() => void refresh()}

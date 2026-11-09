@@ -111,6 +111,7 @@ export class StaffController {
       case "SELF_ROLE_CHANGE":
       case "PHONE_SHARED":
       case "NOT_A_RECEPTIONIST":
+      case "MEMBERSHIP_CANNOT_PRACTISE":
         // Well formed, and refused on content: that record belongs elsewhere, or to somebody else.
         throw new UnprocessableEntityException(body);
       case "LAST_ADMIN":
