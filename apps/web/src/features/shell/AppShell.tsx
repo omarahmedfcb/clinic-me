@@ -35,6 +35,7 @@ import { ServicesPage } from "../services/ServicesPage.tsx";
 import { AuditLogPage } from "../audit/AuditLogPage.tsx";
 import { ClinicSettingsPage } from "../settings/ClinicSettingsPage.tsx";
 import { MyDetailsPage } from "../settings/MyDetailsPage.tsx";
+import { SectionTemplatesPage } from "../section-templates/SectionTemplatesPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { activeNavKey, canOpen, HOME_PATH, visibleNavItems } from "./navigation.ts";
 import { roleLabel } from "../memberships/role-label.ts";
@@ -335,7 +336,10 @@ export function AppShell() {
             <MyDetailsPage
               authFetch={authFetch}
               membershipId={me.membershipId}
+              onOpenSectionTemplates={() => navigate("/me/section-templates")}
             />
+          ) : path === "/me/section-templates" ? (
+            <SectionTemplatesPage authFetch={authFetch} />
           ) : path === "/messages" ? (
             <OperatorInboxPage authFetch={authFetch} onChanged={() => setMessagesRead((n) => n + 1)} />
           ) : path === "/audit-log" ? (

@@ -1,0 +1,72 @@
+// A visit's filled specialty sections as labelled English rows, read-only: the past visit's view now, the report sheet in F5.
+// A section with no values, or a field left empty, is not shown at all.
+import { useEffect, useState } from "react";
+import { intlLocale } from "../../i18n/format.ts";
+import { useLocale } from "../../i18n/locale-context.tsx";
+import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
+import { filledSections, loadSections, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
+
+type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+const EN = translatorFor("en");
+
+export function sectionValueText(field: SectionField, value: SectionValue, formatDate: (iso: string) => string = (iso) => iso): string {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (field.type === "date" && typeof value === "string") return formatDate(value);
+  return field.unit === undefined ? String(value) : `${String(value)} ${field.unit}`;
+}
+
+function Trail({ section }: { section: VisitSection }) {
+  const { t, locale } = useLocale();
+  const revisions = section.revisions ?? [];
+  if (revisions.length === 0) return null;
+  const fieldOf = (key: string) => section.fields.find((field) => field.key === key);
+  return (
+    <ul className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-xs" dir="auto" data-testid={`section-trail-${section.code}`}>
+      <li className="font-semibold text-ink-muted">{t("visit.revisions")}</li>
+      {revisions.map((revision) => (
+        <li key={revision.id} className="text-ink">
+          <span className="numeric text-ink-subtle">{new Date(revision.createdAt).toLocaleDateString(intlLocale(locale))}</span>{" — "}
+          {revision.reason}
+          <span className="block text-ink-muted" dir="ltr" lang="en">
+            {`Before: ${Object.entries(revision.previousValues).map(([key, value]) => {
+              const field = fieldOf(key);
+              return field === undefined ? `${key}: ${String(value)}` : `${field.label}: ${sectionValueText(field, value)}`;
+            }).join("; ") || "empty"}`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function SectionRows({ sections, formatDate, withTrail = false }: { sections: VisitSection[]; formatDate?: (iso: string) => string; withTrail?: boolean }) {
+  return (
+    <>
+      {filledSections(sections).map((section) => (
+        <div key={section.id} className="print-line" dir="ltr" lang="en" data-testid={`section-rows-${section.code}`}>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-600">{EN(`specialty.${section.code}` as TranslationKey)}</p>
+          <dl className="mt-1 grid gap-1 text-sm">
+            {section.fields.filter((field) => section.values[field.key] !== undefined).map((field) => (
+              <div key={field.key} className="flex gap-2">
+                <dt className="font-medium">{`${field.label}:`}</dt>
+                <dd className="whitespace-pre-wrap">{sectionValueText(field, section.values[field.key] as SectionValue, formatDate)}</dd>
+              </div>
+            ))}
+          </dl>
+          {withTrail && <Trail section={section} />}
+        </div>
+      ))}
+    </>
+  );
+}
+
+export function useVisitSections(authFetch: AuthFetch, appointmentId: string, visitId: string | null, version = 0): VisitSection[] {
+  const [sections, setSections] = useState<VisitSection[]>([]);
+  useEffect(() => {
+    if (visitId === null) return;
+    let cancelled = false;
+    void loadSections(authFetch, appointmentId, visitId).then((rows) => { if (!cancelled) setSections(rows); });
+    return () => { cancelled = true; };
+  }, [authFetch, appointmentId, visitId, version]);
+  return sections;
+}

@@ -208,6 +208,8 @@ export const REFUSAL_CODES = [
   "NO_CONTACT_RECORD",
   // ---- permission and care relationship --------------------------------------------------
   "NOT_A_DOCTOR",
+  // F4's correction screen (ruled 2026-11-10): only the doctor who wrote a visit corrects it. Different action: ask that doctor.
+  "NOT_YOUR_VISIT",
   "NOT_PERMITTED",
   "NOT_PRESENT",
   "SCOPE_TOO_NARROW",
@@ -339,6 +341,10 @@ export const REFUSAL_CODES = [
   "DEFAULT_FIELD_FIXED",
   // Release F2, ruled 2026-11-03: a doctor's own field label holds only Latin letters, digits and spaces, since charting is English.
   "LABEL_NOT_LATIN",
+  // Release F3: a value for a field the section's own snapshot does not show, `name` its key. Different action: reload to see its fields.
+  "UNKNOWN_SECTION_FIELD",
+  // Release F3: a value of the wrong kind for its field (not a number, not one of the choices, not a date), `name` its key.
+  "SECTION_VALUE_INVALID",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

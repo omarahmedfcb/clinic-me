@@ -94,6 +94,7 @@ noun rather than leaving a hole in the sentence.
 | Code | params | What it means | HTTP |
 |---|---|---|---|
 | `NOT_A_DOCTOR` | — | Clinical content and attachments are doctor-only (CLAUDE.md) | 403 |
+| `NOT_YOUR_VISIT` | — | A completed visit is corrected only by the doctor who wrote it (F4's correction screen, ruled 2026-11-10; both amend routes, ruled 2026-11-11) | 403 |
 | `NOT_PERMITTED` | — | This patient is not in your care | 403 |
 | `NOT_PRESENT` | — | The full record opens while the patient is with you, or under an accepted transfer (D24) | 403 |
 | `SCOPE_TOO_NARROW` | — | A clinic-wide action attempted with doctor-scoped permission, or across branches the caller's scope does not cover. Different action: ask an admin | 403 |
@@ -155,6 +156,8 @@ the code.
 | `LABEL_NOT_LATIN` | — | A doctor's own field label with anything but Latin letters, digits and spaces (ruled 2026-11-03: charting is English, TEMPLATES-DESIGN §1). Refused at the DTO. Different action: retype it in English | 400 |
 | `SUPPORT_READ_ONLY` | — | A write under a support session the approving admin has not allowed changes on, refused by the request check and again by the database. Different action: ask that admin | 403 |
 | `NOT_THE_APPROVER` | — | "Allow changes" on a support session asked by anyone but the admin who approved it, the support token included. Different action: ask that admin | 422 |
+| `UNKNOWN_SECTION_FIELD` | `name` | A specialty section's value for a field its own snapshot does not show, `name` its key (TEMPLATES-DESIGN §6, F3): a template edited after the section opened cannot add a field to it | 422 |
+| `SECTION_VALUE_INVALID` | `name` | A specialty section's value of the wrong kind for its field — not a number within its range, not one of its choices, not a date, or too long — `name` its key (F3) | 422 |
 | `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |
 | `NOT_OPERATOR_OWNER` | — | Seating an operator, changing a seat, or clearing a second factor. The platform OWNER alone. Different action from `NOT_PERMITTED`: ask the owner | 422 |
 | `TOTP_ENROLMENT_REQUIRED` | — | The operator has no confirmed authenticator. The action is to enrol, and nothing else works until they do | 403 |

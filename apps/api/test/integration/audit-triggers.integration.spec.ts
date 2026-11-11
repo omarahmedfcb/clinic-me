@@ -332,7 +332,9 @@ describe("audit triggers", () => {
     // 73 as of 2026-11-07: the four team-thread tables (G2a).
     // 74 as of 2026-11-07: team_thread_attachments (G2b).
     // 76 as of 2026-11-08: operator_message_files (its platform trigger) and operator_message_clinic_files (G2c).
-    expect(Number(counted[0]?.n)).toBe(76);
+    // 77 as of 2026-11-09: visit_specialty_sections (release F3).
+    // 78 as of 2026-11-09: visit_specialty_section_revisions (release F4).
+    expect(Number(counted[0]?.n)).toBe(78);
   });
 
   /**

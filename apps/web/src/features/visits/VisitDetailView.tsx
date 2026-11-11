@@ -5,6 +5,8 @@ import { useToast } from "../../design-system/Toast.tsx";
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { SectionRows, useVisitSections } from "./SectionRows.tsx";
+import { VisitCorrection } from "./VisitCorrection.tsx";
 import {
   downloadAttachment,
   loadVisit,
@@ -49,6 +51,8 @@ export function VisitDetailView({
   const [visit, setVisit] = useState<VisitDetail | null>(null);
   const [failure, setFailure] = useState<"NOT_PRESENT" | "NOT_FOUND" | "ERROR" | null>(null);
   const [loading, setLoading] = useState(true);
+  const [version, setVersion] = useState(0);
+  const sections = useVisitSections(authFetch, appointmentId, visit?.id ?? null, version);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,7 +69,7 @@ export function VisitDetailView({
     return () => {
       cancelled = true;
     };
-  }, [appointmentId, authFetch]);
+  }, [appointmentId, authFetch, version]);
 
   const onDownload = async (attachment: VisitAttachment): Promise<void> => {
     const result = await downloadAttachment(authFetch, attachment.id, attachment.fileName);
@@ -108,6 +112,8 @@ export function VisitDetailView({
           <Field label={t("detail.diagnosis")} value={visit.diagnosis} emptyLabel={t("visit.empty")} />
           <Field label={t("visit.treatmentPlan")} value={visit.treatmentPlan} emptyLabel={t("visit.empty")} />
           <Field label={t("visit.doctorNotes")} value={visit.doctorNotes} emptyLabel={t("visit.empty")} />
+          <SectionRows sections={sections} withTrail />
+          <VisitCorrection key={`${visit.id}-${version}`} authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} text={visit} sections={sections} onSaved={() => setVersion((n) => n + 1)} />
 
           {visit.followUpDate !== null && (
             <div>

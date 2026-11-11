@@ -589,6 +589,8 @@ model Tenant {
   visitChargeLines         VisitChargeLine[]
   doctorSpecialties        DoctorSpecialty[]
   doctorSectionTemplates   DoctorSectionTemplate[]
+  visitSpecialtySections   VisitSpecialtySection[]
+  visitSectionRevisions    VisitSpecialtySectionRevision[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -659,6 +661,7 @@ model User {
   refreshTokens             RefreshToken[]
   appointmentEventsActed    AppointmentEvent[]
   visitRevisionsActed       VisitRevision[]
+  sectionRevisionsActed     VisitSpecialtySectionRevision[]
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -869,6 +872,7 @@ model Doctor {
   followupTasks      FollowupTask[]
   specialties        DoctorSpecialty[]
   sectionTemplates   DoctorSectionTemplate[]
+  visitSections      VisitSpecialtySection[]
 
   @@index([tenantId])
   @@map("doctors")
@@ -1362,6 +1366,8 @@ model Visit {
   attachments           Attachment[]
   procedures            VisitProcedure[]
   investigationLines    VisitInvestigation[]
+  specialtySections     VisitSpecialtySection[]
+  sectionRevisions      VisitSpecialtySectionRevision[]
   visitCharge           VisitCharge?
   documentLinks         VisitDocumentLink[]
 
@@ -3050,10 +3056,56 @@ model SpecialtyTemplate {
   fields    Json
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  copies DoctorSectionTemplate[]
+  copies        DoctorSectionTemplate[]
+  visitSections VisitSpecialtySection[]
 
   @@id([code, version])
   @@map("specialty_templates")
+}
+
+/// A visit's specialty section (TEMPLATES-DESIGN §6): the fields as they were when it was opened, and the values written.
+model VisitSpecialtySection {
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  visitId        String   @map("visit_id") @db.Uuid
+  doctorId       String   @map("doctor_id") @db.Uuid
+  code           String
+  basedOnVersion Int      @map("based_on_version")
+  fieldsAsUsed   Json     @map("fields_as_used")
+  fieldValues    Json     @default("{}") @map("field_values")
+  revision       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  visit    Visit             @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  doctor   Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  template SpecialtyTemplate @relation(fields: [code, basedOnVersion], references: [code, version], onDelete: Restrict, onUpdate: Restrict, map: "visit_specialty_sections_template_fkey")
+  revisions VisitSpecialtySectionRevision[]
+
+  @@unique([visitId, code])
+  @@index([tenantId, visitId])
+  @@map("visit_specialty_sections")
+}
+
+/// A correction of a completed visit's specialty section (F4), append-only under D5: the values it replaced, why, and by whom.
+model VisitSpecialtySectionRevision {
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  sectionId      String   @map("section_id") @db.Uuid
+  visitId        String   @map("visit_id") @db.Uuid
+  previousValues Json     @map("previous_values")
+  reason         String
+  actorUserId    String   @map("actor_user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  section   VisitSpecialtySection @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  visit     Visit                 @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  actorUser User                  @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, sectionId])
+  @@map("visit_specialty_section_revisions")
 }
 
 /// A doctor's own copy of a specialty's fields (§5); a trigger refuses a default field that differs from its version.

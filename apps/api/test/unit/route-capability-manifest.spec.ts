@@ -278,6 +278,7 @@ describe("the manifest itself is legible", () => {
       "GET /platform/messages/:messageId/recipients",
       "GET /platform/messages/files/:fileId/content",
       "GET /platform/operators",
+      "GET /platform/specialty-fields",
       "GET /platform/subscription-pass",
       "GET /platform/support-sessions",
       "GET /platform/team-threads",

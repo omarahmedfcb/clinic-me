@@ -63,6 +63,8 @@ export function activeNavKey(path: string): TranslationKey | null {
 export const UNMAPPED_ROUTES: readonly string[] = [
   // The account menu, not a section of the clinic (Q38).
   "/me",
+  // F3b: a doctor's own specialty fields, reached from «بياناتي».
+  "/me/section-templates",
   // «مساعدة», 2026-09-15. A static page in the sidebar's foot, below the rule — not a section, and
   // deliberately not in NAV_ITEMS: the brief for the rebrand was that the sections stay as they are.
   "/help",

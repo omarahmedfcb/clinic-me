@@ -183,6 +183,42 @@ the drawer's picker shows all eleven with the order picked and a line when none 
 are listed in it (Arabic, plus English case-folded); the backfill binds the system actor for its session and clears it
 after, because a transaction-local binding did not reach the insert under the migration runner.
 
+**F3, as built (2026-11-09).** `visit_specialty_sections` (one row per visit and code; the values column is `field_values`)
+with RLS, audit, no DELETE grant, and a trigger that refuses any change to the snapshot or its owner after the insert.
+`POST …/sections/open` snapshots each of the visit doctor's specialties once, from their copy or the latest default;
+a second open returns what is there. `PUT …/sections/:code` replaces the values, checked against the snapshot alone
+(`UNKNOWN_SECTION_FIELD`, `SECTION_VALUE_INVALID`), text kept byte-identical, for the visit's own doctor while the visit is
+a draft. `GET` follows the procedures' read rule. A section with no values is empty content: not shown, not printed.
+`audit_row_change()` derives the visit's branch for the section tables.
+
+**F3b, as built (2026-11-09).** «حقول تخصصي» at `/me/section-templates`, opened from «بياناتي» by anyone with a doctor
+record. Per specialty: the default read-only until «تخصيص الحقول» makes the copy; then hide and move any field, add own
+fields (Latin label, type, unit or choices, at most 20) and remove them. Default fields offer no rename and no remove. The
+screen asks only for the caller's own copies; every refusal renders as its sentence.
+
+**F4, as built (2026-11-09).** `POST …/sections/:code/amend` with the values and a reason, for the visit's own doctor under
+`mayCorrectRecord`, the visit's amendment rule reused unchanged (the 24-hour window, or presence or a transfer grant;
+ruled 2026-11-10). A real
+change writes one `visit_specialty_section_revisions` row with the values it replaced and bumps the section's `revision`;
+no change, including an empty section left empty, writes none. The table is append-only under `forbid_mutation()`. The past
+visit's view shows the trail; the printed sheet does not. **The correction screen (ruled 2026-11-10)** sits on the past
+visit: for the doctor's own completed visit within that rule, one save with a required reason corrects the visit's text and
+its sections (`POST …/visit/:visitId/correction`, one transaction, one revision row per record that changed). Outside the
+rule it offers nothing and says why (`GET …/correction`: not their visit, not finished, or outside the rule).
+**Ruled 2026-11-11:** the older `POST …/visit/:visitId/amend` and the section amend are own-visit-only too: another doctor's
+visit is `NOT_YOUR_VISIT` (403), even with the patient present, where presence had admitted any doctor to the visit text.
+
+**F5, as built (2026-11-09).** The report sheet prints each filled section after the diagnosis and before the plan (the
+sheet prints no examination), as labelled English rows from the snapshot, dates written out (Q45c), empty fields and
+unfilled sections left out — whichever language the interface is in (ruled 2026-11-09). The sections are reloaded at print
+time. The patient's documents link and its PDFs carry none (§7). The other three sheets are unchanged.
+
+**F6, as built (2026-11-09).** `platform_specialty_added_fields()` (definer, active operators only) returns per specialty
+the own-field labels, their type, and how many doctors and clinics added them, a label only once two doctors added it.
+Labels count as the same after trimming and case-folding (ruled 2026-11-10). The
+console's «حقول التخصصات» tab shows it; each view is one READ_SENSITIVE row in the vendor's trail only (a cross-clinic list,
+ruled 2026-11-01).
+
 ## 10. Rulings on the open questions (2026-11-03)
 
 1. **The fields in §4:** approved as proposed, with the additions marked there: HbA1c (internal medicine), abortions and

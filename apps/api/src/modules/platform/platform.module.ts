@@ -10,6 +10,7 @@ import { PlatformBranchLimitController } from "./platform-branch-limit.controlle
 import { PlatformBranchRequestsController } from "./platform-branch-requests.controller.ts";
 import { PlatformDoctorLimitController } from "./platform-doctor-limit.controller.ts";
 import { PlatformDoctorLimitRequestsController } from "./platform-doctor-limit-requests.controller.ts";
+import { PlatformSpecialtyFieldsController } from "./platform-specialty-fields.controller.ts";
 import { PlatformMessagesController } from "./platform-messages.controller.ts";
 import { PlatformMessageFilesController } from "./platform-message-files.controller.ts";
 import { PlatformSupportSessionsController } from "./platform-support-sessions.controller.ts";
@@ -37,6 +38,7 @@ import { PlatformController } from "./platform.controller.ts";
     PlatformBranchLimitController,
     PlatformDoctorLimitController,
     PlatformDoctorLimitRequestsController,
+    PlatformSpecialtyFieldsController,
     PlatformMessagesController,
     PlatformMessageFilesController,
     PlatformSupportSessionsController,

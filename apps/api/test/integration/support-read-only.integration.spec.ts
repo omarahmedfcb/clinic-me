@@ -174,7 +174,8 @@ describe("a support session is read-only until the approving admin allows change
       await settle(tx, clinic.tenantId, new Date());
       await tx.patient.update({ where: { id: clinic.patientId }, data: { notes: "after the housekeeping" } });
     });
-    const rows = await as((tx) => tx.auditLog.findMany({ where: { createdAt: { gte: before }, entityType: { in: ["patients", "support_sessions"] } }, orderBy: { id: "asc" } }));
+    // By table, not id: both rows can share a millisecond, and uuid_generate_v7() orders only to the millisecond.
+    const rows = await as((tx) => tx.auditLog.findMany({ where: { createdAt: { gte: before }, entityType: { in: ["patients", "support_sessions"] } }, orderBy: [{ entityType: "desc" }, { id: "asc" }] }));
     expect(rows.map((r) => [r.entityType, r.actorRole, r.actorUserId, r.supportSessionId])).toEqual([
       ["support_sessions", "SYSTEM", "019b76da-a800-7000-8000-000000000001", null],
       ["patients", "SUPPORT", ids.operator, id],

@@ -20,6 +20,8 @@ const BRANCH_POLICY = {
   AppointmentEvent: { derivedFrom: "Appointment" },
   VisitRevision: { derivedFrom: "Visit" },
   VisitProcedure: { derivedFrom: "Visit" },
+  VisitSpecialtySection: { derivedFrom: "Visit" },
+  VisitSpecialtySectionRevision: { derivedFrom: "Visit" },
   VisitInvestigation: { derivedFrom: "Visit" },
   VisitChargeLine: { derivedFrom: "VisitCharge" },
   PaymentAdjustment: { derivedFrom: "Payment" },

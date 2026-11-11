@@ -91,6 +91,8 @@ export interface StaffBlueprint {
   /** Present only for DOCTOR memberships. */
   doctor?: {
     specialty: string;
+    /** Release F1/F3: the fixed-list codes, in section order. Each one is a specialty section on the doctor's visits. */
+    specialties: string[];
     licenseNumber: string;
     title: string;
     /** Q45: what the English sheet prints under the signature. */
@@ -270,6 +272,7 @@ const NILE_FAMILY: ClinicBlueprint = {
       role: "DOCTOR",
       doctor: {
         specialty: "طب الأسرة",
+        specialties: ["FAMILY_MEDICINE"],
         licenseNumber: "EG-FM-10482",
         title: "استشاري",
         printedNameEn: "Dr Hisham Mahmoud El-Deeb",
@@ -287,11 +290,45 @@ const NILE_FAMILY: ClinicBlueprint = {
       role: "DOCTOR",
       doctor: {
         specialty: "طب الأطفال",
+        specialties: ["PAEDIATRICS"],
         licenseNumber: "EG-PD-20117",
         printedNameEn: "Dr Nour Adel Shafik",
         title: "أخصائي",
         shift: { startHour: 16, startMinute: 0, endHour: 20, endMinute: 0 },
         break: { startHour: 18, startMinute: 0, endHour: 18, endMinute: 30, label: "استراحة" },
+      },
+    },
+    // Ruled 2026-11-10: two more specialties for the F3–F6 walk-through, bringing the date and paragraph field types.
+    {
+      key: "doctor-obgyn",
+      fullName: "ريهام فتحي عبد الحميد",
+      phoneE164: "+201005551005",
+      email: "r.abdelhamid@nile-family.example",
+      role: "DOCTOR",
+      doctor: {
+        specialty: "النساء والتوليد",
+        specialties: ["OBGYN"],
+        licenseNumber: "EG-OG-40218",
+        printedNameEn: "Dr Reham Fathy Abdelhamid",
+        title: "أخصائي",
+        shift: { startHour: 10, startMinute: 0, endHour: 15, endMinute: 0 },
+        break: { startHour: 12, startMinute: 30, endHour: 13, endMinute: 0, label: "استراحة" },
+      },
+    },
+    {
+      key: "doctor-ophthalmology",
+      fullName: "كريم سامي النجار",
+      phoneE164: "+201005551006",
+      email: "k.elnaggar@nile-family.example",
+      role: "DOCTOR",
+      doctor: {
+        specialty: "طب وجراحة العيون",
+        specialties: ["OPHTHALMOLOGY"],
+        licenseNumber: "EG-OP-50731",
+        printedNameEn: "Dr Karim Samy El-Naggar",
+        title: "استشاري",
+        shift: { startHour: 15, startMinute: 0, endHour: 20, endMinute: 0 },
+        break: { startHour: 17, startMinute: 30, endHour: 18, endMinute: 0, label: "استراحة" },
       },
     },
   ],
@@ -440,6 +477,7 @@ const SHIFA_DERM: ClinicBlueprint = {
       role: "DOCTOR",
       doctor: {
         specialty: "الأمراض الجلدية",
+        specialties: ["DERMATOLOGY"],
         licenseNumber: "EG-DM-30455",
         printedNameEn: "Dr Dina Karim El-Kady",
         title: "أخصائي",

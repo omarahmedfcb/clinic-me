@@ -633,12 +633,12 @@ describe("correcting a finished visit", () => {
     expect(((await response.json()) as { code: string }).code).toBe("NOT_PRESENT");
   });
 
-  test("a second doctor is refused inside the window", async () => {
-    // The guard the founder asked for with the ruling: the window relaxes presence, and does not
-    // widen who may reach the record. That is the permanent-access accumulation Q18 rejected.
+  test("another doctor's visit is NOT_YOUR_VISIT, inside the window and with the patient present", async () => {
+    // Ruled 2026-11-11: a completed visit is corrected only by the doctor who wrote it, as on F4's screen.
     const { appointmentId, visitId } = await completedVisit();
 
     const colleagueUserId = await createTestUser();
+    const colleagueDoctorId = randomUUID();
     let colleagueToken = "";
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       const membershipId = randomUUID();
@@ -647,7 +647,7 @@ describe("correcting a finished visit", () => {
       });
       await tx.doctor.create({
         data: injected({
-          id: randomUUID(),
+          id: colleagueDoctorId,
           membershipId,
           specialty: "General",
           licenseNumber: `LIC-${membershipId.slice(0, 8)}`,
@@ -662,20 +662,35 @@ describe("correcting a finished visit", () => {
       });
     });
 
-    const response = await fetch(
-      `${baseUrl}/appointments/${appointmentId}/visit/${visitId}/amend`,
-      {
+    const asColleague = async () => {
+      const response = await fetch(`${baseUrl}/appointments/${appointmentId}/visit/${visitId}/amend`, {
         method: "POST",
         headers: { authorization: `Bearer ${colleagueToken}`, "content-type": "application/json" },
         body: JSON.stringify({ reason: "not mine to correct", doctorNotes: "x" }),
-      },
-    );
-    expect(response.status).toBe(409);
-    expect(((await response.json()) as { code: string }).code).toBe("NOT_PRESENT");
+      });
+      return { status: response.status, code: ((await response.json()) as { code: string }).code };
+    };
+    expect(await asColleague()).toEqual({ status: 403, code: "NOT_YOUR_VISIT" });
+
+    // The patient now with the colleague: presence used to admit any doctor; it no longer admits another doctor's visit.
+    const presentId = randomUUID();
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const start = nextFixtureSlot();
+      await tx.appointment.create({
+        data: injected({
+          id: presentId, branchId: clinic.branchId, patientId: clinic.patientId, doctorId: colleagueDoctorId,
+          serviceId: clinic.serviceId, scheduledStart: start, scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+          status: "IN_CONSULTATION", source: "RECEPTION", arrivedAt: start, waitingStartedAt: start,
+          consultationStartedAt: start, createdBy: clinic.userId, updatedBy: clinic.userId,
+        }),
+      });
+    });
+    expect(await asColleague()).toEqual({ status: 403, code: "NOT_YOUR_VISIT" });
 
     // And the record is untouched — a refusal that wrote would be the worst of both.
     await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
       expect(await tx.visitRevision.count({ where: { visitId } })).toBe(0);
+      await tx.appointment.update({ where: { id: presentId }, data: { status: "COMPLETED" } });
     });
   });
 

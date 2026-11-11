@@ -1,0 +1,64 @@
+// Release F3b: the doctor's own copies of their specialty fields. Mirrors apps/api/src/modules/section-templates/; only the
+// caller's own copies exist on these routes, so another doctor's copy can never be offered.
+type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+
+export const MAX_OWN_FIELDS = 20;
+export const OWN_LABEL = /^[A-Za-z0-9 ]+$/;
+export const FIELD_TYPES = ["text", "long", "number", "choice", "yesno", "date"] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+
+export interface TemplateField {
+  key: string;
+  label: string;
+  type: FieldType;
+  unit?: string;
+  choices?: string[];
+  min?: number;
+  max?: number;
+}
+
+export interface CopyField extends TemplateField {
+  source: "default" | "own";
+  hidden: boolean;
+}
+
+export interface SpecialtyTemplateView {
+  code: string;
+  position: number;
+  latestVersion: number;
+  defaults: TemplateField[];
+  copy: { id: string; basedOnVersion: number; fields: CopyField[] } | null;
+}
+
+/** One field as the PATCH takes it: a default by key (with `hidden`), an own field whole; a new own field has no key yet. */
+export type FieldEdit = { key?: string; hidden: boolean; label?: string; type?: FieldType; unit?: string; choices?: string[] };
+
+export type CopyResult = { ok: true; copy: { id: string; basedOnVersion: number; fields: CopyField[] } } | { ok: false; code: string; params: Record<string, unknown> };
+
+async function outcome(response: Response): Promise<CopyResult> {
+  const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (response.ok) return { ok: true, copy: body as unknown as Extract<CopyResult, { ok: true }>["copy"] };
+  return { ok: false, code: typeof body?.["code"] === "string" ? (body["code"] as string) : "INTERNAL", params: (body?.["params"] as Record<string, unknown>) ?? {} };
+}
+
+export async function loadOwnTemplates(authFetch: AuthFetch): Promise<SpecialtyTemplateView[]> {
+  const response = await authFetch("/api/me/section-templates");
+  if (!response.ok) throw new Error(`GET /me/section-templates -> ${response.status}`);
+  return (await response.json()) as SpecialtyTemplateView[];
+}
+
+export async function createOwnCopy(authFetch: AuthFetch, code: string): Promise<CopyResult> {
+  return outcome(await authFetch("/api/me/section-templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) }));
+}
+
+export async function saveOwnCopy(authFetch: AuthFetch, id: string, fields: FieldEdit[]): Promise<CopyResult> {
+  return outcome(await authFetch(`/api/section-templates/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ fields }) }));
+}
+
+export function asEdit(field: CopyField): FieldEdit {
+  if (field.source === "default") return { key: field.key, hidden: field.hidden };
+  const edit: FieldEdit = { key: field.key, hidden: field.hidden, label: field.label, type: field.type };
+  if (field.unit !== undefined) edit.unit = field.unit;
+  if (field.choices !== undefined) edit.choices = field.choices;
+  return edit;
+}

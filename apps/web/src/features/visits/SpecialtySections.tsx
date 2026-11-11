@@ -1,0 +1,94 @@
+// Release F3: the specialty sections under the visit form, one per specialty on the doctor's profile, charted in English as
+// an LTR island. Each section saves on its own after a pause; a refusal names the field. Nothing renders without a specialty.
+import { useEffect, useRef, useState } from "react";
+import { Select, Textarea, TextInput } from "../../design-system/fields.tsx";
+import { useLocale } from "../../i18n/locale-context.tsx";
+import { refusalText } from "../../i18n/refusals.ts";
+import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
+import { loadSections, openSections, saveSection, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
+
+type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+type Draft = Record<string, string>;
+const EN = translatorFor("en");
+const SAVE_AFTER_MS = 800;
+
+export const asText = (value: SectionValue | undefined): string =>
+  value === undefined ? "" : typeof value === "boolean" ? (value ? "yes" : "no") : String(value);
+
+export function asValue(field: SectionField, text: string): SectionValue | null {
+  if (text.trim() === "") return null;
+  if (field.type === "number") return Number.isFinite(Number(text)) ? Number(text) : text;
+  if (field.type === "yesno") return text === "yes";
+  return text;
+}
+
+export function FieldInput({ field, value, disabled, onChange }: { field: SectionField; value: string; disabled: boolean; onChange: (next: string) => void }) {
+  const label = field.unit === undefined ? field.label : `${field.label} (${field.unit})`;
+  const testId = `section-field-${field.key}`;
+  if (field.type === "long") return <Textarea label={label} rows={3} value={value} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.value)} />;
+  if (field.type === "choice" || field.type === "yesno") {
+    const choices = field.type === "yesno" ? [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] : (field.choices ?? []).map((choice) => ({ value: choice, label: choice }));
+    return <Select label={label} value={value} disabled={disabled} data-testid={testId} options={[{ value: "", label: "—" }, ...choices]} onChange={(e) => onChange(e.target.value)} />;
+  }
+  return (
+    <TextInput label={label} value={value} disabled={disabled} data-testid={testId} numeric={field.type !== "text"}
+      type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"} inputMode={field.type === "number" ? "decimal" : undefined}
+      onChange={(e) => onChange(e.target.value)} />
+  );
+}
+
+function SectionBlock({ section, disabled, save }: { section: VisitSection; disabled: boolean; save: (values: Record<string, SectionValue | null>) => Promise<string | null> }) {
+  const { t } = useLocale();
+  const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(section.fields.map((f) => [f.key, asText(section.values[f.key])])));
+  const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function edit(key: string, text: string): void {
+    const next = { ...draft, [key]: text };
+    setDraft(next);
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setState("saving");
+      const values = Object.fromEntries(section.fields.map((f) => [f.key, asValue(f, next[f.key] ?? "")]));
+      void save(values).then((refused) => setState(refused ?? "saved"));
+    }, SAVE_AFTER_MS);
+  }
+  useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
+
+  return (
+    <section className="rounded-xl border border-border p-4" dir="ltr" lang="en" data-testid={`specialty-section-${section.code}`}>
+      <h3 className="mb-3 text-sm font-semibold text-ink">{EN(`specialty.${section.code}` as TranslationKey)}</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {section.fields.map((field) => (
+          <FieldInput key={field.key} field={field} value={draft[field.key] ?? ""} disabled={disabled} onChange={(text) => edit(field.key, text)} />
+        ))}
+      </div>
+      <p className="mt-2 text-xs" dir="auto" data-testid={`specialty-section-state-${section.code}`}>
+        {state === "saving" ? t("sections.saving") : state === "saved" ? t("sections.saved") : state === "idle" ? "" : <span className="text-danger">{state}</span>}
+      </p>
+    </section>
+  );
+}
+
+export function SpecialtySections({ authFetch, appointmentId, visitId, completed }: { authFetch: AuthFetch; appointmentId: string; visitId: string; completed: boolean }) {
+  const { t } = useLocale();
+  const [sections, setSections] = useState<VisitSection[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void (completed ? loadSections : openSections)(authFetch, appointmentId, visitId).then((rows) => { if (!cancelled) setSections(rows); });
+    return () => { cancelled = true; };
+  }, [authFetch, appointmentId, visitId, completed]);
+
+  if (sections.length === 0) return null;
+  return (
+    <div className="grid gap-4" data-testid="specialty-sections">
+      {sections.map((section) => (
+        <SectionBlock key={section.id} section={section} disabled={completed}
+          save={async (values) => {
+            const result = await saveSection(authFetch, appointmentId, visitId, section.code, values);
+            return result.ok ? null : refusalText(result, t);
+          }} />
+      ))}
+    </div>
+  );
+}

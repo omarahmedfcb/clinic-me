@@ -23,6 +23,7 @@ import { writeChargeForVisit } from "../billing/charge-from-visit.ts";
 export type CompletionRefusal =
   | ClinicalRefusal
   | { code: "NOT_A_DOCTOR"; params: RefusalParams }
+  | { code: "NOT_YOUR_VISIT"; params: RefusalParams }
   | { code: "STALE_REVISION"; params: RefusalParams }
   | { code: "ALREADY_COMPLETED"; params: RefusalParams }
   | { code: "NOT_COMPLETED"; params: RefusalParams }
@@ -222,7 +223,7 @@ async function resolveFollowUpDate(
  * still Q18's — current care or an active grant, never authorship — and R-B's read door adds none:
  * correcting a record is a write, and a past patient of one's own opens reading only.
  */
-async function mayCorrectRecord(
+export async function mayCorrectRecord(
   tx: TransactionClient,
   access: { callerDoctorId: string | null; patientId: string; mayWriteClinical: boolean },
   visit: { doctorId: string; completedAt: Date | null },
@@ -295,6 +296,9 @@ export async function amendVisit(
         refusal: { code: "NOT_FOUND" as const, params: { resource: "visit" as const } },
       };
     }
+    if (visit.doctorId !== resolved.access.callerDoctorId) {
+      return { ok: false as const, refusal: { code: "NOT_YOUR_VISIT" as const, params: {} } };
+    }
     if (!(await mayCorrectRecord(tx, resolved.access, visit, now))) {
       return { ok: false as const, refusal: { code: "NOT_PRESENT" as const, params: {} } };
     }
@@ -305,33 +309,35 @@ export async function amendVisit(
       return { ok: false as const, refusal: { code: "NOT_COMPLETED" as const, params: {} } };
     }
 
-    const changed = AMENDABLE.filter(
-      (field) => input.changes[field] !== undefined && input.changes[field] !== visit[field],
-    );
-    if (changed.length === 0) {
-      return { ok: true as const, value: { visitId, revision: visit.revision } };
-    }
-
-    await tx.visitRevision.create({
-      data: injected({
-        id: uuidv7(),
-        visitId,
-        changedFields: changed,
-        previousValues: Object.fromEntries(changed.map((field) => [field, visit[field]])),
-        actorUserId: caller.actor.userId,
-        reason: input.reason,
-      }),
-    });
-
-    const updated = await tx.visit.update({
-      where: { id: visitId },
-      data: {
-        ...Object.fromEntries(changed.map((field) => [field, input.changes[field]])),
-        revision: { increment: 1 },
-      },
-      select: { revision: true },
-    });
-
-    return { ok: true as const, value: { visitId, revision: updated.revision } };
+    const revision = await writeVisitTextCorrection(tx, visitId, visit, input, caller.actor.userId);
+    return { ok: true as const, value: { visitId, revision } };
   });
+}
+
+/** One `visit_revisions` row for the fields that really changed, then the update; nothing at all when none did. */
+export async function writeVisitTextCorrection(
+  tx: TransactionClient,
+  visitId: string,
+  visit: { revision: number } & Record<AmendableField, string | null>,
+  input: AmendInput,
+  actorUserId: string,
+): Promise<number> {
+  const changed = AMENDABLE.filter((field) => input.changes[field] !== undefined && input.changes[field] !== visit[field]);
+  if (changed.length === 0) return visit.revision;
+  await tx.visitRevision.create({
+    data: injected({
+      id: uuidv7(),
+      visitId,
+      changedFields: changed,
+      previousValues: Object.fromEntries(changed.map((field) => [field, visit[field]])),
+      actorUserId,
+      reason: input.reason,
+    }),
+  });
+  const updated = await tx.visit.update({
+    where: { id: visitId },
+    data: { ...Object.fromEntries(changed.map((field) => [field, input.changes[field]])), revision: { increment: 1 } },
+    select: { revision: true },
+  });
+  return updated.revision;
 }

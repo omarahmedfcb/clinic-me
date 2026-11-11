@@ -23,6 +23,7 @@ import { InvestigationsSection, PrescriptionSection } from "./OrdersSection.tsx"
 import { ProceduresSection } from "./ProceduresSection.tsx";
 import { AttachmentsSection } from "./AttachmentsSection.tsx";
 import { SickLeaveSection } from "./SickLeaveSection.tsx";
+import { SpecialtySections } from "./SpecialtySections.tsx";
 import { NO_SICK_LEAVE, type SickLeave } from "./sick-leave-api.ts";
 import { EndVisitSection } from "./EndVisitSection.tsx";
 import { VisitTotalSection } from "./VisitTotalSection.tsx";
@@ -220,6 +221,10 @@ export function VisitDraftScreen({
           />
         ))}
       </form>
+
+      <div className="mt-4">
+        <SpecialtySections authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} completed={completed} />
+      </div>
 
       {/* The medical report prints the complaint, diagnosis and plan typed above. */}
       <div className="mt-3">

@@ -17,6 +17,8 @@ import { EN, printedDate, sickLeaveEnd } from "./print-english.ts";
 import { PRINT_STYLESHEET } from "./print-styles.ts";
 import type { SheetKind } from "./print-sheet-event.ts";
 import type { InvestigationLine, PatientHeader, PrescriptionLine } from "./draft-api.ts";
+import { SectionRows } from "./SectionRows.tsx";
+import type { VisitSection } from "./sections-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -32,6 +34,8 @@ export interface PrintableVisit {
   followUpDate: string | null;
   /** Q46. Null days means no certificate, and that sheet is then not printed at all. */
   sickLeave: { days: number | null; from: string | null; note: string | null };
+  /** F5: the clinic's own print only. The patient's documents link never carries a section (TEMPLATES-DESIGN §7). */
+  sections?: VisitSection[];
 }
 
 interface Props {
@@ -94,6 +98,15 @@ function useBranding(authFetch: AuthFetch, doctorId: string): Branding {
 }
 
 /** The prescription as a table — Q45 names its seven columns. */
+function reportLine(label: string, value: string | null) {
+  return (
+    <div className="print-line">
+      <dt className="text-[10px] uppercase tracking-wide text-neutral-600">{label}</dt>
+      <dd className="whitespace-pre-wrap">{value ?? EN.notRecorded}</dd>
+    </div>
+  );
+}
+
 function PrescriptionTable({ items }: { items: PrescriptionLine[] }) {
   return (
     <table className="mt-3 w-full border-collapse text-sm">
@@ -193,18 +206,11 @@ export function PrintSheets({
         "report",
         EN.report,
         <dl className="mt-3 grid gap-2 text-sm">
-          {(
-            [
-              [EN.complaint, visit.complaint],
-              [EN.diagnosis, visit.diagnosis],
-              [EN.plan, visit.treatmentPlan],
-            ] as [string, string | null][]
-          ).map(([label, value]) => (
-            <div key={label} className="print-line">
-              <dt className="text-[10px] uppercase tracking-wide text-neutral-600">{label}</dt>
-              <dd className="whitespace-pre-wrap">{value ?? EN.notRecorded}</dd>
-            </div>
-          ))}
+          {reportLine(EN.complaint, visit.complaint)}
+          {reportLine(EN.diagnosis, visit.diagnosis)}
+          {/* F5, ruled 2026-11-09: the specialty sections after the diagnosis and before the plan, as written. */}
+          <SectionRows sections={visit.sections ?? []} formatDate={printedDate} />
+          {reportLine(EN.plan, visit.treatmentPlan)}
           {visit.followUpDate !== null && (
             <div className="print-line">
               <dt className="text-[10px] uppercase tracking-wide text-neutral-600">{EN.followUp}</dt>

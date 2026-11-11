@@ -9,6 +9,7 @@ import { BranchLimitsPanel } from "./BranchLimitsPanel.tsx";
 import { ClinicFilePage } from "./ClinicFilePage.tsx";
 import { ClinicListPage } from "./ClinicListPage.tsx";
 import { DoctorLimitQueue } from "./DoctorLimitQueue.tsx";
+import { SpecialtyFieldsPanel } from "./SpecialtyFieldsPanel.tsx";
 import { NewClinicForm, BLANK_CLINIC } from "./NewClinicForm.tsx";
 import { OperatorLogin } from "./OperatorLogin.tsx";
 import { OperatorMessagesPanel } from "./OperatorMessagesPanel.tsx";
@@ -28,9 +29,9 @@ interface Issued {
   password: string;
 }
 
-type Tab = "clinics" | "inbox" | "messages" | "operators";
-const TABS: Tab[] = ["clinics", "inbox", "messages", "operators"];
-const TAB_LABEL: Record<Tab, TranslationKey> = { clinics: "platform.clinics", inbox: "console.inbox.title", messages: "platform.messagesTab", operators: "platform.operators" };
+type Tab = "clinics" | "inbox" | "messages" | "specialtyFields" | "operators";
+const TABS: Tab[] = ["clinics", "inbox", "messages", "specialtyFields", "operators"];
+const TAB_LABEL: Record<Tab, TranslationKey> = { clinics: "platform.clinics", inbox: "console.inbox.title", messages: "platform.messagesTab", specialtyFields: "console.specialtyFields.title", operators: "platform.operators" };
 
 /** The file is its own page: `/platform/clinics/<id>`, so a link or the browser's back button reaches it. */
 const FILE_PATH = /^\/platform\/clinics\/([0-9a-f-]{36})\/?$/i;
@@ -186,6 +187,8 @@ export function PlatformConsole() {
         </div>
       ) : tab === "messages" ? (
         <OperatorMessagesPanel operators={operators} />
+      ) : tab === "specialtyFields" ? (
+        <SpecialtyFieldsPanel />
       ) : tab === "operators" ? (
         <OperatorsPanel me={me} onIssued={(who, password) => setIssued({ what: "operator", who, password })} onChanged={() => void refresh()} />
       ) : (

@@ -26,9 +26,11 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 export function MyDetailsPage({
   authFetch,
   membershipId,
+  onOpenSectionTemplates,
 }: {
   authFetch: AuthFetch;
   membershipId: string;
+  onOpenSectionTemplates?: () => void;
 }) {
   const { t } = useLocale();
   const [doctor, setDoctor] = useState<Doctor | null>(null);
@@ -191,6 +193,11 @@ export function MyDetailsPage({
         <p className="mt-4 text-sm text-ink-muted">{t("settings.noDoctorRecord")}</p>
       ) : (
         <>
+      {onOpenSectionTemplates !== undefined && (
+        <div className="mt-4">
+          <Button variant="secondary" data-testid="open-section-templates" onClick={onOpenSectionTemplates}>{t("settings.mySectionTemplates")}</Button>
+        </div>
+      )}
       <Card title={t("doctors.printSection")}>
         <div className="grid gap-4">
           <TextInput

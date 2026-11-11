@@ -134,6 +134,9 @@ export async function seedStaff(
           isActive: true,
         }),
       });
+      for (const [index, code] of member.doctor.specialties.entries()) {
+        await tx.doctorSpecialty.create({ data: injected({ id: uuidv7(), doctorId, code, position: index + 1 }) });
+      }
       doctorIdByKey.set(member.key, doctorId);
       doctorKeys.push(member.key);
 

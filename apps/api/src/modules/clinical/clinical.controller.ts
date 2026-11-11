@@ -540,7 +540,7 @@ function draftRefusal(refused: DraftRefusal) {
  * write here, but the visit is not in the state the act needs. The state-machine codes are 422,
  * matching what the queue's own controller returns for them.
  */
-function clinicalRefusal(refused: DraftRefusal | CompletionRefusal | PricingRefusal) {
+export function clinicalRefusal(refused: DraftRefusal | CompletionRefusal | PricingRefusal) {
   const { code } = refused;
   const body = refusal(code, refused.params);
   if (code === "STALE_REVISION") return new ConflictException(body);
@@ -548,7 +548,7 @@ function clinicalRefusal(refused: DraftRefusal | CompletionRefusal | PricingRefu
   if (code === "ALREADY_COMPLETED") return new ConflictException(body);
   if (code === "NOT_COMPLETED") return new ConflictException(body);
   if (code === "QUEUE_MOVED_ON") return new ConflictException(body);
-  if (code === "NOT_A_DOCTOR") return new ForbiddenException(body);
+  if (code === "NOT_A_DOCTOR" || code === "NOT_YOUR_VISIT") return new ForbiddenException(body);
   // R1's guard: the capability is held, the clinic's permission for this person is not — or is,
   // and is capped. Both are facts about the person, which is what 403 says.
   if (code === "PRICE_ADJUSTMENT_NOT_ALLOWED") return new ForbiddenException(body);

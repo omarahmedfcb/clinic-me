@@ -17,6 +17,7 @@ import { PrintDocuments } from "./PrintDocuments.tsx";
 import { PRINT_SHEET_EVENT, type SheetKind } from "./print-sheet-event.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { recordSickLeavePrinted, type SickLeave } from "./sick-leave-api.ts";
+import { loadSections, type VisitSection } from "./sections-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -55,17 +56,20 @@ export function PrintSection({
     freeText: null,
     items: [],
   });
+  const [sections, setSections] = useState<VisitSection[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [header, script, orders] = await Promise.all([
+      const [header, script, orders, filled] = await Promise.all([
         loadPatientHeader(authFetch, appointmentId),
         loadPrescription(authFetch, appointmentId, visitId),
         loadInvestigations(authFetch, appointmentId, visitId),
+        loadSections(authFetch, appointmentId, visitId),
       ]);
       if (cancelled) return;
       setPatient(header);
+      setSections(filled);
       if (script !== null) setPrescription(script);
       if (orders !== null) setInvestigations(orders);
     })();
@@ -89,6 +93,7 @@ export function PrintSection({
       if (fresh !== null) setInvestigations(fresh);
     }
     if (kind === "sickLeave") await recordSickLeavePrinted(authFetch, appointmentId, visitId);
+    if (kind === "report") setSections(await loadSections(authFetch, appointmentId, visitId));
 
     // Two frames: the sheet re-renders with the fresh data before the dialog snapshots the page.
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -131,6 +136,7 @@ export function PrintSection({
           investigations,
           followUpDate,
           sickLeave,
+          sections,
         }}
       />
     </>
