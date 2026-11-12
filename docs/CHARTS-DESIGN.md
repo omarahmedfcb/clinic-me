@@ -1,0 +1,267 @@
+# Specialty charts (release item C-charts)
+
+Design only. **No code until the founder rules on §7.** Builds on `TEMPLATES-DESIGN.md` (F1–F6) and `ARCHITECTURE.md` §20.
+
+## 1. The ruling (founder, 2026-11-11)
+
+Specialty charts are in this release: three, in this order, each its own PR and preview.
+
+1. **Dental chart (odontogram)**, for `DENTISTRY`.
+2. **Paediatric growth charts** (weight, height, head circumference on WHO percentiles), for `PAEDIATRICS`, from the
+   section's existing numeric fields across the patient's visits.
+3. **A generic trend chart over visits** for any numeric field of a specialty section, on the past-visit view and the
+   patient file, for every specialty.
+
+**Out of scope, named for the next release:** body maps (dermatology, orthopaedics) and the antenatal visit table.
+
+**Ruled 2026-11-12:** the growth-chart engine reads its reference tables from swappable data files, with source, version
+and licence named in each file's header. The WHO tables ship only once WHO's written permission is on file, and the
+module refuses to plot with no table rather than fall back silently (§5.2).
+
+The engine gains a **`chart` field type**, so a chart is a component bound to a section, with no schema change per
+chart. The two standing rules hold: charting is English, an LTR island in the RTL screen; a specialty switches fields
+on, never copies the product.
+
+## 2. What exists today, and three premise corrections
+
+- **Field types** are `text, long, number, choice, yesno, date` (`apps/api/src/modules/section-templates/section-fields.ts:5`).
+  The same `FIELD_TYPES` list governs a doctor's *own* fields, so adding `chart` there would let a doctor add a chart
+  as an own field. `chart` must be a default-only type (§3).
+- **Section storage** is `visit_specialty_sections.fields_as_used` + `field_values` (jsonb), snapshotted at open, corrected
+  through F4 revisions. A chart *value* stored in `field_values` inherits snapshot, correction, append-only trail and
+  print with no new mechanism.
+- **Paediatric numbers exist twice:** as section default fields `weight`, `height` and `head_circumference`
+  (`20261103140700_section_templates`, lines 100–102), and as `visits.vitals` `weightKg`, `heightCm` and
+  `headCircumferenceCm` (`apps/web/src/domain/vitals.ts`). **Ruled 2026-11-12 (Q15):** vitals is the single source;
+  PAEDIATRICS v2 removes the three section fields; the growth chart reads vitals and records nothing.
+- **Dentistry today** has "teeth involved, FDI" as typed text (§4 of TEMPLATES-DESIGN: "until then the FDI numbers are typed").
+- **Patient birth date and sex:** `patients.date_of_birth` is nullable; `patients.gender` is a nullable *free-text*
+  column. Intake requires `MALE`/`FEMALE` (`patients.dto.ts:135`, `@IsIn`), but rows recorded before D26 can be `NULL`.
+- **No chart library** is in `apps/web/package.json`. Every component below is hand-written SVG unless the founder
+  approves a dependency (§7 Q1).
+
+**Correction 1 — "the patient file" is the doctor's record, not the patient card.** There are two screens:
+`/patients/:id` (`PatientDetailPage.tsx`), which reception uses and Q18 keeps free of clinical content, and
+`/visits/patients/:id` (`MyPatientRecord.tsx`), the doctor's own record. Trends and growth go on the second. Putting a
+chart on the first would show clinical values to reception.
+
+**Correction 2 — `treatment_plans` exists, and it is not a dental plan.** `TreatmentPlan` / `TreatmentPlanSession`
+(init migration) are a *session-count* plan: title, total and completed sessions, planned dates. Nothing in the API
+writes them. `clinical.service.ts:94` only lists active ones in the clinical summary. A dental plan is per tooth and
+per procedure, with prices. Reusing those tables would change what the summary shows and fit the dental shape badly
+(rejected, §4.6).
+
+**Correction 3 — "no schema change per chart" holds for recording, not for the dental treatment plan.** The odontogram's
+findings at a visit are section values, so no table is needed. Growth and trends are reads. But a treatment plan
+**outlives the visit**: an item planned on visit 1 and done on visit 4 belongs to the patient, not to either visit's
+section. It needs one table pair, once (§4.6). This is the founder's call (§7 Q4).
+
+## 3. The `chart` field type
+
+A chart field is `{ key, label, type: "chart", component, componentVersion }`. `component` is from a fixed vendor list
+(`odontogram`, `growth`); `componentVersion` pins what the component means (for example the condition list), and it is
+snapshotted in `fields_as_used` like any other definition.
+
+| Rule | Recommendation | Rejected, and why |
+|---|---|---|
+| Who adds a chart field | **Vendor defaults only.** Own-field DTOs refuse `chart` (a second list, `OWN_FIELD_TYPES`). | Own chart fields: the component is code, not a label; nothing for a doctor to define. |
+| Value | `odontogram` stores a value (§4.2), validated in `section-values.ts` by a per-component validator. `growth` **stores none**; it reads the visit's vitals (Q15). | Growth storing its own copy of weight/height: two places for the same number, and they would disagree after a correction. |
+| Own-copy screen | A default chart field may be **hidden or moved**, never edited, like every default field (F2 trigger unchanged). | — |
+| Trends (chart 3) | **Not a field.** Every `number` field gets a trend view automatically (§6). | A `trend` chart field per section: the ruling says "any numeric field, every specialty", which a field the doctor must add would not deliver. |
+
+**Getting the field onto existing copies.** Adding a chart to `DENTISTRY` and `PAEDIATRICS` defaults is **version 2** of
+those templates. A doctor with no copy gets v2 at once, because a section opens from the latest default. A doctor who
+already made a copy stays on v1. TEMPLATES-DESIGN §10.6 ruled that adopting a newer version "is built with the first
+version 2, after the rollout". **This is that version 2, before the rollout.**
+
+- **Recommended:** build the adoption offer now, narrowly: the own-copy screen shows "a newer version adds: Dental chart" with
+  one button. The button rebuilds the copy on v2 and keeps the doctor's hides, order and own fields. It is offered, never
+  applied silently, which honours §5.
+- **PAEDIATRICS v2 also removes** `weight`, `height` and `head_circumference` (Q15). The offer names the removal as
+  well as the addition ("adds: Growth chart; removes: Weight, Length/height, Head circumference, now read from vitals").
+  Adopting drops those fields from the copy; sections already opened on v1 keep their snapshot and values. Nothing in
+  production holds them, because F is not deployed yet.
+- Rejected: appending the field to existing copies by migration (that is a silent application, which §5 forbids); or
+  attaching charts to the specialty outside the field list (this bypasses the snapshot, so a print would no longer be
+  "as written").
+
+## 4. Dental chart (odontogram)
+
+**4.1 Numbering.** FDI two-digit. Permanent 11–18, 21–28, 31–38, 41–48 (32); primary 51–55, 61–65, 71–75, 81–85 (20).
+The chart shows **permanent, primary, or mixed**, chosen per visit and stored in the value. Mixed is the ordinary
+case at 6–12 years. Tooth numbers are LTR, always.
+
+**4.2 What is recorded.** Per tooth, *tooth-level* conditions; per surface, *surface-level* conditions. Five surfaces:
+M, D, O/I (occlusal on posterior teeth, incisal on anterior), B/F (buccal/facial), L/P (lingual/palatal). The value is
+`{ dentition, teeth: { "16": { tooth: ["CROWN"], surfaces: { M: ["CARIES"], O: ["FILLED"] }, note? } } }`. A tooth
+absent from the map has nothing recorded, which is different from `SOUND` (no blank-means-healthy, the same lesson as
+`allergiesReviewedAt`).
+
+**4.3 The condition list (v1, proposed, English, vendor-owned under `componentVersion`):**
+
+| Level | Conditions |
+|---|---|
+| Surface | Caries · Filled · Fractured · Sealant |
+| Tooth | Sound · Missing · Crown · Root canal treated · Implant · Bridge abutment · Pontic · Impacted · Unerupted · Mobile · Retained root · Extraction indicated |
+
+"Extraction indicated" is a finding. *Doing* the extraction is a plan item (§4.6). "Retained root" was added by the
+founder (Q5, 2026-11-12). A dentist's reading is being arranged; building does not wait for it, and its changes arrive
+as `componentVersion` 2.
+
+**4.4 Each visit records a full chart, pre-filled.** Opening the chart on a new visit copies the patient's **latest
+completed** dental chart; the dentist changes what changed; the value stored is complete.
+- Rejected: storing only changes. A print or a past visit would then need every earlier visit to be shown "as written",
+  and a correction to visit 2 would silently change visit 5's picture.
+- The pre-fill reads under the existing visit-content read rule, so another doctor's earlier chart is used only where
+  that doctor's visit text could already be read.
+
+**4.5 Snapshot and correction: F3/F4 unchanged.** The value sits in `field_values`, so a correction is an F4 revision with
+a reason, under `mayCorrectRecord`, own visit only (`NOT_YOUR_VISIT`, ruled 2026-11-11), with the previous value in the
+revision row. Correcting visit 2 never rewrites visit 5, because visit 5 holds its own full copy (§4.4).
+
+**4.6 The treatment plan: one table pair, not reuse of `treatment_plans`.**
+- `dental_plan_items (id, tenant_id, patient_id, tooth, surfaces[], service_id, price_minor, currency, status, planned_visit_id, done_visit_id, …)`
+  with statuses `PLANNED → DONE` or `PLANNED → CANCELLED`, and `dental_plan_item_events` (append-only, D5 trigger):
+  each change with actor, visit and reason. Nothing is deleted; a mistaken "done" is reversed by an event with a reason.
+  Branch is derived from the planning visit, and the audit trigger learns it, as with the other child tables.
+- **Price is snapshotted when the item is planned**, from `services.price_minor`, with `tenants.currency`, as integer minor
+  units. A later price change does not alter a quote already given. The doctor may re-price an item on the plan (an event).
+- **Marking done adds a `visit_procedures` row on that visit** (source DOCTOR) for the item's service, carrying the
+  **item's snapshot price** in `unit_price_minor`, never the service's current price (Q6, ruled; proven by breaking). That is how
+  it reaches the charge, through the path payments already use. Rejected: a plan that never touches billing.
+  The desk would then have to re-enter what the dentist already recorded.
+- Endpoints and DTOs are doctor-only (clinical content): tooth plus procedure is clinical. Reception keeps seeing only
+  the procedures and charge it already sees.
+- Rejected: reusing `treatment_plans`. Its shape (title, session counts) has no tooth, service or price. Its rows
+  appear in the clinical summary as "active plans", and the dental item would be bent to fit.
+
+**4.7 Printing.**
+- **Report sheet:** the odontogram as SVG (drawn small), followed by a findings list ("16 — Crown; M: Caries; O: Filled"),
+  in the section's place (after the diagnosis, before the plan), from the snapshot. A tooth with nothing recorded is not
+  listed.
+- **Treatment-plan sheet (new, fifth sheet):** open items by tooth, service, snapshot price, a total and the currency.
+  This sheet is a quote the patient takes home, so the boundary in `ARCHITECTURE.md` §20 / D20 applies. Recommended: the frame
+  (title, totals, currency, clinic letterhead) follows the print language as the other sheets do; tooth numbers and
+  conditions stay English and LTR; the service name uses `name_ar` or `name_en` by print language (§7 Q7).
+
+**4.8 Own-copy screen.** May hide or move the chart field. May not edit the condition list, add conditions or change
+surfaces in v1. Own conditions would need the F6 treatment, and nobody has asked for them yet.
+
+**4.9 Operator (F6).** Unchanged: the operator sees no chart value, tooth, plan, price or patient. A chart field is a
+default, so it never appears among "fields doctors added". Nothing new to show.
+
+## 5. Paediatric growth charts
+
+**5.1 Reference data.** WHO Child Growth Standards (2006), 0–60 months, by sex: weight-for-age, length/height-for-age,
+head circumference-for-age, as LMS tables. Above 60 months, the WHO 2007 Reference has height-for-age to 19 years and
+weight-for-age only to 10. It has **no head circumference**. Recommended for v1: the 2006 standards, 0–60 months, all
+three; the 2007 reference for height (61–228 months) and weight (61–120); beyond those ranges, points without lines,
+and the chart says why.
+
+**5.2 Swappable reference files (ruled 2026-11-12).** The engine knows no reference of its own. It reads one file per
+measure and sex (`apps/web/src/features/visits/growth/references/*.json`). Each file opens with a header object naming
+its **source, version and licence**, followed by its LMS rows. A reference is replaced by swapping files, never by
+changing code. A test re-derives one published percentile per table from the LMS rows, so a mangled file fails.
+- **No table, no plot.** With no file for a measure and sex, the module refuses and says so (§5.5). It never falls back
+  to another reference, and never to a plain trend without saying why. Recommended (Q13): a file whose header lacks
+  any of the three counts as no table.
+- **The WHO tables ship only once WHO's written permission is on file** (Q8, ruled). Until then the repository holds
+  the engine and a test-only fixture table, and no WHO data. Recommended (Q14): the permission is kept at
+  `docs/licences/who-growth.md`, and each WHO file's licence field names it.
+
+**5.2a The measurements come from vitals (Q15, ruled 2026-11-12).** Weight, length/height and head circumference are
+read from `visits.vitals` (`weightKg`, `heightCm`, `headCircumferenceCm`), the single source. A visit with no vitals value
+for a measure has **no point** on that chart, and never a fallback to a section value (a v1 section may still hold one).
+
+**5.3 Age and sex.**
+- Age in **days**, from `date_of_birth` to the visit's date in the clinic's zone (completed visit: `completed_at`; draft:
+  the date the visit screen is showing), passed in, never read inside the computation. It is plotted in months (days ÷ 30.4375),
+  as WHO does.
+- Sex from `patients.gender`, `MALE`/`FEMALE` only. **Never defaulted.**
+- **Length vs height:** WHO measures recumbent length under 24 months and standing height after. The field is one
+  number labelled "Length/height". Recommended: plot as recorded, with the axis label switching at 24 months, and no 0.7 cm
+  adjustment in v1 (§7 Q9; the pilot paediatrician decides).
+
+**5.4 Percentile lines:** 3, 15, 50, 85, 97, WHO's own set. Rejected: 3/10/25/50/75/90/97, which is the CDC convention
+and not what WHO's charts print.
+
+**5.5 When something is missing** (a sentence that names only what is actually missing):
+| Missing | Shown |
+|---|---|
+| Reference table for the measure and sex | No chart. "No growth reference is installed for this measurement." The trend view (§6) still shows the numbers. |
+| Birth date | No chart. "The growth chart needs the patient's date of birth." |
+| Sex | The points as a plain trend (§6), no percentile lines. "Percentiles need the patient's sex." |
+| A vitals value on a visit | That visit has no point on that chart, never a fallback to a section value; the others still draw. |
+| Fewer than one point | Nothing drawn, no sentence. |
+
+**5.6 Where:** in the paediatric section on the visit screen (current visit highlighted), the past-visit view, and the
+doctor's patient record. Which visits: the patient's completed visits whose vitals hold the value, under the same read
+rule as the record already applies. **Print:** not in v1 (§7 Q10). The report prints what was written at
+this visit, and a growth chart is a view across visits.
+
+## 6. Trend chart
+
+- **Fields:** every `number` field in a section's snapshot, default or own, for every specialty. A series is matched by
+  `(code, key, unit)`. A change of unit starts a new series rather than plotting kg against lb. Two doctors' own fields
+  with the same label have different keys, so they are separate series. Rejected: matching own fields by label, which
+  would join two doctors' differently-defined numbers.
+- **Visit vitals join as series of their own** (Q11, reversed 2026-11-12): `systolic`, `diastolic`, `pulseBpm`,
+  `temperatureC` and `weightKg` from `visits.vitals` (keys and fixed units in `apps/web/src/domain/vitals.ts`). `heightCm`
+  and `headCircumferenceCm` are also vitals but were not named, so they are not included. A vitals series is never merged with a section field of the same name.
+- **Visits:** the last 12 points by default, "all" on request. Two points minimum to draw a line; one point shows as a value.
+- **Where:** the past-visit view and the doctor's patient record (Correction 1). Never the reception card.
+- **Print:** none. Same reason as §5.6.
+
+## 7. Questions and rulings (all ruled 2026-11-12)
+
+| # | Question | Ruling |
+|---|---|---|
+| Q1 | Charts as hand-written SVG, or a charting dependency? | **SVG, no dependency.** |
+| Q2 | `chart` defaults-only, never an own field type? | **Yes** (§3). |
+| Q3 | Build the v2 adoption offer now, before rollout (reverses the timing in TEMPLATES §10.6)? | **Yes, narrowly as §3.** |
+| Q4 | One table pair for the dental plan (Correction 3)? | **Yes.** |
+| Q5 | The dental condition list (§4.3) read by a dentist? | **Yes; the founder is arranging it.** "Retained root" added now; building does not wait; the reading arrives as `componentVersion` 2. |
+| Q6 | Marking a plan item done adds a `visit_procedures` row? | **Yes, carrying the item's snapshot price, never the service's current price, proven by breaking.** |
+| Q7 | Treatment-plan sheet: frame follows print language, charting English? | **Yes** (§4.7). |
+| Q8 | WHO data licence. | **Swappable files with source, version and licence in each header; WHO's tables only with WHO's written permission on file; no table, no plot** (§5.2). |
+| Q9 | Length vs height: plot as recorded, no 0.7 cm adjustment in v1? | **Yes.** |
+| Q10 | Print growth charts in v1? | **No print in v1.** |
+| Q11 | Visit vitals in trends? | **Reversed: yes.** BP systolic and diastolic, pulse, temperature and weight from `visits.vitals`, as series of their own (§6). |
+| Q12 | Dental as two PRs (D1, D2), one preview each? | **Yes.** |
+| Q13 | A reference file missing source, version or licence: no table? | **Yes.** |
+| Q14 | WHO's written permission kept at `docs/licences/who-growth.md`? | **Yes.** |
+| Q15 | Which source does the growth chart read? | **`visits.vitals`, the single source.** PAEDIATRICS v2 removes the three duplicated section fields; no vitals value, no point, never a fallback; the adoption offer names the removal (§3, §5.2a). |
+
+## 8. PR split, estimates, and the break each must survive
+
+Estimates are working days for Claude, excluding the founder's review time.
+
+| PR | Delivers | Days | Break that must fail |
+|---|---|---|---|
+| D0 | `chart` type (defaults only), component validators, `DENTISTRY` v2 (adds the chart) and `PAEDIATRICS` v2 (adds the chart, removes the three vitals-duplicated fields), the adoption offer naming additions and removals | 2 | an own field of type `chart` is refused; adopting v2 keeps the doctor's hides and own fields and drops the removed ones; a copy cannot move back to v1 |
+| D1 | odontogram recording, pre-fill, F4 correction, report print (SVG plus list) | 3 | a correction to visit 2 leaves visit 5's chart unchanged; an unknown condition or FDI number is refused |
+| D2 | `dental_plan_items` + events, done → `visit_procedures`, treatment-plan sheet | 3.5 | UPDATE/DELETE on events raises; reception reading the plan is refused at the route; a later price change leaves the quote **and the procedure row created on "done"** unchanged |
+| G1 | growth engine, the reference-file format and header check, the refusal, missing-data rules; a test-only fixture table, no WHO data | 3 | with no file the module refuses with its sentence; a header without a licence is treated as no table; a patient with no sex gets no percentile lines |
+| G2 | the WHO files and `docs/licences/who-growth.md` (**only once WHO's written permission is on file**) | 0.5 | a corrupted LMS row fails the re-derivation test |
+| T | trend view on the past visit and the doctor's record, section number fields and the five named vitals | 2.5 | a unit change splits the series; vitals weight and a section weight stay two series; the reception card shows nothing |
+
+**Total ≈ 14.5 days.** Dental ≈ 8.5, growth ≈ 3.5 (G1 can land without WHO's permission; G2 waits for it), trends ≈ 2.5. Every PR carries a screen, so each waits for a preview, with auto-merge off.
+
+## 10. Rulings of 2026-11-12, and the question they opened
+
+**Ruled:** Q1–Q14 as recorded in §7, in the founder's words: Q1, Q2, Q4, Q7, Q9, Q12, Q13, Q14 yes; Q3 yes, narrowly as
+§3; Q5 yes, with "Retained root" added and the dentist's reading arriving as `componentVersion` 2, building not waiting
+for it; Q6 yes, the procedure row carrying the plan item's snapshot price, proven by breaking; Q10 no print in v1; Q11
+reversed, the five vitals joining trends. Q8 was ruled earlier the same day (§1). Every PR carries a screen: each is
+previewed, with auto-merge off.
+
+**Q15: which source does the growth chart read?** Found while recording Q11: `visits.vitals` already held `weightKg`,
+`heightCm` and `headCircumferenceCm`, the last offered under age 5 (`apps/web/src/domain/vitals.ts`). These are the
+same three measures as the paediatric section's `weight`, `height` and `head_circumference`, so one visit could hold a
+child's weight twice, in two places that could disagree.
+
+**Ruled 2026-11-12:** `visits.vitals` is the single source for weight, height and head circumference. PAEDIATRICS v2
+removes the three duplicated number fields from the section; nothing in production holds them, because F is not
+deployed yet. The growth chart reads vitals. A visit with no vitals value has no point, never a fallback. The
+adoption offer for v2 names the removal. This replaces §1's "from the section's existing numeric fields", and it
+unblocks D0 as designed. The recommendation it overrode (keep the section fields and read them) is not carried forward.
