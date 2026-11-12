@@ -1,7 +1,11 @@
-// An audit row's reach (ruled 2026-10-29): the six child tables take their parent's branch, a row
+// An audit row's reach (ruled 2026-10-29): every child table takes its parent's branch, a row
 // with no branch is UNSCOPED, BEFORE_BRANCHES is never written, and the sensitive read agrees.
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
+import { Prisma } from "../../src/generated/prisma/client.ts";
+import { branchPolicyOf } from "../../src/prisma/branch-stamped-models.ts";
 import { ALL_BRANCHES } from "../../src/common/branch-scope.ts";
 import { branchContext, type BranchContext } from "../../src/common/branch-context.ts";
 import { recordSensitiveRead, type AccessContext } from "../../src/modules/clinical/clinical.access.ts";
@@ -21,6 +25,12 @@ const NO_BRANCH_WRITERS = [
   "audit_whatsapp_connection_change",
   "record_platform_audit",
 ];
+
+const schema = readFileSync(path.resolve(__dirname, "..", "..", "prisma", "schema.prisma"), "utf8");
+const tableOf = (model: string): string => {
+  const block = new RegExp(`^model ${model} \\{([\\s\\S]*?)^\\}`, "m").exec(schema)?.[1] ?? "";
+  return /@@map\("([^"]+)"\)/.exec(block)?.[1] ?? model;
+};
 
 const ownerUrl = (): string => process.env["TEST_OBSERVER_URL"] ?? process.env["DATABASE_URL"] ?? "";
 
@@ -68,11 +78,21 @@ describe("audit scope", () => {
     }
   };
 
-  test("each of the six child tables takes its parent's branch, with no branch on the request", async () => {
+  // Every audited table whose branch the registry derives from a parent, read from the schema and the live triggers.
+  async function auditedDerivedTables(): Promise<string[]> {
+    const tables = Object.values(Prisma.ModelName).filter((model) => typeof branchPolicyOf(model) === "object").map(tableOf);
+    const audited = await client.query<{ table: string }>(
+      `SELECT DISTINCT c.relname AS table FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
+       WHERE p.proname = 'audit_row_change' AND c.relname = ANY($1)`, [tables]);
+    return audited.rows.map((r) => r.table).sort();
+  }
+
+  test("every audited child table takes its parent's branch, with no branch on the request", async () => {
     const reaches = await rolledBack(async () => {
       const b = randomUUID();
       const ids = { template: randomUUID(), brk: randomUUID(), appt: randomUUID(), event: randomUUID(), visit: randomUUID(),
-        revision: randomUUID(), procedure: randomUUID(), charge: randomUUID(), line: randomUUID(), payment: randomUUID(), adjustment: randomUUID() };
+        revision: randomUUID(), procedure: randomUUID(), charge: randomUUID(), line: randomUUID(), payment: randomUUID(), adjustment: randomUUID(),
+        investigation: randomUUID(), section: randomUUID(), sectionRevision: randomUUID() };
       const t = clinic.tenantId;
       const u = clinic.userId;
       await client.query(
@@ -111,14 +131,21 @@ describe("audit scope", () => {
       await client.query(
         `INSERT INTO payment_adjustments (id, tenant_id, payment_id, adjustment_type, amount_minor, reason, actor_user_id, previous_status, new_status)
          VALUES ($1, $2, $3, 'CORRECTION', 0, 'test', $4, 'PAID', 'PAID')`, [ids.adjustment, t, ids.payment, u]);
+      await client.query(
+        `INSERT INTO visit_investigations (id, tenant_id, visit_id, name, sort_order) VALUES ($1, $2, $3, 'CBC', 1)`,
+        [ids.investigation, t, ids.visit]);
+      await client.query(
+        `INSERT INTO visit_specialty_sections (id, tenant_id, visit_id, doctor_id, code, based_on_version, fields_as_used, updated_at)
+         VALUES ($1, $2, $3, $4, 'PAEDIATRICS', 1, '[]', now())`, [ids.section, t, ids.visit, clinic.doctorId]);
+      await client.query(
+        `INSERT INTO visit_specialty_section_revisions (id, tenant_id, section_id, visit_id, previous_values, reason, actor_user_id)
+         VALUES ($1, $2, $3, $4, '{}', 'test', $5)`, [ids.sectionRevision, t, ids.section, ids.visit, u]);
       const rows = await client.query<{ entity_type: string; scope: string; branch_id: string | null }>(
         `SELECT entity_type, scope::text AS scope, branch_id FROM audit_logs WHERE action = 'CREATE' AND entity_id = ANY($1)`,
-        [[ids.brk, ids.event, ids.revision, ids.procedure, ids.line, ids.adjustment]]);
+        [[ids.brk, ids.event, ids.revision, ids.procedure, ids.line, ids.adjustment, ids.investigation, ids.section, ids.sectionRevision]]);
       return { b, rows: rows.rows };
     });
-    expect(reaches.rows.map((r) => r.entity_type).sort()).toEqual(
-      ["appointment_events", "payment_adjustments", "schedule_breaks", "visit_charge_lines", "visit_procedures", "visit_revisions"],
-    );
+    expect(reaches.rows.map((r) => r.entity_type).sort()).toEqual(await auditedDerivedTables());
     for (const row of reaches.rows) expect({ table: row.entity_type, scope: row.scope, branch: row.branch_id }).toEqual({ table: row.entity_type, scope: "ONE_BRANCH", branch: reaches.b });
   });
 
