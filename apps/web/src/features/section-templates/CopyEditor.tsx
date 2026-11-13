@@ -5,7 +5,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
-import { FIELD_TYPES, MAX_OWN_FIELDS, OWN_LABEL, asEdit, saveOwnCopy, type CopyField, type FieldEdit, type FieldType } from "./section-templates-api.ts";
+import { MAX_OWN_FIELDS, OWN_FIELD_TYPES, OWN_LABEL, asEdit, saveOwnCopy, type CopyField, type FieldEdit, type FieldType, type OwnFieldType } from "./section-templates-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Row = (CopyField | (FieldEdit & { source: "own"; label: string; type: FieldType })) & { hidden: boolean };
@@ -14,7 +14,7 @@ export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch;
   const { t } = useLocale();
   const [rows, setRows] = useState<Row[]>(copy.fields);
   const [label, setLabel] = useState("");
-  const [type, setType] = useState<FieldType>("text");
+  const [type, setType] = useState<OwnFieldType>("text");
   const [unit, setUnit] = useState("");
   const [choices, setChoices] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,7 @@ export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch;
       <ol className="flex flex-col gap-1" dir="ltr" lang="en" data-testid="copy-fields">
         {rows.map((row, index) => (
           <li key={row.key ?? `new-${index}`} className={`flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm ${row.hidden ? "opacity-50" : ""}`} data-testid={`copy-field-${index}`}>
-            <span className="flex-1">{row.label}<span className="ms-2 text-xs text-ink-subtle">{row.type}{row.unit === undefined ? "" : ` · ${row.unit}`}</span></span>
+            <span className="flex-1">{row.label}<span className="ms-2 text-xs text-ink-subtle">{row.type}{row.unit === undefined ? "" : ` · ${row.unit}`}{"component" in row && row.component !== undefined ? ` · ${row.component}` : ""}</span></span>
             <span className="text-xs text-ink-muted" dir="auto">{t(row.source === "own" ? "sectionTemplates.own" : "sectionTemplates.default")}</span>
             <label className="flex items-center gap-1 text-xs" dir="auto">
               <input type="checkbox" checked={row.hidden} data-testid={`copy-hide-${index}`} onChange={(e) => setRows((current) => current.map((r, i) => (i === index ? { ...r, hidden: e.target.checked } : r)))} />
@@ -76,7 +76,7 @@ export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch;
       <div className="grid gap-2 rounded-lg bg-surface-sunken p-3 sm:grid-cols-2" data-testid="own-field-form">
         <TextInput label={t("sectionTemplates.ownLabel")} hint={t("sectionTemplates.ownLabelHint")} value={label} dir="ltr" data-testid="own-label"
           error={label.trim() !== "" && !OWN_LABEL.test(label.trim()) ? t("refusal.LABEL_NOT_LATIN") : undefined} onChange={(e) => setLabel(e.target.value)} />
-        <Select label={t("sectionTemplates.ownType")} value={type} data-testid="own-type" options={FIELD_TYPES.map((value) => ({ value, label: t(`sectionTemplates.type.${value}`) }))} onChange={(e) => setType(e.target.value as FieldType)} />
+        <Select label={t("sectionTemplates.ownType")} value={type} data-testid="own-type" options={OWN_FIELD_TYPES.map((value) => ({ value, label: t(`sectionTemplates.type.${value}`) }))} onChange={(e) => setType(e.target.value as OwnFieldType)} />
         {type === "number" && <TextInput label={t("sectionTemplates.ownUnit")} value={unit} dir="ltr" data-testid="own-unit" onChange={(e) => setUnit(e.target.value)} />}
         {type === "choice" && <TextInput label={t("sectionTemplates.ownChoices")} hint={t("sectionTemplates.ownChoicesHint")} value={choices} dir="ltr" data-testid="own-choices" onChange={(e) => setChoices(e.target.value)} />}
         <div className="flex items-end gap-2 sm:col-span-2">

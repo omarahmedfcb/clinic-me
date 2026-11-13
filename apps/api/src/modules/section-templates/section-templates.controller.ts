@@ -9,6 +9,7 @@ import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { CreateSectionTemplateDto, UpdateSectionTemplateDto } from "./section-templates.dto.ts";
 import {
+  adoptLatestSectionTemplate,
   createOwnSectionTemplate,
   listOwnSectionTemplates,
   updateOwnSectionTemplate,
@@ -46,5 +47,11 @@ export class SectionTemplatesController {
   @RequirePermission("visits.write")
   async update(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string, @Body() body: UpdateSectionTemplateDto) {
     return this.answer(await updateOwnSectionTemplate(this.caller(request), id, body.fields));
+  }
+
+  @Post("section-templates/:id/adopt")
+  @RequirePermission("visits.write")
+  async adopt(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
+    return this.answer(await adoptLatestSectionTemplate(this.caller(request), id));
   }
 }

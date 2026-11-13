@@ -43,7 +43,7 @@ describe("F4: correcting a completed visit, its text and its specialty section, 
     return { status: response.status, body: (text === "" ? null : JSON.parse(text)) as Record<string, unknown> };
   };
 
-  /** The fixture doctor's visit with a paediatrics section, completed `hoursAgo` hours ago, the patient gone home. */
+  /** The fixture doctor's visit with an internal medicine section, completed `hoursAgo` hours ago, the patient gone home. */
   const completed = async (hoursAgo: number) => {
     const appointmentId = randomUUID();
     slot += 1;
@@ -57,7 +57,7 @@ describe("F4: correcting a completed visit, its text and its specialty section, 
     }));
     const visitId = String((await call("doctor", "POST", `/appointments/${appointmentId}/visit/draft`)).body["id"]);
     await call("doctor", "POST", `/appointments/${appointmentId}/visit/${visitId}/sections/open`);
-    await call("doctor", "PUT", `/appointments/${appointmentId}/visit/${visitId}/sections/PAEDIATRICS`, { values: { weight: 10 } });
+    await call("doctor", "PUT", `/appointments/${appointmentId}/visit/${visitId}/sections/INTERNAL_MEDICINE`, { values: { bmi: 10 } });
     await inClinic(async (tx) => {
       await tx.visit.update({ where: { id: visitId }, data: { status: "COMPLETED", completedAt: new Date(Date.now() - hoursAgo * HOUR), diagnosis: "Viral URTI" } });
       await tx.appointment.update({ where: { id: appointmentId }, data: { status: "COMPLETED" } });
@@ -69,11 +69,11 @@ describe("F4: correcting a completed visit, its text and its specialty section, 
     visit: await tx.visitRevision.count({ where: { visitId } }),
     section: await tx.visitSpecialtySectionRevision.count({ where: { visitId } }),
   }));
-  const correction = (reason: string) => ({ reason, changes: { diagnosis: "Acute otitis media" }, sections: { PAEDIATRICS: { weight: 10.5 } } });
+  const correction = (reason: string) => ({ reason, changes: { diagnosis: "Acute otitis media" }, sections: { INTERNAL_MEDICINE: { bmi: 10.5 } } });
 
   beforeAll(async () => {
     clinic = await seedClinic();
-    await inClinic((tx) => tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code: "PAEDIATRICS", position: 1 }) }));
+    await inClinic((tx) => tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code: "INTERNAL_MEDICINE", position: 1 }) }));
     tokens.doctor = await issueAccessToken({ sub: clinic.userId, membershipId: clinic.membershipId, tenantId: clinic.tenantId, role: "DOCTOR" });
     for (const role of ["DOCTOR", "RECEPTIONIST"] as const) {
       const userId = await createTestUser();
@@ -127,7 +127,7 @@ describe("F4: correcting a completed visit, its text and its specialty section, 
     expect(await call("colleague", "POST", path, correction("Not mine"))).toMatchObject({ status: 403, body: { code: "NOT_YOUR_VISIT" } });
     const visitPath = path.replace(/\/correction$/, "");
     expect(await call("colleague", "POST", `${visitPath}/amend`, { reason: "Not mine", diagnosis: "x" })).toMatchObject({ status: 403, body: { code: "NOT_YOUR_VISIT" } });
-    expect(await call("colleague", "POST", `${visitPath}/sections/PAEDIATRICS/amend`, { reason: "Not mine", values: { weight: 11 } })).toMatchObject({ status: 403, body: { code: "NOT_YOUR_VISIT" } });
+    expect(await call("colleague", "POST", `${visitPath}/sections/INTERNAL_MEDICINE/amend`, { reason: "Not mine", values: { bmi: 11 } })).toMatchObject({ status: 403, body: { code: "NOT_YOUR_VISIT" } });
     expect(await trail(visitId)).toEqual({ visit: 0, section: 0 });
   });
 
@@ -139,7 +139,7 @@ describe("F4: correcting a completed visit, its text and its specialty section, 
 
   test("a refused section field rolls back the text corrected in the same save", async () => {
     const { visitId, path } = await completed(2);
-    const refused = await call("doctor", "POST", path, { reason: "Both", changes: { diagnosis: "Changed" }, sections: { PAEDIATRICS: { lesion_site: "x" } } });
+    const refused = await call("doctor", "POST", path, { reason: "Both", changes: { diagnosis: "Changed" }, sections: { INTERNAL_MEDICINE: { lesion_site: "x" } } });
     expect(refused).toMatchObject({ status: 422, body: { code: "UNKNOWN_SECTION_FIELD" } });
     expect(await trail(visitId)).toEqual({ visit: 0, section: 0 });
     expect((await inClinic((tx) => tx.visit.findUniqueOrThrow({ where: { id: visitId }, select: { diagnosis: true } }))).diagnosis).toBe("Viral URTI");
@@ -147,7 +147,7 @@ describe("F4: correcting a completed visit, its text and its specialty section, 
 
   test("a save that changes nothing writes no revision", async () => {
     const { visitId, path } = await completed(2);
-    expect((await call("doctor", "POST", path, { reason: "Checked", changes: { diagnosis: "Viral URTI" }, sections: { PAEDIATRICS: { weight: 10 } } })).body)
+    expect((await call("doctor", "POST", path, { reason: "Checked", changes: { diagnosis: "Viral URTI" }, sections: { INTERNAL_MEDICINE: { bmi: 10 } } })).body)
       .toEqual({ visitRevisions: 0, sectionRevisions: 0 });
     expect(await trail(visitId)).toEqual({ visit: 0, section: 0 });
   });

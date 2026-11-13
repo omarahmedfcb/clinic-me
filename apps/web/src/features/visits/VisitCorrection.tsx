@@ -6,7 +6,7 @@ import { Textarea, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
-import type { VisitSection } from "./sections-api.ts";
+import { isChart, valuesToSave, type VisitSection } from "./sections-api.ts";
 import { asText, asValue, FieldInput } from "./SpecialtySections.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -51,7 +51,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
     setBusy(true);
     setError(null);
     const changes = Object.fromEntries(TEXT_FIELDS.filter((f) => draft[f] !== (text[f] ?? "")).map((f) => [f, draft[f]]));
-    const sectionValues = Object.fromEntries(sections.map((s) => [s.code, Object.fromEntries(s.fields.map((f) => [f.key, asValue(f, values[s.code]?.[f.key] ?? "")]))]));
+    const sectionValues = Object.fromEntries(sections.map((s) => [s.code, valuesToSave(s.fields, s.values, (f) => asValue(f, values[s.code]?.[f.key] ?? ""))]));
     const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/correction`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason, changes, sections: sectionValues }) });
     setBusy(false);
     if (!response.ok) {
@@ -79,7 +79,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
       {sections.map((section) => (
         <div key={section.id} className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2" dir="ltr" lang="en" data-testid={`correction-section-${section.code}`}>
           <p className="text-sm font-semibold sm:col-span-2">{EN(`specialty.${section.code}` as TranslationKey)}</p>
-          {section.fields.map((field) => (
+          {section.fields.filter((field) => !isChart(field)).map((field) => (
             <FieldInput key={field.key} field={field} disabled={false} value={values[section.code]?.[field.key] ?? ""}
               onChange={(next) => setValues({ ...values, [section.code]: { ...values[section.code], [field.key]: next } })} />
           ))}

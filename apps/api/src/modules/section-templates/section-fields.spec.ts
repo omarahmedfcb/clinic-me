@@ -1,4 +1,4 @@
-import { applyEdit, copyOfDefaults, MAX_OWN_FIELDS, ownLabelIsLatin, type FieldDefinition } from "./section-fields.ts";
+import { adoptCopy, applyEdit, copyOfDefaults, MAX_OWN_FIELDS, ownLabelIsLatin, type CopyField, type FieldDefinition } from "./section-fields.ts";
 
 const TEMPLATE: FieldDefinition[] = [
   { key: "lesion_site", label: "Lesion site", type: "text" },
@@ -69,6 +69,46 @@ describe("a doctor's edit to their own copy (TEMPLATES-DESIGN §5)", () => {
     expect(copyOfDefaults(TEMPLATE).map((field) => [field.key, field.source, field.hidden])).toEqual([
       ["lesion_site", "default", false],
       ["itch", "default", false],
+    ]);
+  });
+
+  test("an own field can never be a chart (CHARTS-DESIGN Q2)", () => {
+    expect(applyEdit(TEMPLATE, [{ key: "lesion_site" }, { key: "itch" }, { label: "My chart", type: "chart" }], newKey)).toEqual({ ok: false, code: "INVALID_FIELD" });
+  });
+});
+
+describe("adopting a newer default version (CHARTS-DESIGN §3)", () => {
+  const V1: FieldDefinition[] = [
+    { key: "weight", label: "Weight", type: "number", unit: "kg" },
+    { key: "feeding", label: "Feeding", type: "text" },
+    { key: "informant", label: "Informant", type: "text" },
+  ];
+  const V2: FieldDefinition[] = [
+    { key: "growth_chart", label: "Growth chart", type: "chart", component: "growth", componentVersion: 1 },
+    { key: "feeding", label: "Feeding", type: "text" },
+    { key: "informant", label: "Informant", type: "text" },
+  ];
+  const own: CopyField = { key: "own_1", label: "Sleep", type: "text", source: "own", hidden: false };
+
+  test("keeps the doctor's order, hides and own fields, drops a removed default, and adds a new one at its place", () => {
+    const copy: CopyField[] = [
+      { ...(V1[2] as FieldDefinition), source: "default", hidden: false },
+      own,
+      { ...(V1[1] as FieldDefinition), source: "default", hidden: true },
+      { ...(V1[0] as FieldDefinition), source: "default", hidden: false },
+    ];
+    expect(adoptCopy(copy, V2).map((field) => [field.key, field.source, field.hidden])).toEqual([
+      ["growth_chart", "default", false],
+      ["informant", "default", false],
+      ["own_1", "own", false],
+      ["feeding", "default", true],
+    ]);
+  });
+
+  test("a default field takes the new version's definition", () => {
+    const changed: FieldDefinition[] = [{ key: "feeding", label: "Feeding", type: "choice", choices: ["Breast", "Formula"] }];
+    expect(adoptCopy([{ ...(V1[1] as FieldDefinition), source: "default", hidden: true }], changed)).toEqual([
+      { key: "feeding", label: "Feeding", type: "choice", choices: ["Breast", "Formula"], source: "default", hidden: true },
     ]);
   });
 });

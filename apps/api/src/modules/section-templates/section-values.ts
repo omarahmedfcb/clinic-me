@@ -1,9 +1,10 @@
 // Release F3: a section's values are checked against the section's own snapshot, never the live template, so a field added
 // later cannot reach an old visit. Pure; text is kept byte-identical, a blank or null value is dropped, and no values is empty.
+import { chartValueFits, isEmptyChartValue, type OdontogramValue } from "./chart-components.ts";
 import type { CopyField, FieldDefinition } from "./section-fields.ts";
 import { copyOfDefaults } from "./section-fields.ts";
 
-export type SectionValue = string | number | boolean;
+export type SectionValue = string | number | boolean | OdontogramValue;
 export type ValuesOutcome =
   | { ok: true; values: Record<string, SectionValue> }
   | { ok: false; code: "UNKNOWN_SECTION_FIELD" | "SECTION_VALUE_INVALID"; name: string };
@@ -30,6 +31,8 @@ function fits(field: CopyField, value: unknown): boolean {
       return typeof value === "boolean";
     case "date":
       return typeof value === "string" && validDate(value);
+    case "chart":
+      return field.component !== undefined && chartValueFits(field.component, value);
   }
 }
 
@@ -39,7 +42,7 @@ export function validateSectionValues(snapshot: CopyField[], values: Record<stri
   for (const [key, value] of Object.entries(values)) {
     const field = visible.get(key);
     if (field === undefined) return { ok: false, code: "UNKNOWN_SECTION_FIELD", name: key };
-    if (value === null || (typeof value === "string" && value.trim() === "")) continue;
+    if (value === null || (typeof value === "string" && value.trim() === "") || (field.type === "chart" && isEmptyChartValue(value))) continue;
     if (!fits(field, value)) return { ok: false, code: "SECTION_VALUE_INVALID", name: key };
     kept[key] = value as SectionValue;
   }

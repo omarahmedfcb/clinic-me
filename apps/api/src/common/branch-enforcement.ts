@@ -185,6 +185,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "GET /me/section-templates": "clinic-level",
   "POST /me/section-templates": "clinic-level",
   "PATCH /section-templates/:id": "clinic-level",
+  "POST /section-templates/:id/adopt": "clinic-level",
   "POST /staff/me/photo": "clinic-level",
   "DELETE /staff/me/photo": "clinic-level",
   "PATCH /staff/:membershipId": "clinic-level",

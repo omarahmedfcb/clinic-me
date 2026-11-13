@@ -3051,10 +3051,11 @@ model DoctorSpecialty {
 
 /// Release F2: the vendor's default fields for one specialty, one row per version (TEMPLATES-DESIGN §4).
 model SpecialtyTemplate {
-  code      String
-  version   Int
-  fields    Json
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  code         String
+  version      Int
+  fields       Json
+  removalNotes Json     @default("{}") @map("removal_notes")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   copies        DoctorSectionTemplate[]
   visitSections VisitSpecialtySection[]

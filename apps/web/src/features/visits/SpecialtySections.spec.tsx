@@ -58,6 +58,26 @@ describe("the specialty sections on the visit screen (F3)", () => {
     expect(screen.getByTestId("specialty-section-state-PAEDIATRICS").textContent).not.toContain("SECTION_VALUE_INVALID");
   });
 
+  test("charts D0: a chart field shows no input, and saving another field sends the stored chart back unchanged", async () => {
+    const chart = { dentition: "PERMANENT", teeth: { "16": { tooth: ["CROWN"] } } };
+    const dental: VisitSection = {
+      id: "s2", code: "DENTISTRY", basedOnVersion: 2, revision: 0, values: { dental_chart: chart },
+      fields: [
+        { key: "dental_chart", label: "Dental chart", type: "chart", component: "odontogram", componentVersion: 1, source: "default" },
+        { key: "radiographs", label: "Radiographs", type: "text", source: "default" },
+      ],
+    };
+    const fetchMock = renderSections(async (_path, init) => (init?.method === "PUT" ? json(dental) : json([dental])));
+    fireEvent.change(await screen.findByTestId("section-field-radiographs"), { target: { value: "OPG" } });
+    expect(screen.queryByTestId("section-field-dental_chart")).toBeNull();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true), { timeout: 3000 });
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT") as [string, RequestInit];
+    expect(JSON.parse(String(put[1].body))).toEqual({ values: { dental_chart: chart, radiographs: "OPG" } });
+    cleanup();
+    render(<LocaleProvider><SectionRows sections={[{ ...dental, values: { dental_chart: chart } }]} /></LocaleProvider>);
+    expect(screen.queryByTestId("section-rows-DENTISTRY")).toBeNull();
+  });
+
   test("a completed visit reads its sections without opening them, and they cannot be typed into", async () => {
     const fetchMock = renderSections(async () => json([{ ...PAEDS, values: { weight: 11 } }]), true);
     await screen.findByTestId("specialty-section-PAEDIATRICS");

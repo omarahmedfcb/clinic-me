@@ -4,8 +4,9 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export const MAX_OWN_FIELDS = 20;
 export const OWN_LABEL = /^[A-Za-z0-9 ]+$/;
-export const FIELD_TYPES = ["text", "long", "number", "choice", "yesno", "date"] as const;
-export type FieldType = (typeof FIELD_TYPES)[number];
+export const OWN_FIELD_TYPES = ["text", "long", "number", "choice", "yesno", "date"] as const;
+export type OwnFieldType = (typeof OWN_FIELD_TYPES)[number];
+export type FieldType = OwnFieldType | "chart";
 
 export interface TemplateField {
   key: string;
@@ -15,6 +16,8 @@ export interface TemplateField {
   choices?: string[];
   min?: number;
   max?: number;
+  component?: "odontogram" | "growth";
+  componentVersion?: number;
 }
 
 export interface CopyField extends TemplateField {
@@ -28,6 +31,7 @@ export interface SpecialtyTemplateView {
   latestVersion: number;
   defaults: TemplateField[];
   copy: { id: string; basedOnVersion: number; fields: CopyField[] } | null;
+  removalNotes: Record<string, { en: string; ar: string }>;
 }
 
 /** One field as the PATCH takes it: a default by key (with `hidden`), an own field whole; a new own field has no key yet. */
@@ -53,6 +57,20 @@ export async function createOwnCopy(authFetch: AuthFetch, code: string): Promise
 
 export async function saveOwnCopy(authFetch: AuthFetch, id: string, fields: FieldEdit[]): Promise<CopyResult> {
   return outcome(await authFetch(`/api/section-templates/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ fields }) }));
+}
+
+export async function adoptLatest(authFetch: AuthFetch, id: string): Promise<CopyResult> {
+  return outcome(await authFetch(`/api/section-templates/${id}/adopt`, { method: "POST" }));
+}
+
+export function versionChanges(view: SpecialtyTemplateView): { added: TemplateField[]; removed: CopyField[] } | null {
+  if (view.copy === null || view.copy.basedOnVersion >= view.latestVersion) return null;
+  const latest = new Set(view.defaults.map((field) => field.key));
+  const current = new Set(view.copy.fields.map((field) => field.key));
+  return {
+    added: view.defaults.filter((field) => !current.has(field.key)),
+    removed: view.copy.fields.filter((field) => field.source === "default" && !latest.has(field.key)),
+  };
 }
 
 export function asEdit(field: CopyField): FieldEdit {

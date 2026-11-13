@@ -28,6 +28,18 @@ describe("a specialty section's values, checked against its own snapshot (F3)", 
       .toEqual({ ok: true, values: { note: "  as typed  ", weight: 0, itch: false } });
   });
 
+  test("a chart field takes its component's value; an odontogram with no teeth clears it; a growth chart takes none", () => {
+    const charts: CopyField[] = [
+      { key: "dental_chart", label: "Dental chart", type: "chart", component: "odontogram", componentVersion: 1, source: "default", hidden: false },
+      { key: "growth_chart", label: "Growth chart", type: "chart", component: "growth", componentVersion: 1, source: "default", hidden: false },
+    ];
+    const recorded = { dentition: "PERMANENT", teeth: { "16": { tooth: ["CROWN"] } } };
+    expect(validateSectionValues(charts, { dental_chart: recorded })).toEqual({ ok: true, values: { dental_chart: recorded } });
+    expect(validateSectionValues(charts, { dental_chart: { dentition: "PERMANENT", teeth: {} } })).toEqual({ ok: true, values: {} });
+    expect(validateSectionValues(charts, { dental_chart: "16 crown" })).toEqual({ ok: false, code: "SECTION_VALUE_INVALID", name: "dental_chart" });
+    expect(validateSectionValues(charts, { growth_chart: { weight: 10 } })).toEqual({ ok: false, code: "SECTION_VALUE_INVALID", name: "growth_chart" });
+  });
+
   test("a section with no values is empty content", () => {
     expect(isEmptySection({})).toBe(true);
     expect(isEmptySection({ itch: false })).toBe(false);

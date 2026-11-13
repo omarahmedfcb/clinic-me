@@ -2,8 +2,8 @@
 // its code and params, so the section can say which field was refused.
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
-export type SectionFieldType = "text" | "long" | "number" | "choice" | "yesno" | "date";
-export type SectionValue = string | number | boolean;
+export type SectionFieldType = "text" | "long" | "number" | "choice" | "yesno" | "date" | "chart";
+export type SectionValue = string | number | boolean | { [key: string]: unknown };
 
 export interface SectionField {
   key: string;
@@ -13,7 +13,15 @@ export interface SectionField {
   choices?: string[];
   min?: number;
   max?: number;
+  component?: "odontogram" | "growth";
+  componentVersion?: number;
   source: "default" | "own";
+}
+
+export const isChart = (field: SectionField): boolean => field.type === "chart";
+
+export function valuesToSave(fields: SectionField[], stored: Record<string, SectionValue>, typed: (field: SectionField) => SectionValue | null): Record<string, SectionValue | null> {
+  return Object.fromEntries(fields.map((field) => [field.key, isChart(field) ? (stored[field.key] ?? null) : typed(field)]));
 }
 
 export interface VisitSection {
@@ -64,4 +72,5 @@ export async function saveSection(
 }
 
 /** Opened but never filled is empty content: it is not printed, and a visit with only such sections has none. */
-export const filledSections = (sections: VisitSection[]): VisitSection[] => sections.filter((section) => Object.keys(section.values).length > 0);
+export const filledSections = (sections: VisitSection[]): VisitSection[] =>
+  sections.filter((section) => section.fields.some((field) => !isChart(field) && section.values[field.key] !== undefined));

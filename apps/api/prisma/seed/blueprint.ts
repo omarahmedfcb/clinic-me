@@ -93,6 +93,8 @@ export interface StaffBlueprint {
     specialty: string;
     /** Release F1/F3: the fixed-list codes, in section order. Each one is a specialty section on the doctor's visits. */
     specialties: string[];
+    /** CHARTS-DESIGN D0: a copy left on an older default version, so the newer-version offer can be reviewed. */
+    olderCopy?: { code: string; version: number; hidden: string[]; own: { key: string; label: string; type: "text" }[] };
     licenseNumber: string;
     title: string;
     /** Q45: what the English sheet prints under the signature. */
@@ -291,6 +293,7 @@ const NILE_FAMILY: ClinicBlueprint = {
       doctor: {
         specialty: "طب الأطفال",
         specialties: ["PAEDIATRICS"],
+        olderCopy: { code: "PAEDIATRICS", version: 1, hidden: ["informant"], own: [{ key: "own_sleep_pattern", label: "Sleep pattern", type: "text" }] },
         licenseNumber: "EG-PD-20117",
         printedNameEn: "Dr Nour Adel Shafik",
         title: "أخصائي",

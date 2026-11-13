@@ -247,6 +247,15 @@ Estimates are working days for Claude, excluding the founder's review time.
 
 **Total ≈ 14.5 days.** Dental ≈ 8.5, growth ≈ 3.5 (G1 can land without WHO's permission; G2 waits for it), trends ≈ 2.5. Every PR carries a screen, so each waits for a preview, with auto-merge off.
 
+**D0, as built (2026-11-12).** `chart-components.ts` holds the two components (odontogram v1 with Retained root; growth,
+which takes no value). Own fields are refused `chart` at the DTO, in the edit and by the trigger, which also refuses a copy
+moving back a version. `POST /section-templates/:id/adopt` rebuilds a copy on the latest version (`adoptCopy`). Until D1 and
+G1 draw them, a chart field shows no input, prints nothing, and every save sends its stored value back unchanged.
+**Ruled at the D0 preview (2026-11-12):** each template version stores a note per removed field (`removal_notes`, English
+and Arabic), and the offer shows it; DENTISTRY v2 drops the typed "Teeth involved (FDI)", which the chart replaces, while
+earlier visits keep it in their snapshot; a seeded dentist with completed visits joins the seed in D1. The note reads "now
+read from the visit's vitals": the ruled "at check-in" was not used, because vitals are entered on the visit screen only.
+
 ## 10. Rulings of 2026-11-12, and the question they opened
 
 **Ruled:** Q1–Q14 as recorded in §7, in the founder's words: Q1, Q2, Q4, Q7, Q9, Q12, Q13, Q14 yes; Q3 yes, narrowly as

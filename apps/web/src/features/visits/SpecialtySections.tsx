@@ -5,7 +5,7 @@ import { Select, Textarea, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
-import { loadSections, openSections, saveSection, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
+import { isChart, loadSections, openSections, saveSection, valuesToSave, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Draft = Record<string, string>;
@@ -13,7 +13,7 @@ const EN = translatorFor("en");
 const SAVE_AFTER_MS = 800;
 
 export const asText = (value: SectionValue | undefined): string =>
-  value === undefined ? "" : typeof value === "boolean" ? (value ? "yes" : "no") : String(value);
+  value === undefined || typeof value === "object" ? "" : typeof value === "boolean" ? (value ? "yes" : "no") : String(value);
 
 export function asValue(field: SectionField, text: string): SectionValue | null {
   if (text.trim() === "") return null;
@@ -49,7 +49,7 @@ function SectionBlock({ section, disabled, save }: { section: VisitSection; disa
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       setState("saving");
-      const values = Object.fromEntries(section.fields.map((f) => [f.key, asValue(f, next[f.key] ?? "")]));
+      const values = valuesToSave(section.fields, section.values, (f) => asValue(f, next[f.key] ?? ""));
       void save(values).then((refused) => setState(refused ?? "saved"));
     }, SAVE_AFTER_MS);
   }
@@ -59,7 +59,7 @@ function SectionBlock({ section, disabled, save }: { section: VisitSection; disa
     <section className="rounded-xl border border-border p-4" dir="ltr" lang="en" data-testid={`specialty-section-${section.code}`}>
       <h3 className="mb-3 text-sm font-semibold text-ink">{EN(`specialty.${section.code}` as TranslationKey)}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
-        {section.fields.map((field) => (
+        {section.fields.filter((field) => !isChart(field)).map((field) => (
           <FieldInput key={field.key} field={field} value={draft[field.key] ?? ""} disabled={disabled} onChange={(text) => edit(field.key, text)} />
         ))}
       </div>

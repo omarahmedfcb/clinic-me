@@ -6,6 +6,7 @@ import { Card } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
+import { AdoptionOffer } from "./AdoptionOffer.tsx";
 import { CopyEditor } from "./CopyEditor.tsx";
 import { createOwnCopy, loadOwnTemplates, type SpecialtyTemplateView } from "./section-templates-api.ts";
 
@@ -55,7 +56,10 @@ export function SectionTemplatesPage({ authFetch }: { authFetch: AuthFetch }) {
                 <Button variant="secondary" data-testid={`customise-${view.code}`} onClick={() => void customise(view.code)}>{t("sectionTemplates.customise")}</Button>
               </div>
             ) : (
-              <CopyEditor authFetch={authFetch} copy={view.copy} onSaved={() => void reload()} />
+              <div className="flex flex-col gap-3">
+                <AdoptionOffer authFetch={authFetch} view={view} onAdopted={() => void reload()} />
+                <CopyEditor key={`${view.copy.id}-${view.copy.basedOnVersion}`} authFetch={authFetch} copy={view.copy} onSaved={() => void reload()} />
+              </div>
             )}
           </div>
         </Card>

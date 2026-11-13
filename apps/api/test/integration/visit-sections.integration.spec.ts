@@ -176,11 +176,11 @@ describe("release F3: specialty sections on a visit", () => {
   });
 
   test("a value of the wrong kind is refused with its own code, and nothing is written", async () => {
-    await setSpecialties(["PAEDIATRICS"]);
+    await setSpecialties(["INTERNAL_MEDICINE"]);
     const { visitId, base } = await draft();
     await call("POST", `${base}/open`, doctorToken);
-    for (const values of [{ weight: "heavy" }, { informant: "Uncle" }, { vaccination_up_to_date: "yes" }]) {
-      const refused = await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values });
+    for (const values of [{ bmi: "heavy" }, { smoking: "Sometimes" }, { medications_reviewed: "yes" }]) {
+      const refused = await call("PUT", `${base}/INTERNAL_MEDICINE`, doctorToken, { values });
       expect(refused).toMatchObject({ status: 422, body: { code: "SECTION_VALUE_INVALID", params: { name: Object.keys(values)[0] } } });
     }
     const row = await inClinic((tx) => tx.visitSpecialtySection.findFirstOrThrow({ where: { visitId } }));
@@ -192,10 +192,10 @@ describe("release F3: specialty sections on a visit", () => {
     const { visitId, base } = await draft();
     await call("POST", `${base}/open`, doctorToken);
     const typed = "  Speech delay — مراجعة بعد شهر  ";
-    const saved = await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { weight: 12.4, developmental_concerns: typed, informant: "Mother", feeding: "  " } });
+    const saved = await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { developmental_concerns: typed, informant: "Mother", feeding: "  " } });
     expect(saved.status).toBe(200);
     const row = await inClinic((tx) => tx.visitSpecialtySection.findFirstOrThrow({ where: { visitId } }));
-    expect(row.fieldValues).toEqual({ weight: 12.4, developmental_concerns: typed, informant: "Mother" });
+    expect(row.fieldValues).toEqual({ developmental_concerns: typed, informant: "Mother" });
   });
 
   test("the snapshot cannot be rewritten in the database either, with the service bypassed", async () => {
@@ -220,8 +220,23 @@ describe("release F3: specialty sections on a visit", () => {
     const { visitId, base } = await draft();
     await call("POST", `${base}/open`, doctorToken);
     await inClinic((tx) => tx.visit.update({ where: { id: visitId }, data: { status: "COMPLETED", completedAt: new Date() } }));
-    const refused = await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { weight: 10 } });
+    const refused = await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { informant: "Mother" } });
     expect(refused).toMatchObject({ status: 409, body: { code: "ALREADY_COMPLETED" } });
     expect(((await call("GET", base, doctorToken)).body as SectionBody[])[0]?.values).toEqual({});
+  });
+
+  test("charts D0: a v2 section stores an odontogram through the route, refuses a growth value, and has no weight field", async () => {
+    await setSpecialties(["DENTISTRY", "PAEDIATRICS"]);
+    const { visitId, base } = await draft();
+    const sections = (await call("POST", `${base}/open`, doctorToken)).body as SectionBody[];
+    expect(sections.map((s) => [s.code, s.basedOnVersion, s.fields[0]?.key])).toEqual([["DENTISTRY", 2, "dental_chart"], ["PAEDIATRICS", 2, "growth_chart"]]);
+    const chart = { dentition: "MIXED", teeth: { "55": { tooth: ["RETAINED_ROOT"] }, "16": { surfaces: { O: ["CARIES"] } } } };
+    expect((await call("PUT", `${base}/DENTISTRY`, doctorToken, { values: { dental_chart: chart } })).status).toBe(200);
+    const row = await inClinic((tx) => tx.visitSpecialtySection.findFirstOrThrow({ where: { visitId, code: "DENTISTRY" } }));
+    expect(row.fieldValues).toEqual({ dental_chart: chart });
+    expect(await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { growth_chart: { weight: 10 } } }))
+      .toMatchObject({ status: 422, body: { code: "SECTION_VALUE_INVALID", params: { name: "growth_chart" } } });
+    expect(await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { weight: 10 } }))
+      .toMatchObject({ status: 422, body: { code: "UNKNOWN_SECTION_FIELD", params: { name: "weight" } } });
   });
 });

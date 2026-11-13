@@ -9,6 +9,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { ActorContextInterceptor } from "../../src/common/actor-context.interceptor.ts";
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
+import { isChartComponent } from "../../src/modules/section-templates/chart-components.ts";
 import { SectionTemplatesController } from "../../src/modules/section-templates/section-templates.controller.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
@@ -205,5 +206,103 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
         tx.specialtyTemplate.update({ where: { code_version: { code: "DERMATOLOGY", version: 1 } }, data: { fields: [] } }),
       ),
     ).rejects.toThrow(/permission denied/);
+  });
+
+  describe("charts D0: version 2 and adopting it (CHARTS-DESIGN §3, Q15)", () => {
+    const v1CopyOf = async (code: string, position: number, hide: string) => {
+      const v1 = await prisma.specialtyTemplate.findUniqueOrThrow({ where: { code_version: { code, version: 1 } } });
+      const fields = [
+        ...(v1.fields as Array<{ key: string }>).map((field) => ({ ...field, source: "default", hidden: field.key === hide })),
+        { key: `own_${code.toLowerCase()}`, label: "Own note", type: "text", source: "own", hidden: false },
+      ];
+      return withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+        await tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code, position }) });
+        return tx.doctorSectionTemplate.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code, basedOnVersion: 1, fields }) });
+      });
+    };
+    let dental: { id: string };
+    let paeds: { id: string };
+    beforeAll(async () => {
+      dental = await v1CopyOf("DENTISTRY", 2, "radiographs");
+      paeds = await v1CopyOf("PAEDIATRICS", 3, "informant");
+    });
+
+    test("every chart field in every template names a listed component and version", async () => {
+      const rows = await prisma.specialtyTemplate.findMany();
+      const charts = rows.flatMap((row) => (row.fields as Array<{ type: string; component?: string; componentVersion?: number }>).filter((field) => field.type === "chart"));
+      expect(charts.map((field) => field.component).sort()).toEqual(["growth", "odontogram"]);
+      for (const field of charts) expect(isChartComponent(field.component, field.componentVersion)).toBe(true);
+    });
+
+    test("every field a version removes has a note in English and Arabic, and no note names a field still there", async () => {
+      const rows = await prisma.specialtyTemplate.findMany({ orderBy: [{ code: "asc" }, { version: "asc" }] });
+      const keysOf = (fields: unknown) => (fields as Array<{ key: string }>).map((field) => field.key);
+      const found: string[] = [];
+      for (const row of rows) {
+        const previous = rows.find((other) => other.code === row.code && other.version === row.version - 1);
+        const removed = previous === undefined ? [] : keysOf(previous.fields).filter((key) => !keysOf(row.fields).includes(key));
+        const notes = row.removalNotes as Record<string, { en?: unknown; ar?: unknown }>;
+        expect(Object.keys(notes).sort()).toEqual([...removed].sort());
+        for (const key of removed) expect([typeof notes[key]?.en, typeof notes[key]?.ar]).toEqual(["string", "string"]);
+        found.push(...removed.map((key) => `${row.code}.${key}`));
+      }
+      expect(found.sort()).toEqual(["DENTISTRY.teeth_involved", "PAEDIATRICS.head_circumference", "PAEDIATRICS.height", "PAEDIATRICS.weight"]);
+    });
+
+    test("DENTISTRY v2 drops the typed FDI field: the chart replaces it", async () => {
+      const v2 = await prisma.specialtyTemplate.findUniqueOrThrow({ where: { code_version: { code: "DENTISTRY", version: 2 } } });
+      expect((v2.fields as Array<{ key: string }>).map((field) => field.key)).not.toContain("teeth_involved");
+    });
+
+    test("PAEDIATRICS v2 no longer asks for the numbers vitals records", async () => {
+      const v2 = await prisma.specialtyTemplate.findUniqueOrThrow({ where: { code_version: { code: "PAEDIATRICS", version: 2 } } });
+      const keys = (v2.fields as Array<{ key: string }>).map((field) => field.key);
+      expect(keys).toEqual(["growth_chart", "feeding", "vaccination_up_to_date", "developmental_concerns", "informant"]);
+    });
+
+    test("the list shows a v1 copy beside the latest version", async () => {
+      const views = (await request("/me/section-templates", doctorToken)).body as Array<{ code: string; latestVersion: number; copy: { basedOnVersion: number } | null }>;
+      expect(views.find((view) => view.code === "DENTISTRY")).toMatchObject({ latestVersion: 2, copy: { basedOnVersion: 1 } });
+    });
+
+    test("adopting DENTISTRY v2 adds the chart first and keeps the doctor's hide and own field; adopting again changes nothing", async () => {
+      const adopted = await request(`/section-templates/${dental.id}/adopt`, doctorToken, { method: "POST" });
+      expect(adopted.status).toBe(201);
+      const copy = adopted.body as CopyBody;
+      expect(copy.basedOnVersion).toBe(2);
+      expect(copy.fields[0]).toMatchObject({ key: "dental_chart", source: "default", hidden: false });
+      expect(copy.fields.find((field) => field.key === "radiographs")?.hidden).toBe(true);
+      expect(copy.fields.at(-1)).toMatchObject({ key: "own_dentistry", source: "own" });
+      expect((await request(`/section-templates/${dental.id}/adopt`, doctorToken, { method: "POST" })).body).toEqual(copy);
+    });
+
+    test("adopting PAEDIATRICS v2 drops weight, height and head circumference", async () => {
+      const copy = (await request(`/section-templates/${paeds.id}/adopt`, doctorToken, { method: "POST" })).body as CopyBody;
+      expect(copy.fields.map((field) => field.key)).toEqual(["growth_chart", "feeding", "vaccination_up_to_date", "developmental_concerns", "informant", "own_paediatrics"]);
+      expect(copy.fields.find((field) => field.key === "informant")?.hidden).toBe(true);
+    });
+
+    test("another doctor adopting this copy is a 404", async () => {
+      expect((await request(`/section-templates/${dental.id}/adopt`, colleagueToken, { method: "POST" })).status).toBe(404);
+    });
+
+    test("a copy cannot move back to version 1, even with the service bypassed", async () => {
+      const v1 = await prisma.specialtyTemplate.findUniqueOrThrow({ where: { code_version: { code: "DENTISTRY", version: 1 } } });
+      const fields = (v1.fields as object[]).map((field) => ({ ...field, source: "default", hidden: false }));
+      await expect(
+        withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.doctorSectionTemplate.update({ where: { id: dental.id }, data: { basedOnVersion: 1, fields } })),
+      ).rejects.toThrow(/cannot move back to version 1/);
+    });
+
+    test("an own chart field is refused at the route and by the database", async () => {
+      const stored = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.doctorSectionTemplate.findUniqueOrThrow({ where: { id: dental.id } }));
+      const keep = (stored.fields as Array<{ key: string; source: string }>).filter((field) => field.source === "default").map((field) => ({ key: field.key }));
+      const routed = await request(`/section-templates/${dental.id}`, doctorToken, { method: "PATCH", body: { fields: [...keep, { label: "My chart", type: "chart" }] } });
+      expect(routed.status).toBe(400);
+      const own = [...(stored.fields as object[]), { key: "own_chart", label: "My chart", type: "chart", component: "odontogram", componentVersion: 1, source: "own", hidden: false }];
+      await expect(
+        withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.doctorSectionTemplate.update({ where: { id: dental.id }, data: { fields: own } })),
+      ).rejects.toThrow(/own field own_chart cannot be a chart/);
+    });
   });
 });

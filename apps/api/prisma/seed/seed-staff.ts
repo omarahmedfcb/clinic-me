@@ -137,6 +137,15 @@ export async function seedStaff(
       for (const [index, code] of member.doctor.specialties.entries()) {
         await tx.doctorSpecialty.create({ data: injected({ id: uuidv7(), doctorId, code, position: index + 1 }) });
       }
+      const older = member.doctor.olderCopy;
+      if (older !== undefined) {
+        const template = await tx.specialtyTemplate.findUniqueOrThrow({ where: { code_version: { code: older.code, version: older.version } } });
+        const fields = [
+          ...(template.fields as { key: string }[]).map((field) => ({ ...field, source: "default", hidden: older.hidden.includes(field.key) })),
+          ...older.own.map((field) => ({ ...field, source: "own", hidden: false })),
+        ];
+        await tx.doctorSectionTemplate.create({ data: injected({ id: uuidv7(), doctorId, code: older.code, basedOnVersion: older.version, fields }) });
+      }
       doctorIdByKey.set(member.key, doctorId);
       doctorKeys.push(member.key);
 

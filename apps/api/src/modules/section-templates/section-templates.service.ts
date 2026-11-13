@@ -4,7 +4,7 @@ import { uuidv7 } from "uuidv7";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
-import { applyEdit, copyOfDefaults, type CopyField, type FieldDefinition, type FieldEdit } from "./section-fields.ts";
+import { adoptCopy, applyEdit, copyOfDefaults, type CopyField, type FieldDefinition, type FieldEdit } from "./section-fields.ts";
 
 export interface SectionCaller {
   tenantId: string;
@@ -18,6 +18,7 @@ export interface SectionTemplateView {
   latestVersion: number;
   copy: { id: string; basedOnVersion: number; fields: CopyField[] } | null;
   defaults: FieldDefinition[];
+  removalNotes: Record<string, { en: string; ar: string }>;
 }
 
 type Absent = { ok: false; code: "NOT_FOUND" };
@@ -46,6 +47,7 @@ export async function listOwnSectionTemplates(caller: SectionCaller): Promise<Se
         position: specialty.position,
         latestVersion: latest.version,
         defaults: latest.fields as unknown as FieldDefinition[],
+        removalNotes: latest.removalNotes as unknown as SectionTemplateView["removalNotes"],
         copy: copy === undefined ? null : { id: copy.id, basedOnVersion: copy.basedOnVersion, fields: copy.fields as unknown as CopyField[] },
       });
     }
@@ -83,5 +85,20 @@ export async function updateOwnSectionTemplate(caller: SectionCaller, id: string
     if (!outcome.ok) return outcome;
     await tx.doctorSectionTemplate.update({ where: { id }, data: { fields: outcome.fields as never } });
     return { ok: true, copy: { id, code: copy.code, basedOnVersion: copy.basedOnVersion, fields: outcome.fields } };
+  });
+}
+
+export async function adoptLatestSectionTemplate(caller: SectionCaller, id: string): Promise<CopyOutcome> {
+  return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const doctorId = await doctorIdForMembership(tx, caller.membershipId);
+    if (doctorId === null) return { ok: false, code: "NOT_FOUND" };
+    const copy = await tx.doctorSectionTemplate.findFirst({ where: { id, doctorId } });
+    if (copy === null) return { ok: false, code: "NOT_FOUND" };
+    const latest = await latestTemplate(tx, copy.code);
+    const current = copy.fields as unknown as CopyField[];
+    if (copy.basedOnVersion >= latest.version) return { ok: true, copy: { id, code: copy.code, basedOnVersion: copy.basedOnVersion, fields: current } };
+    const fields = adoptCopy(current, latest.fields as unknown as FieldDefinition[]);
+    await tx.doctorSectionTemplate.update({ where: { id }, data: { basedOnVersion: latest.version, fields: fields as never } });
+    return { ok: true, copy: { id, code: copy.code, basedOnVersion: latest.version, fields } };
   });
 }

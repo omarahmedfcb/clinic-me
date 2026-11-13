@@ -42,8 +42,8 @@ describe("release F4: correcting a completed visit's specialty section", () => {
     return { status: response.status, body: (text === "" ? null : JSON.parse(text)) as Record<string, unknown> };
   };
 
-  /** A visit with a paediatrics section holding `weight: 10`, completed `hoursAgo` hours ago, the patient gone home. */
-  const completedVisit = async (hoursAgo: number, values: Record<string, unknown> = { weight: 10 }) => {
+  /** A visit with an internal medicine section holding `bmi: 10`, completed `hoursAgo` hours ago, the patient gone home. */
+  const completedVisit = async (hoursAgo: number, values: Record<string, unknown> = { bmi: 10 }) => {
     const appointmentId = randomUUID();
     slot += 1;
     const start = new Date(Date.now() - (100 + slot) * HOUR);
@@ -57,7 +57,7 @@ describe("release F4: correcting a completed visit's specialty section", () => {
     const visitId = ((await call("POST", `/appointments/${appointmentId}/visit/draft`)).body as { id: string }).id;
     const base = `/appointments/${appointmentId}/visit/${visitId}/sections`;
     await call("POST", `${base}/open`);
-    expect((await call("PUT", `${base}/PAEDIATRICS`, { values })).status).toBe(200);
+    expect((await call("PUT", `${base}/INTERNAL_MEDICINE`, { values })).status).toBe(200);
     await inClinic(async (tx) => {
       await tx.visit.update({ where: { id: visitId }, data: { status: "COMPLETED", completedAt: new Date(Date.now() - hoursAgo * HOUR) } });
       await tx.appointment.update({ where: { id: appointmentId }, data: { status: "COMPLETED" } });
@@ -69,7 +69,7 @@ describe("release F4: correcting a completed visit's specialty section", () => {
 
   beforeAll(async () => {
     clinic = await seedClinic();
-    await inClinic((tx) => tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code: "PAEDIATRICS", position: 1 }) }));
+    await inClinic((tx) => tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code: "INTERNAL_MEDICINE", position: 1 }) }));
     token = await issueAccessToken({ sub: clinic.userId, membershipId: clinic.membershipId, tenantId: clinic.tenantId, role: "DOCTOR" });
     app = await NestFactory.create<NestExpressApplication>(SectionAmendTestModule, { logger: false });
     app.useGlobalPipes(refusingValidationPipe());
@@ -85,50 +85,50 @@ describe("release F4: correcting a completed visit's specialty section", () => {
 
   test("within the window, the completing doctor corrects it with a reason: one revision keeps the values it replaced", async () => {
     const { visitId, base } = await completedVisit(2);
-    const amended = await call("POST", `${base}/PAEDIATRICS/amend`, { values: { weight: 11.5 }, reason: "Weighed again in clothes" });
+    const amended = await call("POST", `${base}/INTERNAL_MEDICINE/amend`, { values: { bmi: 11.5 }, reason: "Recalculated from the measured height" });
     expect(amended.status).toBe(201);
-    expect(amended.body).toMatchObject({ values: { weight: 11.5 }, revision: 1 });
+    expect(amended.body).toMatchObject({ values: { bmi: 11.5 }, revision: 1 });
     const trail = await revisionsOf(visitId);
     expect(trail.map((r) => ({ previousValues: r.previousValues, reason: r.reason, actor: r.actorUserId }))).toEqual([
-      { previousValues: { weight: 10 }, reason: "Weighed again in clothes", actor: clinic.userId },
+      { previousValues: { bmi: 10 }, reason: "Recalculated from the measured height", actor: clinic.userId },
     ]);
     expect(((await call("GET", base)).body as unknown as { revisions: unknown[] }[])[0]?.revisions).toHaveLength(1);
   });
 
   test("a correction with no reason is refused, and nothing is written", async () => {
     const { visitId, base } = await completedVisit(2);
-    const refused = await call("POST", `${base}/PAEDIATRICS/amend`, { values: { weight: 12 }, reason: "   " });
+    const refused = await call("POST", `${base}/INTERNAL_MEDICINE/amend`, { values: { bmi: 12 }, reason: "   " });
     expect(refused).toMatchObject({ status: 422, body: { code: "REASON_REQUIRED" } });
     expect(await revisionsOf(visitId)).toEqual([]);
   });
 
   test("after the 24-hour window, with the patient not back, a correction is refused and nothing is written", async () => {
     const { visitId, base } = await completedVisit(25);
-    const refused = await call("POST", `${base}/PAEDIATRICS/amend`, { values: { weight: 12 }, reason: "Late correction" });
+    const refused = await call("POST", `${base}/INTERNAL_MEDICINE/amend`, { values: { bmi: 12 }, reason: "Late correction" });
     expect(refused).toMatchObject({ status: 409, body: { code: "NOT_PRESENT" } });
     expect(await revisionsOf(visitId)).toEqual([]);
     const row = await inClinic((tx) => tx.visitSpecialtySection.findFirstOrThrow({ where: { visitId } }));
-    expect(row.fieldValues).toEqual({ weight: 10 });
+    expect(row.fieldValues).toEqual({ bmi: 10 });
   });
 
   test("a correction that changes nothing, or an empty section left empty, is not a revision", async () => {
     const same = await completedVisit(2);
-    expect((await call("POST", `${same.base}/PAEDIATRICS/amend`, { values: { weight: 10 }, reason: "Checked" })).body).toMatchObject({ revision: 0 });
+    expect((await call("POST", `${same.base}/INTERNAL_MEDICINE/amend`, { values: { bmi: 10 }, reason: "Checked" })).body).toMatchObject({ revision: 0 });
     expect(await revisionsOf(same.visitId)).toEqual([]);
     const empty = await completedVisit(2, {});
-    expect((await call("POST", `${empty.base}/PAEDIATRICS/amend`, { values: { informant: "" }, reason: "Nothing to add" })).body).toMatchObject({ revision: 0, values: {} });
+    expect((await call("POST", `${empty.base}/INTERNAL_MEDICINE/amend`, { values: { smoking: "" }, reason: "Nothing to add" })).body).toMatchObject({ revision: 0, values: {} });
     expect(await revisionsOf(empty.visitId)).toEqual([]);
   });
 
   test("a correction is still checked against the section's own snapshot", async () => {
     const { base } = await completedVisit(2);
-    expect(await call("POST", `${base}/PAEDIATRICS/amend`, { values: { lesion_site: "Scalp" }, reason: "Wrong section" }))
+    expect(await call("POST", `${base}/INTERNAL_MEDICINE/amend`, { values: { lesion_site: "Scalp" }, reason: "Wrong section" }))
       .toMatchObject({ status: 422, body: { code: "UNKNOWN_SECTION_FIELD" } });
   });
 
   test("the revisions table refuses UPDATE and DELETE even for the table's owner: the trigger, not a missing grant", async () => {
     const { visitId, base } = await completedVisit(2);
-    await call("POST", `${base}/PAEDIATRICS/amend`, { values: { weight: 13 }, reason: "Append-only check" });
+    await call("POST", `${base}/INTERNAL_MEDICINE/amend`, { values: { bmi: 13 }, reason: "Append-only check" });
     const client = new Client({ connectionString: process.env["TEST_DATABASE_URL"] });
     await client.connect();
     try {

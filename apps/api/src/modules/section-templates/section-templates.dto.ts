@@ -17,7 +17,7 @@ import {
   type ValidationArguments,
 } from "class-validator";
 import { SPECIALTY_CODES } from "../doctors/specialties.ts";
-import { FIELD_TYPES, ownLabelIsLatin, type FieldType } from "./section-fields.ts";
+import { OWN_FIELD_TYPES, ownLabelIsLatin, type OwnFieldType } from "./section-fields.ts";
 
 export class SectionFieldDto {
   @IsOptional() @IsString() @Matches(/^[a-z][a-z0-9_]{0,39}$/)
@@ -33,8 +33,8 @@ export class SectionFieldDto {
   )
   label?: string;
 
-  @IsOptional() @IsIn([...FIELD_TYPES])
-  type?: FieldType;
+  @IsOptional() @IsIn([...OWN_FIELD_TYPES])
+  type?: OwnFieldType;
 
   @IsOptional() @IsString() @MinLength(1) @MaxLength(12)
   unit?: string;
