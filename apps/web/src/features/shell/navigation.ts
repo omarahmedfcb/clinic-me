@@ -101,6 +101,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // The قريبًا badge came off when the screen shipped — for work that lands, never for work that
   // is merely deferred (the founder's distinction, ruled 2026-09-03).
   { key: "shell.nav.visits", capability: "visits.readContent", path: "/visits" },
+  // «مرضاي» (#286 review): the longest match wins, so /visits/patients/<id> highlights this, not «الكشوف».
+  { key: "shell.nav.myPatients", capability: "visits.readContent", path: "/visits/patients" },
   // **`payments.read`, not `payments.record`** — R2 gives an admin the screen and not the act, and
   // the rule two items above is the one that decides it: a link is gated by the capability of what
   // you go there to see. The desk opens from a row here. The قريبًا badge came off because the

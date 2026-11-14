@@ -246,6 +246,13 @@ describe("the sidebar says which section you are in, on every route", () => {
     // The desk is reached from a payments row and is the same section, though its path differs.
     expect(activeNavKey("/charges/0f4d1c3e-0000-7000-8000-000000000000")).toBe("shell.nav.payments");
     expect(activeNavKey("/payments")).toBe("shell.nav.payments");
+    expect(activeNavKey("/visits/patients")).toBe("shell.nav.myPatients");
+    expect(activeNavKey("/visits/patients/0f4d1c3e-0000-7000-8000-000000000000")).toBe("shell.nav.myPatients");
+  });
+
+  test("«مرضاي» is in the doctor's sidebar and never in reception's", () => {
+    expect(visibleNavItems(permissionSummary("DOCTOR")).map((item) => item.key)).toContain("shell.nav.myPatients");
+    expect(visibleNavItems(permissionSummary("RECEPTIONIST")).map((item) => item.key)).not.toContain("shell.nav.myPatients");
   });
 
   test("ownership is matched on a segment boundary, never on a bare prefix", () => {

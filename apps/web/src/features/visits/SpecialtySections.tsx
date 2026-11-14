@@ -5,7 +5,9 @@ import { Select, Textarea, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
-import { isChart, loadSections, openSections, saveSection, valuesToSave, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
+import { chartValues, isChart, loadSections, openSections, saveSection, valuesToSave, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
+import { Odontogram } from "./odontogram/Odontogram.tsx";
+import { asOdontogram, type OdontogramValue } from "./odontogram/odontogram-model.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Draft = Record<string, string>;
@@ -40,18 +42,27 @@ export function FieldInput({ field, value, disabled, onChange }: { field: Sectio
 function SectionBlock({ section, disabled, save }: { section: VisitSection; disabled: boolean; save: (values: Record<string, SectionValue | null>) => Promise<string | null> }) {
   const { t } = useLocale();
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(section.fields.map((f) => [f.key, asText(section.values[f.key])])));
+  const [charts, setCharts] = useState<Record<string, SectionValue>>(() => chartValues(section));
   const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function edit(key: string, text: string): void {
-    const next = { ...draft, [key]: text };
-    setDraft(next);
+  function schedule(nextDraft: Draft, nextCharts: Record<string, SectionValue>): void {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       setState("saving");
-      const values = valuesToSave(section.fields, section.values, (f) => asValue(f, next[f.key] ?? ""));
+      const values = valuesToSave(section.fields, nextCharts, (f) => asValue(f, nextDraft[f.key] ?? ""));
       void save(values).then((refused) => setState(refused ?? "saved"));
     }, SAVE_AFTER_MS);
+  }
+  function edit(key: string, text: string): void {
+    const next = { ...draft, [key]: text };
+    setDraft(next);
+    schedule(next, charts);
+  }
+  function editChart(key: string, value: OdontogramValue): void {
+    const next = { ...charts, [key]: value as unknown as SectionValue };
+    setCharts(next);
+    schedule(draft, next);
   }
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
@@ -59,7 +70,13 @@ function SectionBlock({ section, disabled, save }: { section: VisitSection; disa
     <section className="rounded-xl border border-border p-4" dir="ltr" lang="en" data-testid={`specialty-section-${section.code}`}>
       <h3 className="mb-3 text-sm font-semibold text-ink">{EN(`specialty.${section.code}` as TranslationKey)}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
-        {section.fields.filter((field) => !isChart(field)).map((field) => (
+        {section.fields.map((field) => field.component === "odontogram" ? (
+          <div key={field.key} className="sm:col-span-2">
+            <p className="mb-1 text-sm font-medium text-ink">{field.label}</p>
+            <Odontogram value={asOdontogram(charts[field.key])} testId={`section-chart-${field.key}`}
+              {...(disabled ? {} : { onChange: (next: OdontogramValue) => editChart(field.key, next) })} />
+          </div>
+        ) : isChart(field) ? null : (
           <FieldInput key={field.key} field={field} value={draft[field.key] ?? ""} disabled={disabled} onChange={(text) => edit(field.key, text)} />
         ))}
       </div>

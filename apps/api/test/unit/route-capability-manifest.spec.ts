@@ -159,6 +159,8 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   // The doctor's open consultations. `/visits/:id` is the visit screen itself and is reached from
   // the queue or from this list, not from a nav item, so only the index is mapped here.
   "/visits": "visits",
+  // «مرضاي» (#286 review): MyPatientsTab and MyPatientRecord live in the visits directory too.
+  "/visits/patients": "visits",
   // Q38 left one settings screen in the sidebar. `/me` is reached from the account menu rather
   // than from a nav item, so it has no entry here — this map answers a question about links.
   // «المدفوعات» (R2). The desk itself is charge-scoped and reached from a row on this screen or

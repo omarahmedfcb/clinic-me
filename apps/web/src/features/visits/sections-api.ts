@@ -20,6 +20,9 @@ export interface SectionField {
 
 export const isChart = (field: SectionField): boolean => field.type === "chart";
 
+export const chartValues = (section: VisitSection): Record<string, SectionValue> =>
+  Object.fromEntries(section.fields.filter(isChart).flatMap((field) => (section.values[field.key] === undefined ? [] : [[field.key, section.values[field.key] as SectionValue]])));
+
 export function valuesToSave(fields: SectionField[], stored: Record<string, SectionValue>, typed: (field: SectionField) => SectionValue | null): Record<string, SectionValue | null> {
   return Object.fromEntries(fields.map((field) => [field.key, isChart(field) ? (stored[field.key] ?? null) : typed(field)]));
 }
@@ -73,4 +76,4 @@ export async function saveSection(
 
 /** Opened but never filled is empty content: it is not printed, and a visit with only such sections has none. */
 export const filledSections = (sections: VisitSection[]): VisitSection[] =>
-  sections.filter((section) => section.fields.some((field) => !isChart(field) && section.values[field.key] !== undefined));
+  sections.filter((section) => section.fields.some((field) => section.values[field.key] !== undefined && (!isChart(field) || field.component === "odontogram")));

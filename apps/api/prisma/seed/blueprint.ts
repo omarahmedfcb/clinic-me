@@ -189,6 +189,8 @@ export interface ClinicBlueprint {
    * The counts differ between clinics on purpose, like every other fixture count here.
    */
   exceptions: ScheduleExceptionBlueprint[];
+  /** CHARTS-DESIGN D1: a child with earlier dental visits and one waiting today, so the pre-fill and the correction can be reviewed. */
+  dentalStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
 }
 
 export interface ScheduleExceptionBlueprint {
@@ -334,6 +336,23 @@ const NILE_FAMILY: ClinicBlueprint = {
         break: { startHour: 17, startMinute: 30, endHour: 18, endMinute: 0, label: "استراحة" },
       },
     },
+    // Ruled 2026-11-12 (CHARTS-DESIGN D1): a dentist, last in the list so the doctors above keep their seeded days.
+    {
+      key: "doctor-dentist",
+      fullName: "سارة محمود الجندي",
+      phoneE164: "+201005551007",
+      email: "s.elgendy@nile-family.example",
+      role: "DOCTOR",
+      doctor: {
+        specialty: "طب الأسنان",
+        specialties: ["DENTISTRY"],
+        licenseNumber: "EG-DN-30618",
+        printedNameEn: "Dr Sara Mahmoud El-Gendy",
+        title: "أخصائي",
+        shift: { startHour: 9, startMinute: 0, endHour: 14, endMinute: 0 },
+        break: { startHour: 11, startMinute: 30, endHour: 12, endMinute: 0, label: "استراحة" },
+      },
+    },
   ],
   insurers: [
     {
@@ -359,6 +378,7 @@ const NILE_FAMILY: ClinicBlueprint = {
       priorApprovalRequired: false,
     },
   ],
+  dentalStory: { doctorKey: "doctor-dentist", fullName: "يوسف أحمد الشافعي", fullNameEn: "Youssef Ahmed El-Shafei", gender: "MALE", ageYears: 8, phoneE164: "+201115552003" },
   services: [
     { nameAr: "كشف جديد", nameEn: "New consultation", type: "NEW", durationMinutes: 30, priceMinor: 30000 },
     // `CONSULTATION` had no seeded service until 2026-09-03, which made a live enum value look dead

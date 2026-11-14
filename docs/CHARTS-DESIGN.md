@@ -168,6 +168,18 @@ changing code. A test re-derives one published percentile per table from the LMS
 - **The WHO tables ship only once WHO's written permission is on file** (Q8, ruled). Until then the repository holds
   the engine and a test-only fixture table, and no WHO data. Recommended (Q14): the permission is kept at
   `docs/licences/who-growth.md`, and each WHO file's licence field names it.
+- **Where the tables are, and why permission is still needed (checked 2026-11-13).** data.who.int licenses its datasets
+  CC BY 4.0 ("Unless specifically indicated otherwise, these Datasets are provided to you under a Creative Commons
+  Attribution 4.0 International License", https://data.who.int/redirect-pages/footer/learn-more/terms-and-conditions),
+  but it publishes **no growth dataset**: neither the 2006 standards nor the 2007 reference is there. Both live only
+  under who.int/tools (e.g. https://www.who.int/tools/child-growth-standards/standards/weight-for-age,
+  https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators/bmi-for-age), files on cdn.who.int, pages
+  stating no licence of their own. WHO's website terms (https://www.who.int/about/policies/terms-of-use) allow extracts
+  "for research or private study", "not for sale or for use in conjunction with commercial purposes", and require
+  "explicit, prior authorization in writing" for substantial reproduction; https://www.who.int/about/policies/publishing/copyright
+  says "Permission is required for commercial uses and licensing of WHO materials." So G2 waits on a request through
+  WHO's form (https://www.who.int/about/policies/publishing/permissions), which the founder is submitting; the reply
+  is what `docs/licences/who-growth.md` will hold.
 
 **5.2a The measurements come from vitals (Q15, ruled 2026-11-12).** Weight, length/height and head circumference are
 read from `visits.vitals` (`weightKg`, `heightCm`, `headCircumferenceCm`), the single source. A visit with no vitals value
@@ -255,6 +267,14 @@ G1 draw them, a chart field shows no input, prints nothing, and every save sends
 and Arabic), and the offer shows it; DENTISTRY v2 drops the typed "Teeth involved (FDI)", which the chart replaces, while
 earlier visits keep it in their snapshot; a seeded dentist with completed visits joins the seed in D1. The note reads "now
 read from the visit's vitals": the ruled "at check-in" was not used, because vitals are entered on the visit screen only.
+
+**D1, as built (2026-11-13).** Opening a DENTISTRY section copies the patient's latest completed chart
+(`visit-section-prefill.ts`): completed visits only, under the Level 2 rule the draft was claimed with. The chart (`features/
+visits/odontogram/`) records on the visit and in the correction screen, and the past visit and the report print it with one
+findings line per tooth. The seed's Nile clinic gains a dentist and a child in mixed dentition with two completed dental
+visits and one waiting today. After the founder's two reviews of #286 the chart is drawn as a jaw: each arch a U open at
+the back (an arc through the canines, then near-vertical legs), hand-drawn occlusal crowns by type in mm, nearly touching
+and filling 80% of the width; primaries at 70% on an inner U beside their successors. Renders: `docs/charts/odontogram-*.png`.
 
 ## 10. Rulings of 2026-11-12, and the question they opened
 

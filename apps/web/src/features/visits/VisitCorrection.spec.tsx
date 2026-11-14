@@ -39,6 +39,24 @@ describe("correcting a completed visit (F4)", () => {
     expect(JSON.parse(String(post[1].body))).toEqual({ reason: "Otoscopy on review", changes: { diagnosis: "Acute otitis media" }, sections: { PAEDIATRICS: { weight: 10.5 } } });
   });
 
+  test("charts D1: a completed visit's dental chart is corrected in the same save, sent whole", async () => {
+    const dental: VisitSection = {
+      id: "s2", code: "DENTISTRY", basedOnVersion: 2, revision: 0, values: { dental_chart: { dentition: "MIXED", teeth: { "55": { surfaces: { O: ["CARIES"] } } } } },
+      fields: [{ key: "dental_chart", label: "Dental chart", type: "chart", component: "odontogram", componentVersion: 1, source: "default" }],
+    };
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => (init?.method === "POST" ? json({ visitRevisions: 0, sectionRevisions: 1 }, 201) : json({ allowed: true, closed: null })));
+    const onSaved = vi.fn();
+    render(<LocaleProvider><VisitCorrection authFetch={(path, init) => fetchMock(path, init)} appointmentId="a1" visitId="v1" text={TEXT} sections={[dental]} onSaved={onSaved} /></LocaleProvider>);
+    fireEvent.click(await screen.findByTestId("correction-open"));
+    fireEvent.click(screen.getByTestId("tooth-55"));
+    fireEvent.click(screen.getByTestId("surface-O-FRACTURED"));
+    fireEvent.change(screen.getByTestId("correction-reason"), { target: { value: "Fracture seen on the radiograph" } });
+    fireEvent.click(screen.getByTestId("correction-save"));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST") as unknown as [string, RequestInit];
+    expect(JSON.parse(String(post[1].body)).sections).toEqual({ DENTISTRY: { dental_chart: { dentition: "MIXED", teeth: { "55": { surfaces: { O: ["CARIES", "FRACTURED"] } } } } } });
+  });
+
   test("there is no saving without a reason", async () => {
     renderCorrection(async () => json({ allowed: true, closed: null }));
     fireEvent.click(await screen.findByTestId("correction-open"));

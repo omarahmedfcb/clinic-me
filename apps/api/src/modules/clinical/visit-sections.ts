@@ -8,6 +8,7 @@ import type { CallerContext } from "../appointments/appointments.service.ts";
 import type { CopyField } from "../section-templates/section-fields.ts";
 import { snapshotOf, validateSectionValues, type SectionValue } from "../section-templates/section-values.ts";
 import { isPresentWithDoctor, resolveAccess, withinAmendmentGrace, type ClinicalRefusal } from "./clinical.access.ts";
+import { prefilledValues } from "./visit-section-prefill.ts";
 import { visitScope } from "./visit-scope.ts";
 
 export type SectionRefusal =
@@ -60,7 +61,7 @@ async function claimOwnDraft(tx: TransactionClient, caller: CallerContext, appoi
   const visit = await tx.visit.findFirst({ where: { id: visitId, appointmentId, ...visitScope(caller) }, select: { status: true, doctorId: true } });
   if (visit === null || visit.doctorId !== access.callerDoctorId) return notFound;
   if (visit.status === "COMPLETED") return { ok: false as const, refusal: { code: "ALREADY_COMPLETED" as const, params: {} } };
-  return { ok: true as const, doctorId: visit.doctorId };
+  return { ok: true as const, doctorId: visit.doctorId, patientId: access.patientId };
 }
 
 export async function getVisitSections(caller: CallerContext, appointmentId: string, visitId: string, now: Date): Promise<SectionResult<VisitSectionView[]>> {
@@ -91,8 +92,9 @@ export async function openVisitSections(caller: CallerContext, appointmentId: st
       const copy = await tx.doctorSectionTemplate.findFirst({ where: { doctorId: claimed.doctorId, code } });
       const latest = await tx.specialtyTemplate.findFirstOrThrow({ where: { code }, orderBy: { version: "desc" } });
       const snapshot = snapshotOf(copy, latest);
+      const fieldValues = await prefilledValues(tx, caller, claimed.patientId, visitId, code, snapshot.fields);
       await tx.visitSpecialtySection.create({
-        data: injected({ id: uuidv7(), visitId, doctorId: claimed.doctorId, code, basedOnVersion: snapshot.basedOnVersion, fieldsAsUsed: snapshot.fields as never }),
+        data: injected({ id: uuidv7(), visitId, doctorId: claimed.doctorId, code, basedOnVersion: snapshot.basedOnVersion, fieldsAsUsed: snapshot.fields as never, fieldValues: fieldValues as never }),
       });
     }
     return { ok: true as const, value: await listVisitSections(tx, visitId) };

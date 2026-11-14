@@ -6,7 +6,9 @@ import { Textarea, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
-import { isChart, valuesToSave, type VisitSection } from "./sections-api.ts";
+import { chartValues, isChart, valuesToSave, type SectionValue, type VisitSection } from "./sections-api.ts";
+import { Odontogram } from "./odontogram/Odontogram.tsx";
+import { asOdontogram } from "./odontogram/odontogram-model.ts";
 import { asText, asValue, FieldInput } from "./SpecialtySections.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -26,6 +28,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<TextField, string>>(() => Object.fromEntries(TEXT_FIELDS.map((f) => [f, text[f] ?? ""])) as Record<TextField, string>);
   const [values, setValues] = useState<Record<string, Record<string, string>>>({});
+  const [charts, setCharts] = useState<Record<string, Record<string, SectionValue>>>({});
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +45,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
   function start(): void {
     setDraft(Object.fromEntries(TEXT_FIELDS.map((f) => [f, text[f] ?? ""])) as Record<TextField, string>);
     setValues(Object.fromEntries(sections.map((s) => [s.code, Object.fromEntries(s.fields.map((f) => [f.key, asText(s.values[f.key])]))])));
+    setCharts(Object.fromEntries(sections.map((s) => [s.code, chartValues(s)])));
     setReason("");
     setError(null);
     setOpen(true);
@@ -51,7 +55,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
     setBusy(true);
     setError(null);
     const changes = Object.fromEntries(TEXT_FIELDS.filter((f) => draft[f] !== (text[f] ?? "")).map((f) => [f, draft[f]]));
-    const sectionValues = Object.fromEntries(sections.map((s) => [s.code, valuesToSave(s.fields, s.values, (f) => asValue(f, values[s.code]?.[f.key] ?? ""))]));
+    const sectionValues = Object.fromEntries(sections.map((s) => [s.code, valuesToSave(s.fields, charts[s.code] ?? {}, (f) => asValue(f, values[s.code]?.[f.key] ?? ""))]));
     const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/correction`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason, changes, sections: sectionValues }) });
     setBusy(false);
     if (!response.ok) {
@@ -79,6 +83,13 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
       {sections.map((section) => (
         <div key={section.id} className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2" dir="ltr" lang="en" data-testid={`correction-section-${section.code}`}>
           <p className="text-sm font-semibold sm:col-span-2">{EN(`specialty.${section.code}` as TranslationKey)}</p>
+          {section.fields.filter((field) => field.component === "odontogram").map((field) => (
+            <div key={field.key} className="sm:col-span-2">
+              <p className="mb-1 text-sm font-medium">{field.label}</p>
+              <Odontogram value={asOdontogram(charts[section.code]?.[field.key])} testId={`correction-chart-${field.key}`}
+                onChange={(next) => setCharts({ ...charts, [section.code]: { ...charts[section.code], [field.key]: next as unknown as SectionValue } })} />
+            </div>
+          ))}
           {section.fields.filter((field) => !isChart(field)).map((field) => (
             <FieldInput key={field.key} field={field} disabled={false} value={values[section.code]?.[field.key] ?? ""}
               onChange={(next) => setValues({ ...values, [section.code]: { ...values[section.code], [field.key]: next } })} />

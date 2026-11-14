@@ -1,6 +1,6 @@
 // Release F3: the specialty sections on the visit screen, and the read-only rows of a past visit.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { SectionRows } from "./SectionRows.tsx";
 import type { VisitSection } from "./sections-api.ts";
@@ -58,24 +58,43 @@ describe("the specialty sections on the visit screen (F3)", () => {
     expect(screen.getByTestId("specialty-section-state-PAEDIATRICS").textContent).not.toContain("SECTION_VALUE_INVALID");
   });
 
-  test("charts D0: a chart field shows no input, and saving another field sends the stored chart back unchanged", async () => {
-    const chart = { dentition: "PERMANENT", teeth: { "16": { tooth: ["CROWN"] } } };
-    const dental: VisitSection = {
-      id: "s2", code: "DENTISTRY", basedOnVersion: 2, revision: 0, values: { dental_chart: chart },
-      fields: [
-        { key: "dental_chart", label: "Dental chart", type: "chart", component: "odontogram", componentVersion: 1, source: "default" },
-        { key: "radiographs", label: "Radiographs", type: "text", source: "default" },
-      ],
-    };
-    const fetchMock = renderSections(async (_path, init) => (init?.method === "PUT" ? json(dental) : json([dental])));
-    fireEvent.change(await screen.findByTestId("section-field-radiographs"), { target: { value: "OPG" } });
-    expect(screen.queryByTestId("section-field-dental_chart")).toBeNull();
+  const CHART = { dentition: "MIXED", teeth: { "16": { tooth: ["CROWN"] } } };
+  const DENTAL: VisitSection = {
+    id: "s2", code: "DENTISTRY", basedOnVersion: 2, revision: 0, values: { dental_chart: CHART },
+    fields: [
+      { key: "dental_chart", label: "Dental chart", type: "chart", component: "odontogram", componentVersion: 1, source: "default" },
+      { key: "radiographs", label: "Radiographs", type: "text", source: "default" },
+    ],
+  };
+
+  test("charts D1: the dental chart shows its pre-filled teeth, and saving another field sends it back unchanged", async () => {
+    const fetchMock = renderSections(async (_path, init) => (init?.method === "PUT" ? json(DENTAL) : json([DENTAL])));
+    expect(within(await screen.findByTestId("section-chart-dental_chart")).getByTestId("tooth-16").textContent).toContain("CR");
+    expect(screen.getByTestId("section-chart-dental_chart").getAttribute("dir")).toBe("ltr");
+    fireEvent.change(screen.getByTestId("section-field-radiographs"), { target: { value: "OPG" } });
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true), { timeout: 3000 });
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT") as [string, RequestInit];
-    expect(JSON.parse(String(put[1].body))).toEqual({ values: { dental_chart: chart, radiographs: "OPG" } });
-    cleanup();
-    render(<LocaleProvider><SectionRows sections={[{ ...dental, values: { dental_chart: chart } }]} /></LocaleProvider>);
-    expect(screen.queryByTestId("section-rows-DENTISTRY")).toBeNull();
+    expect(JSON.parse(String(put[1].body))).toEqual({ values: { dental_chart: CHART, radiographs: "OPG" } });
+  });
+
+  test("charts D1: picking a primary tooth and a condition saves the whole chart", async () => {
+    const fetchMock = renderSections(async (_path, init) => (init?.method === "PUT" ? json(DENTAL) : json([DENTAL])));
+    fireEvent.click(await screen.findByTestId("tooth-55"));
+    fireEvent.click(screen.getByTestId("tooth-condition-RETAINED_ROOT"));
+    fireEvent.click(screen.getByTestId("surface-O-CARIES"));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true), { timeout: 3000 });
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT") as [string, RequestInit];
+    expect(JSON.parse(String(put[1].body)).values.dental_chart).toEqual({
+      dentition: "MIXED", teeth: { "16": { tooth: ["CROWN"] }, "55": { tooth: ["RETAINED_ROOT"], surfaces: { O: ["CARIES"] } } },
+    });
+  });
+
+  test("charts D1: a past visit shows the chart and one findings line per tooth; a growth chart still shows nothing", async () => {
+    const growth = { key: "growth_chart", label: "Growth chart", type: "chart" as const, component: "growth" as const, componentVersion: 1, source: "default" as const };
+    render(<LocaleProvider><SectionRows sections={[{ ...DENTAL, values: { dental_chart: { dentition: "MIXED", teeth: { "55": { tooth: ["RETAINED_ROOT"] }, "16": { surfaces: { M: ["CARIES"], O: ["FILLED"] } } } } } }, { ...PAEDS, id: "s3", fields: [growth], values: {} }]} /></LocaleProvider>);
+    const rows = screen.getByTestId("section-chart-rows-dental_chart");
+    expect(Array.from(rows.querySelectorAll("li")).map((li) => li.textContent)).toEqual(["16 — M: Caries; O: Filled", "55 — Retained root"]);
+    expect(screen.queryByTestId("section-rows-PAEDIATRICS")).toBeNull();
   });
 
   test("a completed visit reads its sections without opening them, and they cannot be typed into", async () => {
