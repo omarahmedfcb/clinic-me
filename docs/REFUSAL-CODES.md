@@ -64,7 +64,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
-`procedure`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`.
+`procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -158,6 +158,11 @@ the code.
 | `NOT_THE_APPROVER` | — | "Allow changes" on a support session asked by anyone but the admin who approved it, the support token included. Different action: ask that admin | 422 |
 | `UNKNOWN_SECTION_FIELD` | `name` | A specialty section's value for a field its own snapshot does not show, `name` its key (TEMPLATES-DESIGN §6, F3): a template edited after the section opened cannot add a field to it | 422 |
 | `SECTION_VALUE_INVALID` | `name` | A specialty section's value of the wrong kind for its field — not a number within its range, not one of its choices, not a date, or too long — `name` its key (F3) | 422 |
+| `TOOTH_NOT_IN_DENTITION` | `name` | A dental plan item for a tooth outside the dentition this visit's chart shows, `name` the tooth (CHARTS-DESIGN D2). Action: change the chart's dentition first | 422 |
+| `NO_DENTAL_CHART` | — | A dental plan item planned on a visit with no dental chart (D2). Action: plan from a dental visit | 409 |
+| `PLAN_ITEM_MOVED_ON` | `status` | Done, cancel or re-price on a plan item that is no longer planned, `status` what it is now (D2). Action: reload the plan | 409 |
+| `PLAN_ITEM_NOT_REVERSIBLE` | — | Undoing "done" anywhere but on the open visit where it was done (D2) | 409 |
+| `PROCEDURE_FROM_PLAN` | — | Removing a procedure line that a dental plan item's "done" wrote (D2). Action: undo "done" on the plan | 409 |
 | `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |
 | `NOT_OPERATOR_OWNER` | — | Seating an operator, changing a seat, or clearing a second factor. The platform OWNER alone. Different action from `NOT_PERMITTED`: ask the owner | 422 |
 | `TOTP_ENROLMENT_REQUIRED` | — | The operator has no confirmed authenticator. The action is to enrol, and nothing else works until they do | 403 |

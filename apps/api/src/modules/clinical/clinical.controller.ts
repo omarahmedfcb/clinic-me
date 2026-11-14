@@ -20,7 +20,7 @@ import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
-import { refusal } from "../../common/refusals.ts";
+import { refusal, type RefusalCode, type RefusalParams } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { appointmentMiss, getAppointmentDetail } from "../appointments/appointment-detail.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
@@ -540,12 +540,13 @@ function draftRefusal(refused: DraftRefusal) {
  * write here, but the visit is not in the state the act needs. The state-machine codes are 422,
  * matching what the queue's own controller returns for them.
  */
-export function clinicalRefusal(refused: DraftRefusal | CompletionRefusal | PricingRefusal) {
+export function clinicalRefusal(refused: { code: RefusalCode; params: RefusalParams }) {
   const { code } = refused;
   const body = refusal(code, refused.params);
   if (code === "STALE_REVISION") return new ConflictException(body);
   if (code === "NOT_PRESENT") return new ConflictException(body);
   if (code === "ALREADY_COMPLETED") return new ConflictException(body);
+  if (code === "PROCEDURE_FROM_PLAN") return new ConflictException(body);
   if (code === "NOT_COMPLETED") return new ConflictException(body);
   if (code === "QUEUE_MOVED_ON") return new ConflictException(body);
   if (code === "NOT_A_DOCTOR" || code === "NOT_YOUR_VISIT") return new ForbiddenException(body);

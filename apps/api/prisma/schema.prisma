@@ -591,6 +591,8 @@ model Tenant {
   doctorSectionTemplates   DoctorSectionTemplate[]
   visitSpecialtySections   VisitSpecialtySection[]
   visitSectionRevisions    VisitSpecialtySectionRevision[]
+  dentalPlanItems          DentalPlanItem[]
+  dentalPlanItemEvents     DentalPlanItemEvent[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -662,6 +664,7 @@ model User {
   appointmentEventsActed    AppointmentEvent[]
   visitRevisionsActed       VisitRevision[]
   sectionRevisionsActed     VisitSpecialtySectionRevision[]
+  dentalPlanEventsActed     DentalPlanItemEvent[]
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -900,6 +903,7 @@ model Service {
   appointments     Appointment[]
   visitProcedures  VisitProcedure[]
   visitChargeLines VisitChargeLine[]
+  dentalPlanItems  DentalPlanItem[]
 
   @@index([tenantId])
   @@map("services")
@@ -1062,6 +1066,7 @@ model Patient {
   consents               Consent[]
   complaints             Complaint[]
   treatmentPlans         TreatmentPlan[]
+  dentalPlanItems        DentalPlanItem[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
   notifications          Notification[]
@@ -1368,6 +1373,9 @@ model Visit {
   investigationLines    VisitInvestigation[]
   specialtySections     VisitSpecialtySection[]
   sectionRevisions      VisitSpecialtySectionRevision[]
+  dentalItemsPlanned    DentalPlanItem[]       @relation("DentalPlanItemPlannedVisit")
+  dentalItemsDone       DentalPlanItem[]       @relation("DentalPlanItemDoneVisit")
+  dentalPlanEvents      DentalPlanItemEvent[]
   visitCharge           VisitCharge?
   documentLinks         VisitDocumentLink[]
 
@@ -1475,6 +1483,7 @@ model VisitProcedure {
   visit          Visit   @relation(fields: [visitId], references: [id])
   service        Service @relation(fields: [serviceId], references: [id])
   recordedByUser User    @relation(fields: [recordedByUserId], references: [id])
+  dentalPlanItem DentalPlanItem?
 
   // A PARTIAL UNIQUE INDEX on (visit_id) WHERE source = 'RECEPTION' exists on this table and is not
   // expressible here -- @@unique has no WHERE clause. It lives in 20260908130000_visit_procedures,
@@ -3107,6 +3116,73 @@ model VisitSpecialtySectionRevision {
 
   @@index([tenantId, sectionId])
   @@map("visit_specialty_section_revisions")
+}
+
+enum DentalPlanStatus {
+  PLANNED
+  DONE
+  CANCELLED
+}
+
+enum DentalPlanEventType {
+  PLANNED
+  REPRICED
+  DONE
+  CANCELLED
+  REVERTED
+}
+
+/// A dental treatment-plan item (CHARTS-DESIGN §4.6): priced when planned; a trigger guards its moves and its DONE line's price.
+model DentalPlanItem {
+  id              String           @id @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  patientId       String           @map("patient_id") @db.Uuid
+  tooth           String
+  surfaces        String[]         @default([])
+  serviceId       String           @map("service_id") @db.Uuid
+  priceMinor      Int              @map("price_minor")
+  currency        String           @db.Char(3)
+  status          DentalPlanStatus @default(PLANNED)
+  plannedVisitId  String           @map("planned_visit_id") @db.Uuid
+  doneVisitId     String?          @map("done_visit_id") @db.Uuid
+  doneProcedureId String?          @unique @map("done_procedure_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient       Patient               @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  service       Service               @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  plannedVisit  Visit                 @relation("DentalPlanItemPlannedVisit", fields: [plannedVisitId], references: [id], onDelete: Restrict)
+  doneVisit     Visit?                @relation("DentalPlanItemDoneVisit", fields: [doneVisitId], references: [id], onDelete: Restrict)
+  doneProcedure VisitProcedure?       @relation(fields: [doneProcedureId], references: [id], onDelete: Restrict)
+  events        DentalPlanItemEvent[]
+
+  @@index([tenantId, patientId])
+  @@map("dental_plan_items")
+}
+
+/// One change to a plan item, append-only under the D5 trigger: who, from which visit, and why.
+model DentalPlanItemEvent {
+  id               String              @id @db.Uuid
+  tenantId         String              @map("tenant_id") @db.Uuid
+  itemId           String              @map("item_id") @db.Uuid
+  visitId          String              @map("visit_id") @db.Uuid
+  eventType        DentalPlanEventType @map("event_type")
+  fromStatus       DentalPlanStatus?   @map("from_status")
+  toStatus         DentalPlanStatus    @map("to_status")
+  priceMinorBefore Int?                @map("price_minor_before")
+  priceMinorAfter  Int                 @map("price_minor_after")
+  reason           String?
+  actorUserId      String              @map("actor_user_id") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  item      DentalPlanItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  visit     Visit          @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  actorUser User           @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, itemId])
+  @@map("dental_plan_item_events")
 }
 
 /// A doctor's own copy of a specialty's fields (§5); a trigger refuses a default field that differs from its version.

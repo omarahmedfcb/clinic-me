@@ -37,6 +37,9 @@ ${SHEET_KINDS.map(
   /* One document per sheet. A prescription continuing onto the back of a report is not a document. */
   .print-sheet { page-break-after: always; break-after: page; }
   .print-sheet:last-child { page-break-after: auto; break-after: auto; }
+  /* The chart is a record beside its findings: never taller than 60 mm. The signature and footer stay with what precedes them. */
+  .print-sheet svg[role="img"] { max-height: 60mm; width: auto; max-width: 100%; }
+  .print-signature, .print-footer { page-break-before: avoid; break-before: avoid; }
 
   /* A letterhead that splits across a page break is a sheet with no clinic on it. */
   .print-letterhead, .print-signature { page-break-inside: avoid; break-inside: avoid; }

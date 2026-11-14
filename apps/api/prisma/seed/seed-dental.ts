@@ -1,11 +1,11 @@
-// CHARTS-DESIGN D1 (ruled 2026-11-12): a child in mixed dentition with two completed dental visits and one waiting today, so
-// a review shows the pre-fill, the past charts and their correction. Relative to the reference instant; it never reads the clock.
+// CHARTS-DESIGN D1–D2: a child in mixed dentition with two completed dental visits and one waiting today. July plans a filling on 54,
+// October does it at July's price and plans extracting 85, so the plan, its sheet and its charge have content. Never reads the clock.
 import { uuidv7 } from "uuidv7";
 import { copyOfDefaults, type FieldDefinition } from "../../src/modules/section-templates/section-fields.ts";
 import { latinSearchKey } from "../../src/modules/patients/domain/transliterate.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
-import type { ClinicBlueprint } from "./blueprint.ts";
+import type { ClinicBlueprint, DentalService } from "./blueprint.ts";
 import type { SeededStaff } from "./seed-staff.ts";
 import { dateOnly, zonedWallClockToUtc } from "./zoned-time.ts";
 
@@ -48,6 +48,16 @@ export async function seedDentalStory(clinic: ClinicBlueprint, staff: SeededStaf
   await withTenant(staff.tenantId, actor, async (tx) => {
     const template = await tx.specialtyTemplate.findFirstOrThrow({ where: { code: "DENTISTRY" }, orderBy: { version: "desc" } });
     const fields = copyOfDefaults(template.fields as unknown as FieldDefinition[]);
+    const { currency } = await tx.tenant.findUniqueOrThrow({ where: { id: staff.tenantId }, select: { currency: true } });
+    const serviceIdByKey = new Map<string, string>();
+    for (const { key, ...service } of story.services) {
+      const id = uuidv7();
+      serviceIdByKey.set(key, id);
+      await tx.service.create({ data: injected({ id, ...service, type: "PROCEDURE" }) });
+    }
+    const procedure = (key: DentalService["key"]) => ({ id: serviceIdByKey.get(key) as string, ...(story.services.find((s) => s.key === key) as DentalService) });
+    const [filling, extraction, sealant] = [procedure("filling"), procedure("primaryExtraction"), procedure("sealant")];
+    const [fillingId, extractionId] = [filling.id, extraction.id];
     const contactId = uuidv7();
     const patientId = uuidv7();
     await tx.contact.create({ data: injected({ id: contactId, phoneE164: story.phoneE164, whatsappOptIn: true }) });
@@ -76,8 +86,15 @@ export async function seedDentalStory(clinic: ClinicBlueprint, staff: SeededStaf
       ] });
       return { id, end };
     };
+    const planItem = async (visitId: string, at: Date, tooth: string, surfaces: string[], service: string, priceMinor: number) => {
+      const id = uuidv7();
+      await tx.dentalPlanItem.create({ data: injected({ id, patientId, tooth, surfaces, serviceId: service, priceMinor, currency, plannedVisitId: visitId, createdAt: at }) });
+      await tx.dentalPlanItemEvent.create({ data: injected({ id: uuidv7(), itemId: id, visitId, eventType: "PLANNED", toStatus: "PLANNED", priceMinorAfter: priceMinor, actorUserId: doctorUserId, createdAt: at }) });
+      return id;
+    };
 
-    for (const visit of VISITS) {
+    let fillingItem = "";
+    for (const [index, visit] of VISITS.entries()) {
       const booked = await appointment(visit.daysAgo, "COMPLETED");
       const visitId = uuidv7();
       await tx.visit.create({
@@ -89,11 +106,23 @@ export async function seedDentalStory(clinic: ClinicBlueprint, staff: SeededStaf
       await tx.visitSpecialtySection.create({
         data: injected({ id: uuidv7(), visitId, doctorId, code: "DENTISTRY", basedOnVersion: template.version, fieldsAsUsed: fields as never, fieldValues: visit.values as never }),
       });
+      await tx.visitProcedure.create({ data: injected({ id: uuidv7(), visitId, serviceId, quantity: 1, unitPriceMinor: price, source: "RECEPTION", recordedByUserId: staff.receptionUserId }) });
+      let extra = 0;
+      if (index === 0) fillingItem = await planItem(visitId, booked.end, "54", ["M", "O"], fillingId, filling.priceMinor);
+      if (index === 1) {
+        const lineId = uuidv7();
+        await tx.visitProcedure.create({ data: injected({ id: lineId, visitId, serviceId: fillingId, quantity: 1, unitPriceMinor: filling.priceMinor, source: "DOCTOR", recordedByUserId: doctorUserId }) });
+        await tx.dentalPlanItem.update({ where: { id: fillingItem }, data: { status: "DONE", doneVisitId: visitId, doneProcedureId: lineId } });
+        await tx.dentalPlanItemEvent.create({ data: injected({ id: uuidv7(), itemId: fillingItem, visitId, eventType: "DONE", fromStatus: "PLANNED", toStatus: "DONE", priceMinorAfter: filling.priceMinor, actorUserId: doctorUserId, createdAt: booked.end }) });
+        await planItem(visitId, booked.end, "85", [], extractionId, extraction.priceMinor);
+        await planItem(visitId, booked.end, "46", ["O"], sealant.id, sealant.priceMinor);
+        extra = filling.priceMinor;
+      }
       const chargeId = uuidv7();
-      await tx.visitCharge.create({ data: injected({ id: chargeId, visitId, patientId, subtotalMinor: price, discountMinor: 0, status: "SETTLED" }) });
+      await tx.visitCharge.create({ data: injected({ id: chargeId, visitId, patientId, subtotalMinor: price + extra, discountMinor: 0, status: "SETTLED" }) });
       await tx.payment.create({
         data: injected({
-          id: uuidv7(), patientId, appointmentId: booked.id, visitId, chargeId, amountMinor: price, method: "CASH", status: "PAID",
+          id: uuidv7(), patientId, appointmentId: booked.id, visitId, chargeId, amountMinor: price + extra, method: "CASH", status: "PAID",
           collectedByUserId: staff.receptionUserId, paidAt: booked.end, confirmationMethod: "CASH",
         }),
       });

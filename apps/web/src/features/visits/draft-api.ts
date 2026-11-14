@@ -258,6 +258,7 @@ export interface ProcedureLine {
   /** Minor units, or null meaning no price was recorded. Never rendered as zero. */
   unitPriceMinor: number | null;
   source: "RECEPTION" | "DOCTOR";
+  fromPlan?: boolean;
 }
 
 export async function loadProcedures(

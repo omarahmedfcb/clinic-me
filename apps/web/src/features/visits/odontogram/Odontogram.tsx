@@ -1,6 +1,7 @@
 // The dental chart (CHARTS-DESIGN §4): two arches of hand-drawn occlusal crowns, five surfaces each, an LTR island in English.
 // With onChange it records (pick a tooth, then its conditions); without, it is the read-only picture a past visit and the report show.
 import { useId, useState } from "react";
+import { Button } from "../../../design-system/Button.tsx";
 import { Select } from "../../../design-system/fields.tsx";
 import {
   CONDITION_MARK, canSwitchTo, emptyChart, type Dentition, type OdontogramValue, type Surface, type ToothRecord,
@@ -11,6 +12,7 @@ import { ToothPanel } from "./ToothPanel.tsx";
 const FILL: Record<string, string> = {
   CARIES: "var(--color-danger)", FILLED: "var(--color-info)", FRACTURED: "var(--color-amber)", SEALANT: "var(--color-success)",
 };
+const READ_ONLY_MAX_PX = 360;
 const DENTITIONS: { value: Dentition; label: string }[] = [
   { value: "PERMANENT", label: "Permanent" }, { value: "PRIMARY", label: "Primary" }, { value: "MIXED", label: "Mixed" },
 ];
@@ -59,7 +61,17 @@ const fillOf = (record: ToothRecord | undefined, surface: Surface) => {
   return condition === undefined ? "var(--color-surface)" : FILL[condition];
 };
 
-function Tooth({ placed, record, clipId, selected, onSelect }: { placed: PlacedTooth; record: ToothRecord | undefined; clipId: string; selected: boolean; onSelect?: () => void }) {
+type PlanMark = "PLANNED" | "DONE";
+function planMarks(plan: { tooth: string; status: string }[]): Map<string, PlanMark> {
+  const marks = new Map<string, PlanMark>();
+  for (const item of plan) {
+    if (item.status === "PLANNED") marks.set(item.tooth, "PLANNED");
+    else if (item.status === "DONE" && !marks.has(item.tooth)) marks.set(item.tooth, "DONE");
+  }
+  return marks;
+}
+
+function Tooth({ placed, record, clipId, selected, planned, onSelect }: { placed: PlacedTooth; record: ToothRecord | undefined; clipId: string; selected: boolean; planned?: PlanMark; onSelect?: () => void }) {
   const { tooth, centre, distal, buccal } = placed;
   const shape = shapeOf(placed);
   const [sx, sy] = [placed.width / 2, placed.depth / 2];
@@ -82,7 +94,9 @@ function Tooth({ placed, record, clipId, selected, onSelect }: { placed: PlacedT
         {GROOVES[shape].map((points, index) => (
           <path key={index} d={linePath(points, sx, sy)} fill="none" stroke="var(--color-ink-muted)" strokeWidth={0.9} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
         ))}
-        <path data-part="outline" d={outline} fill="none" stroke={selected ? "var(--color-primary)" : "var(--color-ink)"} strokeWidth={selected ? 3.2 : 1.8} strokeLinejoin="round" pointerEvents="none" />
+        <path data-part="outline" data-plan={planned} d={outline} fill="none" strokeLinejoin="round" pointerEvents="none"
+          stroke={selected ? "var(--color-primary)" : planned === undefined ? "var(--color-ink)" : "var(--color-warning)"}
+          strokeWidth={selected ? 3.2 : planned === undefined ? 1.8 : 2.4} strokeDasharray={!selected && planned === "PLANNED" ? "5 3" : undefined} />
         {marks.includes("MISSING") && (
           <path d={`M ${n(-sx * 0.7)},${n(-sy * 0.7)} L ${n(sx * 0.7)},${n(sy * 0.7)} M ${n(sx * 0.7)},${n(-sy * 0.7)} L ${n(-sx * 0.7)},${n(sy * 0.7)}`} stroke="var(--color-ink)" strokeWidth={1.8} pointerEvents="none" />
         )}
@@ -95,32 +109,76 @@ function Tooth({ placed, record, clipId, selected, onSelect }: { placed: PlacedT
   );
 }
 
-export function Odontogram({ value, onChange, testId = "odontogram" }: { value: OdontogramValue | undefined; onChange?: (next: OdontogramValue) => void; testId?: string }) {
+export function Odontogram({ value, onChange, plan, testId = "odontogram" }: {
+  value: OdontogramValue | undefined; onChange?: (next: OdontogramValue) => void; plan?: { tooth: string; status: string }[]; testId?: string;
+}) {
   const chart = value ?? emptyChart();
+  const marks = planMarks(plan ?? []);
   const [selected, setSelected] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const frame = frameFor(chart.dentition);
+  const editable = onChange !== undefined;
+  const label = DENTITIONS.find((option) => option.value === chart.dentition)?.label ?? chart.dentition;
+  const planned = [...marks.values()].filter((mark) => mark === "PLANNED").length;
+  const summary = [`${label} dentition`, `${Object.keys(chart.teeth).length} teeth recorded`, ...(planned > 0 ? [`${planned} planned`] : [])].join(" · ");
+
+  if (editable && collapsed) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2" dir="ltr" lang="en" data-testid={testId}>
+        <span className="text-sm text-ink" data-testid={`${testId}-summary`}>{summary}</span>
+        <Button size="sm" variant="ghost" data-testid={`${testId}-expand`} onClick={() => setCollapsed(false)}>Show chart</Button>
+      </div>
+    );
+  }
+
+  const drawing = (
+    <svg viewBox={`0 ${n(frame.top)} ${CHART_WIDTH} ${n(frame.height)}`} className="w-full" style={editable ? undefined : { maxWidth: READ_ONLY_MAX_PX }} role="img" aria-label={`Dental chart, ${chart.dentition.toLowerCase()} dentition`}>
+      <line x1={MIDLINE} y1={n(frame.top + 8)} x2={MIDLINE} y2={n(frame.top + frame.height - 8)} stroke="var(--color-border)" strokeDasharray="3 4" />
+      <line x1={MIDLINE - 40} y1={n(OCCLUSAL_Y)} x2={MIDLINE + 40} y2={n(OCCLUSAL_Y)} stroke="var(--color-border)" strokeDasharray="3 4" />
+      <text x={10} y={n(frame.top + 18)} fontSize={11} fill="var(--color-ink-subtle)">Right</text>
+      <text x={CHART_WIDTH - 10} y={n(frame.top + 18)} fontSize={11} textAnchor="end" fill="var(--color-ink-subtle)">Left</text>
+      {layoutFor(chart.dentition).map((placed) => (
+        <Tooth key={placed.tooth} placed={placed} record={chart.teeth[placed.tooth]} clipId={`${uid}-t${placed.tooth}`} selected={selected === placed.tooth}
+          {...(marks.has(placed.tooth) ? { planned: marks.get(placed.tooth) as PlanMark } : {})}
+          {...(editable ? { onSelect: () => setSelected(selected === placed.tooth ? null : placed.tooth) } : {})} />
+      ))}
+    </svg>
+  );
+  const legend = marks.size > 0 && (
+    <p className="flex flex-wrap gap-4 text-xs text-ink-muted" data-testid={`${testId}-plan-legend`}>
+      {(["PLANNED", "DONE"] as const).map((kind) => (
+        <span key={kind} className="inline-flex items-center gap-1">
+          <svg width="22" height="10" aria-hidden="true">
+            <line x1="1" y1="5" x2="21" y2="5" stroke="var(--color-warning)" strokeWidth="2.4" strokeDasharray={kind === "PLANNED" ? "5 3" : undefined} />
+          </svg>
+          {kind === "PLANNED" ? "Planned" : "Done"}
+        </span>
+      ))}
+    </p>
+  );
+
+  if (!editable) {
+    return <div className="flex flex-col gap-3" dir="ltr" lang="en" data-testid={testId}>{drawing}{legend}</div>;
+  }
   return (
-    <div className="flex flex-col gap-3" dir="ltr" lang="en" data-testid={testId}>
-      {onChange !== undefined && (
-        <div className="max-w-xs">
-          <Select label="Dentition" value={chart.dentition} data-testid={`${testId}-dentition`}
-            options={DENTITIONS.map((option) => ({ ...option, disabled: !canSwitchTo(chart, option.value) }))}
-            onChange={(e) => { setSelected(null); onChange({ ...chart, dentition: e.target.value as Dentition }); }} />
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-start" dir="ltr" lang="en" data-testid={testId}>
+      <div className="flex w-full max-w-[480px] shrink-0 flex-col gap-3" data-testid={`${testId}-chart-column`}>
+        <div className="flex items-end justify-between gap-2">
+          <div className="max-w-xs flex-1">
+            <Select label="Dentition" value={chart.dentition} data-testid={`${testId}-dentition`}
+              options={DENTITIONS.map((option) => ({ ...option, disabled: !canSwitchTo(chart, option.value) }))}
+              onChange={(e) => { setSelected(null); onChange({ ...chart, dentition: e.target.value as Dentition }); }} />
+          </div>
+          <Button size="sm" variant="ghost" data-testid={`${testId}-collapse`} onClick={() => { setSelected(null); setCollapsed(true); }}>Hide chart</Button>
         </div>
-      )}
-      <svg viewBox={`0 ${n(frame.top)} ${CHART_WIDTH} ${n(frame.height)}`} className="w-full" style={{ maxWidth: CHART_WIDTH }} role="img" aria-label={`Dental chart, ${chart.dentition.toLowerCase()} dentition`}>
-        <line x1={MIDLINE} y1={n(frame.top + 8)} x2={MIDLINE} y2={n(frame.top + frame.height - 8)} stroke="var(--color-border)" strokeDasharray="3 4" />
-        <line x1={MIDLINE - 40} y1={n(OCCLUSAL_Y)} x2={MIDLINE + 40} y2={n(OCCLUSAL_Y)} stroke="var(--color-border)" strokeDasharray="3 4" />
-        <text x={10} y={n(frame.top + 18)} fontSize={11} fill="var(--color-ink-subtle)">Right</text>
-        <text x={CHART_WIDTH - 10} y={n(frame.top + 18)} fontSize={11} textAnchor="end" fill="var(--color-ink-subtle)">Left</text>
-        {layoutFor(chart.dentition).map((placed) => (
-          <Tooth key={placed.tooth} placed={placed} record={chart.teeth[placed.tooth]} clipId={`${uid}-t${placed.tooth}`} selected={selected === placed.tooth}
-            {...(onChange === undefined ? {} : { onSelect: () => setSelected(selected === placed.tooth ? null : placed.tooth) })} />
-        ))}
-      </svg>
-      {onChange !== undefined && selected !== null && (
-        <ToothPanel tooth={selected} chart={chart} onChange={onChange} onClose={() => setSelected(null)} />
+        {drawing}
+        {legend}
+      </div>
+      {selected !== null && (
+        <div className="min-w-0 flex-1" data-testid={`${testId}-panel-column`}>
+          <ToothPanel tooth={selected} chart={chart} onChange={onChange} onClose={() => setSelected(null)} />
+        </div>
       )}
     </div>
   );

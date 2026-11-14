@@ -8,9 +8,12 @@ import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
 import { chartValues, isChart, loadSections, openSections, saveSection, valuesToSave, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { asOdontogram, type OdontogramValue } from "./odontogram/odontogram-model.ts";
+import { DentalPlanPanel } from "./DentalPlanPanel.tsx";
+import { loadPlan, type PlanItem } from "./dental-plan-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Draft = Record<string, string>;
+type Dental = { authFetch: AuthFetch; appointmentId: string; visitId: string; currency: string };
 const EN = translatorFor("en");
 const SAVE_AFTER_MS = 800;
 
@@ -39,12 +42,21 @@ export function FieldInput({ field, value, disabled, onChange }: { field: Sectio
   );
 }
 
-function SectionBlock({ section, disabled, save }: { section: VisitSection; disabled: boolean; save: (values: Record<string, SectionValue | null>) => Promise<string | null> }) {
+function SectionBlock({ section, disabled, save, dental }: { section: VisitSection; disabled: boolean; save: (values: Record<string, SectionValue | null>) => Promise<string | null>; dental?: Dental }) {
   const { t } = useLocale();
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(section.fields.map((f) => [f.key, asText(section.values[f.key])])));
   const [charts, setCharts] = useState<Record<string, SectionValue>>(() => chartValues(section));
   const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [plan, setPlan] = useState<PlanItem[]>([]);
+  const chartKey = section.fields.find((field) => field.component === "odontogram")?.key;
+  const planned = dental !== undefined && section.code === "DENTISTRY" && chartKey !== undefined ? dental : null;
+  useEffect(() => {
+    if (planned === null) return;
+    let cancelled = false;
+    void loadPlan(planned.authFetch, planned.appointmentId, planned.visitId).then((items) => { if (!cancelled) setPlan(items); });
+    return () => { cancelled = true; };
+  }, [planned?.authFetch, planned?.appointmentId, planned?.visitId]);
 
   function schedule(nextDraft: Draft, nextCharts: Record<string, SectionValue>): void {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -73,13 +85,19 @@ function SectionBlock({ section, disabled, save }: { section: VisitSection; disa
         {section.fields.map((field) => field.component === "odontogram" ? (
           <div key={field.key} className="sm:col-span-2">
             <p className="mb-1 text-sm font-medium text-ink">{field.label}</p>
-            <Odontogram value={asOdontogram(charts[field.key])} testId={`section-chart-${field.key}`}
+            <Odontogram value={asOdontogram(charts[field.key])} testId={`section-chart-${field.key}`} {...(planned === null ? {} : { plan })}
               {...(disabled ? {} : { onChange: (next: OdontogramValue) => editChart(field.key, next) })} />
           </div>
         ) : isChart(field) ? null : (
           <FieldInput key={field.key} field={field} value={draft[field.key] ?? ""} disabled={disabled} onChange={(text) => edit(field.key, text)} />
         ))}
       </div>
+      {planned !== null && chartKey !== undefined && (
+        <div className="mt-3">
+          <DentalPlanPanel authFetch={planned.authFetch} appointmentId={planned.appointmentId} visitId={planned.visitId} items={plan} onItems={setPlan}
+            dentition={asOdontogram(charts[chartKey])?.dentition ?? "PERMANENT"} currency={planned.currency} disabled={disabled} />
+        </div>
+      )}
       <p className="mt-2 text-xs" dir="auto" data-testid={`specialty-section-state-${section.code}`}>
         {state === "saving" ? t("sections.saving") : state === "saved" ? t("sections.saved") : state === "idle" ? "" : <span className="text-danger">{state}</span>}
       </p>
@@ -87,7 +105,7 @@ function SectionBlock({ section, disabled, save }: { section: VisitSection; disa
   );
 }
 
-export function SpecialtySections({ authFetch, appointmentId, visitId, completed }: { authFetch: AuthFetch; appointmentId: string; visitId: string; completed: boolean }) {
+export function SpecialtySections({ authFetch, appointmentId, visitId, completed, currency }: { authFetch: AuthFetch; appointmentId: string; visitId: string; completed: boolean; currency?: string }) {
   const { t } = useLocale();
   const [sections, setSections] = useState<VisitSection[]>([]);
   useEffect(() => {
@@ -101,6 +119,7 @@ export function SpecialtySections({ authFetch, appointmentId, visitId, completed
     <div className="grid gap-4" data-testid="specialty-sections">
       {sections.map((section) => (
         <SectionBlock key={section.id} section={section} disabled={completed}
+          {...(currency === undefined ? {} : { dental: { authFetch, appointmentId, visitId, currency } })}
           save={async (values) => {
             const result = await saveSection(authFetch, appointmentId, visitId, section.code, values);
             return result.ok ? null : refusalText(result, t);

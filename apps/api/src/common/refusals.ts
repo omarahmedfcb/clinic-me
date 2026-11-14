@@ -165,6 +165,8 @@ export const RESOURCE_NAMES = [
   "patient",
   "policy",
   "procedure",
+  // Charts D2: one item of a patient's dental treatment plan.
+  "dentalPlanItem",
   // A doctor's own copy of a specialty's fields (release F2).
   "sectionTemplate",
   "service",
@@ -345,6 +347,16 @@ export const REFUSAL_CODES = [
   "UNKNOWN_SECTION_FIELD",
   // Release F3: a value of the wrong kind for its field (not a number, not one of the choices, not a date), `name` its key.
   "SECTION_VALUE_INVALID",
+  // Charts D2: a plan item for a tooth outside the dentition this visit's chart shows, `name` the tooth. Action: switch dentition first.
+  "TOOTH_NOT_IN_DENTITION",
+  // Charts D2: a plan item on a visit with no dental chart. Action: plan from a dental visit.
+  "NO_DENTAL_CHART",
+  // Charts D2: done, cancel or re-price on an item that is no longer planned, `status` what it is now. Action: reload the plan.
+  "PLAN_ITEM_MOVED_ON",
+  // Charts D2: undoing "done" anywhere but on the open visit it was done on. Action: none on this visit.
+  "PLAN_ITEM_NOT_REVERSIBLE",
+  // Charts D2: removing a procedure line a plan item's "done" wrote. Action: undo "done" on the plan instead.
+  "PROCEDURE_FROM_PLAN",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

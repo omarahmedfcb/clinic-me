@@ -120,6 +120,8 @@ export interface ServiceBlueprint {
   priceMinor: number;
 }
 
+export type DentalService = Omit<ServiceBlueprint, "type"> & { key: "filling" | "primaryExtraction" | "permanentExtraction" | "scaling" | "rootCanal" | "crown" | "sealant" };
+
 export interface InsurerBlueprint {
   name: string;
   type: "INSURER" | "TPA" | "CORPORATE" | "GOVERNMENT";
@@ -190,7 +192,10 @@ export interface ClinicBlueprint {
    */
   exceptions: ScheduleExceptionBlueprint[];
   /** CHARTS-DESIGN D1: a child with earlier dental visits and one waiting today, so the pre-fill and the correction can be reviewed. */
-  dentalStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
+  dentalStory?: {
+    doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string;
+    services: DentalService[];
+  };
 }
 
 export interface ScheduleExceptionBlueprint {
@@ -378,7 +383,18 @@ const NILE_FAMILY: ClinicBlueprint = {
       priorApprovalRequired: false,
     },
   ],
-  dentalStory: { doctorKey: "doctor-dentist", fullName: "يوسف أحمد الشافعي", fullNameEn: "Youssef Ahmed El-Shafei", gender: "MALE", ageYears: 8, phoneE164: "+201115552003" },
+  dentalStory: {
+    doctorKey: "doctor-dentist", fullName: "يوسف أحمد الشافعي", fullNameEn: "Youssef Ahmed El-Shafei", gender: "MALE", ageYears: 8, phoneE164: "+201115552003",
+    services: [
+      { key: "filling", nameAr: "حشو كومبوزيت", nameEn: "Composite filling", durationMinutes: 30, priceMinor: 45000 },
+      { key: "primaryExtraction", nameAr: "خلع سن لبني", nameEn: "Primary tooth extraction", durationMinutes: 20, priceMinor: 35000 },
+      { key: "permanentExtraction", nameAr: "خلع سن دائم", nameEn: "Permanent tooth extraction", durationMinutes: 30, priceMinor: 60000 },
+      { key: "scaling", nameAr: "تنظيف جير وتلميع", nameEn: "Scaling and polishing", durationMinutes: 30, priceMinor: 40000 },
+      { key: "rootCanal", nameAr: "علاج عصب", nameEn: "Root canal treatment", durationMinutes: 60, priceMinor: 150000 },
+      { key: "crown", nameAr: "تاج زيركون", nameEn: "Crown (zirconia)", durationMinutes: 45, priceMinor: 350000 },
+      { key: "sealant", nameAr: "سد الشقوق الوقائي", nameEn: "Fissure sealant", durationMinutes: 15, priceMinor: 20000 },
+    ],
+  },
   services: [
     { nameAr: "كشف جديد", nameEn: "New consultation", type: "NEW", durationMinutes: 30, priceMinor: 30000 },
     // `CONSULTATION` had no seeded service until 2026-09-03, which made a live enum value look dead

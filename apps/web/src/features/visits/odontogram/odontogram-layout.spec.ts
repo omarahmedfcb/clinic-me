@@ -66,12 +66,16 @@ describe("the odontogram's arches", () => {
     }
   });
 
-  test("each arch is a U open at the back: the last molars run nearly vertical, with a clear gap between the arches", () => {
-    const permanent = byTooth("PERMANENT");
-    for (const tooth of ["18", "28", "38", "48"]) expect(Math.abs(permanent.get(tooth)!.distal[1])).toBeGreaterThan(0.9);
-    const upperBottom = Math.max(...["17", "18", "27", "28"].map((t) => permanent.get(t)!.centre[1] + permanent.get(t)!.width / 2));
-    const lowerTop = Math.min(...["37", "38", "47", "48"].map((t) => permanent.get(t)!.centre[1] - permanent.get(t)!.width / 2));
-    expect(lowerTop - upperBottom).toBeGreaterThan(30);
+  test.each(DENTITIONS)("%s: the drawing is compact, landscape at about 4:3, never portrait (ruled 2026-11-14)", (dentition) => {
+    expect(frameFor(dentition).height / CHART_WIDTH).toBeLessThanOrEqual(0.8);
+  });
+
+  test.each(DENTITIONS)("%s: the arches stay apart, with a clear gap between their nearest crowns", (dentition) => {
+    const placed = layoutFor(dentition);
+    const reach = (t: PlacedTooth) => (Math.abs(t.distal[1]) * t.width + Math.abs(t.buccal[1]) * t.depth) / 2;
+    const upper = placed.filter((t) => [1, 2, 5, 6].includes(Number(t.tooth[0])));
+    const lower = placed.filter((t) => [3, 4, 7, 8].includes(Number(t.tooth[0])));
+    expect(Math.min(...lower.map((t) => t.centre[1] - reach(t))) - Math.max(...upper.map((t) => t.centre[1] + reach(t)))).toBeGreaterThan(15);
   });
 
   test("a front tooth's buccal side faces the lips, and lower molars are wider than upper", () => {

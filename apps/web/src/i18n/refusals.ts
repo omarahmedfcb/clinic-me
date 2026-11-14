@@ -36,6 +36,7 @@ const RESOURCE_KEY: Record<string, TranslationKey> = {
   attachment: "resource.attachment",
   branch: "resource.branch",
   coverage: "resource.coverage",
+  dentalPlanItem: "resource.dentalPlanItem",
   doctor: "resource.doctor",
   exception: "resource.exception",
   membership: "resource.membership",

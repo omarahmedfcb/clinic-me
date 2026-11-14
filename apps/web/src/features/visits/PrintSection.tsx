@@ -18,6 +18,7 @@ import { PRINT_SHEET_EVENT, type SheetKind } from "./print-sheet-event.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { recordSickLeavePrinted, type SickLeave } from "./sick-leave-api.ts";
 import { loadSections, type VisitSection } from "./sections-api.ts";
+import { loadPlan, type PlanItem } from "./dental-plan-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -57,6 +58,7 @@ export function PrintSection({
     items: [],
   });
   const [sections, setSections] = useState<VisitSection[]>([]);
+  const [dentalPlan, setDentalPlan] = useState<PlanItem[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,6 +96,7 @@ export function PrintSection({
     }
     if (kind === "sickLeave") await recordSickLeavePrinted(authFetch, appointmentId, visitId);
     if (kind === "report") setSections(await loadSections(authFetch, appointmentId, visitId));
+    if (kind === "treatmentPlan") setDentalPlan(await loadPlan(authFetch, appointmentId, visitId));
 
     // Two frames: the sheet re-renders with the fresh data before the dialog snapshots the page.
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -137,6 +140,7 @@ export function PrintSection({
           followUpDate,
           sickLeave,
           sections,
+          dentalPlan,
         }}
       />
     </>

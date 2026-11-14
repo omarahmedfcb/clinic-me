@@ -19,6 +19,8 @@ import type { SheetKind } from "./print-sheet-event.ts";
 import type { InvestigationLine, PatientHeader, PrescriptionLine } from "./draft-api.ts";
 import { SectionRows } from "./SectionRows.tsx";
 import type { VisitSection } from "./sections-api.ts";
+import { openItems, type PlanItem } from "./dental-plan-api.ts";
+import { TreatmentPlanSheet } from "./TreatmentPlanSheet.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -36,6 +38,7 @@ export interface PrintableVisit {
   sickLeave: { days: number | null; from: string | null; note: string | null };
   /** F5: the clinic's own print only. The patient's documents link never carries a section (TEMPLATES-DESIGN §7). */
   sections?: VisitSection[];
+  dentalPlan?: PlanItem[];
 }
 
 interface Props {
@@ -175,6 +178,7 @@ export function PrintSheets({
   );
 
   const leave = visit.sickLeave;
+  const planned = openItems(visit.dentalPlan ?? []);
 
   return (
     <>
@@ -274,6 +278,11 @@ export function PrintSheets({
             )}
           </>,
         )}
+
+      {planned.length > 0 && (only === undefined || only === "treatmentPlan") && (
+        <TreatmentPlanSheet items={visit.dentalPlan ?? []} patient={visit.patient} visitDate={visit.visitDate} clinic={branding.clinic}
+          doctor={branding.doctor} logo={branding.logo} signature={branding.signature} stamp={branding.stamp} />
+      )}
     </>
   );
 }

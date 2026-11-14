@@ -4,7 +4,7 @@ import { type Injectable, injected } from "../../src/prisma/injected.ts";
 import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 import type { ClinicBlueprint } from "./blueprint.ts";
 import { latinSearchKey } from "../../src/modules/patients/domain/transliterate.ts";
-import { DIAGNOSES, DOCTOR_NOTES, TREATMENT_PLANS } from "./arabic-names.ts";
+import { phrasesFor } from "./clinical-phrases.ts";
 import { generateAppointments, generatePatients } from "./generate.ts";
 import { Prng } from "./prng.ts";
 import type { SeededStaff } from "./seed-staff.ts";
@@ -263,6 +263,7 @@ export async function seedClinical(
   const visits = completed.map((appointment) => {
     const doctorUserKey = staff.doctorKeys.find((key) => staff.doctorIdByKey.get(key) === appointment.doctorId);
     const createdBy = (doctorUserKey && staff.userIdByKey.get(doctorUserKey)) ?? receptionUserId;
+    const phrases = phrasesFor(clinic.staff.find((member) => member.key === doctorUserKey)?.doctor?.specialties[0]);
     const followUpDays = rng.chance(0.45) ? rng.pick([7, 14, 30, 60]) : null;
     return {
       id: uuidv7(),
@@ -275,10 +276,10 @@ export async function seedClinical(
         doctorId: appointment.doctorId,
         appointmentId: appointment.id,
         complaint: appointment.complaintSummary,
-        examination: rng.pick(DOCTOR_NOTES),
-        diagnosis: rng.pick(DIAGNOSES),
-        treatmentPlan: rng.pick(TREATMENT_PLANS),
-        doctorNotes: rng.chance(0.6) ? rng.pick(DOCTOR_NOTES) : null,
+        examination: rng.pick(phrases.notes),
+        diagnosis: rng.pick(phrases.diagnoses),
+        treatmentPlan: rng.pick(phrases.plans),
+        doctorNotes: rng.chance(0.6) ? rng.pick(phrases.notes) : null,
         followUpIntervalDays: followUpDays,
         followUpDate: followUpDays === null
           ? null

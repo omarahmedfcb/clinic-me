@@ -13,6 +13,7 @@ import {
   removeProcedure,
   type ProcedureLine,
 } from "./draft-api.ts";
+import { useProceduresChanged } from "./dental-plan-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -34,6 +35,7 @@ export function ProceduresSection({
   const [serviceId, setServiceId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [busy, setBusy] = useState(false);
+  const proceduresVersion = useProceduresChanged();
 
   useEffect(() => {
     let cancelled = false;
@@ -42,13 +44,13 @@ export function ProceduresSection({
     });
     void loadServices(authFetch)
       .then((value) => {
-        if (!cancelled) setServices(value.filter((service) => service.isActive));
+        if (!cancelled) setServices(value.filter((service) => service.isActive && service.type === "PROCEDURE"));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [authFetch, appointmentId, visitId]);
+  }, [authFetch, appointmentId, visitId, proceduresVersion]);
 
   async function add(): Promise<void> {
     if (serviceId === "") return;
@@ -84,7 +86,7 @@ export function ProceduresSection({
               {line.serviceNameAr} × {line.quantity}
             </span>
             <span className="text-xs text-ink-muted">
-              {line.source === "RECEPTION" ? t("procedures.reception") : t("procedures.doctor")}
+              {line.source === "RECEPTION" ? t("procedures.reception") : line.fromPlan === true ? t("procedures.fromPlan") : t("procedures.doctor")}
             </span>
             <span className="text-sm text-ink" dir="ltr">
               {line.unitPriceMinor === null
@@ -92,7 +94,7 @@ export function ProceduresSection({
                 : formatMinor(line.unitPriceMinor * line.quantity, currency, locale)}
             </span>
             {/* Reception's own line is not removable, and the API refuses it regardless. */}
-            {line.source === "DOCTOR" && (
+            {line.source === "DOCTOR" && line.fromPlan !== true && (
               <Button size="sm" variant="ghost" onClick={() => void remove(line.id)}>
                 {t("procedures.remove")}
               </Button>

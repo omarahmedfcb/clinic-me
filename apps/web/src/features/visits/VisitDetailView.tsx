@@ -6,6 +6,7 @@ import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { SectionRows, useVisitSections } from "./SectionRows.tsx";
+import { VisitPlanRows } from "./DentalPlanPanel.tsx";
 import { VisitCorrection } from "./VisitCorrection.tsx";
 import {
   downloadAttachment,
@@ -113,6 +114,7 @@ export function VisitDetailView({
           <Field label={t("visit.treatmentPlan")} value={visit.treatmentPlan} emptyLabel={t("visit.empty")} />
           <Field label={t("visit.doctorNotes")} value={visit.doctorNotes} emptyLabel={t("visit.empty")} />
           <SectionRows sections={sections} withTrail />
+          {sections.some((section) => section.code === "DENTISTRY") && <VisitPlanRows authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} />}
           <VisitCorrection key={`${visit.id}-${version}`} authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} text={visit} sections={sections} onSaved={() => setVersion((n) => n + 1)} />
 
           {visit.followUpDate !== null && (

@@ -46,6 +46,11 @@ describe("chart components (CHARTS-DESIGN §3–4)", () => {
     expect(isEmptyChartValue(chart({ "16": { tooth: ["SOUND"] } }))).toBe(false);
   });
 
+  test("a chosen primary or mixed dentition is recorded even with no teeth, since a plan item is checked against it (D2)", () => {
+    expect(isEmptyChartValue(chart({}, "MIXED"))).toBe(false);
+    expect(isEmptyChartValue(chart({}, "PRIMARY"))).toBe(false);
+  });
+
   test("only listed components and versions exist", () => {
     expect(isChartComponent("odontogram", 1)).toBe(true);
     expect(isChartComponent("odontogram", 2)).toBe(false);

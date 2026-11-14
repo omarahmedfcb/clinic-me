@@ -22,6 +22,8 @@ const BRANCH_POLICY = {
   VisitProcedure: { derivedFrom: "Visit" },
   VisitSpecialtySection: { derivedFrom: "Visit" },
   VisitSpecialtySectionRevision: { derivedFrom: "Visit" },
+  DentalPlanItem: { derivedFrom: "Visit" },
+  DentalPlanItemEvent: { derivedFrom: "Visit" },
   VisitInvestigation: { derivedFrom: "Visit" },
   VisitChargeLine: { derivedFrom: "VisitCharge" },
   PaymentAdjustment: { derivedFrom: "Payment" },

@@ -2251,6 +2251,12 @@ form.
 returns "Sept" on Node's ICU and "Sep" in some browsers. A visit that prints differently depending
 on which engine rendered the page is not acceptable on a document a patient carries to an employer.
 
+**The exception: the dental treatment-plan sheet (ruled 2026-11-14).** It is a patient document, a quote taken home, not
+a clinical one, so this ruling does not govern it. Its frame (title, headings, planned/done, totals, currency, letterhead)
+is Arabic and right to left; service names use `name_ar`, with `name_en` as fallback; FDI numbers and condition terms stay
+English. It has its own frame (`TreatmentPlanSheet.tsx`), so every clinical sheet, the report included, stays English.
+A per-clinic print language (D20) remains a later release. CHARTS-DESIGN §4.7 records the sheet's contents.
+
 ## D46 — Sick leave lives on the visit, and its three fields move together
 
 **Ruled 2026-09-09 as Q46.** One visit issues at most one certificate, and every field is about that

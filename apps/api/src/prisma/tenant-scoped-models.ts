@@ -53,6 +53,8 @@ const TENANT_POLICY = {
   VisitRevision: "scoped",
   VisitSpecialtySection: "scoped",
   VisitSpecialtySectionRevision: "scoped",
+  DentalPlanItem: "scoped",
+  DentalPlanItemEvent: "scoped",
   Prescription: "scoped",
   PrescriptionItem: "scoped",
   Payment: "scoped",

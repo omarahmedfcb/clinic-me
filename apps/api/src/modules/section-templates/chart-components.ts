@@ -48,4 +48,5 @@ export function chartValueFits(component: ChartComponent, value: unknown): boole
   return component === "odontogram" && validOdontogram(value);
 }
 
-export const isEmptyChartValue = (value: unknown): boolean => isObject(value) && isObject(value["teeth"]) && Object.keys(value["teeth"]).length === 0;
+export const isEmptyChartValue = (value: unknown): boolean =>
+  isObject(value) && isObject(value["teeth"]) && Object.keys(value["teeth"]).length === 0 && value["dentition"] === "PERMANENT";

@@ -180,7 +180,7 @@ export function PrintFooter({ clinic }: { clinic: ClinicIdentity | null }) {
    * prescription is from a patient's doctor, not from us.
    */
   return (
-    <div className="mt-3 border-t border-neutral-400 pt-2 text-center">
+    <div className="print-footer mt-3 border-t border-neutral-400 pt-2 text-center">
       {parts.length > 0 && <p className="text-[10px] text-neutral-600">{parts.join("   ·   ")}</p>}
       <p className={parts.length > 0 ? "mt-1" : ""}>
         <PoweredBy />

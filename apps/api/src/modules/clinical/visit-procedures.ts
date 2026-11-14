@@ -18,7 +18,8 @@ import { visitScope } from "./visit-scope.ts";
 export type ProcedureRefusal =
   | ClinicalRefusal
   | { code: "NOT_A_DOCTOR"; params: RefusalParams }
-  | { code: "ALREADY_COMPLETED"; params: RefusalParams };
+  | { code: "ALREADY_COMPLETED"; params: RefusalParams }
+  | { code: "PROCEDURE_FROM_PLAN"; params: RefusalParams };
 
 export type ProcedureResult<T> = { ok: true; value: T } | { ok: false; refusal: ProcedureRefusal };
 
@@ -31,6 +32,8 @@ export interface VisitProcedureLine {
   /** Minor units, or null meaning no price was recorded. Never rendered as zero. */
   unitPriceMinor: number | null;
   source: "RECEPTION" | "DOCTOR";
+  /** Charts D2: written by a dental plan item marked done; undone through the plan, never removed here. */
+  fromPlan: boolean;
   recordedByUserId: string;
   createdAt: Date;
 }
@@ -57,11 +60,12 @@ export async function listProcedures(
 ): Promise<VisitProcedureLine[]> {
   const rows = await tx.visitProcedure.findMany({
     where: { visitId },
-    select: { ...LINE_COLUMNS, service: { select: { nameAr: true, nameEn: true } } },
+    select: { ...LINE_COLUMNS, service: { select: { nameAr: true, nameEn: true } }, dentalPlanItem: { select: { id: true } } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return rows.map(({ service, ...line }) => ({
+  return rows.map(({ service, dentalPlanItem, ...line }) => ({
     ...line,
+    fromPlan: dentalPlanItem !== null,
     serviceNameAr: service.nameAr,
     serviceNameEn: service.nameEn,
   }));
@@ -213,6 +217,9 @@ export async function removeProcedure(
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const claimed = await claimDraft(tx, caller, appointmentId, visitId, now);
     if (!claimed.ok) return { ok: false as const, refusal: claimed.refusal };
+    if ((await tx.dentalPlanItem.count({ where: { doneProcedureId: procedureId } })) > 0) {
+      return { ok: false as const, refusal: { code: "PROCEDURE_FROM_PLAN" as const, params: {} } };
+    }
 
     const removed = await tx.visitProcedure.deleteMany({
       where: { id: procedureId, visitId, source: "DOCTOR" },

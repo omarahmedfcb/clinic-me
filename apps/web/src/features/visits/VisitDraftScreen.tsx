@@ -223,7 +223,7 @@ export function VisitDraftScreen({
       </form>
 
       <div className="mt-4">
-        <SpecialtySections authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} completed={completed} />
+        <SpecialtySections authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} completed={completed} currency={currency} />
       </div>
 
       {/* The medical report prints the complaint, diagnosis and plan typed above. */}

@@ -9,6 +9,7 @@ import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadVisitPricing, saveVisitAdjustment, NO_PRICING, type VisitPricing } from "./pricing-api.ts";
+import { useProceduresChanged } from "./dental-plan-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -25,6 +26,7 @@ export function VisitTotalSection({
 }) {
   const { t, locale } = useLocale();
   const [pricing, setPricing] = useState<VisitPricing>(NO_PRICING);
+  const proceduresVersion = useProceduresChanged();
   const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function VisitTotalSection({
     return () => {
       cancelled = true;
     };
-  }, [authFetch, appointmentId, visitId]);
+  }, [authFetch, appointmentId, visitId, proceduresVersion]);
 
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 

@@ -5,11 +5,11 @@ import {
   ADDRESSES,
   BOOKING_NOTES,
   CANCELLATION_REASONS,
-  COMPLAINTS,
   FAMILY_NAMES,
   FEMALE_GIVEN_NAMES,
   MALE_GIVEN_NAMES,
 } from "./arabic-names.ts";
+import { phrasesFor } from "./clinical-phrases.ts";
 import type { Prng } from "./prng.ts";
 import type { SeededStaff } from "./seed-staff.ts";
 import { zonedWallClockToUtc } from "./zoned-time.ts";
@@ -375,6 +375,7 @@ export function generateAppointments(
     const member = clinic.staff.find((candidate) => candidate.key === doctorKey);
     if (doctorId === undefined || member?.doctor === undefined) continue;
     const { shift, break: lunch } = member.doctor;
+    const complaints = phrasesFor(member.doctor.specialties[0]).complaints;
 
     for (let day = new Date(firstDay); day <= lastDay; day = new Date(day.getTime() + 86_400_000)) {
       const weekday = day.getUTCDay();
@@ -429,7 +430,7 @@ export function generateAppointments(
             scheduledEnd,
             status,
             source: rng.weighted([["WHATSAPP", 45], ["RECEPTION", 35], ["WALK_IN", 15], ["ONLINE", 5]] as const),
-            complaintSummary: rng.pick(COMPLAINTS),
+            complaintSummary: rng.pick(complaints),
             bookingNotes: rng.chance(0.35) ? rng.pick(BOOKING_NOTES) : null,
             cancellationReason: status === "CANCELLED" ? rng.pick(CANCELLATION_REASONS) : null,
             ...stamps,

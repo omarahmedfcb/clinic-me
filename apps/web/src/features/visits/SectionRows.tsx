@@ -46,15 +46,15 @@ export function SectionRows({ sections, formatDate, withTrail = false }: { secti
   return (
     <>
       {filledSections(sections).map((section) => (
-        <div key={section.id} className="print-line" dir="ltr" lang="en" data-testid={`section-rows-${section.code}`}>
+        <div key={section.id} dir="ltr" lang="en" data-testid={`section-rows-${section.code}`}>
           <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-600">{EN(`specialty.${section.code}` as TranslationKey)}</p>
           <dl className="mt-1 grid gap-1 text-sm">
             {section.fields.filter((field) => field.component === "odontogram" && asOdontogram(section.values[field.key]) !== undefined).map((field) => (
               <div key={field.key} data-testid={`section-chart-rows-${field.key}`}>
                 <dt className="font-medium">{`${field.label}:`}</dt>
-                <dd className="mt-1">
-                  <Odontogram value={asOdontogram(section.values[field.key])} testId={`printed-chart-${field.key}`} />
-                  <ul className="mt-1 text-sm">{findingLines(asOdontogram(section.values[field.key]) as OdontogramValue).map((line) => <li key={line}>{line}</li>)}</ul>
+                <dd className="mt-1 flex items-start gap-4 break-inside-avoid" data-testid={`section-chart-record-${field.key}`}>
+                  <div className="w-1/3 shrink-0"><Odontogram value={asOdontogram(section.values[field.key])} testId={`printed-chart-${field.key}`} /></div>
+                  <ul className="min-w-0 flex-1 text-sm">{findingLines(asOdontogram(section.values[field.key]) as OdontogramValue).map((line) => <li key={line}>{line}</li>)}</ul>
                 </dd>
               </div>
             ))}

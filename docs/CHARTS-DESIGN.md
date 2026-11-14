@@ -143,6 +143,11 @@ revision row. Correcting visit 2 never rewrites visit 5, because visit 5 holds i
   This sheet is a quote the patient takes home, so the boundary in `ARCHITECTURE.md` §20 / D20 applies. Recommended: the frame
   (title, totals, currency, clinic letterhead) follows the print language as the other sheets do; tooth numbers and
   conditions stay English and LTR; the service name uses `name_ar` or `name_en` by print language (§7 Q7).
+- **Ruled 2026-11-14, replacing the recommendation above: the plan sheet is Arabic, the exception to D45.** It is a
+  patient document, not a clinical one. Its frame (title, headings, planned/done, totals, currency, letterhead) is Arabic
+  and right to left; service names use `name_ar`, with `name_en` as fallback; FDI numbers and condition terms stay English
+  and LTR. It lists planned and done items, the total counting planned ones only. The clinical report sheet is unchanged,
+  and a per-clinic print language (D20) remains a later release.
 
 **4.8 Own-copy screen.** May hide or move the chart field. May not edit the condition list, add conditions or change
 surfaces in v1. Own conditions would need the F6 treatment, and nobody has asked for them yet.
@@ -275,6 +280,31 @@ findings line per tooth. The seed's Nile clinic gains a dentist and a child in m
 visits and one waiting today. After the founder's two reviews of #286 the chart is drawn as a jaw: each arch a U open at
 the back (an arc through the canines, then near-vertical legs), hand-drawn occlusal crowns by type in mm, nearly touching
 and filling 80% of the width; primaries at 70% on an inner U beside their successors. Renders: `docs/charts/odontogram-*.png`.
+
+**D2, as built (2026-11-14).** `dental_plan_items` and append-only `dental_plan_item_events` (`dental-plan.ts`, its own
+controller under `visits.readContent`/`visits.write`). A trigger enforces the item's rules: inserted PLANNED only, never
+deleted, its tooth/service/currency fixed, PLANNED → DONE | CANCELLED and a mistaken DONE back to PLANNED, the price moving
+only while planned, and a DONE item's procedure line on its visit at exactly its snapshot price, so Q6 holds in the database
+too. A plan item's tooth must be in the dentition of the visit's chart. To make that dentition a fact, a chart with no teeth
+is now stored when its dentition is Primary or Mixed (D1 dropped every toothless chart, so a switch to Mixed was lost). A
+plan line in the procedures says "from the treatment plan" and is undone only through the plan. The plan sheet
+(`TreatmentPlanSheet.tsx`) is Arabic, as ruled in §4.7, and has its own frame so the four clinical sheets keep theirs.
+**Layout, ruled 2026-11-14:** printed, the chart is a record at a third of the width beside its findings list, never a
+page of its own (the plan sheet has none); on the visit screen it is at most 480 px, the tooth panel opens beside it from
+the `lg` breakpoint and below it under that, and a collapse control folds it to a one-line summary, held only on screen.
+**Ruled at the D2 preview (2026-11-14), replacing the near-vertical molars of #286's second review:** the arches are
+compact, the whole drawing landscape at about 4:3; at the next review each arch became a horseshoe, a half-ellipse 0.7 as
+deep as it is wide, the incisors on a rounded front and the molars running back parallel, never a point at the midline
+(a 42° arc with straight legs had made a diamond). The chart is capped at 480 px
+recording and 360 px read-only; a two-line report prints on one page with the chart at most 60 mm high, proven by a
+Playwright PDF of the seeded report (`e2e/report-one-page.spec.ts`, run by CI's smoke job). Seeded visits take their
+complaint, diagnosis, plan and notes from their doctor's specialty (`prisma/seed/clinical-phrases.ts`). The plan panel is
+workflow, not charting: its labels follow the interface language (strings.ts) and services show `name_ar` in Arabic and
+`name_en` in English, tooth codes staying English; the chart above it is unchanged. Both procedure pickers (the plan's and
+the visit's) offer only services of type PROCEDURE, and the demo clinic seeds seven dental procedures.
+**Ruled at #287's approval (2026-11-14):** both pickers stay filtered to PROCEDURE, because a consultation is the
+appointment's own service, charged from the booking, and a line for it would charge twice. Vaccination appearing in a
+dentist's list is accepted; a specialty tag on services, to narrow the list per doctor, is a later release.
 
 ## 10. Rulings of 2026-11-12, and the question they opened
 

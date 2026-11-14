@@ -8,9 +8,9 @@ export interface PlacedTooth {
   tooth: string; type: ToothType; upper: boolean; primary: boolean; centre: Vec; distal: Vec; buccal: Vec; width: number; depth: number; label: Vec;
 }
 
-const PHI = (75 * Math.PI) / 180;
+const DEPTH_RATIO = 0.7;
 const GAP = 0.5;
-const ARCH_GAP = 10;
+const ARCH_GAP = 12;
 const MIXED_PRIMARY = 0.7;
 const MARGIN = 34;
 export const CHART_WIDTH = 600;
@@ -42,16 +42,28 @@ function sizeOf(tooth: string): Vec {
 
 interface MmTooth { tooth: string; centre: Vec; distal: Vec; buccal: Vec; width: number; depth: number }
 
+const STEPS = 2000;
+const UNIT_ARC = (() => {
+  const rows = [{ theta: 0, s: 0 }];
+  for (let i = 1; i <= STEPS; i += 1) {
+    const [a, b] = [((i - 1) / STEPS) * (Math.PI / 2), (i / STEPS) * (Math.PI / 2)];
+    const step = Math.hypot(Math.sin(b) - Math.sin(a), DEPTH_RATIO * (Math.cos(a) - Math.cos(b)));
+    rows.push({ theta: b, s: (rows[i - 1] as { s: number }).s + step });
+  }
+  return rows;
+})();
+
 function arch(widths: number[]) {
-  const radius = (widths.slice(0, 3).reduce((sum, w) => sum + w, 0) + 3 * GAP) / PHI;
-  const at = (s: number) => {
-    const a = Math.min(s, radius * PHI) / radius;
-    const leg = Math.max(0, s - radius * PHI);
-    return { x: radius * Math.sin(a) + leg * Math.cos(PHI), back: radius * (1 - Math.cos(a)) + leg * Math.sin(PHI), tx: Math.cos(a), tb: Math.sin(a) };
-  };
   let along = 0;
   const centres = widths.map((w) => { const s = along + GAP / 2 + w / 2; along += w + GAP; return s; });
-  return { at, centres, depth: at(along - GAP / 2).back };
+  const halfWidth = along / (UNIT_ARC[STEPS] as { s: number }).s;
+  const at = (s: number) => {
+    const row = UNIT_ARC.find((r) => r.s * halfWidth >= s) ?? (UNIT_ARC[STEPS] as { theta: number });
+    const [tx, tb] = [halfWidth * Math.cos(row.theta), DEPTH_RATIO * halfWidth * Math.sin(row.theta)];
+    const length = Math.hypot(tx, tb);
+    return { x: halfWidth * Math.sin(row.theta), back: DEPTH_RATIO * halfWidth * (1 - Math.cos(row.theta)), tx: tx / length, tb: tb / length };
+  };
+  return { at, centres, depth: DEPTH_RATIO * halfWidth };
 }
 
 const mirrored = (t: MmTooth): MmTooth => (onViewerLeft(t.tooth)
