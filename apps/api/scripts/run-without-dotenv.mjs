@@ -62,11 +62,14 @@ const PROVIDED_BY_CI = {
   // fourth instance of this exact failure recorded in PHASE-1.md, and the first this script could
   // not have caught, because it only ever ran the integration project.
   unit: ["TEST_DATABASE_URL", "TEST_APP_DATABASE_URL"],
+
+  // CI's "Seed a real database" step: the job-level pair, handed to the seed as its two URLs.
+  seed: ["TEST_DATABASE_URL", "TEST_APP_DATABASE_URL"],
 };
 
 const project = process.argv[2] ?? "integration";
 if (!Object.hasOwn(PROVIDED_BY_CI, project)) {
-  console.error(`run-without-dotenv: unknown project "${project}". Use "unit" or "integration".`);
+  console.error(`run-without-dotenv: unknown project "${project}". Use "unit", "integration" or "seed".`);
   process.exit(1);
 }
 const provided = PROVIDED_BY_CI[project];
@@ -122,14 +125,25 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-console.log(`Running the ${project} suite with .env excluded (CI-equivalent environment).`);
+if (project === "seed") {
+  const notTest = provided.filter((key) => new URL(childEnv[key]).pathname !== "/clinic_os_test");
+  if (notTest.length > 0) {
+    console.error(`run-without-dotenv: refusing to seed: ${notTest.join(", ")} does not name clinic_os_test.`);
+    process.exit(1);
+  }
+  childEnv.DATABASE_URL = childEnv.TEST_DATABASE_URL;
+  childEnv.APP_DATABASE_URL = childEnv.TEST_APP_DATABASE_URL;
+}
+
+console.log(`Running the ${project} ${project === "seed" ? "step" : "suite"} with .env excluded (CI-equivalent environment).`);
 console.log(`Variables provided: ${provided.join(", ")}`);
 const stripped = Object.keys(dotenvValues).filter((key) => !provided.includes(key));
 console.log(`Variables withheld: ${stripped.length > 0 ? stripped.join(", ") : "(none)"}\n`);
 
-const args = ["jest", "--selectProjects", project];
-args.push(project === "integration" ? "--maxWorkers=1" : "--maxWorkers=4");
-const child = spawn("npx", args, {
+const [command, args] = project === "seed"
+  ? ["npm", ["run", "seed"]]
+  : ["npx", ["jest", "--selectProjects", project, project === "integration" ? "--maxWorkers=1" : "--maxWorkers=4"]];
+const child = spawn(command, args, {
   cwd: apiDir,
   env: childEnv,
   stdio: "inherit",

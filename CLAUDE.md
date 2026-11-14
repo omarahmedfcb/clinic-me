@@ -226,8 +226,13 @@ Backend correctness is proven by tests, not by the founder's eyes. Frontend corr
 **Changes reach `develop` through a pull request whose CI has already passed — never a local merge.** Work on a `feature/*` or `fix/*` branch, push it, let CI run on the branch, then open the PR. The point is the order: the check has to be able to say no while saying no is still cheap. CI used to trigger only on pushes to `develop`, which meant its first word on any change arrived after `develop` was already carrying it — a report, not a gate. `.github/workflows/ci.yml` now runs on `feature/**` and `fix/**` too, and can be started by hand with `workflow_dispatch`.
 
 **Nothing is pushed without `npm run verify` at the repository root.** It runs, in order: the API
-typecheck, the API unit suite, the API integration suite, **both suites again without `dotenv`**, the
-web typecheck and the web suite. One command, and it is the whole gate — not a selection of it.
+typecheck, the API unit suite, the API integration suite, **both suites again without `dotenv`**,
+**the seed against `clinic_os_test`, without `dotenv`, as CI's seed step runs it**, the web typecheck
+and the web suite. One command, and it is the whole gate — not a selection of it.
+
+The seed step was added 2026-11-14, after #288's schedule was a JSON import that tsc and Jest both
+accepted and the seed's native ESM loader refused (`ERR_IMPORT_ATTRIBUTE_MISSING`): the gate was green
+and only the preview, or CI, could have said no.
 
 The `no-dotenv` pair is the reason this exists rather than being a habit. `apps/api/.env` makes the
 local environment richer than CI's, and **five separate CI failures in this project have had that one

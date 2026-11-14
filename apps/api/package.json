@@ -19,6 +19,7 @@
     "test:integration": "jest --selectProjects integration --maxWorkers=1",
     "test:no-dotenv": "node scripts/run-without-dotenv.mjs unit",
     "test:integration:no-dotenv": "node scripts/run-without-dotenv.mjs integration",
+    "seed:test:no-dotenv": "node scripts/run-without-dotenv.mjs seed",
     "seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/seed/index.ts",
     "backfill:name-search-latin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/backfill/name-search-latin.ts",
     "backfill:patient-phones": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON prisma/backfill/patient-phones-e164.ts",
