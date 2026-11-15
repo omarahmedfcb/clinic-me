@@ -1,3 +1,5 @@
+import { clinicMoment } from "../lib/clinic-clock.ts";
+
 /**
  * A patient's age in whole years, or `null` when their date of birth was never recorded.
  *
@@ -38,13 +40,15 @@ export function ageInYears(dateOfBirth: string | null, now: Date): number | null
   if (year === undefined || month === undefined || day === undefined) return null;
   if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
 
-  let age = now.getFullYear() - year;
+  // Today is the clinic's today (clinic-clock.ts), not the device's.
+  const clinic = clinicMoment(now);
+  let age = clinic.year - year;
 
   // Has this year's birthday happened yet? Comparing month and day directly rather than building a
   // Date avoids the 29 February problem: in a non-leap year there is no 29 February to construct,
   // and `new Date(2027, 1, 29)` silently becomes 1 March.
-  const monthNow = now.getMonth() + 1;
-  const dayNow = now.getDate();
+  const monthNow = clinic.month;
+  const dayNow = clinic.day;
   if (monthNow < month || (monthNow === month && dayNow < day)) age -= 1;
 
   // A future date of birth is data entry gone wrong, not a negative age. Null says "unusable",

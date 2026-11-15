@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { ClinicFilters } from "./ClinicFilters.tsx";
 import { loadClinicList, type ClinicListQuery, type ClinicListRow } from "./clinic-file-api.ts";
@@ -15,7 +15,7 @@ export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; o
   const { t, locale } = useLocale();
   const [query, setQuery] = useState<ClinicListQuery>({});
   const [result, setResult] = useState<{ count: number; clinics: ClinicListRow[] } | "failed" | null>(null);
-  const day = new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" });
+  const day = dateFormatter(locale);
 
   useEffect(() => {
     let current = true;
@@ -64,7 +64,7 @@ export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; o
     {
       key: "lastActivity",
       header: t("platform.lastActivity"),
-      render: (row) => (row.lastActivity === null ? <span className="text-ink-subtle">{t("platform.never")}</span> : <span className="numeric">{day.format(new Date(row.lastActivity))}</span>),
+      render: (row) => (row.lastActivity === null ? <span className="text-ink-subtle">{t("platform.never")}</span> : <span className="numeric">{day.format(row.lastActivity)}</span>),
     },
     {
       key: "vaccineReminders",

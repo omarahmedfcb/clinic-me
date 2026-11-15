@@ -17,7 +17,8 @@ import { WeeklyTemplates } from "./WeeklyTemplates.tsx";
 import { WeekGrid } from "./WeekGrid.tsx";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { addException, removeException } from "./schedules-api.ts";
-import { addDays, today, weekStartOf } from "./schedule-dates.ts";
+import { clinicToday as today } from "../../lib/clinic-clock.ts";
+import { addDays, weekStartOf } from "./schedule-dates.ts";
 import { useScheduleEditor } from "./use-schedule-editor.ts";
 
 /**

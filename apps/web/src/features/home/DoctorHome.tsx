@@ -6,7 +6,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatTime } from "../../i18n/time.ts";
 import { loadDay } from "../appointments/book-api.ts";
 import { loadQueue, type QueueEntry } from "../queue/queue-api.ts";
-import { today } from "../queue/queue-moves.ts";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 import { loadOpenVisits } from "../visits/OpenVisitTabs.tsx";
 import { doctorDay, settle, type DoctorDay } from "./home-api.ts";
 import { alertTone, EmptyDay, Section, Tile, Tiles } from "./HomeTiles.tsx";
@@ -21,7 +21,7 @@ export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; on
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const date = today();
+      const date = clinicToday();
       const [bookings, queue, open] = await Promise.all([
         settle(() => loadDay(authFetch, date)), settle(() => loadQueue(authFetch, date)), settle(() => loadOpenVisits(authFetch)),
       ]);

@@ -4,8 +4,8 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
 import { Textarea } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { decideDoctorLimitRequest, loadDoctorLimitQueue, type QueuedDoctorLimitRequest } from "./clinic-file-api.ts";
 import { refusalText } from "./refusal-text.ts";
@@ -17,7 +17,7 @@ export function DoctorLimitQueue({ onOpen }: { onOpen: (tenantId: string) => voi
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const day = new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" });
+  const day = dateFormatter(locale);
 
   const refresh = useCallback(async () => {
     try {
@@ -64,7 +64,7 @@ export function DoctorLimitQueue({ onOpen }: { onOpen: (tenantId: string) => voi
                 {t("console.inbox.activeDoctors")} <span className="numeric">{request.activeDoctors}</span>
               </p>
               <p className="text-ink-muted">
-                {request.requestedByName} · <span className="numeric">{day.format(new Date(request.createdAt))}</span>
+                {request.requestedByName} · <span className="numeric">{day.format(request.createdAt)}</span>
                 {request.note !== null && ` · ${request.note}`}
               </p>
               {request.status !== "PENDING" ? (

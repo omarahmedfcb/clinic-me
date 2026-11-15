@@ -1,5 +1,6 @@
 // Date of birth as three selects — day, month, year. Q31 as amended 2026-09-09.
 // Typed `dd/mm/yyyy` before that; a select cannot produce 31/02, and a receptionist cannot mistype it.
+import { clinicMoment } from "../lib/clinic-clock.ts";
 
 export type BirthDateProblem = "INCOMPLETE" | "IMPOSSIBLE" | "FUTURE";
 
@@ -21,7 +22,7 @@ export type BirthDate = { ok: true; iso: string } | { ok: false; problem: BirthD
  * claim about an instant, and the rule here is that such a claim is passed in so a test can move it.
  */
 export function birthYearOptions(today: Date, span = 120): string[] {
-  const current = today.getFullYear();
+  const current = clinicMoment(today).year;
   return Array.from({ length: span + 1 }, (_, index) => String(current - index));
 }
 
@@ -65,7 +66,8 @@ export function isoFromParts(parts: BirthDateParts, today: Date): BirthDate {
   if (!real) return { ok: false, problem: "IMPOSSIBLE" };
 
   // Past years only (Q31). Today itself is allowed: a newborn registered on the day is ordinary.
-  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const clinic = clinicMoment(today);
+  const todayUtc = Date.UTC(clinic.year, clinic.month - 1, clinic.day);
   if (date.getTime() > todayUtc) return { ok: false, problem: "FUTURE" };
 
   return { ok: true, iso: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` };

@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { clinicMonth } from "../../lib/clinic-clock.ts";
 import { useSession } from "../auth/session.tsx";
 import { isDoctorRole } from "../auth/own-doctor.ts";
 import { DayDrawer } from "./DayDrawer.tsx";
@@ -13,10 +14,7 @@ import { MonthGrid } from "./MonthGrid.tsx";
 import { SlotDialog } from "./SlotDialog.tsx";
 import { loadDay, loadMonth, type DayBooking, type MonthBook } from "./book-api.ts";
 
-/** `YYYY-MM` for the month containing an instant, in the reader's own clock. */
-function monthOf(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-}
+const monthOf = (date: Date): string => clinicMonth(date);
 
 function shiftMonth(month: string, by: number): string {
   const [year, index] = month.split("-").map(Number) as [number, number];

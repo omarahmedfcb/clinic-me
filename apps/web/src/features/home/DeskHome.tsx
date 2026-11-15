@@ -7,7 +7,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadDay } from "../appointments/book-api.ts";
 import { useSession } from "../auth/session.tsx";
 import { loadPaymentsOverview } from "../billing/billing-api.ts";
-import { today } from "../queue/queue-moves.ts";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 import { deskDay, loadFailedToday, settle, type DeskDay } from "./home-api.ts";
 import { alertTone, EmptyDay, Section, Tile, Tiles } from "./HomeTiles.tsx";
 
@@ -24,7 +24,7 @@ export function DeskHome({ authFetch, onNavigate, now }: { authFetch: AuthFetch;
     let cancelled = false;
     void (async () => {
       const [bookings, unpaid, failed] = await Promise.all([
-        settle(() => loadDay(authFetch, today())),
+        settle(() => loadDay(authFetch, clinicToday())),
         mayReadPayments ? settle(async () => {
           const overview = await loadPaymentsOverview(authFetch);
           if (overview === null) throw new Error("no overview");

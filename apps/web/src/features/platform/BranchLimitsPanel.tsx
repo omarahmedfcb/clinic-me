@@ -5,8 +5,8 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
 import { Textarea } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { decideRequest, loadGraces, loadRequestQueue, type Grace, type QueuedRequest } from "./branch-limits-api.ts";
 import { refusalText } from "./refusal-text.ts";
@@ -20,7 +20,7 @@ export function BranchLimitsPanel({ onOpen }: { onOpen: (tenantId: string) => vo
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const day = new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" });
+  const day = dateFormatter(locale);
 
   const refresh = useCallback(async () => {
     try {
@@ -71,7 +71,7 @@ export function BranchLimitsPanel({ onOpen }: { onOpen: (tenantId: string) => vo
                   {t("console.limits.activeNow")} <span className="numeric">{request.activeBranches}</span>
                 </p>
                 <p className="text-ink-muted">
-                  {request.requestedByName} · <span className="numeric">{day.format(new Date(request.createdAt))}</span>
+                  {request.requestedByName} · <span className="numeric">{day.format(request.createdAt)}</span>
                   {request.note !== null && ` · ${request.note}`}
                 </p>
                 {request.status === "PENDING" ? (
@@ -119,7 +119,7 @@ export function BranchLimitsPanel({ onOpen }: { onOpen: (tenantId: string) => vo
                   <span className={grace.status === "DEFERRED" ? "text-danger" : "text-warning"}>
                     {t(grace.status === "DEFERRED" ? "console.limits.graceDeferred" : "console.limits.graceOpen")}
                   </span>{" · "}
-                  <span className="numeric">{day.format(new Date(grace.endsAt))}</span>
+                  <span className="numeric">{day.format(grace.endsAt)}</span>
                 </span>
                 <Button size="sm" variant="ghost" data-testid={`open-grace-${grace.tenantId}`} onClick={() => onOpen(grace.tenantId)}>{t("console.limits.open")}</Button>
               </li>

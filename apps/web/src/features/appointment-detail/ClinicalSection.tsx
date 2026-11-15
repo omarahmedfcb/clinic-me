@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 import { Button } from "../../design-system/Button.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { VisitDetailView } from "../visits/VisitDetailView.tsx";
@@ -141,7 +141,7 @@ export function ClinicalSection({
           <p className="mt-1 text-sm text-ink">
             {t("detail.allergies.none")}{" "}
             <span className="numeric text-ink-subtle">
-              {new Date(summary.allergiesReviewedAt).toLocaleDateString(intlLocale(locale))}
+              {formatDate(summary.allergiesReviewedAt, locale, NUMERIC_DATE)}
             </span>
           </p>
         ) : (
@@ -166,7 +166,7 @@ export function ClinicalSection({
                 </span>{" "}
                 <span className="text-xs text-ink-subtle">
                   {t("detail.medication.from")}{" "}
-                  <span className="numeric">{new Date(med.issuedAt).toLocaleDateString(intlLocale(locale))}</span>
+                  <span className="numeric">{formatDate(med.issuedAt, locale, NUMERIC_DATE)}</span>
                 </span>
               </li>
             ))}
@@ -203,7 +203,7 @@ export function ClinicalSection({
                   onClick={() => setOpenAppointmentId(visit.appointmentId)}
                   className="numeric rounded text-start underline decoration-dotted underline-offset-4 hover:text-primary"
                 >
-                  {new Date(visit.at).toLocaleDateString(intlLocale(locale))}
+                  {formatDate(visit.at, locale, NUMERIC_DATE)}
                 </button>
               </li>
             ))}
@@ -228,12 +228,12 @@ export function ClinicalSection({
                   key={visit.id}
                   type="button"
                   onClick={() => setOpenAppointmentId(visit.appointmentId)}
-                  aria-label={`${t("visit.open")} — ${new Date(visit.completedAt ?? visit.createdAt).toLocaleDateString(intlLocale(locale))}`}
+                  aria-label={`${t("visit.open")} — ${formatDate(visit.completedAt ?? visit.createdAt, locale, NUMERIC_DATE)}`}
                   className="w-full rounded border border-border p-2 text-start text-sm transition-colors hover:border-border-strong hover:bg-surface-sunken"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="numeric text-xs text-ink-subtle">
-                      {new Date(visit.completedAt ?? visit.createdAt).toLocaleDateString(intlLocale(locale))}
+                      {formatDate(visit.completedAt ?? visit.createdAt, locale, NUMERIC_DATE)}
                     </span>
                     <span className="text-xs text-primary">{t("visit.open")}</span>
                   </div>

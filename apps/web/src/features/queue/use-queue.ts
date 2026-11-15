@@ -21,7 +21,7 @@ import {
   type QueueRefusal,
 } from "./queue-api.ts";
 import { queueCapabilities } from "./queue-capabilities.ts";
-import { today } from "./queue-moves.ts";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 
 export function useQueue() {
   const { t } = useLocale();
@@ -60,7 +60,7 @@ export function useQueue() {
    */
   const [now, setNow] = useState(() => new Date());
 
-  const date = today();
+  const date = clinicToday();
 
   // Kept in a ref so the poll effect does not restart every time a refresh lands. Restarting the
   // interval on each tick would make the real period drift with response time.

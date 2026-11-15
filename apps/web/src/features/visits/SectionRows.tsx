@@ -1,8 +1,8 @@
 // A visit's filled specialty sections as labelled English rows, read-only: the past visit's view now, the report sheet in F5.
 // A section with no values, or a field left empty, is not shown at all.
 import { useEffect, useState } from "react";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDate as formatClinicDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
 import { filledSections, isChart, loadSections, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
 import { Odontogram } from "./odontogram/Odontogram.tsx";
@@ -28,7 +28,7 @@ function Trail({ section }: { section: VisitSection }) {
       <li className="font-semibold text-ink-muted">{t("visit.revisions")}</li>
       {revisions.map((revision) => (
         <li key={revision.id} className="text-ink">
-          <span className="numeric text-ink-subtle">{new Date(revision.createdAt).toLocaleDateString(intlLocale(locale))}</span>{" — "}
+          <span className="numeric text-ink-subtle">{formatClinicDate(revision.createdAt, locale, NUMERIC_DATE)}</span>{" — "}
           {revision.reason}
           <span className="block text-ink-muted" dir="ltr" lang="en">
             {`Before: ${Object.entries(revision.previousValues).map(([key, value]) => {

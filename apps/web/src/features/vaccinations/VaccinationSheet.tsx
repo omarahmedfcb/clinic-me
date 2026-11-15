@@ -7,7 +7,8 @@ import { loadClinicIdentity, loadLogo, type ClinicIdentity } from "../visits/cli
 import { usePrintHost } from "../visits/PrintDocuments.tsx";
 import { PRINT_STYLESHEET } from "../visits/print-styles.ts";
 import { ArabicLetterhead, arabicDate } from "../visits/TreatmentPlanSheet.tsx";
-import { localToday, rowState, type RowState } from "./VaccinationRow.tsx";
+import { clinicToday } from "../../lib/clinic-clock.ts";
+import { rowState, type RowState } from "./VaccinationRow.tsx";
 import type { Place, RecordRow, VaccinationRecord } from "./vaccinations-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -134,5 +135,5 @@ export function VaccinationSheet({ authFetch, record, child, onClose }: { authFe
   }, [ready, host]);
 
   if (host === null) return null;
-  return createPortal(<><style>{PRINT_STYLESHEET}</style><VaccinationReport record={record} child={child} clinic={clinic} logo={logo} today={localToday()} /></>, host);
+  return createPortal(<><style>{PRINT_STYLESHEET}</style><VaccinationReport record={record} child={child} clinic={clinic} logo={logo} today={clinicToday()} /></>, host);
 }

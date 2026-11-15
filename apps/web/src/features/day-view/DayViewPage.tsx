@@ -5,12 +5,13 @@ import { EmptyState } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import { timeFormatter } from "../../i18n/time.ts";
+import { timeFormatter, type TimeFormatter } from "../../i18n/time.ts";
 import { isDoctorRole } from "../auth/own-doctor.ts";
 import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { DayBody } from "./DayBody.tsx";
-import { addDays, today } from "./day-dates.ts";
+import { clinicDate, clinicToday } from "../../lib/clinic-clock.ts";
+import { addDays } from "./day-dates.ts";
 import { useDayView } from "./use-day-view.ts";
 
 /**
@@ -66,10 +67,7 @@ export function DayViewPage() {
   const clock = timeFormatter(locale, { timeZone });
 
   /** The clinic's calendar date for an instant — used to tell a cross-midnight session apart. */
-  const calendarDay = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    dateStyle: "short",
-  });
+  const calendarDay: TimeFormatter = { format: (at) => clinicDate(at, timeZone) };
 
   if (loading && doctors === null) {
     return (
@@ -132,7 +130,7 @@ export function DayViewPage() {
           >
             {t("day.prev")}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setDate(today())}>
+          <Button variant="ghost" size="sm" onClick={() => setDate(clinicToday())}>
             {t("day.today")}
           </Button>
           <Button

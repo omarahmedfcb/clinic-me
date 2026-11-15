@@ -6,7 +6,8 @@ import { EditPatientCard } from "./EditPatientCard.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { ageInYears } from "../../domain/age.ts";
-import { formatMinor, intlLocale } from "../../i18n/format.ts";
+import { formatMinor } from "../../i18n/format.ts";
+import { dateFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
@@ -103,7 +104,7 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
   }, [load]);
 
   const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" }),
+    () => dateFormatter(locale),
     [locale],
   );
 
@@ -112,7 +113,7 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
       {
         key: "date",
         header: t("patients.detail.date"),
-        render: (row) => <span className="numeric">{dateFormat.format(new Date(row.scheduledStart))}</span>,
+        render: (row) => <span className="numeric">{dateFormat.format(row.scheduledStart)}</span>,
       },
       { key: "doctor", header: t("patients.detail.doctor"), render: (row) => row.doctorName ?? "—" },
       { key: "service", header: t("patients.detail.service"), render: (row) => row.serviceName ?? "—" },
@@ -130,7 +131,7 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
       {
         key: "date",
         header: t("patients.detail.date"),
-        render: (row) => <span className="numeric">{dateFormat.format(new Date(row.visitDate))}</span>,
+        render: (row) => <span className="numeric">{dateFormat.format(row.visitDate)}</span>,
       },
       { key: "doctor", header: t("patients.detail.doctor"), render: (row) => row.doctorName ?? "—" },
       { key: "service", header: t("patients.detail.service"), render: (row) => row.serviceName ?? "—" },
@@ -141,7 +142,7 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
           row.followUpDate === null ? (
             "—"
           ) : (
-            <span className="numeric">{dateFormat.format(new Date(row.followUpDate))}</span>
+            <span className="numeric">{dateFormat.format(row.followUpDate)}</span>
           ),
       },
     ],
@@ -229,7 +230,7 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
             value={
               patient.dateOfBirth === null
                 ? t("patients.ageUnknown")
-                : dateFormat.format(new Date(patient.dateOfBirth))
+                : dateFormat.format(patient.dateOfBirth)
             }
             numeric={patient.dateOfBirth !== null}
           />

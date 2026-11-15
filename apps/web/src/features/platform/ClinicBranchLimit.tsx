@@ -4,8 +4,8 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput, Textarea } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateFormatter } from "../../i18n/time.ts";
 import { loadBranchLimit, setBranchLimit, type BranchLimitView } from "./branch-limits-api.ts";
 import { refusalText } from "./refusal-text.ts";
 
@@ -19,7 +19,7 @@ export function ClinicBranchLimit({ tenantId, clinicName, now, onChanged }: { te
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const day = new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" });
+  const day = dateFormatter(locale);
 
   const refresh = useCallback(async () => {
     try {
@@ -67,7 +67,7 @@ export function ClinicBranchLimit({ tenantId, clinicName, now, onChanged }: { te
               {t(view.grace.status === "DEFERRED" ? "console.limits.graceDeferred" : "console.limits.graceOpen")}
             </p>
             <p className="text-ink-muted">
-              {t("console.limits.graceEnds")} <span className="numeric">{day.format(new Date(view.grace.endsAt))}</span>
+              {t("console.limits.graceEnds")} <span className="numeric">{day.format(view.grace.endsAt)}</span>
               {" · "}
               {t("console.limits.daysLeft")} <span className="numeric" data-testid="grace-days-left">{daysLeft}</span>
             </p>
@@ -113,7 +113,7 @@ export function ClinicBranchLimit({ tenantId, clinicName, now, onChanged }: { te
             <ul className="space-y-1 text-sm" data-testid="limit-history">
               {view.history.map((change) => (
                 <li key={change.id}>
-                  <span className="numeric">{day.format(new Date(change.changedAt))}</span>{" · "}
+                  <span className="numeric">{day.format(change.changedAt)}</span>{" · "}
                   <span className="numeric">{change.previousLimit} → {change.newLimit}</span>{" · "}
                   {change.changedByName}{" · "}
                   <span className="text-ink-muted">{change.reason}</span>

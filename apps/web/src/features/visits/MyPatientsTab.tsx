@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
+import { dateFormatter } from "../../i18n/time.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadMyPatients, type MyPatient } from "./my-patients-api.ts";
 
@@ -44,11 +44,7 @@ export function MyPatientsTab({
     return () => clearTimeout(timer);
   }, [load, search]);
 
-  const day = new Intl.DateTimeFormat(intlLocale(locale), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  const day = dateFormatter(locale);
 
   return (
     <section data-testid="my-patients">
@@ -88,7 +84,7 @@ export function MyPatientsTab({
                     <span className="numeric block text-xs text-ink-subtle">{patient.phoneE164}</span>
                   </span>
                   <span className="text-xs text-ink-muted">
-                    <span className="numeric">{day.format(new Date(patient.lastVisitAt))}</span>
+                    <span className="numeric">{day.format(patient.lastVisitAt)}</span>
                     <span className="ms-3">
                       {t("myPatients.visitCount").replace("{count}", String(patient.visitCount))}
                     </span>

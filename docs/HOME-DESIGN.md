@@ -7,8 +7,8 @@ screen it counts. An empty day says so in one friendly line, never "under develo
 ## 1. Every role
 
 - **Greeting:** "صباح الخير / مساء الخير، {name}" by time of day. The name is `me.user.fullName` from `/api/auth/me`.
-  "Morning" runs until 12:00, then "evening". `/api/auth/me` carries no clinic time zone, so the hour is the device's. The
-  people reading it are sitting in the clinic, and no zone literal is involved.
+  "Morning" runs until 12:00, then "evening". The hour is the clinic's (`lib/clinic-clock.ts`, the display zone), never the
+  device's: the clinic-clock fix of 2026-11-15 moved every "today", date and time on screen onto that one helper.
 
 ## 2. DOCTOR
 

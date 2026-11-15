@@ -3,8 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { ageInYears } from "../../domain/age.ts";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadPatientHeader, type PatientHeader as Header } from "./draft-api.ts";
 import { CompleteIntakeCard } from "./CompleteIntakeCard.tsx";
@@ -60,7 +60,7 @@ export function PatientHeader({
         <span>
           {header.lastVisitAt === null
             ? t("header.noVisits")
-            : t("header.lastVisit").replace("{at}", new Date(header.lastVisitAt).toLocaleDateString(intlLocale(locale)))}
+            : t("header.lastVisit").replace("{at}", formatDate(header.lastVisitAt, locale, NUMERIC_DATE))}
         </span>
         <span>
           {header.coverage.standing === "NONE"

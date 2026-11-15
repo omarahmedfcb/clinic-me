@@ -5,6 +5,7 @@ import { Modal } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatTime } from "../../i18n/time.ts";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 import type { DoctorSummary } from "../schedules/schedules-api.ts";
 import {
   loadPatientById,
@@ -46,10 +47,6 @@ interface Props {
   onBook: (slot: Slot, patient: PatientMatch) => void;
 }
 
-function todayIso(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
 
 export function BookAppointmentDialog({
   open,
@@ -71,7 +68,7 @@ export function BookAppointmentDialog({
   const [services, setServices] = useState<ServiceOption[]>([]);
   const [serviceId, setServiceId] = useState("");
   const [doctorId, setDoctorId] = useState(pinnedDoctorId ?? "");
-  const [date, setDate] = useState(todayIso);
+  const [date, setDate] = useState(() => clinicToday());
 
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);

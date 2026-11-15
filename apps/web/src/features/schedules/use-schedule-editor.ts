@@ -14,7 +14,8 @@ import {
   oneOffBlockedWindows,
   type WorkingHoursPattern,
 } from "./pattern.ts";
-import { addDays, today, weekStartOf } from "./schedule-dates.ts";
+import { clinicToday as today } from "../../lib/clinic-clock.ts";
+import { addDays, weekStartOf } from "./schedule-dates.ts";
 import type { DayMode } from "./WeeklyTemplates.tsx";
 import {
   addException,

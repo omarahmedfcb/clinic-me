@@ -1,8 +1,6 @@
 // Calendar-date arithmetic for the schedule screen, on YYYY-MM-DD strings at UTC noon.
 // Shared by SchedulesPage and use-schedule-editor.
 
-export const today = (): string => new Date().toISOString().slice(0, 10);
-
 /** Saturday of the week containing `date` — the Egyptian week starts there. */
 export function weekStartOf(date: string): string {
   const at = new Date(`${date}T12:00:00Z`);

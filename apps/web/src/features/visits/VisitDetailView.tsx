@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import { useSession } from "../auth/session.tsx";
 import { SectionRows, useVisitSections } from "./SectionRows.tsx";
 import { VisitPlanRows } from "./DentalPlanPanel.tsx";
@@ -103,7 +103,7 @@ export function VisitDetailView({
           <header className="flex flex-col gap-1">
             <h4 className="text-sm font-semibold text-ink">{t("visit.title")}</h4>
             <span className="numeric text-xs text-ink-subtle">
-              {new Date(visit.completedAt ?? visit.createdAt).toLocaleDateString(intlLocale(locale))}
+              {formatDate(visit.completedAt ?? visit.createdAt, locale, NUMERIC_DATE)}
             </span>
           </header>
 
@@ -121,7 +121,7 @@ export function VisitDetailView({
             <div>
               <h5 className="text-xs font-semibold text-ink-muted">{t("visit.followUp")}</h5>
               <p className="numeric mt-1 text-sm text-ink">
-                {new Date(visit.followUpDate).toLocaleDateString(intlLocale(locale))}
+                {formatDate(visit.followUpDate, locale, NUMERIC_DATE)}
               </p>
             </div>
           )}
@@ -186,7 +186,7 @@ function Revisions({ revisions }: { revisions: VisitRevision[] }) {
         {revisions.map((revision) => (
           <li key={revision.id} className="rounded border border-border p-2 text-sm">
             <div className="numeric text-xs text-ink-subtle">
-              {new Date(revision.createdAt).toLocaleDateString(intlLocale(locale))}
+              {formatDate(revision.createdAt, locale, NUMERIC_DATE)}
             </div>
             {/* The reason is required by the schema, so it is always present and always the most
                 useful line: it says why the record changed, which the diff alone does not. */}

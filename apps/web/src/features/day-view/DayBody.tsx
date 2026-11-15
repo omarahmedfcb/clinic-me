@@ -12,7 +12,7 @@ export function DayBody({
 }: {
   day: DayDescription;
   clock: TimeFormatter;
-  calendarDay: Intl.DateTimeFormat;
+  calendarDay: TimeFormatter;
   /** Opens the detail panel. Owned by the page, because the panel outlives this body. */
   onOpenAppointment: (appointmentId: string) => void;
 }) {

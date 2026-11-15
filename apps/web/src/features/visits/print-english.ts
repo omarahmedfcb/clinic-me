@@ -1,5 +1,6 @@
 // Printed documents are English whatever the interface language is — Q45. These labels are
 // deliberately constants and not `t()` keys: a printed sheet must not change with the UI locale.
+import { clinicMoment } from "../../lib/clinic-clock.ts";
 
 /**
  * Why the sheets do not go through the translator.
@@ -111,11 +112,12 @@ export function printedDate(iso: string | null): string {
   return `${day} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
-/** Local time, unlike the date: the visit happened at a wall-clock time the clinic recognises. */
+/** The clinic's wall-clock time, unlike the date: the visit happened at a time the clinic recognises, whatever the printer's zone. */
 export function printedTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const { hour, minute } = clinicMoment(date);
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
 /** The day a certificate's leave ends: the first day plus the days granted, inclusive. */

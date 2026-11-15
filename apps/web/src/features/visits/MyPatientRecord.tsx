@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
+import { dateFormatter } from "../../i18n/time.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import {
   loadPatient,
@@ -51,11 +51,7 @@ export function MyPatientRecord({
     void load();
   }, [load]);
 
-  const day = new Intl.DateTimeFormat(intlLocale(locale), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  const day = dateFormatter(locale);
 
   if (failed) {
     return (
@@ -107,7 +103,7 @@ export function MyPatientRecord({
                   className="flex w-full flex-wrap items-baseline justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-start hover:border-border-strong disabled:opacity-60"
                 >
                   <span className="numeric text-sm text-ink">
-                    {day.format(new Date(visit.visitDate))}
+                    {day.format(visit.visitDate)}
                   </span>
                   <span className="text-xs text-ink-muted">
                     {visit.serviceName ?? "—"}

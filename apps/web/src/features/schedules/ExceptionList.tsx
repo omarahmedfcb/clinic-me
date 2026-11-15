@@ -5,6 +5,7 @@ import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatClock } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 import { EXCEPTION_TYPES, type ExceptionType, type ScheduleException } from "./schedules-api.ts";
 
 /**
@@ -47,7 +48,7 @@ interface Props {
 export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove, error, busy }: Props) {
   const { t, locale } = useLocale();
 
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => clinicToday());
   const [type, setType] = useState<ExceptionType>("BLOCKED");
   const [clinicWide, setClinicWide] = useState(false);
   const [wholeDay, setWholeDay] = useState(true);

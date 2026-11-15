@@ -11,6 +11,7 @@ import {
 } from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { timeFormatter } from "../../i18n/time.ts";
+import { clinicOffsetMinutes } from "../../lib/clinic-clock.ts";
 import {
   loadDay as loadDayTimeline,
   type DayDescription,
@@ -101,7 +102,7 @@ export function hourRows(
  *
  * Never a timezone literal and never the browser's zone: `describeDay()` resolved the day in the
  * tenant's zone and returns the offset it used, so the spine is labelled with the clinic's hours.
- * The browser's own offset is the last resort, for a day on which no doctor works at all.
+ * On a day no doctor works, the clinic's display zone supplies the offset (clinic-clock.ts), never the browser's.
  */
 export function midnightFor(
   date: string,
@@ -114,11 +115,8 @@ export function midnightFor(
     .at(0)?.utcOffsetMinutes;
   if (reported !== undefined) return utcMidnight - reported * 60_000;
 
-  const sample = bookings.at(0)?.startsAt;
-  if (sample === undefined) return utcMidnight;
-  return (
-    utcMidnight + new Date(Date.parse(sample)).getTimezoneOffset() * 60_000
-  );
+  const at = bookings.at(0)?.startsAt ?? `${date}T12:00:00Z`;
+  return utcMidnight - clinicOffsetMinutes(at) * 60_000;
 }
 
 export function DayDrawer({

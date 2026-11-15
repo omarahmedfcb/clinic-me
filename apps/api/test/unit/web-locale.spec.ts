@@ -328,8 +328,9 @@ describe("Latin digits in every formatted date and time", () => {
 
   test("every Intl formatter outside i18n takes its locale from intlLocale", () => {
     expect(
+      // lib/clinic-clock.ts reads date parts for arithmetic and displays nothing, so its locale is a fixed machine one.
       offenders(/new Intl\.(?:DateTimeFormat|NumberFormat)\((?!intlLocale)/).filter(
-        (hit) => !hit.startsWith("i18n/"),
+        (hit) => !hit.startsWith("i18n/") && !hit.startsWith("lib/clinic-clock.ts:"),
       ),
     ).toEqual([]);
   });
@@ -338,8 +339,17 @@ describe("Latin digits in every formatted date and time", () => {
     // Founder's review of #290 (2026-11-15): one formatter, ص/م or AM/PM by the interface locale. A new toLocaleTimeString, or a
     // formatter built with its own hour options, would bring back a second clock; the printed sheets build theirs by hand (D45).
     const guard = /\.toLocaleTimeString\(|\.toLocaleString\(|\bhour12\b|\bhourCycle\b|\btimeStyle\b|\bhour:\s*["']/;
-    expect(offenders(guard).filter((hit) => !hit.startsWith("i18n/time.ts:"))).toEqual([]);
+    expect(offenders(guard).filter((hit) => !hit.startsWith("i18n/time.ts:") && !hit.startsWith("lib/clinic-clock.ts:"))).toEqual([]);
     expect(offenders(guard).some((hit) => hit.startsWith("i18n/time.ts:"))).toBe(true);
+  });
+
+  test("every date and 'today' is the clinic's, through lib/clinic-clock.ts and i18n/time.ts, never the device's or UTC's", () => {
+    // The clinic-clock fix (2026-11-15): the day view opened on yesterday between 00:00 and 02:00 in Cairo, because "today" was the
+    // UTC date; other screens read the device's zone. Calendar arithmetic on getUTC* stays allowed; reading the device's calendar does not.
+    const SHARED = ["i18n/time.ts:", "lib/clinic-clock.ts:"];
+    const guard = /new Date\(\)\.toISOString\(\)\.slice\(0,\s*10\)|getTimezoneOffset|\.get(?:FullYear|Month|Date|Day|Hours|Minutes)\(\)|\.toLocaleDateString\(|new Intl\.DateTimeFormat\(/;
+    expect(offenders(guard).filter((hit) => !SHARED.some((shared) => hit.startsWith(shared)))).toEqual([]);
+    expect(offenders(guard).some((hit) => hit.startsWith("lib/clinic-clock.ts:"))).toBe(true);
   });
 
   test("no hand-written string in the app's own source carries an Arabic-Indic digit", () => {

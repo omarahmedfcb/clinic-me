@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { VaccinationRecord } from "./VaccinationRecord.tsx";
-import { localToday } from "./VaccinationRow.tsx";
+import { clinicToday as localToday } from "../../lib/clinic-clock.ts";
 import { VaccinationReport } from "./VaccinationSheet.tsx";
 import { VaccinationsButton } from "./VaccinationsButton.tsx";
 import { printedSheets } from "../visits/print-simulation.ts";

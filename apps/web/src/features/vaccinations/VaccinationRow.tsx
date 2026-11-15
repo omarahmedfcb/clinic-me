@@ -5,6 +5,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 import { PLACES, type EntryInput, type Place, type RecordRow } from "./vaccinations-api.ts";
 
 type Draft = { dueOn: string; given: boolean; givenOn: string; place: Place; nextDoseOn: string };
@@ -12,10 +13,6 @@ export type RowState = "given" | "overdue" | "upcoming";
 
 export const rowState = (row: RecordRow): RowState => (row.current?.given === true ? "given" : row.overdue ? "overdue" : "upcoming");
 const TINT: Record<RowState, string> = { given: "bg-success-soft", overdue: "bg-danger-soft", upcoming: "bg-surface" };
-
-export function localToday(now = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
 
 const draftOf = (row: RecordRow): Draft => ({
   dueOn: row.current?.dueOn ?? row.dueOn ?? "", given: row.current?.given ?? false, givenOn: row.current?.givenOn ?? "",
@@ -50,7 +47,7 @@ export function VaccinationRow({ row, readOnly, expanded, onToggle, onSave }: {
   }, [expanded]);
 
   function tick(checked: boolean) {
-    if (checked) set({ given: true, givenOn: draft.givenOn === "" ? localToday() : draft.givenOn, place: draft.place });
+    if (checked) set({ given: true, givenOn: draft.givenOn === "" ? clinicToday() : draft.givenOn, place: draft.place });
     else set({ given: false, givenOn: "" });
     if (checked && !expanded) onToggle();
   }

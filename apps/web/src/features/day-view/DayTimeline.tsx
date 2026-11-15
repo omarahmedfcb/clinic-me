@@ -13,7 +13,7 @@ export function DayTimeline({
 }: {
   day: DayDescription;
   clock: TimeFormatter;
-  calendarDay: Intl.DateTimeFormat;
+  calendarDay: TimeFormatter;
   onOpenAppointment: (appointmentId: string) => void;
 }) {
   const { t } = useLocale();

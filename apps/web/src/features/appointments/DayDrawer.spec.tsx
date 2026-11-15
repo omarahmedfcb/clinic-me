@@ -39,11 +39,11 @@ describe("the day drawer's spine", () => {
     expect(new Date(cairo).toISOString()).toBe("2027-03-03T22:00:00.000Z");
   });
 
-  test("with no working window there is no offset to read, and the day is taken as UTC", () => {
-    // The offset only travels on `working`, so a day nobody works carries none. Flagged, not hidden:
-    // the rows are then labelled in UTC, which is wrong by the clinic's offset.
+  test("with no working window the clinic's display zone supplies the offset, never UTC or the browser's", () => {
+    // The offset only travels on `working`, so a day nobody works carries none. It used to fall back to UTC (flagged here);
+    // the clinic clock now gives Cairo's +02 in March, the same midnight as the test above.
     const none = midnightFor("2027-03-04", [{ day: day([], [], 120) }], []);
-    expect(new Date(none).toISOString()).toBe("2027-03-04T00:00:00.000Z");
+    expect(new Date(none).toISOString()).toBe("2027-03-03T22:00:00.000Z");
   });
 
   test("the spine spans the working day, not only the booked hours", () => {

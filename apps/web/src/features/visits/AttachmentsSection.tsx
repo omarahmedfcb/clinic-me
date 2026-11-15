@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
   ATTACHMENT_CATEGORIES,
@@ -191,7 +191,7 @@ export function AttachmentsSection({
                 <span className="text-xs text-ink-subtle">
                   {t(`attachments.category.${attachment.category}` as TranslationKey)}
                   <span className="numeric ms-2">
-                    {new Date(attachment.createdAt).toLocaleDateString(intlLocale(locale))}
+                    {formatDate(attachment.createdAt, locale, NUMERIC_DATE)}
                   </span>
                   <span className="numeric ms-2">{formatBytes(attachment.sizeBytes)}</span>
                   {attachment.archivedAt !== null && (

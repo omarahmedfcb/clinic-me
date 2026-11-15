@@ -7,8 +7,8 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import { refusalText } from "../../i18n/refusals.ts";
 import { useSession } from "../auth/session.tsx";
 import { roleLabel } from "../memberships/role-label.ts";
@@ -163,7 +163,7 @@ export function StaffPage() {
       header: t("staff.column.lastLogin"),
       render: (row) => (
         <span className="numeric text-xs text-ink-muted">
-          {row.lastLoginAt === null ? t("staff.neverSignedIn") : new Date(row.lastLoginAt).toLocaleDateString(intlLocale(locale))}
+          {row.lastLoginAt === null ? t("staff.neverSignedIn") : formatDate(row.lastLoginAt, locale, NUMERIC_DATE)}
         </span>
       ),
     },

@@ -3,14 +3,14 @@ import { useSession } from "../auth/session.tsx";
 import { isDoctorRole, ownDoctorId } from "../auth/own-doctor.ts";
 import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
 import { loadDay, type DayDescription } from "./day-view-api.ts";
-import { today } from "./day-dates.ts";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 
 export function useDayView() {
   const { authFetch, me } = useSession();
 
   const [doctors, setDoctors] = useState<DoctorSummary[] | null>(null);
   const [doctorId, setDoctorId] = useState<string | null>(null);
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(() => clinicToday());
   const [day, setDay] = useState<DayDescription | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);

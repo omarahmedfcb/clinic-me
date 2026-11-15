@@ -1,5 +1,6 @@
 // HOME-DESIGN §2–4: each number on the home screen, from the endpoint that already serves it. A read that fails is `null` and its
 // tile says it could not load, never zero: a failed read is not a day on which nothing happened.
+import { clinicHour } from "../../lib/clinic-clock.ts";
 import type { DayBooking } from "../appointments/book-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -49,4 +50,4 @@ export function doctorDay(bookings: DayBooking[]): DoctorDay {
   };
 }
 
-export const greetingKey = (now: Date) => (now.getHours() < 12 ? "home.greeting.morning" : "home.greeting.evening");
+export const greetingKey = (now: Date) => (clinicHour(now) < 12 ? "home.greeting.morning" : "home.greeting.evening");

@@ -5,7 +5,7 @@ import { Card, DataTable, EmptyState, type Column } from "../../design-system/di
 import { SearchField } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { ageInYears } from "../../domain/age.ts";
-import { intlLocale } from "../../i18n/format.ts";
+import { dateFormatter } from "../../i18n/time.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
@@ -78,7 +78,7 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
   }, [load, searching]);
 
   const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" }),
+    () => dateFormatter(locale),
     [locale],
   );
 
@@ -168,7 +168,7 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
           return lastSeenAt === null ? (
             <span className="text-xs text-ink-muted">{t("patients.neverSeen")}</span>
           ) : (
-            <span className="numeric">{dateFormat.format(new Date(lastSeenAt))}</span>
+            <span className="numeric">{dateFormat.format(lastSeenAt)}</span>
           );
         },
       },

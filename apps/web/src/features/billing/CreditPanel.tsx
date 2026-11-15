@@ -6,8 +6,9 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
-import { formatMinor, intlLocale } from "../../i18n/format.ts";
+import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDate } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
   applyCredit,
@@ -80,8 +81,7 @@ export function CreditPanel({
       ? t(`credit.origin.${reason}` as TranslationKey)
       : reason;
 
-  const when = (iso: string): string =>
-    new Date(iso).toLocaleDateString(intlLocale(locale), { year: "numeric", month: "short", day: "numeric" });
+  const when = (iso: string): string => formatDate(iso, locale);
 
   async function act(run: () => Promise<{ ok: true } | { ok: false; code: string; params: Record<string, unknown> }>) {
     setBusy(true);
