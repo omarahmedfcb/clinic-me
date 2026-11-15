@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter } from "../../i18n/time.ts";
 import { MessageFiles } from "../operator-messages/MessageFiles.tsx";
 import { TeamComposer } from "../operator-messages/TeamComposer.tsx";
 import { ClinicPicker } from "./ClinicPicker.tsx";
@@ -22,7 +22,7 @@ export function OperatorMessagesPanel({ operators = [], only }: { operators?: Op
   const [sentTo, setSentTo] = useState<{ clinics: number; recipients: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [recipients, setRecipients] = useState<Recipient[] | "failed" | null>(null);
-  const when = new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const when = dateTimeFormatter(locale, { date: { year: "numeric", month: "short", day: "numeric" } });
 
   const refresh = useCallback(async () => {
     try {

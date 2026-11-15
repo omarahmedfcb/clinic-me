@@ -1,6 +1,4 @@
 import type { AppointmentStatus } from "../../domain/appointment-status.ts";
-import { intlLocale } from "../../i18n/format.ts";
-import type { Locale } from "../../i18n/locale.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import type { QueueMove } from "./queue-api.ts";
 
@@ -63,12 +61,4 @@ export function today(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 10);
-}
-
-export function clockOf(iso: string, locale: Locale): string {
-  return new Date(iso).toLocaleTimeString(intlLocale(locale), {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }

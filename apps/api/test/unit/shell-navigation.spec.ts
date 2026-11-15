@@ -3,6 +3,8 @@ import path from "node:path";
 import { permissionLevel, permissionSummary } from "../../src/common/permissions.ts";
 import {
   activeNavKey,
+  canOpen,
+  HOME_PATH,
   NAV_ITEMS,
   UNMAPPED_ROUTES,
   visibleNavItems,
@@ -167,6 +169,18 @@ describe("sidebar sections follow the permission matrix", () => {
       (item) => item.capability !== undefined && WRITE_ONLY.includes(item.capability),
     ).map((item) => `${item.key} -> ${item.capability ?? ""}`);
     expect(offenders).toEqual([]);
+  });
+
+  test("«اليوم» is the home screen and «المواعيد» has left the sidebar, its book still guarded (founder's review of #290)", () => {
+    expect(NAV_ITEMS.find((item) => item.key === "shell.nav.today")?.path).toBe(HOME_PATH);
+    expect(HOME_PATH).toBe("/");
+    expect(NAV_ITEMS.map((item) => item.key as string)).not.toContain("shell.nav.appointments");
+    expect(activeNavKey("/")).toBe("shell.nav.today");
+    expect(activeNavKey("/day")).toBe("shell.nav.today");
+    // Reached from the queue, and by the queue's own capability: a role without appointments.read cannot open it by URL.
+    expect(activeNavKey("/appointments")).toBe("shell.nav.queue");
+    expect(canOpen("/appointments", { ...permissionSummary("RECEPTIONIST"), "appointments.read": "none" })).toBe(false);
+    for (const role of ["OWNER", "ADMIN", "DOCTOR", "RECEPTIONIST"] as const) expect(canOpen("/appointments", permissionSummary(role))).toBe(true);
   });
 
   test("every role sees at least one section, so nobody lands on an empty shell", () => {

@@ -73,15 +73,10 @@ export const UNMAPPED_ROUTES: readonly string[] = [
 ];
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { key: "shell.nav.today", path: "/day" },
-  // A week or month calendar. Badged "قريبًا" and deliberately kept: the founder removed this on
-  // 2026-09-03 and reversed himself the same day — "a week or month calendar is a real gap for
-  // reception, not a convenience. A patient calls asking 'when is my appointment next week' and the
-  // day view makes that a hunt. It's deferred, not cancelled, and the badge was honest." Scoped
-  // into Phase 5. The badge stays for deferred work; it comes off only for cancelled work.
-  // The badge came off when the book shipped (PR 13). It comes off for work that lands, never for
-  // work that is merely deferred — the distinction the founder reversed himself on for this item.
-  { key: "shell.nav.appointments", capability: "appointments.read", path: "/appointments" },
+  // «اليوم» is the home screen (founder's review of #290, 2026-11-15); the day view it used to open is part of today.
+  { key: "shell.nav.today", path: "/", owns: ["/day"] },
+  // «المواعيد» left the sidebar the same day: the month book opens from the home's «استعراض الشهر» and from the queue, and
+  // its route is still guarded here, by the queue's own capability.
   // **`appointments.read`, and the capability it names has been wrong twice for the same reason.**
   //
   // "The queue is read-only for an owner" is the ruling: the owner loses the moves and keeps the
@@ -95,7 +90,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // The rule the two mistakes share: **a link is gated by the capability of the thing you go there
   // to SEE, never by the capability of an action offered once you arrive.** The actions inside the
   // screen gate themselves.
-  { key: "shell.nav.queue", capability: "appointments.read", path: "/queue" },
+  { key: "shell.nav.queue", capability: "appointments.read", path: "/queue", owns: ["/appointments"] },
   { key: "shell.nav.patients", capability: "patients.browse", path: "/patients" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).
   // The قريبًا badge came off when the screen shipped — for work that lands, never for work that
@@ -144,7 +139,7 @@ const mayOpenItem = (item: NavItem, permissions: Record<string, string>): boolea
   item.capability === undefined || permissions[item.capability] !== "none";
 
 /** Where a screen the caller may not open sends them, and where a fresh login lands. */
-export const HOME_PATH = "/day";
+export const HOME_PATH = "/";
 
 /**
  * The route guard: a path is open when the section that owns it (same match as `activeNavKey`) is one the caller may see.

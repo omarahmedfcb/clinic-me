@@ -9,8 +9,8 @@ import {
   canReschedule,
   type AppointmentStatus,
 } from "../../domain/appointment-status.ts";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { timeFormatter } from "../../i18n/time.ts";
 import {
   loadDay as loadDayTimeline,
   type DayDescription,
@@ -197,14 +197,7 @@ export function DayDrawer({
   const rows = days === null ? [] : hourRows(midnightMs, days, bookings);
   const nameOf = new Map(doctors.map((doctor) => [doctor.id, doctor.name]));
 
-  // `intlLocale` carries `-u-nu-latn`, so the explicit option is gone with it: one place decides the
-  // numbering system for the whole app (ruled 2026-09-12, landed on develop with #100).
-  const clock = new Intl.DateTimeFormat(intlLocale(locale), {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "UTC",
-  });
+  const clock = timeFormatter(locale, { timeZone: "UTC" });
   /** Time since clinic midnight, laid back onto the UTC day and formatted there: the clinic's clock. */
   const clinicTime = (ms: number): string =>
     clock.format(new Date(Date.parse(`${date}T00:00:00Z`) + (ms - midnightMs)));

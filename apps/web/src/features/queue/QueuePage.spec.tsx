@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ToastProvider } from "../../design-system/Toast.tsx";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { DEFAULT_LOCALE } from "../../i18n/locale.ts";
+import { formatTime } from "../../i18n/time.ts";
 import { t, type TranslationKey } from "../../i18n/strings.ts";
 import { QUEUE_POLL_MS } from "../../lib/polling.ts";
 import { openVisit } from "../visits/open-visit.ts";
@@ -148,16 +148,15 @@ const noShowRow = (name: string) =>
     .getAllByText(name)
     .map((node) => node.closest("li") as HTMLElement)
     .find((li) => within(li).queryByRole("button", { name: label("queue.noShow.confirm") }) !== null)!;
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString(intlLocale(DEFAULT_LOCALE), { hour: "2-digit", minute: "2-digit", hour12: false });
+const clock = (iso: string) => formatTime(iso, DEFAULT_LOCALE);
 
 let visibility: DocumentVisibilityState = "visible";
 
-function renderPage() {
+function renderPage(onOpenMonth?: () => void) {
   return render(
     <LocaleProvider>
       <ToastProvider>
-        <QueuePage />
+        <QueuePage onOpenMonth={onOpenMonth} />
       </ToastProvider>
     </LocaleProvider>,
   );
@@ -194,6 +193,14 @@ describe("the queue board, characterised before the split", () => {
     const titles = screen.getAllByRole("heading").map((heading) => heading.textContent);
     expect(titles).toEqual(expect.arrayContaining(["Dr. Amal Hassan", "Dr. Omar Said", label("queue.noDoctor")]));
     expect(screen.getByRole("button", { name: label("booking.action") })).toBeTruthy();
+  });
+
+  test("the month book opens from the queue (founder's review of #290)", async () => {
+    const onOpenMonth = vi.fn();
+    renderPage(onOpenMonth);
+    fireEvent.click(await screen.findByTestId("queue-open-month"));
+    expect(onOpenMonth).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("queue-open-month").textContent).toBe("استعراض الشهر");
   });
 
   test("an owner never asks for transfers, still gets the board, and is offered no action", async () => {
@@ -263,6 +270,7 @@ describe("the queue board, characterised before the split", () => {
     expect(sara.getByText(label("queue.cover.none"))).toBeTruthy();
     expect(sara.getByText(label("queue.notArrived"), { exact: false })).toBeTruthy();
     expect(sara.getByText(clock("2026-10-26T07:00:00Z"))).toBeTruthy();
+    expect(clock("2026-10-26T07:00:00Z")).toMatch(/^⁧\d{1,2}:00 [صم]⁩$/);
 
     const hany = row("Hany Fouad");
     expect(within(hany).getByText("MedRight")).toBeTruthy();

@@ -39,7 +39,7 @@ export const TIMELINE_TONES: Record<AppointmentStatus, string> = {
   // nearly invisible, and grey on pale blue has no hue difference to fall back on either. The
   // muted ink token is 5.17:1 against free and stays 1.84:1 apart from the break grey, so the two
   // greys on this bar remain distinguishable. Reported rather than absorbed.
-  IN_CONSULTATION: "bg-success border-ink-muted",
+  IN_CONSULTATION: "bg-primary border-ink-muted",
   // Q34: still occupying the slot, so it is still drawn as a busy block. It was blue until the
   // rebrand made `info` a teal (index.css), which put it 1.4 deltaE from IN_CONSULTATION's
   // `success` teal -- two bars no one could tell apart. The dark gold `warning` token reads at bar

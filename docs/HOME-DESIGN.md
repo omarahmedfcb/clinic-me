@@ -1,0 +1,92 @@
+# Home screen per role (founder's ruling, 2026-11-15)
+
+Replaces the placeholder at `/` («لا يوجد شيء هنا بعد…», `AppShell.tsx`, the router's last branch). **Built only from data
+the API already serves: no new table, and (pending Q1) no new endpoint.** Arabic and English, RTL first. Each number links to the
+screen it counts. An empty day says so in one friendly line, never "under development".
+
+## 1. Every role
+
+- **Greeting:** "صباح الخير / مساء الخير، {name}" by time of day. The name is `me.user.fullName` from `/api/auth/me`.
+  "Morning" runs until 12:00, then "evening". `/api/auth/me` carries no clinic time zone, so the hour is the device's. The
+  people reading it are sitting in the clinic, and no zone literal is involved.
+
+## 2. DOCTOR
+
+| Shown | From (existing) | Links to |
+|---|---|---|
+| Today's appointments by state: arrived (ARRIVED), waiting (WAITING + PAUSED), in consultation (IN_CONSULTATION), done (COMPLETED) | `GET /api/schedule/day/bookings` (the doctor's own, as the API narrows). Not `/queue/today`, which drops COMPLETED | `/queue` |
+| Next patient: the WAITING entry waiting longest, name and scheduled time | `GET /api/queue/today` | `/queue` |
+| Open drafts not completed | `GET /api/visits/open` (the "OPEN" tab of Consultations) | `/visits` |
+| "Start the day" | — | `/queue` |
+
+## 3. RECEPTION
+
+| Shown | From (existing) | Links to |
+|---|---|---|
+| Today's bookings per doctor | `GET /api/schedule/day/bookings` (today, every doctor the desk sees) | `/day` |
+| Arrived | the same, status ARRIVED/WAITING/IN_CONSULTATION/PAUSED/COMPLETED | `/queue` |
+| Late: BOOKED or CONFIRMED with `scheduledStart` before now, not yet checked in | the same | `/day` |
+| Unpaid charges: count of `charges` with a balance, and `outstandingMinor` | `GET /api/payments/overview` (`payments.read`) | `/payments` |
+| Failed WhatsApp messages today | `GET /api/whatsapp/outbound/failed-today` (new, Q1: a count in the clinic's own day, `appointments.read`) | — |
+| "Check in" | — | `/queue` |
+
+## 4. ADMIN / OWNER
+
+The reception block above, plus:
+
+| Shown | From (existing) | Links to |
+|---|---|---|
+| Today's revenue | `GET /api/reports/payments?period=DAY` (`reports.financial`) | `/reports` |
+| This month's revenue | `GET /api/reports/payments?period=MONTH` | `/reports` |
+| Subscription ending | `me.subscriptionNotice` (#204: last 14 days, ADMIN/OWNER only) | — (the banner's own text) |
+| Unread NOMED team replies | `GET /api/team-threads` (`unread` per thread) and `GET /api/operator-messages/unread` | `/messages` |
+| Doctor-limit requests under review | `GET /api/doctor-limit-requests` (PENDING) | `/doctors` |
+
+A number the caller's permissions do not allow is not fetched and not shown. The screen asks only for what the role may read,
+so a refusal never reaches the page.
+
+## 5. Questions for the founder
+
+**Ruled 2026-11-15:** Q1 (b), a count route with no link; Q2 (a), build without #151; Q3 as written, no grace minutes.
+
+- **Q1. Failed WhatsApp messages have no clinic-side endpoint and no clinic screen.** Failed intents are counted only by the
+  operator console (`platform_*` functions). Options: (a) drop the line from v1; (b) a read-only count endpoint over
+  `outbound_message_intents` (status FAILED, today, this clinic), with no new table, but a new route, which the ruling
+  excludes. Recommended: (b) as a count with no link, since there is no screen to link to.
+- **Q2. Open PR #151 ("6d: the owner's day", 2026-09-19) overlaps the ADMIN/OWNER block.** It adds an owner's-day endpoint
+  (`billing/owner-dashboard.ts`) and a ReportsPage panel, unmerged for two months. Options: (a) leave #151 aside and build
+  the owner block from the reports endpoints above; (b) land #151 first and read its endpoint. Recommended: (a); #151 can
+  then be closed or reshaped as the Reports page panel it already is.
+- **Q3. "Late"** is read as a booking whose start has passed with no check-in (BOOKED or CONFIRMED). No grace minutes. Say if
+  there should be some.
+
+## 5b. The founder's review of #290 (2026-11-15), as built
+
+- **Colour, through the existing tokens only** (`HomeTiles.tsx`, `data-tone` on each tile): arrived and done `success`,
+  waiting `info`, late, failed messages and open visits not completed (the doctor's overdue items) `danger`, unpaid
+  `warning`, revenue `primary`. The greeting and section headers stay plain. `danger` and `warning` show only when the
+  count is above zero, so a quiet day is not painted as an alarm. Not named in the review, so left as chosen and open to
+  change: in consultation `info` (beside waiting), bookings, the next patient, unread messages and limit requests plain.
+  The app has no dark theme yet; the tiles name tokens only, so one will restyle them.
+- **Tokens, after the preview (2026-11-15):** `success`, `info` and `primary` were one teal, so the tiles read alike.
+  Fixed at the token level only: `success` is a green (#1f7a3d, soft #ebf7ee) and `info` a calm blue (#2a5fa8, soft
+  #eff8ff, the light-blue free-slot tint the in-consultation grey was placed against at 3.15:1). Primary, warning and
+  danger are unchanged. The timeline's in-consultation bar was the one other screen that leaned on `success`; it now
+  names `primary`, the same teal it already drew, because a green there measured deltaE 10.2 from ARRIVED.
+  `web-palette-separation.spec.ts` asserts hue and deltaE apart and AA text on each tint. Screenshots per role, from a
+  stack on `clinic_os_test` seeded for the day: `docs/home/doctor.png`, `reception.png`, `owner.png`, `admin.png`.
+- **Navigation:** «المواعيد» left the sidebar. «اليوم» is `/`, the home, and owns `/day`; `HOME_PATH` is `/`, where a
+  login lands and where the route guard sends a refused screen. The month book stays at `/appointments`, opened by
+  «استعراض الشهر» on the home (for `appointments.read`) and on the queue; the queue's item owns it, so its capability
+  guards the address.
+- **Time:** one formatter, `i18n/time.ts`: 12-hour, «ص/م» in Arabic and AM/PM in English, by the interface locale.
+  Arabic sits in a right-to-left isolate so it reads in order inside a left-to-right `.numeric` span. Each screen keeps
+  the time zone it already used. Printed clinical sheets keep `printedTime`'s 24-hour form (D45). The Arabic patient
+  sheets print no time today. `web-locale.spec.ts` fails on any new `toLocaleTimeString`, `toLocaleString` or hour
+  option outside the formatter; the login footer's build stamp stays on its allow-list.
+
+## 6. Estimate
+
+≈ 2.5 days, one PR, one preview: the three role blocks and their loaders 1.25; greeting, empty-day lines and strings (ar/en) 0.5;
+tests and the breaks 0.5 (a doctor never sees revenue; reception never fetches the financial report; an empty day shows its
+line; each number's link); preview 0.25. Then T (CHARTS-DESIGN §6, §8: 2.5 days).

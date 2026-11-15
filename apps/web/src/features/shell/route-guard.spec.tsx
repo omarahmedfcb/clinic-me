@@ -63,6 +63,40 @@ describe("the route guard", () => {
   );
 });
 
+describe("the month book left the sidebar and kept its guard (founder's review of #290)", () => {
+  test("without appointments.read /appointments goes home; with it the address holds and the sidebar says «الطابور»", async () => {
+    renderShellAt("/appointments", member("RECEPTIONIST", ["appointments.read"]));
+    await waitFor(() => expect(window.location.pathname).toBe(HOME_PATH));
+    cleanup();
+    renderShellAt("/appointments", RECEPTIONIST);
+    await waitFor(() => expect(document.querySelector("[aria-current='page']")?.textContent).toContain(t("shell.nav.queue")));
+    expect(window.location.pathname).toBe("/appointments");
+    expect(screen.queryByText(t("shell.nav.today"))).toBeTruthy();
+  });
+});
+
+describe("a login lands on home", () => {
+  test("whatever address the login screen was opened at", async () => {
+    const admin = member("ADMIN", []);
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      if (path === "/api/auth/refresh") return new Response("{}", { status: 401 });
+      const body = path === "/api/auth/login" ? { accessToken: "t" } : path === "/api/auth/me" ? admin : path === "/api/whatsapp/connection" ? { connection: null }
+        : path === "/api/notifications/count" ? { unread: 0, latestId: null } : [];
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    window.history.pushState({}, "", "/settings");
+    const { container } = render(<LocaleProvider><ToastProvider><App /></ToastProvider></LocaleProvider>);
+    await screen.findByTestId("login-panel");
+    fireEvent.change(container.querySelector("input[type='tel']")!, { target: { value: "1000000000" } });
+    fireEvent.change(container.querySelector("input[type='password']")!, { target: { value: "dev-only-not-a-real-password" } });
+    fireEvent.submit(container.querySelector("form")!);
+    expect(await screen.findByTestId("home")).toBeTruthy();
+    expect(window.location.pathname).toBe(HOME_PATH);
+  });
+});
+
 describe("logout forgets the screen", () => {
   test("after logging out of /settings the address is home, so the next login lands there", async () => {
     stubApi(member("ADMIN", []));

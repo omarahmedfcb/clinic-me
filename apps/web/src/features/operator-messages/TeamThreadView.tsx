@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter } from "../../i18n/time.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { saveBlob } from "./MessageFiles.tsx";
 import { TeamComposer, type ComposerSend } from "./TeamComposer.tsx";
@@ -37,7 +37,7 @@ export function TeamThreadView({ api, viewer, header, onChanged }: { api: Thread
   }, [api]);
   useEffect(() => void refresh(), [refresh]);
 
-  const when = new Intl.DateTimeFormat(intlLocale(locale), { timeZone: DISPLAY_TIME_ZONE, dateStyle: "medium", timeStyle: "short", hour12: false });
+  const when = dateTimeFormatter(locale, { timeZone: DISPLAY_TIME_ZONE });
   const author = (message: ViewMessage): string =>
     message.side === "TEAM" && viewer === "CLINIC" ? t("teamThreads.team") : (message.authorName ?? t("teamThreads.unknownAuthor"));
 

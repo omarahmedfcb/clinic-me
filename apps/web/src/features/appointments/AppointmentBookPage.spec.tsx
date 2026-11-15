@@ -168,7 +168,8 @@ describe("the appointment book", () => {
     const nine = screen.getByTestId("hour-9");
     expect(nine.textContent).toContain("مريم حسن");
     expect(nine.textContent).toContain("د. هشام");
-    expect(timeline.textContent).toContain("09:00");
+    expect(timeline.textContent).toContain("⁧9:00 ص⁩");
+    expect(timeline.textContent).not.toContain("09:00");
     expect(screen.getByTestId("booking-a1")).toBeTruthy();
   });
 

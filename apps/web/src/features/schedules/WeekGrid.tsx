@@ -1,8 +1,8 @@
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { timeFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import type { WeekDay } from "./schedules-api.ts";
 
@@ -39,12 +39,7 @@ interface Props {
 export function WeekGrid({ days, loading, error, weekStart, onShiftWeek, onToday, timeZone }: Props) {
   const { t, locale } = useLocale();
 
-  const hhmm = new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+  const hhmm = timeFormatter(locale, { timeZone });
 
   return (
     <Card

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { TeamThreadView, type ThreadApi } from "../operator-messages/TeamThreadView.tsx";
@@ -40,7 +40,7 @@ export function TeamInboxPanel({ onOpenClinic, onChanged }: { onOpenClinic: (ten
     };
   }, [open]);
 
-  const when = new Intl.DateTimeFormat(intlLocale(locale), { timeZone: DISPLAY_TIME_ZONE, dateStyle: "medium", timeStyle: "short", hour12: false });
+  const when = dateTimeFormatter(locale, { timeZone: DISPLAY_TIME_ZONE });
 
   async function close(thread: TeamInboxThread): Promise<void> {
     setProblem(null);

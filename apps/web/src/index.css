@@ -80,7 +80,7 @@
    * chips read as the same thing. Caught by that guard rather than by looking.
    *
    * Neutral is also the better answer on its own terms: secondary text should not compete with the
-   * brand colour for attention. #565d64 measures deltaE 26.5 from `info` and 6.36:1 on the page.
+   * brand colour for attention. #565d64 measures deltaE 40.5 from `info` (the blue of 2026-11-15) and 6.36:1 on the page.
    */
   --color-ink: #003b46;
   --color-ink-muted: #565d64;
@@ -121,9 +121,14 @@
   --color-amber-soft: #fef6e7;
   --color-amber-ink: #7a4a02;
 
-  /* success = primary, per the brief. The same teal, so "done" and "the brand" agree. */
-  --color-success: #0b7a80;
-  --color-success-soft: #e6f4f3;
+  /*
+   * success is its own green, no longer the primary teal (founder's review of #290, 2026-11-15): arrived, waiting and
+   * revenue tiles read alike while success, info and primary were one teal. Lab hue 147deg against primary's 204deg;
+   * 5.37:1 on white, 4.88:1 on its soft tint. The timeline's IN_CONSULTATION bar moved to `primary`, the teal it already
+   * was, so the green arrival ramp did not gain a fourth green. web-palette-separation.spec.ts holds all of this.
+   */
+  --color-success: #1f7a3d;
+  --color-success-soft: #ebf7ee;
 
   /*
    * The arrival ramp: CONFIRMED -> ARRIVED -> WAITING, one hue getting darker as the patient gets
@@ -174,22 +179,14 @@
   --color-active-grey: #888c8f;
 
   /*
-   * info = the primary-light family, per the brief — but the readable member of it, for the same
-   * reason `warning` is a dark gold: #23a5a5 measures 2.86:1 as text and cannot carry one.
+   * info is a calm blue again, with its own hue (founder's review of #290, 2026-11-15), which the earlier note said it
+   * would need to stand apart from primary. Lab hue 281deg; 6.36:1 on white, 5.92:1 on its soft tint.
    *
-   * **Consequence, stated rather than found later: info and primary now read as one family.** A
-   * teal info beside a teal primary is not the distinct signal a blue one was. That is what the
-   * brief asks for; if info has to stand apart it needs its own hue, which is a decision rather
-   * than a tint.
-   *
-   * `--color-info-soft` is the timeline's free-slot background, and `--color-active-grey` above was
-   * placed at the lightest value that still clears 3:1 against it. The tint moved, so that figure
-   * was **re-measured rather than assumed**, and the first teal tried (#e9f5f4) came out at 3.04:1
-   * — inside the rule and with no headroom left. #eef8f7 restores it: **3.13:1**, against 3.15:1
-   * on the blue it replaces. That is the whole reason this token is not simply "a teal version".
+   * `--color-info-soft` is the timeline's free-slot background, and `--color-active-grey` above was placed at the
+   * lightest value that still clears 3:1 against it. #eff8ff is the light blue it was placed against: **3.15:1**.
    */
-  --color-info: #117c80;
-  --color-info-soft: #eef8f7;
+  --color-info: #2a5fa8;
+  --color-info-soft: #eff8ff;
 
   --radius-card: 0.75rem;
 }

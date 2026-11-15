@@ -4,8 +4,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { DEFAULT_LOCALE } from "../../i18n/locale.ts";
+import { timeFormatter } from "../../i18n/time.ts";
 import { t, type TranslationKey } from "../../i18n/strings.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { DayViewPage } from "./DayViewPage.tsx";
@@ -108,10 +108,7 @@ const dayPath = (doctorId: string, date: string) => `/api/schedule/day?doctorId=
 const loads = (doctorId: string, date: string) => paths.filter((path) => path === dayPath(doctorId, date)).length;
 const dayLoads = () => paths.filter((path) => path.startsWith("/api/schedule/day")).length;
 const status = (s: string) => t(`appointment.status.${s}` as TranslationKey);
-const clock = (iso: string) =>
-  new Intl.DateTimeFormat(intlLocale(DEFAULT_LOCALE), { timeZone: DISPLAY_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(
-    new Date(iso),
-  );
+const clock = (iso: string) => timeFormatter(DEFAULT_LOCALE, { timeZone: DISPLAY_TIME_ZONE }).format(iso);
 
 function renderPage() {
   return render(

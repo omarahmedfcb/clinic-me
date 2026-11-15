@@ -52,6 +52,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
 
   const signedIn = useCallback((token: string, me: CurrentUser) => {
+    window.history.replaceState(null, "", HOME_PATH);
     setScreen({ kind: "shell", token, me });
   }, []);
 

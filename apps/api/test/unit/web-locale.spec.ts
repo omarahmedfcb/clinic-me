@@ -334,6 +334,14 @@ describe("Latin digits in every formatted date and time", () => {
     ).toEqual([]);
   });
 
+  test("every time on screen goes through the shared 12-hour formatter, i18n/time.ts", () => {
+    // Founder's review of #290 (2026-11-15): one formatter, ص/م or AM/PM by the interface locale. A new toLocaleTimeString, or a
+    // formatter built with its own hour options, would bring back a second clock; the printed sheets build theirs by hand (D45).
+    const guard = /\.toLocaleTimeString\(|\.toLocaleString\(|\bhour12\b|\bhourCycle\b|\btimeStyle\b|\bhour:\s*["']/;
+    expect(offenders(guard).filter((hit) => !hit.startsWith("i18n/time.ts:"))).toEqual([]);
+    expect(offenders(guard).some((hit) => hit.startsWith("i18n/time.ts:"))).toBe(true);
+  });
+
   test("no hand-written string in the app's own source carries an Arabic-Indic digit", () => {
     // The same wrong digits by a different route, and the runtime guard cannot catch it: that
     // watches formatters, and this is a literal.

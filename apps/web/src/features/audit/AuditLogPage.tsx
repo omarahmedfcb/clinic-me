@@ -5,8 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Card, EmptyState } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter } from "../../i18n/time.ts";
 import { AuditEventRow } from "./AuditEventRow.tsx";
 import {
   loadAuditFilters,
@@ -58,13 +58,7 @@ export function AuditLogPage({ authFetch }: { authFetch: AuthFetch }) {
     setQuery((current) => ({ ...current, ...next }));
   };
 
-  const stamp = new Intl.DateTimeFormat(intlLocale(locale), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const stamp = dateTimeFormatter(locale, { date: { year: "numeric", month: "short", day: "numeric" } });
 
   return (
     <main className="mx-auto max-w-5xl">

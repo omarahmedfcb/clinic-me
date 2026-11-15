@@ -1,6 +1,7 @@
 import { Card } from "../../design-system/display.tsx";
 import { ALL_APPOINTMENT_STATUSES } from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TimeFormatter } from "../../i18n/time.ts";
 import type { DayDescription } from "./day-view-api.ts";
 import { FREE_TONE, TIMELINE_TONES, UNAVAILABLE_TONE } from "./timeline-tones.ts";
 
@@ -11,7 +12,7 @@ export function DayTimeline({
   onOpenAppointment,
 }: {
   day: DayDescription;
-  clock: Intl.DateTimeFormat;
+  clock: TimeFormatter;
   calendarDay: Intl.DateTimeFormat;
   onOpenAppointment: (appointmentId: string) => void;
 }) {

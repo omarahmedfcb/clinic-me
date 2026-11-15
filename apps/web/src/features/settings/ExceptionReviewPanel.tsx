@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatClock } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { decideExceptionReview, loadExceptionReview, type ReviewItem, type Refusal } from "./branches-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export function ExceptionReviewPanel({ authFetch, branchId, branchName, onDecided }: { authFetch: AuthFetch; branchId: string; branchName: string; onDecided: () => void }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [items, setItems] = useState<ReviewItem[] | "failed" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -50,7 +51,7 @@ export function ExceptionReviewPanel({ authFetch, branchId, branchName, onDecide
                   <span className="numeric">{e.date}</span>{" · "}
                   {t(`schedules.exceptions.type.${e.type}` as TranslationKey)}{" · "}
                   {e.doctorName ?? t("schedules.exceptions.clinicWide")}
-                  {e.startTime !== null && e.endTime !== null && <span className="numeric">{` · ${e.startTime}–${e.endTime}`}</span>}
+                  {e.startTime !== null && e.endTime !== null && <span className="numeric">{` · ${formatClock(e.startTime, locale)}–${formatClock(e.endTime, locale)}`}</span>}
                 </p>
                 <p className="text-xs text-ink-muted">
                   {everyBranch ? t("settings.branches.review.everyBranch") : t("settings.branches.review.inBranch").replace("{branch}", e.branchName ?? "")}

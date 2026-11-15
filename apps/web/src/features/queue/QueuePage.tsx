@@ -11,7 +11,8 @@ import {
   TransferDecisionList,
 } from "../transfers/TransferPanel.tsx";
 import { moveQueue, type QueueEntry, type QueueMove } from "./queue-api.ts";
-import { clockOf, MOVE_LABEL, nextMove } from "./queue-moves.ts";
+import { formatTime } from "../../i18n/time.ts";
+import { MOVE_LABEL, nextMove } from "./queue-moves.ts";
 import { CoverageBadge, VisitStatusBadge } from "./QueueBadges.tsx";
 import { NoShowCard } from "./NoShowCard.tsx";
 import { TransferRejections } from "./TransferRejections.tsx";
@@ -43,7 +44,7 @@ import { useQueue } from "./use-queue.ts";
  * notice that *the screen* was out of date.
  */
 
-export function QueuePage() {
+export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
   const { t, locale } = useLocale();
   const {
     authFetch, me, push, entries, candidates, doctors, failed, busyId, setBusyId, openId, setOpenId,
@@ -106,7 +107,12 @@ export function QueuePage() {
           <h1 className="text-xl font-semibold text-ink">{t("queue.title")}</h1>
           <p className="text-sm text-ink-muted">{t("queue.subtitle")}</p>
         </div>
-        {canBook && <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
+        <div className="flex flex-wrap gap-2">
+          {onOpenMonth !== undefined && (
+            <Button variant="secondary" data-testid="queue-open-month" onClick={onOpenMonth}>{t("home.openMonth")}</Button>
+          )}
+          {canBook && <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
+        </div>
       </header>
 
       {booking && (
@@ -210,7 +216,7 @@ export function QueuePage() {
                         )}
                       </div>
                       <div className="text-xs text-ink-muted">
-                        <span className="numeric">{clockOf(entry.scheduledStart, locale)}</span>
+                        <span className="numeric">{formatTime(entry.scheduledStart, locale)}</span>
                         {" · "}
                         {entry.waitedMs === null
                           ? t("queue.notArrived")

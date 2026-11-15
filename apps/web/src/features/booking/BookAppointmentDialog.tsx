@@ -4,7 +4,7 @@ import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import { intlLocale } from "../../i18n/format.ts";
+import { formatTime } from "../../i18n/time.ts";
 import type { DoctorSummary } from "../schedules/schedules-api.ts";
 import {
   loadPatientById,
@@ -112,11 +112,7 @@ export function BookAppointmentDialog({
     void fetchSlots();
   }, [fetchSlots]);
 
-  const clock = (iso: string): string =>
-    new Date(iso).toLocaleTimeString(intlLocale(locale), {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const clock = (iso: string): string => formatTime(iso, locale);
 
   return (
     <Modal

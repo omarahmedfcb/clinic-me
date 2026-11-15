@@ -4,8 +4,8 @@ import { Button } from "../../design-system/Button.tsx";
 import { EmptyState } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { timeFormatter } from "../../i18n/time.ts";
 import { isDoctorRole } from "../auth/own-doctor.ts";
 import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
@@ -63,12 +63,7 @@ export function DayViewPage() {
   // the day view renders a tenant's own clinic and the API already resolved everything in that
   // zone — these instants are absolute, so this only decides how they are *labelled*.
   const timeZone = DISPLAY_TIME_ZONE;
-  const clock = new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+  const clock = timeFormatter(locale, { timeZone });
 
   /** The clinic's calendar date for an instant — used to tell a cross-midnight session apart. */
   const calendarDay = new Intl.DateTimeFormat("en-CA", {

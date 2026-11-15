@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadBotCredential, reissueBotCredential, revokeBotCredential, type BotCredential } from "./external-accounts-api.ts";
 
@@ -53,7 +53,7 @@ export function BotCredentialCard({ authFetch, connected, signingSecret, onSigni
     void refresh();
   }, [refresh, connected]);
 
-  const stamp = new Intl.DateTimeFormat(intlLocale(locale), { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const stamp = dateTimeFormatter(locale, { date: { year: "numeric", month: "short", day: "numeric" } });
 
   async function reissue(): Promise<void> {
     setBusy(true);

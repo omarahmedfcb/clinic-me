@@ -1,0 +1,42 @@
+// The shared clock (founder's review of #290, 2026-11-15): 12-hour with ص/م or AM/PM by the interface locale, pinned string by string.
+import { describe, expect, test } from "vitest";
+import { dateTimeFormatter, formatClock, formatTime, timeFormatter } from "./time.ts";
+
+const RLI = "⁧";
+const PDI = "⁩";
+const ar = (text: string) => `${RLI}${text}${PDI}`;
+
+describe("the shared time formatter", () => {
+  test.each([
+    ["00:00", "12:00 ص", "12:00 AM"],
+    ["00:05", "12:05 ص", "12:05 AM"],
+    ["09:05", "9:05 ص", "9:05 AM"],
+    ["11:59", "11:59 ص", "11:59 AM"],
+    ["12:00", "12:00 م", "12:00 PM"],
+    ["13:30", "1:30 م", "1:30 PM"],
+    ["23:59", "11:59 م", "11:59 PM"],
+  ])("%s reads %s in Arabic and %s in English", (clock, arabic, english) => {
+    expect(formatClock(clock, "ar")).toBe(ar(arabic));
+    expect(formatClock(clock, "en")).toBe(english);
+  });
+
+  test("an instant is read in the zone it is given, not the device's, and follows the interface locale", () => {
+    const at = "2026-11-15T07:05:00.000Z";
+    expect(formatTime(at, "ar", "UTC")).toBe(ar("7:05 ص"));
+    expect(formatTime(at, "en", "UTC")).toBe("7:05 AM");
+    expect(timeFormatter("en", { timeZone: "Africa/Cairo" }).format(at)).toBe("9:05 AM");
+    expect(timeFormatter("ar", { timeZone: "Africa/Cairo" }).format(new Date(at))).toBe(ar("9:05 ص"));
+  });
+
+  test("a date and time together carry the same clock, and digits are Latin", () => {
+    const text = dateTimeFormatter("ar", { timeZone: "UTC" }).format("2026-11-15T14:00:00.000Z");
+    expect(text.endsWith(`، ${ar("2:00 م")}`)).toBe(true);
+    expect(text).toContain("2026");
+    expect(dateTimeFormatter("en", { timeZone: "UTC" }).format("2026-11-15T14:00:00.000Z")).toMatch(/2026, 2:00 PM$/);
+  });
+
+  test("an unreadable value prints nothing rather than a wrong time", () => {
+    expect(formatTime("not a date", "ar")).toBe("");
+    expect(formatClock("", "en")).toBe("");
+  });
+});

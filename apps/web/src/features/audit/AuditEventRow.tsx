@@ -5,9 +5,10 @@ import { useState } from "react";
 import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import type { TimeFormatter } from "../../i18n/time.ts";
 import type { AuditEvent } from "./audit-api.ts";
 
-export function AuditEventRow({ event, stamp }: { event: AuditEvent; stamp: Intl.DateTimeFormat }) {
+export function AuditEventRow({ event, stamp }: { event: AuditEvent; stamp: TimeFormatter }) {
   const { t, locale } = useLocale();
   const [open, setOpen] = useState(false);
   const count = event.entryCount;

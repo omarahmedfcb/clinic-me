@@ -1,5 +1,6 @@
 import { Card, EmptyState, StatusBadge } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import type { TimeFormatter } from "../../i18n/time.ts";
 import type { DayDescription } from "./day-view-api.ts";
 import { DayTimeline } from "./DayTimeline.tsx";
 
@@ -10,7 +11,7 @@ export function DayBody({
   onOpenAppointment,
 }: {
   day: DayDescription;
-  clock: Intl.DateTimeFormat;
+  clock: TimeFormatter;
   calendarDay: Intl.DateTimeFormat;
   /** Opens the detail panel. Owned by the page, because the panel outlives this body. */
   onOpenAppointment: (appointmentId: string) => void;

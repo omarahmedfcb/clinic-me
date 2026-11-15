@@ -1,8 +1,8 @@
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatTime } from "../../i18n/time.ts";
 import type { NoShowCandidate, QueueEntry, QueueMove } from "./queue-api.ts";
-import { clockOf } from "./queue-moves.ts";
 
 export function NoShowCard({
   candidates,
@@ -42,7 +42,7 @@ export function NoShowCard({
                     <div className="min-w-48 flex-1">
                       <div className="font-medium text-ink">{candidate.patientName}</div>
                       <div className="text-xs text-ink-muted">
-                        {t("queue.noShow.since").replace("{time}", clockOf(candidate.eligibleSince, locale))}
+                        {t("queue.noShow.since").replace("{time}", formatTime(candidate.eligibleSince, locale))}
                       </div>
                     </div>
                     <Button

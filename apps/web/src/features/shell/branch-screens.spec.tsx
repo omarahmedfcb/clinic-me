@@ -132,7 +132,7 @@ describe("a doctor busy in another branch (§4.3)", () => {
     await waitFor(() => expect(screen.getAllByTestId(/^day-\d{4}-\d{2}-20$/)[0]!.textContent).toContain("د. أمل حسن"));
     fireEvent.click(screen.getAllByTestId(/^day-\d{4}-\d{2}-20$/)[0]!);
     const list = await screen.findByTestId("drawer-busy-elsewhere");
-    expect(list.textContent).toContain("09:00");
+    expect(list.textContent).toContain("⁧9:00 ص⁩");
     expect(list.textContent).toContain("د. أمل حسن");
   });
 });

@@ -2,8 +2,8 @@
 // Same capability as the bell (appointments.read) and the same endpoints; polled every 30 s.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { timeFormatter } from "../../i18n/time.ts";
 import { useSession } from "../auth/session.tsx";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 
@@ -59,11 +59,7 @@ export function HandoffBanner() {
 
   if (!allowed || chats.length === 0) return null;
 
-  const clock = new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone: DISPLAY_TIME_ZONE,
-    timeStyle: "short",
-    hour12: false,
-  });
+  const clock = timeFormatter(locale, { timeZone: DISPLAY_TIME_ZONE });
 
   return (
     <div

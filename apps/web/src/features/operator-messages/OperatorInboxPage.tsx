@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter } from "../../i18n/time.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { TeamComposer } from "./TeamComposer.tsx";
 import { TeamThreadsSection } from "./TeamThreadsSection.tsx";
@@ -26,7 +26,7 @@ export function OperatorInboxPage({ authFetch, onChanged }: { authFetch: AuthFet
   const refresh = useCallback(async () => setMessages((await loadInbox(authFetch))?.messages ?? "failed"), [authFetch]);
   useEffect(() => void refresh(), [refresh]);
 
-  const when = new Intl.DateTimeFormat(intlLocale(locale), { timeZone: DISPLAY_TIME_ZONE, dateStyle: "medium", timeStyle: "short", hour12: false });
+  const when = dateTimeFormatter(locale, { timeZone: DISPLAY_TIME_ZONE });
 
   const replyApi = useMemo(() => ({
     send: async (body: string) => {

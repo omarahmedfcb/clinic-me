@@ -43,6 +43,7 @@ import { SidebarFoot, SidebarNav } from "./SidebarNav.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { Menu } from "lucide-react";
 import { ConnectionBanner } from "./ConnectionBanner.tsx";
+import { HomePage } from "../home/HomePage.tsx";
 
 /**
  * The authenticated shell: sidebar, header, tenant switcher, logout.
@@ -320,7 +321,7 @@ export function AppShell() {
           ) : path === "/day" ? (
             <DayViewPage />
           ) : path === "/queue" ? (
-            <QueuePage />
+            <QueuePage onOpenMonth={() => navigate("/appointments")} />
           ) : path === "/schedules" ? (
             <SchedulesPage />
           ) : path === "/services" ? (
@@ -352,8 +353,6 @@ export function AppShell() {
             <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
           ) : path === "/users" ? (
             <StaffPage />
-          ) : path === "/appointments" ? (
-            <AppointmentBookPage />
           ) : path === "/payments" ? (
             <PaymentsPage
               authFetch={authFetch}
@@ -395,14 +394,7 @@ export function AppShell() {
               onBack={() => navigate("/patients")}
             />
           ) : (
-            <div className="mx-auto max-w-2xl rounded-xl border border-border bg-surface p-8 text-center">
-              <h1 className="text-lg font-semibold">
-                {t("shell.placeholder.title")}
-              </h1>
-              <p className="mt-2 text-sm text-ink-muted">
-                {t("shell.placeholder.body")}
-              </p>
-            </div>
+            <HomePage onNavigate={navigate} />
           )}
         </main>
       </div>

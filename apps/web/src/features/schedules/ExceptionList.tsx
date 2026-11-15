@@ -3,6 +3,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatClock } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { EXCEPTION_TYPES, type ExceptionType, type ScheduleException } from "./schedules-api.ts";
 
@@ -44,7 +45,7 @@ interface Props {
 }
 
 export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove, error, busy }: Props) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [type, setType] = useState<ExceptionType>("BLOCKED");
@@ -97,7 +98,7 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
               <span className="text-ink-muted">
                 {exception.startTime === null
                   ? t("schedules.exceptions.wholeDay")
-                  : `${exception.startTime} – ${exception.endTime}`}
+                  : `${formatClock(exception.startTime, locale)} – ${formatClock(exception.endTime ?? "", locale)}`}
               </span>
               {exception.doctorId === null && (
                 <span className="rounded bg-primary-soft px-2 py-0.5 text-xs text-primary">

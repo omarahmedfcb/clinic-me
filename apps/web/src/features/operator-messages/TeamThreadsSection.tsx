@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { TeamComposer } from "./TeamComposer.tsx";
@@ -63,7 +63,7 @@ export function TeamThreadsSection({ authFetch, onChanged, openThreadId }: { aut
     attach: (messageId: string, file: File) => attachFile(authFetch, created.current, messageId, file),
   }), [authFetch]);
 
-  const when = new Intl.DateTimeFormat(intlLocale(locale), { timeZone: DISPLAY_TIME_ZONE, dateStyle: "medium", timeStyle: "short", hour12: false });
+  const when = dateTimeFormatter(locale, { timeZone: DISPLAY_TIME_ZONE });
 
   if (threadApi !== null) {
     return (

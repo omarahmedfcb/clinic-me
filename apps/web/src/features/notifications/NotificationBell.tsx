@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { intlLocale } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { dateTimeFormatter, timeFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { setSoundEnabled, soundEnabled } from "./sound-preference.ts";
@@ -213,18 +213,8 @@ export function NotificationBell() {
     }
   }
 
-  const time = new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone: DISPLAY_TIME_ZONE,
-    dateStyle: "short",
-    timeStyle: "short",
-    hour12: false,
-  });
-
-  const clock = new Intl.DateTimeFormat(intlLocale(locale), {
-    timeZone: DISPLAY_TIME_ZONE,
-    timeStyle: "short",
-    hour12: false,
-  });
+  const time = dateTimeFormatter(locale, { timeZone: DISPLAY_TIME_ZONE, date: { dateStyle: "short" } });
+  const clock = timeFormatter(locale, { timeZone: DISPLAY_TIME_ZONE });
 
   return (
     <div className="relative flex items-center" ref={panel}>

@@ -5,8 +5,9 @@ import { StatusBadge } from "../../design-system/display.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
-import { formatMinor, intlLocale } from "../../i18n/format.ts";
+import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatDateTime, formatTime } from "../../i18n/time.ts";
 import { useSession } from "../auth/session.tsx";
 import { canCancel, canReschedule } from "../../domain/appointment-status.ts";
 import { loadSlots, rescheduleAppointment, type Slot } from "../booking/booking-api.ts";
@@ -162,10 +163,7 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
             <div className="flex items-center gap-2">
               <StatusBadge status={detail.status} />
               <span className="numeric text-sm text-ink-muted">
-                {new Date(detail.scheduledStart).toLocaleString(intlLocale(locale), {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
+                {formatDateTime(detail.scheduledStart, locale)}
               </span>
             </div>
             <Row label={t("detail.service")} value={detail.serviceNameAr} />
@@ -315,7 +313,7 @@ export function AppointmentDetailPanel({ appointmentId, onClose, onChanged }: Pr
                           onClick={() => void onReschedule(slot)}
                         >
                           <span className="numeric">
-                            {new Date(slot.start).toLocaleTimeString(intlLocale(locale), { hour: "2-digit", minute: "2-digit" })}
+                            {formatTime(slot.start, locale)}
                           </span>
                         </Button>
                       ))}

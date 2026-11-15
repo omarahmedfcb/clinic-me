@@ -4,7 +4,6 @@ import {
   Banknote,
   BriefcaseMedical,
   CalendarDays,
-  CalendarRange,
   ClipboardList,
   FileClock,
   FolderOpen,
@@ -33,7 +32,6 @@ import type { TranslationKey } from "../../i18n/strings.ts";
  */
 export const NAV_ICONS: Record<string, LucideIcon> = {
   "shell.nav.today": LayoutGrid,
-  "shell.nav.appointments": CalendarRange,
   "shell.nav.queue": ClipboardList,
   "shell.nav.patients": Users,
   "shell.nav.visits": Stethoscope,
