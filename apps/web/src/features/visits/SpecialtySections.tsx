@@ -9,6 +9,7 @@ import { chartValues, isChart, loadSections, openSections, saveSection, valuesTo
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { asOdontogram, type OdontogramValue } from "./odontogram/odontogram-model.ts";
 import { DentalPlanPanel } from "./DentalPlanPanel.tsx";
+import { VaccinationsButton } from "../vaccinations/VaccinationsButton.tsx";
 import { loadPlan, type PlanItem } from "./dental-plan-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
@@ -42,7 +43,10 @@ export function FieldInput({ field, value, disabled, onChange }: { field: Sectio
   );
 }
 
-function SectionBlock({ section, disabled, save, dental }: { section: VisitSection; disabled: boolean; save: (values: Record<string, SectionValue | null>) => Promise<string | null>; dental?: Dental }) {
+function SectionBlock({ section, disabled, save, dental, vaccinations }: {
+  section: VisitSection; disabled: boolean; save: (values: Record<string, SectionValue | null>) => Promise<string | null>; dental?: Dental;
+  vaccinations?: { authFetch: AuthFetch; appointmentId: string };
+}) {
   const { t } = useLocale();
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(section.fields.map((f) => [f.key, asText(section.values[f.key])])));
   const [charts, setCharts] = useState<Record<string, SectionValue>>(() => chartValues(section));
@@ -80,7 +84,12 @@ function SectionBlock({ section, disabled, save, dental }: { section: VisitSecti
 
   return (
     <section className="rounded-xl border border-border p-4" dir="ltr" lang="en" data-testid={`specialty-section-${section.code}`}>
-      <h3 className="mb-3 text-sm font-semibold text-ink">{EN(`specialty.${section.code}` as TranslationKey)}</h3>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ink">{EN(`specialty.${section.code}` as TranslationKey)}</h3>
+        {vaccinations !== undefined && section.code === "PAEDIATRICS" && (
+          <div dir="auto"><VaccinationsButton authFetch={vaccinations.authFetch} appointmentId={vaccinations.appointmentId} canWrite /></div>
+        )}
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {section.fields.map((field) => field.component === "odontogram" ? (
           <div key={field.key} className="sm:col-span-2">
@@ -120,6 +129,7 @@ export function SpecialtySections({ authFetch, appointmentId, visitId, completed
       {sections.map((section) => (
         <SectionBlock key={section.id} section={section} disabled={completed}
           {...(currency === undefined ? {} : { dental: { authFetch, appointmentId, visitId, currency } })}
+          vaccinations={{ authFetch, appointmentId }}
           save={async (values) => {
             const result = await saveSection(authFetch, appointmentId, visitId, section.code, values);
             return result.ok ? null : refusalText(result, t);

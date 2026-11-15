@@ -13,6 +13,8 @@ export interface ClinicListRow {
   lastActivity: Date | null;
   whatsappEnabled: boolean;
   whatsappConnected: boolean;
+  /** VACCINE_DUE reminders held because no approved template is configured (CHARTS-DESIGN §5.5); a count, never a patient. */
+  vaccineRemindersWaiting: number;
   activeBranches: number;
   specialties: string[];
   city: string | null;
@@ -31,14 +33,16 @@ const day = (value: Date | null): string | null => (value === null ? null : valu
 
 async function loadFacts(actor: ActorContext): Promise<ClinicFacts[]> {
   return withPlatformActor(actor, async (tx) => {
-    const [tenants, facts, counts, files] = await Promise.all([
+    const [tenants, facts, counts, files, waiting] = await Promise.all([
       tx.tenant.findMany({ select: { id: true, name: true, nameEn: true, status: true, timezone: true, whatsappEnabled: true, maxDoctors: true } }),
       tx.$queryRaw<FactsRow[]>`SELECT * FROM platform_clinic_list_facts()`,
       tx.$queryRaw<{ tenant_id: string; last_activity: Date | null }[]>`SELECT tenant_id, last_activity FROM platform_clinic_counts()`,
       tx.platformClinicFile.findMany({
         select: { tenantId: true, subscriptionStartsOn: true, renewalOn: true, city: true, salesOwnerUserId: true, salesOwner: { select: { fullName: true } } },
       }),
+      tx.$queryRaw<{ tenant_id: string; waiting: number }[]>`SELECT tenant_id, waiting FROM platform_vaccine_reminders_waiting()`,
     ]);
+    const waitingOf = new Map(waiting.map((row) => [row.tenant_id, Number(row.waiting)]));
     const factOf = new Map(facts.map((row) => [row.tenant_id, row]));
     const activityOf = new Map(counts.map((row) => [row.tenant_id, row.last_activity]));
     const fileOf = new Map(files.map((file) => [file.tenantId, file]));
@@ -55,6 +59,7 @@ async function loadFacts(actor: ActorContext): Promise<ClinicFacts[]> {
         renewalOn: day(file?.renewalOn ?? null),
         whatsappEnabled: tenant.whatsappEnabled,
         whatsappConnected: fact?.whatsapp_connected ?? false,
+        vaccineRemindersWaiting: waitingOf.get(tenant.id) ?? 0,
         activeBranches: fact?.active_branches ?? 0,
         activeDoctors: fact?.active_doctors ?? 0,
         maxDoctors: tenant.maxDoctors,
@@ -81,6 +86,7 @@ export async function listClinicFiles(actor: ActorContext, query: ClinicListQuer
       lastActivity: clinic.lastActivity,
       whatsappEnabled: clinic.whatsappEnabled,
       whatsappConnected: clinic.whatsappConnected,
+      vaccineRemindersWaiting: clinic.vaccineRemindersWaiting,
       activeBranches: clinic.activeBranches,
       specialties: clinic.specialties,
       city: clinic.city,

@@ -163,6 +163,10 @@ the code.
 | `PLAN_ITEM_MOVED_ON` | `status` | Done, cancel or re-price on a plan item that is no longer planned, `status` what it is now (D2). Action: reload the plan | 409 |
 | `PLAN_ITEM_NOT_REVERSIBLE` | — | Undoing "done" anywhere but on the open visit where it was done (D2) | 409 |
 | `PROCEDURE_FROM_PLAN` | — | Removing a procedure line that a dental plan item's "done" wrote (D2). Action: undo "done" on the plan | 409 |
+| `UNKNOWN_VACCINE_DOSE` | — | A vaccination row for a dose that is neither in the schedule nor an optional row (CHARTS-DESIGN V). Action: reload the record | 422 |
+| `VACCINE_NAME_REQUIRED` | — | An optional "other" vaccine saved without its name (V) | 422 |
+| `GIVEN_DATE_REQUIRED` | — | A dose marked given without the date it was given (V) | 422 |
+| `CORRECTION_REASON_REQUIRED` | — | A dose already saved is saved again (a correction) without a reason (V, Q5) | 422 |
 | `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |
 | `NOT_OPERATOR_OWNER` | — | Seating an operator, changing a seat, or clearing a second factor. The platform OWNER alone. Different action from `NOT_PERMITTED`: ask the owner | 422 |
 | `TOTP_ENROLMENT_REQUIRED` | — | The operator has no confirmed authenticator. The action is to enrol, and nothing else works until they do | 403 |

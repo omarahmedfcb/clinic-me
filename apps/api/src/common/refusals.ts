@@ -357,6 +357,14 @@ export const REFUSAL_CODES = [
   "PLAN_ITEM_NOT_REVERSIBLE",
   // Charts D2: removing a procedure line a plan item's "done" wrote. Action: undo "done" on the plan instead.
   "PROCEDURE_FROM_PLAN",
+  // Charts V: a vaccination row for a dose that is neither in the schedule nor an optional row. Action: reload the record.
+  "UNKNOWN_VACCINE_DOSE",
+  // Charts V: an optional "other" vaccine saved without its name. Action: write the name.
+  "VACCINE_NAME_REQUIRED",
+  // Charts V: a dose marked given without the date it was given. Action: enter the date.
+  "GIVEN_DATE_REQUIRED",
+  // Charts V Q5: a dose already saved is saved again (a correction) without saying why. Action: write the reason.
+  "CORRECTION_REASON_REQUIRED",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

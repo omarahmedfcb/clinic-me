@@ -42,9 +42,11 @@ import {
 import { noteSendFailure } from "./whatsapp-connections.ts";
 import { resolveTenantByPhoneNumberId, type ResolvedWhatsAppTenant } from "./whatsapp-tenants.ts";
 import { planReminder, reminderDedupeKey } from "./reminder-plan.ts";
+import { loadVaccineReminder, vaccineTemplateName, WAITING_FOR_TEMPLATE, type LoadedVaccineReminder } from "../vaccinations/vaccine-reminders.ts";
 import {
   buildTemplateSend,
   firstName,
+  printedDate,
   printedDateTime,
   printedTime,
   reminderPayloads,
@@ -53,7 +55,7 @@ import {
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-export type IntentKind = "APPOINTMENT_REMINDER" | "REMINDER_AUTO_CANCELLED" | "CALL_IN" | "VISIT_DOCUMENTS";
+export type IntentKind = "APPOINTMENT_REMINDER" | "REMINDER_AUTO_CANCELLED" | "CALL_IN" | "VISIT_DOCUMENTS" | "VACCINE_DUE";
 
 /** The reason recorded on an appointment the platform cancelled for silence. Read by the desk, in Arabic. */
 export const NO_CONFIRMATION_REASON = "لم يؤكد المريض حضوره عبر واتساب";
@@ -74,6 +76,7 @@ const KIND_POLICY: Record<IntentKind, KindPolicy> = {
   REMINDER_AUTO_CANCELLED: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS] },
   CALL_IN: { backoffMs: [MINUTE_MS] },
   VISIT_DOCUMENTS: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] },
+  VACCINE_DUE: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] },
 };
 
 /**
@@ -113,11 +116,13 @@ export interface PassTally {
   sent: number;
   retrying: number;
   failed: number;
+  /** VACCINE_DUE intents held because no approved template is configured (CHARTS-DESIGN §5.5). */
+  waiting: number;
   skipped: Record<string, number>;
 }
 
 function emptyTally(): PassTally {
-  return { remindersQueued: 0, superseded: 0, autoCancelled: 0, sent: 0, retrying: 0, failed: 0, skipped: {} };
+  return { remindersQueued: 0, superseded: 0, autoCancelled: 0, sent: 0, retrying: 0, failed: 0, waiting: 0, skipped: {} };
 }
 
 /** One pass. Called by `scripts/outbound-messages.ts`, once a minute or on a loop. */
@@ -204,6 +209,7 @@ async function sweepTenant(tenantId: string, now: Date, tally: PassTally): Promi
     });
     const stale = open.filter(
       (row) =>
+        row.appointment === null ||
         (row.appointment.status !== "BOOKED" && row.appointment.status !== "CONFIRMED") ||
         row.appointment.scheduledStart.getTime() !== row.appointmentStart?.getTime(),
     );
@@ -265,7 +271,7 @@ async function expireOne(intentId: string, tenantId: string, now: Date): Promise
         appointment: { select: { status: true, scheduledStart: true } },
       },
     });
-    if (intent === null) return null;
+    if (intent === null || intent.appointment === null || intent.appointmentId === null) return null;
 
     const unchanged =
       intent.appointment.status === "BOOKED" &&
@@ -327,6 +333,7 @@ export async function drainDue(now: Date, deps: OutboundDeps, tally: PassTally):
       if (outcome.result === "sent") tally.sent += 1;
       else if (outcome.result === "retrying") tally.retrying += 1;
       else if (outcome.result === "failed") tally.failed += 1;
+      else if (outcome.result === "waiting") tally.waiting += 1;
       else if (outcome.result === "skipped") tally.skipped[outcome.reason] = (tally.skipped[outcome.reason] ?? 0) + 1;
     } catch (error) {
       // An unexpected fault (not a Meta refusal) leaves the intent PENDING and due: the next pass retries it.
@@ -339,6 +346,7 @@ export type SendOutcome =
   | { result: "sent" }
   | { result: "retrying" }
   | { result: "failed" }
+  | { result: "waiting" }
   | { result: "skipped"; reason: string };
 
 async function resolveTenantForSending(tenantId: string): Promise<ResolvedWhatsAppTenant | null> {
@@ -368,9 +376,11 @@ interface Loaded {
     expiresAt: Date | null;
     appointmentStart: Date | null;
     respondBy: Date | null;
-    appointmentId: string;
+    appointmentId: string | null;
   };
-  appointment: { status: string; scheduledStart: Date };
+  /** Null for VACCINE_DUE, which is about a patient rather than an appointment. */
+  appointment: { status: string; scheduledStart: Date } | null;
+  vaccine: LoadedVaccineReminder | null;
   patient: { id: string; fullNameAr: string; phoneE164: string };
   doctorName: string;
   where: string;
@@ -389,6 +399,17 @@ async function load(
 ): Promise<Loaded | null> {
   const intent = await tx.outboundMessageIntent.findFirst({ where: { id: intentId, status: "PENDING" } });
   if (intent === null) return null;
+
+  if (intent.appointmentId === null) {
+    const vaccine = intent.kind === "VACCINE_DUE" ? await loadVaccineReminder(tx, intent) : null;
+    if (vaccine === null) return null;
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { name: true, timezone: true } });
+    return {
+      intent: { id: intent.id, kind: intent.kind as IntentKind, attempts: intent.attempts, expiresAt: intent.expiresAt, appointmentStart: null, respondBy: null, appointmentId: null },
+      appointment: null, vaccine, patient: vaccine.patient, doctorName: "", where: "", clinicName: tenant.name, timeZone: tenant.timezone,
+      consent: await hasWhatsAppConsent(tx, vaccine.patient.id), lastInboundAt: null, visitId: null,
+    };
+  }
 
   const appointment = await tx.appointment.findFirst({
     where: { id: intent.appointmentId },
@@ -442,6 +463,7 @@ async function load(
       appointmentId: intent.appointmentId,
     },
     appointment: { status: appointment.status, scheduledStart: appointment.scheduledStart },
+    vaccine: null,
     patient: appointment.patient,
     doctorName,
     where: room ? `غرفة ${room} - ${doctorName}` : `عيادة ${doctorName}`,
@@ -458,6 +480,8 @@ function skipReason(loaded: Loaded, now: Date): string | null {
   const { intent, appointment } = loaded;
   if (intent.expiresAt !== null && intent.expiresAt.getTime() <= now.getTime()) return "EXPIRED";
   if (!loaded.consent) return "NO_CONSENT";
+  if (intent.kind === "VACCINE_DUE") return loaded.vaccine?.skip ?? null;
+  if (appointment === null) return "GONE";
 
   switch (intent.kind) {
     case "APPOINTMENT_REMINDER":
@@ -479,6 +503,7 @@ const PREVIEW: Record<IntentKind, string> = {
   REMINDER_AUTO_CANCELLED: "إلغاء الموعد لعدم التأكيد",
   CALL_IN: "دعوة للدخول إلى الطبيب",
   VISIT_DOCUMENTS: "رابط مستندات الزيارة",
+  VACCINE_DUE: "تذكير بموعد تطعيم",
 };
 
 function callInText(loaded: Loaded): string {
@@ -492,6 +517,17 @@ export async function sendIntent(intentId: string, tenantId: string, now: Date, 
 
   const skip = skipReason(loaded, now);
   if (skip !== null) return skipped(tenantId, actor, intentId, skip, now);
+
+  if (loaded.intent.kind === "VACCINE_DUE" && vaccineTemplateName() === null) {
+    // Held, not sent and not failed, until an approved template is configured; the console counts these.
+    await withTenant(tenantId, actor, (tx) =>
+      tx.outboundMessageIntent.updateMany({
+        where: { id: intentId, status: "PENDING" },
+        data: { lastError: WAITING_FOR_TEMPLATE, nextAttemptAt: new Date(now.getTime() + HOUR_MS) },
+      }),
+    );
+    return { result: "waiting" };
+  }
 
   const tenant = await resolveTenantForSending(tenantId);
   if (tenant === null) return skipped(tenantId, actor, intentId, "NO_WHATSAPP", now);
@@ -539,7 +575,7 @@ async function deliver(
 ): Promise<{ externalMessageId: string; freeForm: boolean }> {
   const { intent } = loaded;
   const name = firstName(loaded.patient.fullNameAr);
-  const when = printedDateTime(loaded.appointment.scheduledStart, loaded.timeZone);
+  const when = loaded.appointment === null ? "" : printedDateTime(loaded.appointment.scheduledStart, loaded.timeZone);
   const send = async (template: WhatsAppTemplateSend): Promise<{ externalMessageId: string; freeForm: boolean }> => ({
     ...(await deps.sendTemplate(tenant.phoneNumberId, waId, template, tenant.accessToken)),
     freeForm: false,
@@ -596,6 +632,16 @@ async function deliver(
         }),
       );
     }
+
+    case "VACCINE_DUE": {
+      const vaccine = loaded.vaccine;
+      const template = vaccineTemplateName();
+      if (vaccine === null || template === null) throw new Error("VACCINE_DUE intent reached delivery with no vaccine or no template.");
+      return send({
+        ...buildTemplateSend("vaccineDue", { params: [vaccine.vaccineNameAr, name, printedDate(vaccine.dueOn), loaded.clinicName] }),
+        name: template,
+      });
+    }
   }
 }
 
@@ -648,11 +694,11 @@ async function failed(
       data: { status: "FAILED", attempts: { increment: 1 }, failedAt: now, lastError: message },
     });
     // The desk must hear that this patient was never told -- the one thing nobody else can see.
-    const appointment = await tx.appointment.findFirst({
+    const appointment = intent.appointmentId === null ? null : await tx.appointment.findFirst({
       where: { id: intent.appointmentId },
       select: { patientId: true, source: true, scheduledStart: true },
     });
-    if (appointment !== null) {
+    if (appointment !== null && intent.appointmentId !== null) {
       await recordNotification(tx, actor.userId, {
         kind: "WHATSAPP_MESSAGE_FAILED",
         appointmentId: intent.appointmentId,

@@ -39,6 +39,23 @@ function Field({ label, value, ltr }: { label: string; value: string; ltr?: bool
   );
 }
 
+export function ArabicLetterhead({ clinic, logo }: { clinic: ClinicIdentity | null; logo: string | null }) {
+  const place = clinic?.printBranch ?? clinic;
+  const phones = [place?.phone, place?.secondaryPhone, clinic?.whatsappPhone].filter((value) => value != null && value !== "").join("  ·  ");
+  return (
+    <div id="print-letterhead" className="print-letterhead flex items-start justify-between gap-6 border-b-2 border-black pb-3">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold leading-tight">{clinic?.name ?? ""}</h1>
+        {clinic?.tagline != null && clinic.tagline !== "" && <p className="text-xs">{clinic.tagline}</p>}
+        {place?.address != null && place.address !== "" && <p className="mt-1 text-xs">{place.address}</p>}
+        {phones !== "" && <p className="text-xs" dir="ltr">{phones}</p>}
+        {place?.printedWorkingHours != null && place.printedWorkingHours !== "" && <p className="text-xs">{place.printedWorkingHours}</p>}
+      </div>
+      {logo !== null && <img src={logo} alt="" className="max-h-28 max-w-[45mm] w-auto shrink-0 object-contain" />}
+    </div>
+  );
+}
+
 export function TreatmentPlanSheet({ items, patient, visitDate, clinic, doctor, logo, signature, stamp }: {
   items: PlanItem[]; patient: PatientHeader; visitDate: string; clinic: ClinicIdentity | null; doctor: DoctorPrintIdentity | null;
   logo: string | null; signature: string | null; stamp: string | null;
@@ -47,8 +64,6 @@ export function TreatmentPlanSheet({ items, patient, visitDate, clinic, doctor, 
   const open = shown.filter((item) => item.status === "PLANNED");
   const currency = shown[0]?.currency ?? "";
   const money = (minor: number) => formatMinor(minor, currency, "ar");
-  const place = clinic?.printBranch ?? clinic;
-  const phones = [place?.phone, place?.secondaryPhone, clinic?.whatsappPhone].filter((value) => value != null && value !== "").join("  ·  ");
   const doctorName = doctor?.printedName?.trim() || doctor?.printedNameEn?.trim() || "";
   const profile = (doctor?.profileLinesAr ?? []).length > 0 ? (doctor?.profileLinesAr ?? []) : (doctor?.profileLinesEn ?? []);
   const age = ageInYears(patient.dateOfBirth, new Date());
@@ -59,16 +74,7 @@ export function TreatmentPlanSheet({ items, patient, visitDate, clinic, doctor, 
 
   return (
     <article className="print-sheet mb-8 bg-white p-6 text-black" dir="rtl" lang="ar" data-sheet="treatmentPlan">
-      <div id="print-letterhead" className="print-letterhead flex items-start justify-between gap-6 border-b-2 border-black pb-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold leading-tight">{clinic?.name ?? ""}</h1>
-          {clinic?.tagline != null && clinic.tagline !== "" && <p className="text-xs">{clinic.tagline}</p>}
-          {place?.address != null && place.address !== "" && <p className="mt-1 text-xs">{place.address}</p>}
-          {phones !== "" && <p className="text-xs" dir="ltr">{phones}</p>}
-          {place?.printedWorkingHours != null && place.printedWorkingHours !== "" && <p className="text-xs">{place.printedWorkingHours}</p>}
-        </div>
-        {logo !== null && <img src={logo} alt="" className="max-h-28 max-w-[45mm] w-auto shrink-0 object-contain" />}
-      </div>
+      <ArabicLetterhead clinic={clinic} logo={logo} />
 
       <h2 className="mt-4 text-center text-base font-bold">{AR.title}</h2>
 

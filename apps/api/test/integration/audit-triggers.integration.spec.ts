@@ -335,7 +335,8 @@ describe("audit triggers", () => {
     // 77 as of 2026-11-09: visit_specialty_sections (release F3).
     // 78 as of 2026-11-09: visit_specialty_section_revisions (release F4).
     // 80 as of 2026-11-14: dental_plan_items and dental_plan_item_events (charts D2).
-    expect(Number(counted[0]?.n)).toBe(80);
+    // 81 as of 2026-11-14: vaccination_entries (charts V).
+    expect(Number(counted[0]?.n)).toBe(81);
   });
 
   /**

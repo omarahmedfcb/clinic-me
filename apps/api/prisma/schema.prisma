@@ -593,6 +593,7 @@ model Tenant {
   visitSectionRevisions    VisitSpecialtySectionRevision[]
   dentalPlanItems          DentalPlanItem[]
   dentalPlanItemEvents     DentalPlanItemEvent[]
+  vaccinationEntries       VaccinationEntry[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -665,6 +666,7 @@ model User {
   visitRevisionsActed       VisitRevision[]
   sectionRevisionsActed     VisitSpecialtySectionRevision[]
   dentalPlanEventsActed     DentalPlanItemEvent[]
+  vaccinationsRecorded      VaccinationEntry[]
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -1067,6 +1069,8 @@ model Patient {
   complaints             Complaint[]
   treatmentPlans         TreatmentPlan[]
   dentalPlanItems        DentalPlanItem[]
+  vaccinationEntries     VaccinationEntry[]
+  vaccineReminders       OutboundMessageIntent[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
   notifications          Notification[]
@@ -2565,8 +2569,10 @@ enum ChargeLineSource {
 model OutboundMessageIntent {
   id                String    @id @db.Uuid
   tenantId          String    @map("tenant_id") @db.Uuid
-  appointmentId     String    @map("appointment_id") @db.Uuid
-  /// APPOINTMENT_REMINDER | REMINDER_AUTO_CANCELLED | CALL_IN | VISIT_DOCUMENTS (CHECK in SQL).
+  /// Null only for VACCINE_DUE, which names a patient instead (CHECK in SQL).
+  appointmentId     String?   @map("appointment_id") @db.Uuid
+  patientId         String?   @map("patient_id") @db.Uuid
+  /// APPOINTMENT_REMINDER | REMINDER_AUTO_CANCELLED | CALL_IN | VISIT_DOCUMENTS | VACCINE_DUE (CHECK in SQL).
   kind              String
   /// One intent per reason: a second sweep, or a replayed trigger, is the same intent and must not send twice.
   dedupeKey         String    @map("dedupe_key")
@@ -2591,7 +2597,8 @@ model OutboundMessageIntent {
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant        Tenant              @relation(fields: [tenantId], references: [id])
-  appointment   Appointment         @relation(fields: [appointmentId], references: [id])
+  appointment   Appointment?        @relation(fields: [appointmentId], references: [id])
+  patient       Patient?            @relation(fields: [patientId], references: [id], onDelete: Restrict)
   documentLinks VisitDocumentLink[]
 
   @@unique([tenantId, dedupeKey])
@@ -3183,6 +3190,43 @@ model DentalPlanItemEvent {
 
   @@index([tenantId, itemId])
   @@map("dental_plan_item_events")
+}
+
+enum VaccinationKind {
+  COMPULSORY
+  OPTIONAL
+}
+
+enum VaccinationPlace {
+  THIS_CLINIC
+  MOH_OFFICE
+  ELSEWHERE
+}
+
+/// One save of one row of a child's vaccination record (CHARTS-DESIGN §5); append-only, the latest per dose is current.
+model VaccinationEntry {
+  id               String            @id @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  patientId        String            @map("patient_id") @db.Uuid
+  doseKey          String            @map("dose_key")
+  scheduleVersion  String            @map("schedule_version")
+  kind             VaccinationKind
+  vaccineName      String            @map("vaccine_name")
+  dueOn            DateTime?         @map("due_on") @db.Date
+  given            Boolean
+  givenOn          DateTime?         @map("given_on") @db.Date
+  givenAt          VaccinationPlace? @map("given_at")
+  nextDoseOn       DateTime?         @map("next_dose_on") @db.Date
+  reason           String?
+  recordedByUserId String            @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  recordedByUser User    @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, patientId, doseKey])
+  @@map("vaccination_entries")
 }
 
 /// A doctor's own copy of a specialty's fields (§5); a trigger refuses a default field that differs from its version.

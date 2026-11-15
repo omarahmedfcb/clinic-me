@@ -16,6 +16,7 @@ import { SHEET_KINDS } from "./print-sheet-event.ts";
  * names it, so a CSS rename that silently stops applying fails a test instead of a print run.
  */
 export const PRINT_MARKERS = ["print-root", "print-sheet", "print-letterhead", "print-signature"] as const;
+const PRINTED_ALONE = [...SHEET_KINDS, "vaccinations"] as const;
 
 export const PRINT_STYLESHEET = `
 @media print {
@@ -30,9 +31,12 @@ export const PRINT_STYLESHEET = `
   #print-root { display: block !important; }
 
   /* One button, one sheet: PrintSection marks the body with the sheet being printed. */
-${SHEET_KINDS.map(
+${PRINTED_ALONE.map(
   (kind) => `  body[data-print-sheet="${kind}"] .print-sheet:not([data-sheet="${kind}"]) { display: none !important; }`,
 ).join("\n")}
+
+  /* With no sheet asked for, a sheet with nothing on it drops out; its own button still prints it. */
+  body:not([data-print-sheet]) .print-sheet[data-empty="true"] { display: none !important; }
 
   /* One document per sheet. A prescription continuing onto the back of a report is not a document. */
   .print-sheet { page-break-after: always; break-after: page; }

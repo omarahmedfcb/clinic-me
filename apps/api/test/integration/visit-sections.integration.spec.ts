@@ -225,17 +225,17 @@ describe("release F3: specialty sections on a visit", () => {
     expect(((await call("GET", base, doctorToken)).body as SectionBody[])[0]?.values).toEqual({});
   });
 
-  test("charts D0: a v2 section stores an odontogram through the route, refuses a growth value, and has no weight field", async () => {
+  test("charts D0: a v2 section stores an odontogram through the route; PAEDIATRICS v3 has no growth chart and no weight field", async () => {
     await setSpecialties(["DENTISTRY", "PAEDIATRICS"]);
     const { visitId, base } = await draft();
     const sections = (await call("POST", `${base}/open`, doctorToken)).body as SectionBody[];
-    expect(sections.map((s) => [s.code, s.basedOnVersion, s.fields[0]?.key])).toEqual([["DENTISTRY", 2, "dental_chart"], ["PAEDIATRICS", 2, "growth_chart"]]);
+    expect(sections.map((s) => [s.code, s.basedOnVersion, s.fields[0]?.key])).toEqual([["DENTISTRY", 2, "dental_chart"], ["PAEDIATRICS", 3, "feeding"]]);
     const chart = { dentition: "MIXED", teeth: { "55": { tooth: ["RETAINED_ROOT"] }, "16": { surfaces: { O: ["CARIES"] } } } };
     expect((await call("PUT", `${base}/DENTISTRY`, doctorToken, { values: { dental_chart: chart } })).status).toBe(200);
     const row = await inClinic((tx) => tx.visitSpecialtySection.findFirstOrThrow({ where: { visitId, code: "DENTISTRY" } }));
     expect(row.fieldValues).toEqual({ dental_chart: chart });
     expect(await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { growth_chart: { weight: 10 } } }))
-      .toMatchObject({ status: 422, body: { code: "SECTION_VALUE_INVALID", params: { name: "growth_chart" } } });
+      .toMatchObject({ status: 422, body: { code: "UNKNOWN_SECTION_FIELD", params: { name: "growth_chart" } } });
     expect(await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { weight: 10 } }))
       .toMatchObject({ status: 422, body: { code: "UNKNOWN_SECTION_FIELD", params: { name: "weight" } } });
   });

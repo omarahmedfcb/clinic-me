@@ -155,7 +155,90 @@ surfaces in v1. Own conditions would need the F6 treatment, and nobody has asked
 **4.9 Operator (F6).** Unchanged: the operator sees no chart value, tooth, plan, price or patient. A chart field is a
 default, so it never appears among "fields doctors added". Nothing new to show.
 
-## 5. Paediatric growth charts
+## 5. Paediatric vaccination record (V), replacing the growth charts (ruled 2026-11-14)
+
+**5.1 What it is.** One page per child, opened by a "Vaccinations" button on the paediatric section and on the doctor's
+patient record. It lists every dose of the compulsory schedule, one row each: the vaccine, its due date (computed from the
+date of birth, editable), "given" with the date given, where it was given (this clinic, a MoH health office, elsewhere;
+default this clinic), and the next dose's date where the schedule has one. Every save is kept: each row shows who saved it
+and when, over an append-only trail. Doctors write; reception reads. An overdue indicator shows on the page and on the
+paediatric section. No printed card in this release.
+
+**5.2 The schedule is a data file, and the only place the compulsory list lives.** `egypt-schedule.ts` (data only) holds a header
+(source, publication, version, citation) and two lists, compulsory doses and recommended optional vaccines, each with
+Arabic and English names and ages. A Ministry change is a new file version, not code. Due dates are computed at read time
+from the file and the child's birth date, so children already recorded pick up a new dose as due; nothing per child is
+stored until a doctor saves a row.
+- **Source:** *VACSERA vaccination schedule poster, retrieved 2026-11-14* (the Egyptian Holding Company for Biological
+  Products and Vaccines, a government body). The image is not committed; its URL is still to be supplied (§5.8 Q1).
+- **Compulsory (as transcribed):** day 1 Hepatitis B (once); month 1 BCG (once); 2, 4 and 6 months OPV 1–3 and Hexavalent
+  1–3 (DPT, Hib, Hepatitis B, IPV); 9 months OPV 4; 12 months MMR 1 and OPV booster 1; 18 months DPT booster, MMR 2 and
+  OPV booster 2. "Month N" is N calendar months after birth; "day 1" is the date of birth.
+- **Recommended optional:** PCV at 2, 4, 6 months and a booster at 12–15 months; Rotavirus at 2 and 4 months;
+  Meningococcal at 9 and 12 months; Chickenpox and Hepatitis A at 12 months, second doses at 18–24 months; Hib booster at
+  18–24 months; HPV at 9 years. These are the page's optional vaccines (replacing the earlier ad-hoc list), plus a
+  free-text "other". An optional row is marked "optional", has its own given date and optional next-dose date and the
+  same reminder, and **never counts as overdue**.
+
+**5.3 Storage.** `vaccination_entries`, append-only (D5 trigger): patient, dose key (a schedule code, or a generated key
+for an optional row), the schedule version it was saved under, kind (compulsory or optional), vaccine name as shown,
+due date, given, given on, given at, next dose on, the saving user and time. A row's current state is its latest entry;
+the trail is all of them. Clinic-level (no branch: a child's record is the clinic's, not a visit's). Rejected: a mutable
+row plus a revisions table, two tables where one append-only table already answers both questions.
+
+**5.4 Overdue.** A compulsory dose is overdue when its latest entry is not "given" and its due date (the entry's, else the
+computed one) is before today in the clinic's zone. Optional rows never are. The paediatric section shows the count
+beside its button; the page marks each overdue row.
+
+**5.5 Reminders.** Saving a row with a next-dose date creates a `VACCINE_DUE` intent in `outbound_message_intents`,
+scheduled 7 days before that date and keyed per patient, dose and date, so a re-save does not send twice and a changed
+date replaces the old intent. It goes only under the patient's existing WhatsApp opt-in. The intent carries the patient
+rather than an appointment (the table's `appointment_id` becomes nullable, with a CHECK that each kind carries what it
+needs). It is sent with a template the founder has approved on Meta; **until that template's name is configured
+(`WHATSAPP_VACCINE_DUE_TEMPLATE`), the intent is created and waits**, neither sent nor failed, and the operator console
+shows how many are waiting per clinic, with no patient named (F6). A dose recorded as given before the reminder goes out
+skips it.
+
+**5.6 Access.** Read under `patients.read` (every staff role, reception included); written under `visits.write` (doctors).
+Both are patient-scoped routes, `/patients/:id/vaccinations`, tenant-checked like every patient read.
+
+**5.7 PAEDIATRICS v3** drops the growth chart field; the adoption offer names the removal ("growth charts are deferred").
+
+**5.8 Open questions.**
+- Q1. The poster's URL, to complete the citation in the file's header.
+- Q2. Any doctor in the clinic may write a child's record, present or not (the record page is reached from the doctor's
+  patient list, outside a visit). Recommended: yes, since the record is the child's, not a visit's; every save is trailed.
+  **Ruled 2026-11-15: yes, any doctor, not only paediatricians — family doctors give vaccines.**
+- Q3. One template name for every clinic (`WHATSAPP_VACCINE_DUE_TEMPLATE`), or one per clinic's WhatsApp account?
+  Recommended: one setting now, per clinic when a second account exists.
+- Q4. A child older than the schedule (say 8 years, never recorded) shows every compulsory dose overdue. Recommended: show
+  them, since that is the truth on file; the doctor marks them given "elsewhere" with the date if known.
+- Q5 (from the #288 review). A wrong entry is corrected by a new entry, but `vaccination_entries` has **no reason column**:
+  the trail shows who changed what and when, not why. Adding one is a schema change (a nullable `reason`, required by the
+  route when a dose already saved is saved again). **Ruled 2026-11-15: built** — nullable `reason`, required by the route on
+  any re-save of a dose (`CORRECTION_REASON_REQUIRED`), shown in the row's expanded trail.
+- Q6. The English abbreviations in `egypt-schedule.ts` (HepB, Hexa, Rota, Men, VAR, HepA, …) are ours, not the poster's.
+  **Accepted 2026-11-15.**
+
+**5.9 Estimate.** ≈ 4 days: schema and the intent change 0.5; schedule file, routes and reminders 1.5; the page, buttons
+and overdue indicator 1.5; PAEDIATRICS v3, seed and preview 0.5.
+
+**V, as built (2026-11-14).** `apps/api/src/modules/vaccinations/` holds the schedule file (`egypt-schedule.ts`: a TypeScript data module, since JSON
+cannot be imported by both the CommonJS build and the seed's native ESM), the pure
+rules (`schedule.ts`), the record routes and the reminder helper; `vaccination_entries` is append-only and clinic-level. The
+console's clinic list counts each clinic's waiting vaccine reminders (due or held, never a patient). `whatsapp-templates.ts`
+proposes the template `vaccine_due_reminder_v1` for the submission script; it is sent only under the name the founder sets
+in `WHATSAPP_VACCINE_DUE_TEMPLATE` once approved. Writes are open to any doctor in the clinic (Q2, ruled).
+After the founder's review (2026-11-14): one compact row per dose tinted by state, one expanded at a time; a tick writes
+nothing until Save and a saved dose cannot be unticked; optional vaccines are their own group; and the Arabic vaccination
+report (`VaccinationSheet.tsx`, the D45 exception, on the plan sheet's letterhead) prints from the drawer and the record.
+
+### 5.10 Deferred: the paediatric growth charts (ruled 2026-11-14)
+
+Dropped from this release and from the WHO request. The design below is kept as it was; G1's work (engine, points
+endpoint, screens and a WHO-table conversion script) sits on the local branch `feature/charts-g1`, unpushed.
+
+#### Former §5: paediatric growth charts
 
 **5.1 Reference data.** WHO Child Growth Standards (2006), 0–60 months, by sex: weight-for-age, length/height-for-age,
 head circumference-for-age, as LMS tables. Above 60 months, the WHO 2007 Reference has height-for-age to 19 years and
@@ -258,11 +341,12 @@ Estimates are working days for Claude, excluding the founder's review time.
 | D0 | `chart` type (defaults only), component validators, `DENTISTRY` v2 (adds the chart) and `PAEDIATRICS` v2 (adds the chart, removes the three vitals-duplicated fields), the adoption offer naming additions and removals | 2 | an own field of type `chart` is refused; adopting v2 keeps the doctor's hides and own fields and drops the removed ones; a copy cannot move back to v1 |
 | D1 | odontogram recording, pre-fill, F4 correction, report print (SVG plus list) | 3 | a correction to visit 2 leaves visit 5's chart unchanged; an unknown condition or FDI number is refused |
 | D2 | `dental_plan_items` + events, done → `visit_procedures`, treatment-plan sheet | 3.5 | UPDATE/DELETE on events raises; reception reading the plan is refused at the route; a later price change leaves the quote **and the procedure row created on "done"** unchanged |
-| G1 | growth engine, the reference-file format and header check, the refusal, missing-data rules; a test-only fixture table, no WHO data | 3 | with no file the module refuses with its sentence; a header without a licence is treated as no table; a patient with no sex gets no percentile lines |
-| G2 | the WHO files and `docs/licences/who-growth.md` (**only once WHO's written permission is on file**) | 0.5 | a corrupted LMS row fails the re-derivation test |
+| ~~G1~~ | **Deferred (2026-11-14).** Growth engine, reference files, refusal, missing-data rules | — | — |
+| ~~G2~~ | **Deferred (2026-11-14), and dropped from the WHO request.** The WHO files and their licence | — | — |
+| V | the paediatric vaccination record (§5): schedule file, append-only entries, overdue, `VACCINE_DUE` reminders, PAEDIATRICS v3 | 4 | an entry cannot be updated or deleted; reception writing is refused at the route; an optional row is never overdue; a reminder waits, unsent, while no template is configured; a new schedule version makes its new dose due for a child already recorded |
 | T | trend view on the past visit and the doctor's record, section number fields and the five named vitals | 2.5 | a unit change splits the series; vitals weight and a section weight stay two series; the reception card shows nothing |
 
-**Total ≈ 14.5 days.** Dental ≈ 8.5, growth ≈ 3.5 (G1 can land without WHO's permission; G2 waits for it), trends ≈ 2.5. Every PR carries a screen, so each waits for a preview, with auto-merge off.
+**Total ≈ 15 days.** Dental ≈ 8.5, vaccinations ≈ 4 (growth deferred, 2026-11-14), trends ≈ 2.5. Every PR carries a screen, so each waits for a preview, with auto-merge off.
 
 **D0, as built (2026-11-12).** `chart-components.ts` holds the two components (odontogram v1 with Retained root; growth,
 which takes no value). Own fields are refused `chart` at the DTO, in the edit and by the trigger, which also refuses a copy

@@ -4,7 +4,7 @@ const NOW = new Date("2026-11-04T10:00:00Z");
 const TZ = "Africa/Cairo";
 const clinic = (over: Partial<ClinicFacts> = {}): ClinicFacts => ({
   tenantId: "t", name: "عيادة النيل", nameEn: "Nile Clinic", status: "ACTIVE", timezone: TZ,
-  subscriptionStartsOn: "2026-01-01", renewalOn: "2026-12-31", whatsappEnabled: true, whatsappConnected: false,
+  subscriptionStartsOn: "2026-01-01", renewalOn: "2026-12-31", whatsappEnabled: true, whatsappConnected: false, vaccineRemindersWaiting: 0,
   activeBranches: 1, activeDoctors: 2, maxDoctors: 3, specialties: ["DERMATOLOGY"], city: "Giza",
   accountOwnerUserId: "u1", accountOwnerName: "Sales", lastActivity: null, ...over,
 });

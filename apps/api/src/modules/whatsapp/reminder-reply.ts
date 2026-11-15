@@ -136,7 +136,7 @@ export async function handleReminderTap(
   });
 
   // Unknown id, or somebody else's appointment: indistinguishable to the sender, and changes nothing.
-  if (found === null || found.appointment.patient.phoneE164.replace(/\D/g, "") !== tap.waId) {
+  if (found === null || found.appointment === null || found.appointmentId === null || found.appointment.patient.phoneE164.replace(/\D/g, "") !== tap.waId) {
     await reply(REPLIES.unknown);
     return "REJECTED";
   }

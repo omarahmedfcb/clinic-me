@@ -13,6 +13,7 @@ import { ensurePlatformAdmin } from "./platform-admin.ts";
 
 import { seedClinical } from "./seed-clinical.ts";
 import { seedDentalStory } from "./seed-dental.ts";
+import { seedVaccinationStory } from "./seed-vaccination.ts";
 import { seedBranchLimit, seedLimitRequest, seedSecondBranch } from "./seed-second-branch.ts";
 import { seedReviewWhatsApp } from "./seed-review-whatsapp.ts";
 import { seedStaff } from "./seed-staff.ts";
@@ -121,6 +122,7 @@ async function main(): Promise<void> {
     const staff = await seedStaff(clinic, actor, scheduleValidFrom, referenceDate);
     const totals = await seedClinical(clinic, staff, actor, referenceDate, phoneBase);
     await seedDentalStory(clinic, staff, actor, referenceDate);
+    await seedVaccinationStory(clinic, staff, actor, referenceDate);
     const secondBranchId = await seedSecondBranch(clinic, staff, actor, scheduleValidFrom);
     await seedBranchLimit(clinic, staff, actor);
     await seedLimitRequest(clinic, staff, actor, referenceDate);

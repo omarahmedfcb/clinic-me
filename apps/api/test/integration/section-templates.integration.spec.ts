@@ -239,14 +239,14 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
       const keysOf = (fields: unknown) => (fields as Array<{ key: string }>).map((field) => field.key);
       const found: string[] = [];
       for (const row of rows) {
-        const previous = rows.find((other) => other.code === row.code && other.version === row.version - 1);
-        const removed = previous === undefined ? [] : keysOf(previous.fields).filter((key) => !keysOf(row.fields).includes(key));
+        const earlier = rows.filter((other) => other.code === row.code && other.version < row.version).flatMap((other) => keysOf(other.fields));
+        const removed = [...new Set(earlier)].filter((key) => !keysOf(row.fields).includes(key));
         const notes = row.removalNotes as Record<string, { en?: unknown; ar?: unknown }>;
         expect(Object.keys(notes).sort()).toEqual([...removed].sort());
         for (const key of removed) expect([typeof notes[key]?.en, typeof notes[key]?.ar]).toEqual(["string", "string"]);
         found.push(...removed.map((key) => `${row.code}.${key}`));
       }
-      expect(found.sort()).toEqual(["DENTISTRY.teeth_involved", "PAEDIATRICS.head_circumference", "PAEDIATRICS.height", "PAEDIATRICS.weight"]);
+      expect(found.sort()).toEqual(["DENTISTRY.teeth_involved", "PAEDIATRICS.growth_chart", "PAEDIATRICS.head_circumference", "PAEDIATRICS.head_circumference", "PAEDIATRICS.height", "PAEDIATRICS.height", "PAEDIATRICS.weight", "PAEDIATRICS.weight"]);
     });
 
     test("DENTISTRY v2 drops the typed FDI field: the chart replaces it", async () => {
@@ -276,9 +276,10 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
       expect((await request(`/section-templates/${dental.id}/adopt`, doctorToken, { method: "POST" })).body).toEqual(copy);
     });
 
-    test("adopting PAEDIATRICS v2 drops weight, height and head circumference", async () => {
+    test("adopting PAEDIATRICS v3 drops weight, height, head circumference and the deferred growth chart", async () => {
       const copy = (await request(`/section-templates/${paeds.id}/adopt`, doctorToken, { method: "POST" })).body as CopyBody;
-      expect(copy.fields.map((field) => field.key)).toEqual(["growth_chart", "feeding", "vaccination_up_to_date", "developmental_concerns", "informant", "own_paediatrics"]);
+      expect(copy.basedOnVersion).toBe(3);
+      expect(copy.fields.map((field) => field.key)).toEqual(["feeding", "vaccination_up_to_date", "developmental_concerns", "informant", "own_paediatrics"]);
       expect(copy.fields.find((field) => field.key === "informant")?.hidden).toBe(true);
     });
 

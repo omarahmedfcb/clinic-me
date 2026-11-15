@@ -17,6 +17,7 @@ export interface ClinicFacts {
   renewalOn: string | null;
   whatsappEnabled: boolean;
   whatsappConnected: boolean;
+  vaccineRemindersWaiting: number;
   activeBranches: number;
   activeDoctors: number;
   maxDoctors: number;

@@ -10,6 +10,7 @@ import { formatMinor, intlLocale } from "../../i18n/format.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { VaccinationsButton } from "../vaccinations/VaccinationsButton.tsx";
 import { CreditPanel } from "../billing/CreditPanel.tsx";
 import {
   loadAppointmentHistory,
@@ -184,10 +185,13 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" onClick={onBack}>
           {t("patients.detail.back")}
         </Button>
+        {(ageInYears(patient.dateOfBirth, new Date()) ?? 99) < 18 && (
+          <VaccinationsButton authFetch={authFetch} patientId={patientId} canWrite={me.permissions["visits.write"] === "full"} testId="patient-vaccinations" />
+        )}
       </div>
 
       <Card

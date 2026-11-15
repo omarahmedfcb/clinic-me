@@ -33,6 +33,7 @@ const BRANCH_POLICY = {
   BranchLimitChange: "clinic-level",
   DoctorLimitChange: "clinic-level",
   DoctorLimitRequest: "clinic-level",
+  VaccinationEntry: "clinic-level",
   TeamThread: "clinic-level",
   TeamThreadMessage: "clinic-level",
   TeamThreadClosure: "clinic-level",

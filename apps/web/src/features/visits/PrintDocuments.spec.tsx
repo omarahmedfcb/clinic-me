@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { PrintDocuments, type PrintableVisit } from "./PrintDocuments.tsx";
 import { PRINT_MARKERS, PRINT_STYLESHEET } from "./print-styles.ts";
+import { printedSheets } from "./print-simulation.ts";
 
 /**
  * The printed sheet, asserted as rendered output rather than eyeballed — `PHASE-4-PLAN.md` PR 8.
@@ -251,7 +252,13 @@ describe("the printed sheets", () => {
     revokeObjectURL.mockRestore();
   });
 
-  test("a visit with nothing prescribed still prints a prescription sheet that says so", async () => {
+  test("the general print carries every sheet with something on it", async () => {
+    renderSheets();
+    await screen.findAllByText("عيادة النيل");
+    expect(printedSheets()).toEqual(["prescription", "report", "investigations"]);
+  });
+
+  test("an empty prescription and investigations request drop out of the general print, and print when their own button asks", async () => {
     const authFetch = vi.fn(async (path: string) => {
       if (path.includes("/clinic-identity/doctors/")) return jsonResponse(DOCTOR);
       if (path.includes("/clinic-identity")) return jsonResponse(IDENTITY);
@@ -271,8 +278,14 @@ describe("the printed sheets", () => {
     );
     await screen.findAllByText("عيادة النيل");
 
-    // Dropped sheets are discovered missing at the counter. An empty one says what happened.
+    // Ruled 2026-11-15: the general print never carries an empty sheet; its own button still prints it, saying so.
     expect(document.querySelectorAll(".print-sheet")).toHaveLength(3);
+    expect(printedSheets()).toEqual(["report"]);
+    for (const kind of ["prescription", "investigations"]) {
+      document.body.dataset["printSheet"] = kind;
+      expect(printedSheets()).toEqual([kind]);
+    }
+    delete document.body.dataset["printSheet"];
     expect(screen.getByText("No medication prescribed.")).toBeTruthy();
     expect(screen.getByText("No investigations requested.")).toBeTruthy();
   });

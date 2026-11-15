@@ -28,7 +28,8 @@ export type TemplateKey =
   | "reminderPlain"
   | "autoCancelled"
   | "callIn"
-  | "visitDocuments";
+  | "visitDocuments"
+  | "vaccineDue";
 
 interface TemplateDefinition {
   name: string;
@@ -85,6 +86,15 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
       "تجد في الرابط أدناه الروشتة وطلب الفحوصات والإجازة المرضية (إن وُجدت) الخاصة بزيارتك ويمكنك تحميلها. الرابط صالح لمدة {{3}} يوماً.",
     examples: ["أحمد", "عيادة النور", "30"],
     urlButton: { label: "عرض المستندات" },
+  },
+  // CHARTS-DESIGN §5.5: {{1}} the vaccine, {{2}} the child's first name, {{3}} the due date, {{4}} clinic. Sent only under the name in
+  // WHATSAPP_VACCINE_DUE_TEMPLATE, once the founder has it approved; the name here is what the submission script proposes.
+  vaccineDue: {
+    name: "vaccine_due_reminder_v1",
+    body:
+      "مرحباً، نذكّركم بموعد جرعة {{1}} للطفل {{2}} يوم {{3}}.\n" +
+      "يمكنكم حجز موعد في {{4}} بالرد على هذه الرسالة.",
+    examples: ["شلل الأطفال بالفم", "يوسف", "الأحد 18 أكتوبر", "عيادة النور"],
   },
 };
 
@@ -192,6 +202,11 @@ export function printedDateTime(instant: Date, timeZone: string): string {
     month: "long",
   }).format(instant);
   return `${day} الساعة ${printedTime(instant, timeZone)}`;
+}
+
+/** "الأحد 18 أكتوبر" for a calendar date (YYYY-MM-DD), which has no zone of its own. */
+export function printedDate(isoDate: string): string {
+  return new Intl.DateTimeFormat("ar-EG-u-nu-latn", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${isoDate}T00:00:00Z`));
 }
 
 export function printedTime(instant: Date, timeZone: string): string {

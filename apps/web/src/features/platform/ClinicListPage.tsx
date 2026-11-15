@@ -66,6 +66,13 @@ export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; o
       header: t("platform.lastActivity"),
       render: (row) => (row.lastActivity === null ? <span className="text-ink-subtle">{t("platform.never")}</span> : <span className="numeric">{day.format(new Date(row.lastActivity))}</span>),
     },
+    {
+      key: "vaccineReminders",
+      header: t("console.list.vaccineReminders"),
+      render: (row) => (row.vaccineRemindersWaiting > 0
+        ? <span className="numeric text-warning" data-testid={`vaccine-waiting-${row.tenantId}`}>{row.vaccineRemindersWaiting}</span>
+        : <span className="text-ink-subtle">—</span>),
+    },
   ];
 
   return (

@@ -149,10 +149,9 @@ function PrescriptionTable({ items }: { items: PrescriptionLine[] }) {
 /**
  * The sheets, always rendered — Q29 names three and Q46 adds a fourth.
  *
- * A sheet with nothing to say still prints its letterhead and says so, rather than being dropped:
- * the doctor chooses what to hand over, and a document that silently disappears is one they discover
- * is missing at the counter. The sick-leave certificate is the exception, and deliberately: an
- * unissued certificate is not an empty document, it is not a document.
+ * A sheet with nothing to say prints its letterhead and says so when its own button asks for it; from
+ * the general print it carries `data-empty` and drops out (ruled 2026-11-15). The sick-leave
+ * certificate is never rendered unissued: an unissued certificate is not a document.
  */
 export function PrintSheets({
   visit,
@@ -164,9 +163,9 @@ export function PrintSheets({
   /** Render just this sheet. The patient's page shows and downloads them one at a time. */
   only?: SheetKind;
 }) {
-  const sheet = (kind: SheetKind, title: string, body: React.ReactNode) =>
+  const sheet = (kind: SheetKind, title: string, body: React.ReactNode, empty = false) =>
     only !== undefined && only !== kind ? null : (
-    <article className="print-sheet mb-8 bg-white p-6 text-black" dir="ltr" lang="en" data-sheet={kind}>
+    <article className="print-sheet mb-8 bg-white p-6 text-black" dir="ltr" lang="en" data-sheet={kind} data-empty={empty ? "true" : undefined}>
       <Letterhead clinic={branding.clinic} logo={branding.logo} doctor={branding.doctor} />
       <h2 className="mt-4 text-center text-base font-bold tracking-wide">{title}</h2>
       <PatientBlock patient={visit.patient} />
@@ -204,6 +203,7 @@ export function PrintSheets({
             </p>
           )}
         </>,
+        visit.prescription.items.length === 0,
       )}
 
       {sheet(
@@ -244,6 +244,7 @@ export function PrintSheets({
             )}
           </>
         ),
+        visit.investigations.items.length === 0 && visit.investigations.freeText === null,
       )}
 
       {leave.days !== null &&

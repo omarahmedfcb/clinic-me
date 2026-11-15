@@ -24,6 +24,8 @@ export interface ClinicListRow {
   lastActivity: string | null;
   whatsappEnabled: boolean;
   whatsappConnected: boolean;
+  /** VACCINE_DUE reminders waiting for an approved template: a count per clinic, never a patient. */
+  vaccineRemindersWaiting: number;
   activeBranches: number;
   specialties: string[];
   city: string | null;

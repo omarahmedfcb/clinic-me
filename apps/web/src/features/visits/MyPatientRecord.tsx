@@ -14,6 +14,7 @@ import {
   type VisitHistoryEntry,
 } from "../patients/patients-api.ts";
 import { VisitDetailView } from "./VisitDetailView.tsx";
+import { VaccinationsButton } from "../vaccinations/VaccinationsButton.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -83,9 +84,12 @@ export function MyPatientRecord({
           <h1 className="text-lg font-semibold text-ink">{patient.fullNameAr}</h1>
           <p className="numeric text-sm text-ink-muted">{patient.phoneE164}</p>
         </div>
-        <Button variant="secondary" size="sm" data-testid="back-to-my-patients" onClick={onBack}>
-          {t("myPatients.back")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <VaccinationsButton authFetch={authFetch} patientId={patientId} canWrite printButton testId="record-vaccinations" />
+          <Button variant="secondary" size="sm" data-testid="back-to-my-patients" onClick={onBack}>
+            {t("myPatients.back")}
+          </Button>
+        </div>
       </div>
 
       <Card title={t("myPatients.visits")}>

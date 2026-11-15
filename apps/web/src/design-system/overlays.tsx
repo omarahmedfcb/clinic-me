@@ -110,6 +110,7 @@ interface DrawerProps {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  actions?: ReactNode;
 }
 
 /**
@@ -119,7 +120,7 @@ interface DrawerProps {
  * silently loses every offset. It then renders `fixed` at its static position, off-screen, which
  * looked like a blank screen rather than a broken class (fixed 2026-08-31).
  */
-export function Drawer({ open, onOpenChange, title, children, footer }: DrawerProps) {
+export function Drawer({ open, onOpenChange, title, children, footer, actions }: DrawerProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -133,7 +134,7 @@ export function Drawer({ open, onOpenChange, title, children, footer }: DrawerPr
         >
           <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
             <Dialog.Title className="text-base font-semibold text-ink">{title}</Dialog.Title>
-            <CloseButton />
+            <div className="flex items-center gap-2">{actions}<CloseButton /></div>
           </div>
           <div className="flex-1 overflow-y-auto px-5 py-4 text-sm text-ink">{children}</div>
           {footer !== undefined && (
