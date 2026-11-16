@@ -40,7 +40,6 @@ describe("home: today's failed WhatsApp messages", () => {
     await intent(clinic, "FAILED", new Date("2026-11-14T21:30:00Z"));
     await intent(clinic, "FAILED", new Date("2026-11-14T20:00:00Z"));
     await intent(clinic, "PENDING", null);
-    await intent(other, "FAILED", new Date("2026-11-15T08:00:00Z"));
     app = await NestFactory.create<NestExpressApplication>(OutboundTestModule, { logger: false });
     await app.listen(0, "127.0.0.1");
     baseUrl = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
@@ -60,6 +59,8 @@ describe("home: today's failed WhatsApp messages", () => {
   });
 
   test("the route answers with this clinic's count only", async () => {
+    // The route reads the real clock, so its row is written now: a fixed date passed only on the day it named (found 2026-11-16).
+    await intent(other, "FAILED", new Date());
     const token = await issueAccessToken({ sub: other.userId, membershipId: other.membershipId, tenantId: other.tenantId, role: "RECEPTIONIST" });
     const response = await fetch(`${baseUrl}/whatsapp/outbound/failed-today`, { headers: { authorization: `Bearer ${token}` } });
     expect(response.status).toBe(200);
