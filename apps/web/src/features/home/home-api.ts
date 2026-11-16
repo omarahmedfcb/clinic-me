@@ -51,3 +51,11 @@ export function doctorDay(bookings: DayBooking[]): DoctorDay {
 }
 
 export const greetingKey = (now: Date) => (clinicHour(now) < 12 ? "home.greeting.morning" : "home.greeting.evening");
+
+const COMPOUND_FIRST = new Set(["عبد", "أبو", "أم", "أبي"]);
+
+export function firstName(fullName: string): string {
+  const tokens = fullName.trim().split(/\s+/).filter((token) => token !== "");
+  if (tokens.length === 0) return "";
+  return COMPOUND_FIRST.has(tokens[0]!) && tokens.length > 1 ? `${tokens[0]} ${tokens[1]}` : tokens[0]!;
+}

@@ -85,6 +85,21 @@ so a refusal never reaches the page.
   sheets print no time today. `web-locale.spec.ts` fails on any new `toLocaleTimeString`, `toLocaleString` or hour
   option outside the formatter; the login footer's build stamp stays on its allow-list.
 
+## 5c. The day's timeline on the home (founder's note on the #290 preview, 2026-11-15)
+
+The interactive day timeline had become unreachable for a doctor once «اليوم» pointed home. It is now embedded below the
+tiles for every role holding `appointments.read`: `DayTimelineSection` is the day view's own control row (the doctor as a
+label for a doctor, a picker for everyone else; the date; previous/today/next), `DayBody`'s timeline with its empty states,
+and the detail panel a tap opens. It loads through `useDayView`, so there is one data path and one "today"
+(`clinicToday`). `/day` renders the same section, with its KPI cards, at its address unchanged.
+
+**The founder's review of the combined preview (03ceaac, 2026-11-16):** the greeting uses the first name only, a compound
+Arabic first name kept whole (a first token of عبد, أبو, أم or أبي takes the second with it; `firstName` in `home-api.ts`),
+and a doctor is addressed «د. {name}» / "Dr {name}". Under it, today's weekday and full date in the clinic's calendar,
+through the shared date formatter. The doctor's next patient is whoever checked in (ARRIVED or WAITING) and waited
+longest, else the next booked one; a checked-in one's tile reads «ابدأ الكشف» and starts the visit by the queue's own
+path (the `start` move under compare-and-set, then the record; a refusal goes to the queue), otherwise it opens the queue.
+
 ## 6. Estimate
 
 ≈ 2.5 days, one PR, one preview: the three role blocks and their loaders 1.25; greeting, empty-day lines and strings (ar/en) 0.5;

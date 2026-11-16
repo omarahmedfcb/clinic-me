@@ -1,8 +1,10 @@
 // HOME-DESIGN: each role's home from the endpoints that already serve it; a doctor never reads revenue, reception never the financial
 // report; an empty day says so; a failed read says so rather than showing zero; every number opens its screen.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ToastProvider } from "../../design-system/Toast.tsx";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
+import { clinicToday } from "../../lib/clinic-clock.ts";
 import { HomePage } from "./HomePage.tsx";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -42,9 +44,27 @@ const DESK_ROUTES = {
   "/api/whatsapp/outbound/failed-today": () => json({ date: "2026-11-15", failed: 3 }),
 };
 
+vi.mock("../appointment-detail/AppointmentDetailPanel.tsx", () => ({
+  AppointmentDetailPanel: ({ appointmentId }: { appointmentId: string | null }) => <div data-testid="detail-panel">{appointmentId ?? "closed"}</div>,
+}));
+
+const DOCTORS = [
+  { id: "d1", membershipId: "m1", fullName: "Amal Hassan", title: "Dr.", specialty: "Dermatology", licenseNumber: "1", isActive: true },
+  { id: "d2", membershipId: "m2", fullName: "Omar Said", title: "Dr.", specialty: "Paediatrics", licenseNumber: "2", isActive: true },
+];
+const dayOf = (doctorId: string) => ({
+  date: "x", doctorId, fullyBooked: false, unavailable: [], free: [],
+  working: [{ start: "2026-11-15T07:00:00Z", end: "2026-11-15T11:00:00Z", utcOffsetMinutes: 120 }],
+  busy: [{ start: "2026-11-15T08:00:00Z", end: "2026-11-15T08:30:00Z", appointmentId: `appt-${doctorId}`, status: "ARRIVED" }],
+});
+const DAY_ROUTES = {
+  "/api/doctors": () => json(DOCTORS),
+  "/api/schedule/day?": () => json(dayOf(new URL(String(requested.at(-1)), "http://x").searchParams.get("doctorId") ?? "")),
+};
+
 function renderHome() {
   const onNavigate = vi.fn();
-  render(<LocaleProvider><HomePage onNavigate={onNavigate} /></LocaleProvider>);
+  render(<LocaleProvider><ToastProvider><HomePage onNavigate={onNavigate} /></ToastProvider></LocaleProvider>);
   return onNavigate;
 }
 const value = async (testId: string) => (await screen.findByTestId(`${testId}-value`)).textContent;
@@ -56,7 +76,7 @@ describe("the home screen", () => {
     me = person("DOCTOR", { "visits.write": "full", "reports.financial": "own", "payments.read": "own" });
     routes = { "/api/schedule/day/bookings": () => json({ bookings: BOOKINGS.slice(0, 4) }), "/api/queue/today": () => json(QUEUE), "/api/visits/open": () => json([{}, {}]) };
     const onNavigate = renderHome();
-    expect(screen.getByTestId("home-greeting").textContent).toMatch(/^(صباح|مساء) الخير، منى سالم$/);
+    expect(screen.getByTestId("home-greeting").textContent).toMatch(/^(صباح|مساء) الخير، د\. منى$/);
     expect([await value("home-doctor-arrived"), await value("home-doctor-waiting"), await value("home-doctor-in-consultation"), await value("home-doctor-done")]).toEqual(["1", "1", "1", "1"]);
     expect(await value("home-doctor-next")).toContain("Longest Wait");
     expect(await value("home-doctor-drafts")).toBe("2");
@@ -162,5 +182,72 @@ describe("the home screen", () => {
     routes = { ...DESK_ROUTES, "/api/whatsapp/outbound/failed-today": () => json({}, 500) };
     renderHome();
     expect(await value("home-desk-failed")).toBe("تعذّر التحميل");
+  });
+
+  test("a doctor's home shows their own day's timeline, no picker, and a tap opens the appointment", async () => {
+    me = person("DOCTOR", { "appointments.read": "own" });
+    routes = { ...DAY_ROUTES, "/api/schedule/day/bookings": () => json({ bookings: [] }), "/api/queue/today": () => json({ date: "x", entries: [] }), "/api/visits/open": () => json([]) };
+    renderHome();
+    const timeline = await screen.findByTestId("home-timeline");
+    expect((await within(timeline).findByTestId("day-own-doctor")).textContent).toContain("Dr. Amal Hassan — Dermatology");
+    expect(within(timeline).queryByTestId("day-doctor-select")).toBeNull();
+    await waitFor(() => expect(requested).toContain(`/api/schedule/day?doctorId=d1&date=${clinicToday()}`));
+    fireEvent.click(await within(timeline).findByRole("button", { name: /—/ }));
+    expect(screen.getByTestId("detail-panel").textContent).toBe("appt-d1");
+  });
+
+  test("a receptionist's home shows the doctor picker over the same timeline; without appointments.read there is none", async () => {
+    me = person("RECEPTIONIST", { "appointments.read": "full", "payments.read": "full" });
+    routes = { ...DESK_ROUTES, ...DAY_ROUTES };
+    renderHome();
+    const picker = await within(await screen.findByTestId("home-timeline")).findByTestId("day-doctor-select");
+    expect([...picker.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["Dr. Amal Hassan — Dermatology", "Dr. Omar Said — Paediatrics"]);
+    cleanup();
+    me = person("RECEPTIONIST", { "appointments.read": "none", "payments.read": "full" });
+    renderHome();
+    await value("home-desk-bookings");
+    expect(screen.queryByTestId("home-timeline")).toBeNull();
+  });
+
+  test("a receptionist is greeted by first name alone, under today's full date in the clinic's calendar", async () => {
+    me = person("RECEPTIONIST", { "payments.read": "full" }, { user: { id: "u2", fullName: "عبد الرحمن محمود الشناوي", phoneE164: "+201000000001", email: null, locale: null } });
+    routes = DESK_ROUTES;
+    renderHome();
+    expect(screen.getByTestId("home-greeting").textContent).toMatch(/^(صباح|مساء) الخير، عبد الرحمن$/);
+    const clinicDay = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" }).format(new Date());
+    expect(screen.getByTestId("home-date").textContent).toBe(clinicDay);
+    await value("home-desk-bookings");
+  });
+
+  const nextEntry = (status: string) => ({
+    appointmentId: "q9", patientName: "Next One", status, scheduledStart: "2026-11-16T08:00:00Z", arrivedAt: null, waitingStartedAt: null,
+  });
+  const doctorRoutes = (entry: ReturnType<typeof nextEntry>) => ({
+    "/api/schedule/day/bookings": () => json({ bookings: [] }), "/api/queue/today": () => json({ date: "x", entries: [entry] }),
+    "/api/queue/": () => json({}), "/api/visits/open": () => json([]),
+  });
+
+  test("a checked-in next patient: the tile reads «ابدأ الكشف» and starts the visit as the queue does, then opens the record", async () => {
+    me = person("DOCTOR", { "visits.write": "own" });
+    routes = doctorRoutes(nextEntry("ARRIVED"));
+    window.history.pushState({}, "", "/");
+    renderHome();
+    expect((await screen.findByTestId("home-doctor-start-visit")).textContent).toBe("ابدأ الكشف");
+    fireEvent.click(screen.getByTestId("home-doctor-next"));
+    await waitFor(() => expect(window.location.pathname).toBe("/visits/q9"));
+    const start = api.mock.calls.find(([path]) => path === "/api/queue/q9/start") as [string, RequestInit] | undefined;
+    expect(start?.[1]).toMatchObject({ method: "PATCH", body: JSON.stringify({ expectedStatus: "ARRIVED" }) });
+    window.history.pushState({}, "", "/");
+  });
+
+  test("a next patient not yet checked in keeps the tile as it was: no «ابدأ الكشف», and it opens the queue", async () => {
+    me = person("DOCTOR", { "visits.write": "own" });
+    routes = doctorRoutes(nextEntry("BOOKED"));
+    const onNavigate = renderHome();
+    expect((await screen.findByTestId("home-doctor-next-name")).textContent).toBe("Next One");
+    expect(screen.queryByTestId("home-doctor-start-visit")).toBeNull();
+    fireEvent.click(screen.getByTestId("home-doctor-next"));
+    expect(onNavigate).toHaveBeenCalledWith("/queue");
+    expect(requested.some((path) => path.endsWith("/start"))).toBe(false);
   });
 });

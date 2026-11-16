@@ -1,22 +1,36 @@
-// HOME-DESIGN §2: the doctor's day, from the day's bookings (own, as the API narrows), the queue, and the open visits.
-// "Start the day" goes to the queue; the next patient is whoever has waited longest.
+// HOME-DESIGN §2: the doctor's day, from the day's bookings (own, as the API narrows), the queue, and the open visits. The next patient
+// is whoever checked in and waited longest, else the next booked; a checked-in one starts as the queue starts it (move, then open).
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatTime } from "../../i18n/time.ts";
 import { loadDay } from "../appointments/book-api.ts";
-import { loadQueue, type QueueEntry } from "../queue/queue-api.ts";
+import { loadQueue, moveQueue, type QueueEntry } from "../queue/queue-api.ts";
 import { clinicToday } from "../../lib/clinic-clock.ts";
+import { useSession } from "../auth/session.tsx";
 import { loadOpenVisits } from "../visits/OpenVisitTabs.tsx";
+import { mayOpenVisit, openVisit } from "../visits/open-visit.ts";
 import { doctorDay, settle, type DoctorDay } from "./home-api.ts";
 import { alertTone, EmptyDay, Section, Tile, Tiles } from "./HomeTiles.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 interface Loaded { day: DoctorDay | null; next: QueueEntry | null; drafts: number | null }
 
+const CHECKED_IN = new Set(["ARRIVED", "WAITING"]);
+const UPCOMING = new Set(["BOOKED", "CONFIRMED"]);
+
+export function nextPatient(entries: readonly QueueEntry[]): QueueEntry | null {
+  const since = (entry: QueueEntry) => entry.waitingStartedAt ?? entry.arrivedAt ?? entry.scheduledStart;
+  const present = entries.filter((entry) => CHECKED_IN.has(entry.status)).sort((a, b) => since(a).localeCompare(since(b)));
+  const upcoming = entries.filter((entry) => UPCOMING.has(entry.status)).sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart));
+  return present[0] ?? upcoming[0] ?? null;
+}
+
 export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; onNavigate: (path: string) => void }) {
   const { t, locale } = useLocale();
+  const { me } = useSession();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,16 +39,23 @@ export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; on
       const [bookings, queue, open] = await Promise.all([
         settle(() => loadDay(authFetch, date)), settle(() => loadQueue(authFetch, date)), settle(() => loadOpenVisits(authFetch)),
       ]);
-      const waiting = (queue?.entries ?? []).filter((entry) => entry.status === "WAITING")
-        .sort((a, b) => (a.waitingStartedAt ?? a.scheduledStart).localeCompare(b.waitingStartedAt ?? b.scheduledStart));
-      if (!cancelled) setLoaded({ day: bookings === null ? null : doctorDay(bookings), next: waiting[0] ?? null, drafts: open === null ? null : open.length });
+      if (!cancelled) setLoaded({ day: bookings === null ? null : doctorDay(bookings), next: nextPatient(queue?.entries ?? []), drafts: open === null ? null : open.length });
     })();
     return () => { cancelled = true; };
   }, [authFetch]);
 
   if (loaded === null) return null;
-  const { day } = loaded;
+  const { day, next } = loaded;
   const queue = () => onNavigate("/queue");
+  const mayStart = next !== null && CHECKED_IN.has(next.status) && mayOpenVisit(me.permissions, next.status);
+  const startVisit = async () => {
+    if (next === null || starting) return;
+    setStarting(true);
+    const outcome = await moveQueue(authFetch, next.appointmentId, "start", next.status);
+    setStarting(false);
+    if (outcome.ok) openVisit(next.appointmentId);
+    else queue();
+  };
   return (
     <div className="grid gap-6" data-testid="home-doctor">
       <Section title={t("home.doctor.today")} testId="home-doctor-today">
@@ -48,10 +69,15 @@ export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; on
         )}
       </Section>
       <Tiles>
-        <Tile label={t("home.doctor.next")} testId="home-doctor-next" onOpen={queue}
-          value={loaded.next === null ? <span className="text-sm font-normal text-ink-muted">{t("home.doctor.noNext")}</span>
-            : <><bdi className="block text-base" data-testid="home-doctor-next-name">{loaded.next.patientName ?? ""}</bdi>
-              <span className="block text-sm font-normal text-ink-muted" data-testid="home-doctor-next-time">{formatTime(loaded.next.scheduledStart, locale)}</span></>} />
+        <Tile label={t("home.doctor.next")} testId="home-doctor-next" onOpen={mayStart ? () => void startVisit() : queue}
+          value={next === null ? <span className="text-sm font-normal text-ink-muted">{t("home.doctor.noNext")}</span>
+            : <><bdi className="block text-base" data-testid="home-doctor-next-name">{next.patientName ?? ""}</bdi>
+              <span className="block text-sm font-normal text-ink-muted" data-testid="home-doctor-next-time">{formatTime(next.scheduledStart, locale)}</span>
+              {mayStart && (
+                <span className="mt-2 inline-block rounded-md bg-primary px-3 py-1 text-sm font-medium text-white" data-testid="home-doctor-start-visit">
+                  {t("home.doctor.startVisit")}
+                </span>
+              )}</>} />
         <Tile label={t("home.doctor.drafts")} value={loaded.drafts} onOpen={() => onNavigate("/visits")} testId="home-doctor-drafts" tone={alertTone(loaded.drafts, "danger")} />
       </Tiles>
       <div><Button data-testid="home-start-day" onClick={queue}>{t("home.doctor.start")}</Button></div>
