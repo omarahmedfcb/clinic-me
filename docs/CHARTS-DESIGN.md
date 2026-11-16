@@ -390,6 +390,20 @@ the visit's) offer only services of type PROCEDURE, and the demo clinic seeds se
 appointment's own service, charged from the booking, and a line for it would charge twice. Vaccination appearing in a
 dentist's list is accepted; a specialty tag on services, to narrow the list per doctor, is a later release.
 
+**T, as built (2026-11-15).** `GET /appointments/:id/trends` (`visits.readContent`, its own controller) reads through the
+past visit's gate exactly (`resolveAccess`, then full history or the patient in the caller's care now), writes the
+cross-doctor `READ_SENSITIVE` row the same way, and plots **completed visits only**: a draft's numbers are not yet a fact.
+`trend-series.ts` is pure: a section series per `(code, key, unit)` from the snapshot's own visible `number` fields, a vitals
+series per key (`vitals:*`, fixed units) for the five named vitals, never merged; points oldest first. The panel
+(`TrendsPanel.tsx`, `TrendChart.tsx`) is hand-written SVG, one small multiple per series: a 2px line, ringed points, the
+latest value at the end, a crosshair snapping to the nearest visit on hover or focus, a values table on request, the last 12
+visits with "all" on request, one point shown as a value, the current visit marked on the past visit. It sits on the past
+visit and below the visit list of the doctor's record (read through the newest visit's appointment). Reception: the route
+refuses it (`visit-trends.integration.spec.ts`), and `web-trends-placement.spec.ts` holds the panel to those two views. The
+seed now writes plausible vitals on completed visits from its own fixed-seed PRNG (`seed-vitals.ts`), so no other seeded
+value moves. Breaks: a series id without its unit (two tests failed); vitals weight keyed as a section weight (the named
+test failed); the reception card importing the panel, and the route opened to `appointments.read` (each failed its test).
+
 ## 10. Rulings of 2026-11-12, and the question they opened
 
 **Ruled:** Q1–Q14 as recorded in §7, in the founder's words: Q1, Q2, Q4, Q7, Q9, Q12, Q13, Q14 yes; Q3 yes, narrowly as

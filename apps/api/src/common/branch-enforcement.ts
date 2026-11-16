@@ -10,6 +10,7 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "PATCH /appointments/:id/reschedule": "scoped",
   "GET /appointments/:id/detail": "scoped",
   "GET /appointments/:id/clinical-history": "clinic-level",
+  "GET /appointments/:id/trends": "clinic-level",
   "GET /appointments/:id/clinical-profile": "clinic-level",
   "POST /appointments/:id/clinical-profile": "clinic-level",
   "GET /appointments/:id/clinical-summary": "clinic-level",

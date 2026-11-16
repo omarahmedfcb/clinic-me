@@ -13,6 +13,7 @@ import {
   type PatientProfile,
   type VisitHistoryEntry,
 } from "../patients/patients-api.ts";
+import { TrendsPanel } from "./TrendsPanel.tsx";
 import { VisitDetailView } from "./VisitDetailView.tsx";
 import { VaccinationsButton } from "../vaccinations/VaccinationsButton.tsx";
 
@@ -64,6 +65,8 @@ export function MyPatientRecord({
   }
 
   if (patient === null || visits === null) return <Spinner />;
+  const newest = [...visits].sort((a, b) => b.visitDate.localeCompare(a.visitDate)).find((visit) => visit.appointmentId !== null);
+  const throughAppointment = newest?.appointmentId ?? null;
 
   // The visit is opened in place rather than on a route of its own: the doctor is reading a
   // history, and a full-page navigation per entry loses their place in it.
@@ -115,6 +118,12 @@ export function MyPatientRecord({
           </ul>
         )}
       </Card>
+
+      {throughAppointment !== null && (
+        <div className="mt-4" data-testid="record-trends">
+          <TrendsPanel authFetch={authFetch} appointmentId={throughAppointment} />
+        </div>
+      )}
     </section>
   );
 }

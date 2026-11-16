@@ -4,6 +4,7 @@ import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
+import { TrendsPanel } from "./TrendsPanel.tsx";
 import { useSession } from "../auth/session.tsx";
 import { SectionRows, useVisitSections } from "./SectionRows.tsx";
 import { VisitPlanRows } from "./DentalPlanPanel.tsx";
@@ -115,6 +116,7 @@ export function VisitDetailView({
           <Field label={t("visit.doctorNotes")} value={visit.doctorNotes} emptyLabel={t("visit.empty")} />
           <SectionRows sections={sections} withTrail />
           {sections.some((section) => section.code === "DENTISTRY") && <VisitPlanRows authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} />}
+          <TrendsPanel authFetch={authFetch} appointmentId={appointmentId} currentVisitId={visit.id} />
           <VisitCorrection key={`${visit.id}-${version}`} authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} text={visit} sections={sections} onSaved={() => setVersion((n) => n + 1)} />
 
           {visit.followUpDate !== null && (

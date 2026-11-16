@@ -8,6 +8,7 @@ import { phrasesFor } from "./clinical-phrases.ts";
 import { generateAppointments, generatePatients } from "./generate.ts";
 import { Prng } from "./prng.ts";
 import type { SeededStaff } from "./seed-staff.ts";
+import { seededVitals } from "./seed-vitals.ts";
 
 /**
  * Volume data: patients, and three months of appointments with the visits and payments that
@@ -259,6 +260,9 @@ export async function seedClinical(
   });
 
   const completed = appointments.filter((appointment) => appointment.status === "COMPLETED");
+  const chronological = [...completed].sort((a, b) => a.scheduledStart.getTime() - b.scheduledStart.getTime());
+  const vitals = seededVitals(chronological);
+  const vitalsByAppointment = new Map(chronological.map((appointment, index) => [appointment.id, vitals[index]]));
 
   const visits = completed.map((appointment) => {
     const doctorUserKey = staff.doctorKeys.find((key) => staff.doctorIdByKey.get(key) === appointment.doctorId);
@@ -286,6 +290,7 @@ export async function seedClinical(
           : new Date(appointment.scheduledEnd.getTime() + followUpDays * 86_400_000),
         status: "COMPLETED" as const,
         completedAt: appointment.scheduledEnd,
+        vitals: vitalsByAppointment.get(appointment.id),
         createdBy,
       } satisfies Injectable<Prisma.VisitCreateManyInput>,
     };
