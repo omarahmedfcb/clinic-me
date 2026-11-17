@@ -56,6 +56,17 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "PUT /doctors/:doctorId/schedule/templates": "scoped",
   "POST /doctors/:doctorId/schedule/exceptions": "scoped",
   "DELETE /doctors/:doctorId/schedule/exceptions/:exceptionId": "scoped",
+  // SCHEDULE-DESIGN: caps name their branch and a day's places read the caller's branches. The day off is the doctor's whole day,
+  // every branch (Q7), written through the exception path, which refuses a caller who cannot reach all of them.
+  "GET /doctors/:doctorId/schedule/caps": "scoped",
+  "PUT /doctors/:doctorId/schedule/caps": "scoped",
+  "GET /doctors/:doctorId/schedule/day-off": "clinic-level",
+  "POST /doctors/:doctorId/schedule/day-off": "clinic-level",
+  "GET /schedule/caps-for-day": "scoped",
+  // Decided by "the appointment's own doctor" (Q6), whichever of that doctor's branches the booking is in.
+  "GET /appointments-pending-approval": "clinic-level",
+  "POST /appointments/:id/approve": "clinic-level",
+  "POST /appointments/:id/decline": "clinic-level",
 
   "GET /queue/today": "scoped",
   "PATCH /queue/:id/check-in": "scoped",

@@ -6,6 +6,7 @@ export type BranchPolicy = "stamped" | { derivedFrom: Prisma.ModelName } | "clin
 
 const BRANCH_POLICY = {
   ScheduleTemplate: "stamped",
+  DoctorServiceCap: "stamped",
   ScheduleException: "stamped",
   Appointment: "stamped",
   Visit: "stamped",

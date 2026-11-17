@@ -116,7 +116,7 @@ const day = (value: Date): string => value.toISOString().slice(0, 10);
  * Returning `null` rather than throwing keeps the "absence is a value" contract that lets the AI
  * tool layer call this without catching framework errors.
  */
-async function resolveWritableDoctor(
+export async function resolveWritableDoctor(
   tx: TransactionClient,
   caller: ScheduleCaller,
   doctorId: string,

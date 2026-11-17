@@ -12,6 +12,8 @@ import { ExceptionList } from "./ExceptionList.tsx";
 import { nextOccurrence } from "./pattern.ts";
 import { PatternEditor } from "./PatternEditor.tsx";
 import { BreaksSection } from "./BreaksSection.tsx";
+import { DayOffCard } from "./DayOffCard.tsx";
+import { ServiceCapsSection } from "./ServiceCapsSection.tsx";
 import { weekToIcs } from "./export-calendar.ts";
 import { WeeklyTemplates } from "./WeeklyTemplates.tsx";
 import { WeekGrid } from "./WeekGrid.tsx";
@@ -243,6 +245,10 @@ export function SchedulesPage() {
       {settingsOpen === true && (
         <BreaksSection templates={templates} onEditDay={editDay} readOnly={readOnly} />
       )}
+
+      {settingsOpen === true && doctorId !== null && <ServiceCapsSection authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} />}
+
+      {!readOnly && doctorId !== null && <DayOffCard authFetch={authFetch} doctorId={doctorId} onDone={() => void refresh(doctorId)} />}
 
       {!readOnly && (
         <ExceptionList

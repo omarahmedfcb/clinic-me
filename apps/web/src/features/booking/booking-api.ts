@@ -39,7 +39,7 @@ export interface BookingRefusal {
   message: string;
 }
 
-export type BookingOutcome = { ok: true; appointmentId: string } | { ok: false; refusal: BookingRefusal };
+export type BookingOutcome = { ok: true; appointmentId: string; pendingApproval: boolean } | { ok: false; refusal: BookingRefusal };
 
 async function refusalOf(response: Response): Promise<BookingRefusal> {
   try {
@@ -102,8 +102,8 @@ export async function bookAppointment(
     }),
   });
   if (!response.ok) return { ok: false, refusal: await refusalOf(response) };
-  const body = (await response.json()) as { appointmentId: string };
-  return { ok: true, appointmentId: body.appointmentId };
+  const body = (await response.json()) as { appointmentId: string; pendingApproval?: boolean };
+  return { ok: true, appointmentId: body.appointmentId, pendingApproval: body.pendingApproval === true };
 }
 
 /**
@@ -124,7 +124,8 @@ export async function rescheduleAppointment(
     body: JSON.stringify({ slotToken }),
   });
   if (!response.ok) return { ok: false, refusal: await refusalOf(response) };
-  return { ok: true, appointmentId };
+  const body = (await response.json().catch(() => ({}))) as { pendingApproval?: boolean };
+  return { ok: true, appointmentId, pendingApproval: body.pendingApproval === true };
 }
 
 /**

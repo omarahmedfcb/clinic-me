@@ -12,6 +12,8 @@ export const BRANCH_READ_CASES: Record<string, { spec: string; contains: string 
   "GET /schedule/month": { spec: "branch-reads", contains: "/schedule/month" },
   "GET /schedule/range": { spec: "branch-reads", contains: "/schedule/range" },
   "GET /doctors/:doctorId/schedule": { spec: "branch-reads", contains: "/doctors/${clinic.doctorId}/schedule`" },
+  "GET /doctors/:doctorId/schedule/caps": { spec: "branch-reads", contains: "/doctors/${clinic.doctorId}/schedule/caps`" },
+  "GET /schedule/caps-for-day": { spec: "branch-reads", contains: "/schedule/caps-for-day?" },
   "GET /queue/today": { spec: "branch-reads", contains: "/queue/today" },
   "GET /no-shows/pending": { spec: "branch-reads", contains: "/no-shows/pending" },
   "GET /bot/slots": { spec: "branch-reads", contains: "/bot/slots" },

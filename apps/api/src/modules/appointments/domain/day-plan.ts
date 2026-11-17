@@ -131,6 +131,7 @@ function finish(input: DayPlanInput, open: Interval[], windows: Interval[]): Day
         end: new Date(footprint.end),
         appointmentId: a.id,
         status: a.status,
+        ...(a.pendingApproval === true ? { pendingApproval: true } : {}),
       };
     })
     .filter((b) => working.some((w) => b.start.getTime() < w.end && b.end.getTime() > w.start))

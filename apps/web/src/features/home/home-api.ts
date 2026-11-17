@@ -35,7 +35,7 @@ export function deskDay(bookings: DayBooking[], now: Date): DeskDay {
   return {
     total: live.length,
     perDoctor: [...perDoctor].map(([doctorName, count]) => ({ doctorName, count })).sort((a, b) => a.doctorName.localeCompare(b.doctorName)),
-    arrived: live.filter((booking) => ARRIVED.has(booking.status)).length,
+    arrived: live.filter((booking) => ARRIVED.has(booking.status) && booking.pendingApproval !== true).length,
     late: live.filter((booking) => (booking.status === "BOOKED" || booking.status === "CONFIRMED") && new Date(booking.startsAt) < now).length,
   };
 }
@@ -43,7 +43,8 @@ export function deskDay(bookings: DayBooking[], now: Date): DeskDay {
 export interface DoctorDay { arrived: number; waiting: number; inConsultation: number; done: number; upcoming: number; total: number }
 
 export function doctorDay(bookings: DayBooking[]): DoctorDay {
-  const count = (...statuses: string[]) => bookings.filter((booking) => statuses.includes(booking.status)).length;
+  // A booking waiting for the doctor's approval is not an arrival yet (SCHEDULE-DESIGN §7).
+  const count = (...statuses: string[]) => bookings.filter((booking) => statuses.includes(booking.status) && booking.pendingApproval !== true).length;
   return {
     arrived: count("ARRIVED"), waiting: count("WAITING", "PAUSED"), inConsultation: count("IN_CONSULTATION"), done: count("COMPLETED"),
     upcoming: count("BOOKED", "CONFIRMED"), total: bookings.filter((booking) => !NOT_HAPPENING.has(booking.status)).length,

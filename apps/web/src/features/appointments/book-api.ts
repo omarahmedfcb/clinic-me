@@ -10,6 +10,8 @@ export interface MonthDay {
   /** Completed, cancelled and no-show together — muted, so a past month is readable. */
   finished: number;
   byDoctor: { doctorId: string; doctorName: string; count: number }[];
+  /** SCHEDULE-DESIGN: every capped service of the day is full; the square is shaded. */
+  capsFull?: boolean;
 }
 
 export interface MonthBook {
@@ -29,6 +31,8 @@ export interface DayBooking {
   serviceName: string;
   startsAt: string;
   status: string;
+  /** SCHEDULE-DESIGN §7: booked by the desk past a daily cap, waiting for the doctor's approval. */
+  pendingApproval?: boolean;
 }
 
 export interface Slot {

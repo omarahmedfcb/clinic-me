@@ -12,6 +12,7 @@ import { SearchField } from "../../design-system/fields.tsx";
 import { searchPatients, type PatientSummary } from "../patients/patients-api.ts";
 import { loadServices, type Service } from "../services/services-api.ts";
 import { book, loadSlots, moveAppointment, type DayBooking, type Slot } from "./book-api.ts";
+import { ServiceCapsLine } from "../booking/ServiceCapsLine.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -197,6 +198,7 @@ export function SlotDialog({
           data-testid="slot-service"
           onChange={(event) => setServiceId(event.target.value)}
         />
+        <ServiceCapsLine authFetch={authFetch} doctorId={doctorId} date={date} serviceId={serviceId} byOwnDoctor={false} />
 
         <div>
           <p className="mb-1 text-xs text-ink-muted">{t("book.pickSlot")}</p>

@@ -34,6 +34,7 @@ export interface Transfer {
   decisionNote: string | null;
   requestedAt: string;
   decidedAt: string | null;
+  initiatedByName: string;
 }
 
 /** A refusal the screen must render as a sentence, not a status code. */

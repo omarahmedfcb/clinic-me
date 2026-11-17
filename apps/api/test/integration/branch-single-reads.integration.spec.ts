@@ -35,6 +35,8 @@ const READS: Record<string, Read> = {
 
 // Scoped, but by ruling it shows every branch, labelled and marked editable (BRANCHES-DESIGN §5).
 const EVERY_BRANCH_BY_RULING = ["GET /doctors/:doctorId/schedule"];
+// A doctor's list, filtered to the caller's branches rather than refused; branch-reads proves the filter.
+const FILTERED_LIST = ["GET /doctors/:doctorId/schedule/caps"];
 
 describe("branch scope on single-row reads (step 5c)", () => {
   let app: NestExpressApplication;
@@ -83,7 +85,7 @@ describe("branch scope on single-row reads (step 5c)", () => {
     const derived = Object.entries(BRANCH_ENFORCEMENT)
       .filter(([route, status]) => status === "scoped" && route.startsWith("GET ") && /\/:[A-Za-z]+/.test(route))
       .map(([route]) => route)
-      .filter((route) => !EVERY_BRANCH_BY_RULING.includes(route));
+      .filter((route) => !EVERY_BRANCH_BY_RULING.includes(route) && !FILTERED_LIST.includes(route));
     expect(derived.sort()).toEqual(Object.keys(READS).sort());
   });
 

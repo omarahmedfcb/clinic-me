@@ -165,6 +165,7 @@ export async function loadDayInput(
       allowOverlap: a.allowOverlap,
       serviceBufferMinutes: a.service.bufferMinutes,
       branchId: a.branchId,
+      pendingApproval: a.pendingApprovalSince !== null,
     })),
   };
 }
@@ -258,6 +259,7 @@ export async function loadWeekInput(
     allowOverlap: a.allowOverlap,
     serviceBufferMinutes: a.service.bufferMinutes,
     branchId: a.branchId,
+    pendingApproval: a.pendingApprovalSince !== null,
   }));
 
   return (date: string) => ({

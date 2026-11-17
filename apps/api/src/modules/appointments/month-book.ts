@@ -17,6 +17,8 @@ export interface MonthDay {
   /** Completed, cancelled and no-show, counted together and shown muted behind the live count. */
   finished: number;
   byDoctor: { doctorId: string; doctorName: string; count: number }[];
+  /** SCHEDULE-DESIGN: the day has capped services and every one of them is full; the month shades it. */
+  capsFull: boolean;
 }
 
 export interface MonthBook {
@@ -132,7 +134,7 @@ export async function describeMonth(
     for (const row of rows) {
       // `::date` comes back as a Date at UTC midnight; the calendar day is its whole content.
       const date = row.day.toISOString().slice(0, 10);
-      const day = byDate.get(date) ?? { date, total: 0, finished: 0, byDoctor: [] };
+      const day = byDate.get(date) ?? { date, total: 0, finished: 0, byDoctor: [], capsFull: false };
       day.total += row.live;
       day.finished += row.finished;
       // Per-doctor rows carry the live count only: a doctor listed with a zero beside their name on
@@ -145,6 +147,29 @@ export async function describeMonth(
         });
       }
       byDate.set(date, day);
+    }
+
+    // A day is shaded when it has capped services and all of them are full, counted like the cap itself (live, per branch).
+    const caps = await tx.doctorServiceCap.findMany({
+      where: { ...(doctorId === null ? {} : { doctorId }), service: { isActive: true }, ...(set === null ? {} : { branchId: { in: [...set.active] } }) },
+      select: { doctorId: true, branchId: true, weekday: true, serviceId: true, cap: true },
+    });
+    if (caps.length > 0) {
+      const capped = await tx.$queryRaw<{ day: Date; doctor_id: string; branch_id: string; service_id: string; live: number }[]>(Prisma.sql`
+        SELECT (a.scheduled_start AT TIME ZONE ${tenant.timezone})::date AS day, a.doctor_id, a.branch_id, a.service_id, COUNT(*)::int AS live
+          FROM appointments a
+         WHERE (a.scheduled_start AT TIME ZONE ${tenant.timezone})::date >= ${from}::date
+           AND (a.scheduled_start AT TIME ZONE ${tenant.timezone})::date < ${to}::date
+           AND a.status <> ALL(${["CANCELLED", "NO_SHOW"]}::"AppointmentStatus"[])
+           ${onlyOneDoctor}
+         GROUP BY 1, 2, 3, 4`);
+      const liveOf = (date: string, cap: (typeof caps)[number]) => capped.find((row) => row.day.toISOString().slice(0, 10) === date
+        && row.doctor_id === cap.doctorId && row.branch_id === cap.branchId && row.service_id === cap.serviceId)?.live ?? 0;
+      for (const day of byDate.values()) {
+        const weekday = new Date(`${day.date}T12:00:00Z`).getUTCDay();
+        const thatDay = caps.filter((cap) => cap.weekday === weekday);
+        day.capsFull = thatDay.length > 0 && thatDay.every((cap) => liveOf(day.date, cap) >= cap.cap);
+      }
     }
 
     return {
@@ -168,6 +193,8 @@ export interface DayBooking {
   serviceName: string;
   startsAt: string;
   status: string;
+  /** SCHEDULE-DESIGN §7: booked by the desk past a daily cap, waiting for the doctor's approval. */
+  pendingApproval: boolean;
 }
 
 /**
@@ -213,6 +240,7 @@ export async function listDayBookings(
         serviceId: true,
         scheduledStart: true,
         status: true,
+        pendingApprovalSince: true,
         patient: { select: { fullNameAr: true } },
         service: { select: { nameAr: true } },
         doctor: {
@@ -233,6 +261,7 @@ export async function listDayBookings(
         serviceName: row.service.nameAr,
         startsAt: row.scheduledStart.toISOString(),
         status: row.status,
+        pendingApproval: row.pendingApprovalSince !== null,
       })),
     };
   });

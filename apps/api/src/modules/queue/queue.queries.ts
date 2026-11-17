@@ -198,6 +198,7 @@ export async function describeQueue(
         arrivedAt: true,
         waitingStartedAt: true,
         consultationStartedAt: true,
+        pendingApprovalSince: true,
         patient: { select: { fullNameAr: true } },
       },
     });
@@ -261,6 +262,7 @@ export async function describeQueue(
     waitedMs: r.arrivedAt === null ? null : query.now.getTime() - r.arrivedAt.getTime(),
     isWalkIn: r.source === "WALK_IN",
     visitStatus: visitStatus.get(r.id) ?? null,
+    pendingApproval: r.pendingApprovalSince !== null,
   }));
 
   return { date: query.date, entries: orderQueue(entries, query.ordering) };

@@ -47,6 +47,7 @@ export interface TransferView {
   /** When the request was raised. The screen turns this into "waiting 12 minutes" (see below). */
   requestedAt: Date;
   decidedAt: Date | null;
+  initiatedByName: string;
 }
 
 const NAME_SELECT = {
@@ -68,6 +69,7 @@ interface TransferRow {
   fromDoctor: { title: string; membership: { user: { fullName: string } } };
   toDoctor: { title: string; membership: { user: { fullName: string } } };
   appointment: { status: string };
+  initiatedBy: { user: { fullName: string } };
 }
 
 function toView(row: TransferRow): TransferView {
@@ -91,6 +93,7 @@ function toView(row: TransferRow): TransferView {
     decisionNote: row.decisionNote,
     requestedAt: row.createdAt,
     decidedAt: row.decidedAt,
+    initiatedByName: row.initiatedBy.user.fullName,
   };
 }
 
@@ -99,6 +102,7 @@ const INCLUDE = {
   fromDoctor: NAME_SELECT,
   toDoctor: NAME_SELECT,
   appointment: { select: { status: true } },
+  initiatedBy: { select: { user: { select: { fullName: true } } } },
 } as const;
 
 /**

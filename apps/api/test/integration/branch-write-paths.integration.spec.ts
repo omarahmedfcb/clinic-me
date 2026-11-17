@@ -257,6 +257,17 @@ describe("branch scope on the write paths (step 4a)", () => {
       expect(await response.json()).toMatchObject({ code: "NOT_FOUND", params: { resource: "branch" } });
     });
 
+    test("daily caps: an admin scoped to branch A sets branch A's, but not branch B's: 404, and nothing is written", async () => {
+      const capsPath = `/doctors/${clinic.doctorId}/schedule/caps`;
+      const body = (branchId: string) => ({ branchId, weekday: 3, caps: [{ serviceId: clinic.serviceId, cap: 2 }] });
+      expect((await send("scopedAdmin", "PUT", capsPath, body(branchA))).status).toBeLessThan(300);
+      const refused = await send("scopedAdmin", "PUT", capsPath, body(branchB));
+      expect(refused.status).toBe(404);
+      expect(await refused.json()).toMatchObject({ code: "NOT_FOUND", params: { resource: "branch" } });
+      const rows = await as((tx) => tx.doctorServiceCap.findMany({ where: { doctorId: clinic.doctorId }, select: { branchId: true } }));
+      expect(rows.map((row) => row.branchId)).toEqual([branchA]);
+    });
+
     test("with two branches, a replace must name its branch", async () => {
       const response = await send("admin", "PUT", templatesPath(), templates(5, "07:00", "10:00"));
       expect(response.status).toBe(400);

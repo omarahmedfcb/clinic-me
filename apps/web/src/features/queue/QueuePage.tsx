@@ -14,6 +14,7 @@ import { moveQueue, type QueueEntry, type QueueMove } from "./queue-api.ts";
 import { formatTime } from "../../i18n/time.ts";
 import { MOVE_LABEL, nextMove } from "./queue-moves.ts";
 import { CoverageBadge, VisitStatusBadge } from "./QueueBadges.tsx";
+import { PendingBadge } from "../appointments/PendingBadge.tsx";
 import { NoShowCard } from "./NoShowCard.tsx";
 import { TransferRejections } from "./TransferRejections.tsx";
 import { useQueue } from "./use-queue.ts";
@@ -203,6 +204,7 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
                         */}
                         <CoverageBadge coverage={entry.coverage} />
                         <VisitStatusBadge visitStatus={entry.visitStatus} />
+                        {entry.pendingApproval === true && <PendingBadge forDoctor={canWriteVisits} />}
                         {/*
                           Q16: the patient stays in the ORIGINAL doctor's queue while a request is
                           open. A badge on this row, never a second list and never a move -- exactly

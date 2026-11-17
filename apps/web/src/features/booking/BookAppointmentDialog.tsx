@@ -17,6 +17,7 @@ import {
   type Slot,
 } from "./booking-api.ts";
 import { NewPatientDialog } from "../patients/NewPatientDialog.tsx";
+import { ServiceCapsLine } from "./ServiceCapsLine.tsx";
 
 /**
  * Booking a new appointment, from the desk.
@@ -263,6 +264,8 @@ export function BookAppointmentDialog({
           value={date}
           onChange={(event) => setDate(event.target.value)}
         />
+
+        <ServiceCapsLine authFetch={authFetch} doctorId={doctorId} date={date} serviceId={serviceId} byOwnDoctor={pinnedDoctorId !== null} />
 
         <div>
           <span className="block text-sm font-medium text-ink">

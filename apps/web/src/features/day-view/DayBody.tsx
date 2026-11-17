@@ -3,6 +3,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TimeFormatter } from "../../i18n/time.ts";
 import type { DayDescription } from "./day-view-api.ts";
 import { DayTimeline } from "./DayTimeline.tsx";
+import { PendingBadge } from "../appointments/PendingBadge.tsx";
 
 export function DayBody({
   day,
@@ -84,7 +85,8 @@ export function DayBody({
                   full is the day"; this answers "where is each patient in the visit", which is a
                   question about one row and needs the word as well as the colour.
                 */}
-                <span className="ms-auto">
+                <span className="ms-auto flex items-center gap-2">
+                  {block.pendingApproval === true && <PendingBadge forDoctor={false} />}
                   <StatusBadge status={block.status} />
                 </span>
               </li>

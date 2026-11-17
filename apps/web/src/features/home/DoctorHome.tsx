@@ -12,6 +12,7 @@ import { loadOpenVisits } from "../visits/OpenVisitTabs.tsx";
 import { mayOpenVisit, openVisit } from "../visits/open-visit.ts";
 import { doctorDay, settle, type DoctorDay } from "./home-api.ts";
 import { alertTone, EmptyDay, Section, Tile, Tiles } from "./HomeTiles.tsx";
+import { PendingApprovals } from "./PendingApprovals.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 interface Loaded { day: DoctorDay | null; next: QueueEntry | null; drafts: number | null }
@@ -58,6 +59,7 @@ export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; on
   };
   return (
     <div className="grid gap-6" data-testid="home-doctor">
+      <PendingApprovals authFetch={authFetch} />
       <Section title={t("home.doctor.today")} testId="home-doctor-today">
         {day !== null && day.total === 0 ? <EmptyDay /> : (
           <Tiles>

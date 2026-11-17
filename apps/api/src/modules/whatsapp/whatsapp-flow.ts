@@ -1031,6 +1031,7 @@ async function confirmBooking(ctx: FlowContext, state: Extract<FlowState, { step
     if (result.code === "SLOT_TAKEN" || result.code === "INVALID_TOKEN" || result.code === "EXPIRED_TOKEN") {
       return offerSlotsAgain(ctx, state);
     }
+    if (result.code === "SERVICE_DAY_CAP_REACHED") return offerDaysWithRoom(ctx, state, result.params);
     return errorResult(state.lang, "");
   }
 
@@ -1038,6 +1039,21 @@ async function confirmBooking(ctx: FlowContext, state: Extract<FlowState, { step
     handled: true,
     nextState: null,
     outgoing: { kind: "text", text: T.bookingSuccess(state.lang, state.doctorName, dateRowLabel(state.date, state.lang), state.slotLabel, state.priceLabel) },
+  };
+}
+
+/** The service's daily cap was reached for that day (SCHEDULE-DESIGN): say so, then the next days with room, as the date step. */
+async function offerDaysWithRoom(ctx: FlowContext, state: Extract<FlowState, { step: "BOOKING_CONFIRM" }>, params: unknown): Promise<FlowResult> {
+  const given = (params as { days?: unknown } | undefined)?.days;
+  const offered = Array.isArray(given) ? given.filter((day): day is string => typeof day === "string") : [];
+  const dates = offered.length > 0 ? offered : await findUpcomingDates(ctx.client, state.doctorId, state.serviceId, ctx.tenant.timezone);
+  const full = T.bookingCapReached(state.lang, state.serviceName);
+  if (dates.length === 0) return { handled: true, nextState: null, outgoing: { kind: "text", text: `${full}\n${T.bookingNoDatesAhead(state.lang)}` } };
+  const { step: _step, date: _date, slotIso: _slotIso, slotLabel: _slotLabel, token: _token, priceLabel: _priceLabel, ...rest } = state;
+  return {
+    handled: true,
+    nextState: { ...rest, step: "BOOKING_DATE" },
+    outgoing: prependText(dateListOutgoing(state.lang, dates), full),
   };
 }
 
@@ -1087,6 +1103,7 @@ async function rescheduleBooking(
     if (["SLOT_TAKEN", "INVALID_TOKEN", "EXPIRED_TOKEN", "PAST_SLOT", "CONTENDED"].includes(result.code)) {
       return offerSlotsAgain(ctx, state);
     }
+    if (result.code === "SERVICE_DAY_CAP_REACHED") return offerDaysWithRoom(ctx, state, result.params);
     if (result.code === "ILLEGAL_TRANSITION" || result.code === "NOT_FOUND") return unavailable;
     return errorResult(lang, "");
   }

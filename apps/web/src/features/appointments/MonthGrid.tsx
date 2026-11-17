@@ -64,12 +64,16 @@ export function MonthGrid({
               key={date}
               type="button"
               data-testid={`day-${date}`}
+              data-caps-full={byDate.get(date)?.capsFull === true ? "true" : undefined}
+              title={byDate.get(date)?.capsFull === true ? t("month.capsFull") : undefined}
               aria-pressed={selected === date}
               onClick={() => onSelect(date)}
               className={`min-h-20 rounded-lg border p-1 text-start align-top ${
                 selected === date
                   ? "border-primary bg-surface-sunken"
-                  : "border-border bg-surface hover:bg-surface-sunken"
+                  : byDate.get(date)?.capsFull === true
+                    ? "border-warning bg-warning-soft"
+                    : "border-border bg-surface hover:bg-surface-sunken"
               }`}
             >
               <span className="flex items-baseline justify-between gap-1">

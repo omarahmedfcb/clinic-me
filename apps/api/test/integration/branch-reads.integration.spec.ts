@@ -190,6 +190,26 @@ describe("branch scope on the list reads (step 5b)", () => {
       }
     });
 
+    test("daily caps and a day's remaining places keep to the caller's branches (SCHEDULE-DESIGN)", async () => {
+      const weekday = new Date(`${WEDNESDAY}T12:00:00Z`).getUTCDay();
+      await as(clinic, (tx) => tx.doctorServiceCap.createMany({
+        data: [branchA, branchB].map((branchId) => injected({ id: randomUUID(), doctorId: clinic.doctorId, branchId, weekday, serviceId: clinic.serviceId, cap: 5 })),
+      }));
+      try {
+        const capsOf = async (who: Caller) =>
+          new Set(((await get(who, `/doctors/${clinic.doctorId}/schedule/caps`)) as { caps: { branchId: string }[] }).caps.map((c) => c.branchId));
+        const placesOf = async (who: Caller, branch?: string) =>
+          new Set(((await get(who, `/schedule/caps-for-day?doctorId=${clinic.doctorId}&date=${WEDNESDAY}`, branch)) as { caps: { branchId: string }[] }).caps.map((c) => c.branchId));
+        expect(await capsOf("admin")).toEqual(new Set([branchA, branchB]));
+        expect(await capsOf("scopedAdmin")).toEqual(new Set([branchA]));
+        expect(await placesOf("admin")).toEqual(new Set([branchA, branchB]));
+        expect(await placesOf("admin", branchB)).toEqual(new Set([branchB]));
+        expect(await placesOf("reception")).toEqual(new Set([branchA]));
+      } finally {
+        await as(clinic, (tx) => tx.doctorServiceCap.deleteMany({ where: { doctorId: clinic.doctorId } }));
+      }
+    });
+
     test("the schedule editor shows every branch's hours, each labelled, editable only in scope", async () => {
       const schedule = (await get("scopedAdmin", `/doctors/${clinic.doctorId}/schedule`)) as { templates: { branchId: string; editable: boolean }[] };
       expect(schedule.templates.map((t) => [t.branchId, t.editable]).sort()).toEqual([[branchA, true], [branchB, false]].sort());

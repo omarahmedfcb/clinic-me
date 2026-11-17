@@ -43,6 +43,7 @@ const TENANT_POLICY = {
   SpecialtyTemplate: "none",
   Service: "scoped",
   ScheduleTemplate: "scoped",
+  DoctorServiceCap: "scoped",
   ScheduleBreak: "scoped",
   ScheduleException: "scoped",
   Contact: "scoped",

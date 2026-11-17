@@ -156,6 +156,9 @@ export const T = {
   },
   bookingSlotTaken: (lang: Lang) =>
     pick(lang, "معلش، حد تاني حجز الميعاد ده لسه. جرب ميعاد تاني.", "Sorry, someone else just took that slot. Please pick another."),
+  // SCHEDULE-DESIGN: the service's daily cap is reached for that day; the next days with room follow as a list.
+  bookingCapReached: (lang: Lang, service: string) =>
+    pick(lang, `اكتمل عدد ${service} لهذا اليوم`, `${service} is full for this day`),
 
   // -- medical complaint, asked once per booking ---------------------------------------------------
   bookingComplaintAsk: (lang: Lang) =>

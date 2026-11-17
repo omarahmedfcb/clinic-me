@@ -22,6 +22,9 @@ import { creditAbandonedPrePayments } from "../billing/patient-credit.ts";
 import { mintSlotToken, verifySlotToken, type SlotTokenResult } from "./slot-token.ts";
 import { lockDoctorDay } from "./slot-day-lock.ts";
 import { resolveSlotBranch } from "./slot-branch.ts";
+import { capState, decideCap, nextDaysWithRoom } from "./service-caps.ts";
+import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+import { queueBookingConfirmation } from "../whatsapp/booking-messages.ts";
 import { forReadBranches, withBusyElsewhere, type DayView } from "./read-scope.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 
@@ -94,7 +97,8 @@ export type AvailabilityResult =
   | { ok: false; code: "NOT_FOUND" | "OUTSIDE_HORIZON"; params: RefusalParams };
 
 export type BookingResult =
-  | { ok: true; appointmentId: string; start: Date; end: Date }
+  // `pendingApproval`: the desk booked past a daily cap and the doctor has yet to approve (SCHEDULE-DESIGN §7).
+  | { ok: true; appointmentId: string; start: Date; end: Date; pendingApproval: boolean }
   | {
     ok: false;
     code:
@@ -107,7 +111,9 @@ export type BookingResult =
     | "NOT_FOUND"
     // The slot has already happened. Separate from EXPIRED_TOKEN: that one says the *offer* went
     // stale and a fresh one would work, this one says the time itself is gone and none would.
-    | "PAST_SLOT";
+    | "PAST_SLOT"
+    // The chatbot or web chat, past the service's daily cap (SCHEDULE-DESIGN). The desk is never refused.
+    | "SERVICE_DAY_CAP_REACHED";
     params: RefusalParams;
   };
 
@@ -199,13 +205,22 @@ export async function findAvailableSlots(
         ? context.tenant.bookingLeadMinutesStaff
         : context.tenant.bookingLeadMinutesPatient;
 
-    const slots: Slot[] = generateSlots({
+    const generated: Slot[] = generateSlots({
       ...dayInput,
       service: { durationMinutes: context.durationMinutes, bufferMinutes: context.bufferMinutes },
       granularityMinutes: context.tenant.slotGranularityMinutes,
       leadMinutes,
       now: query.now,
     });
+    // SCHEDULE-DESIGN: the chatbot and web chat are never offered a branch whose daily cap for this service is full.
+    const full = new Set<string>();
+    if (caller.role === "AI_AGENT") {
+      for (const branchId of new Set(generated.map((slot) => slot.branchId))) {
+        const state = await capState(tx, { doctorId: query.doctorId, branchId, serviceId: query.serviceId, date: query.date, timeZone: context.timezone });
+        if (state.cap !== null && state.live >= state.cap) full.add(branchId);
+      }
+    }
+    const slots = generated.filter((slot) => !full.has(slot.branchId));
 
     return {
       ok: true as const,
@@ -441,6 +456,25 @@ export async function bookAppointment(
           at: new Date(claims.startMs),
         });
 
+        // SCHEDULE-DESIGN: the service's daily cap, decided by who books. Counted after the lock, so two bookings cannot both take the last place.
+        const { timezone } = await tx.tenant.findUniqueOrThrow({ where: { id: caller.tenantId }, select: { timezone: true } });
+        const capped = await decideCap(tx, caller, {
+          doctorId: claims.doctorId, branchId: branch.branchId, serviceId: claims.serviceId, start: new Date(claims.startMs), timeZone: timezone,
+        });
+        if (capped.verdict === "REFUSED") {
+          const service = await tx.service.findFirst({ where: { id: claims.serviceId }, select: { nameAr: true } });
+          const days = await nextDaysWithRoom(tx, {
+            doctorId: claims.doctorId, branchId: branch.branchId, serviceId: claims.serviceId, after: capped.date, timeZone: timezone, horizon: 21, limit: 3,
+          });
+          return {
+            ok: false as const,
+            code: "SERVICE_DAY_CAP_REACHED" as const,
+            params: { name: service?.nameAr ?? "", at: capped.date, limit: capped.cap ?? 0, days },
+          };
+        }
+        const pendingApproval = capped.verdict === "PENDING";
+        const byDesk = caller.role !== "AI_AGENT" && (await doctorIdForMembership(tx, caller.membershipId)) !== claims.doctorId;
+
         const created = await tx.appointment.create({
           data: injected({
             branchId: branch.branchId,
@@ -454,10 +488,20 @@ export async function bookAppointment(
             source: input.source,
             complaintSummary: input.complaintSummary ?? null,
             bookingNotes: input.bookingNotes ?? null,
+            pendingApprovalSince: pendingApproval ? input.now : null,
             createdBy: caller.actor.userId,
             updatedBy: caller.actor.userId,
           }),
         });
+
+        // Q1: a desk booking is confirmed to the patient at once; a pending one only when the doctor approves it.
+        if (byDesk && !pendingApproval) await queueBookingConfirmation(tx, created, input.now);
+        if (pendingApproval) {
+          await recordNotification(tx, caller.actor.userId, {
+            kind: "BOOKING_PENDING_APPROVAL", appointmentId: created.id, patientId: input.patientId, source: input.source, occurredAt: input.now,
+            payload: { patientName: patient.fullNameAr, start: created.scheduledStart.toISOString() },
+          });
+        }
 
         await tx.appointmentEvent.create({
           data: injected({
@@ -493,6 +537,7 @@ export async function bookAppointment(
           appointmentId: created.id,
           start: created.scheduledStart,
           end: created.scheduledEnd,
+          pendingApproval,
         };
       }),
     );
@@ -624,6 +669,21 @@ export async function rescheduleAppointment(
           at: new Date(claims.startMs),
         });
 
+        // Moving into a day is booking into it: the same cap rule, the booking itself not counted against itself.
+        const { timezone } = await tx.tenant.findUniqueOrThrow({ where: { id: caller.tenantId }, select: { timezone: true } });
+        const capped = await decideCap(tx, caller, {
+          doctorId: claims.doctorId, branchId: branch.branchId, serviceId: claims.serviceId, start: new Date(claims.startMs),
+          timeZone: timezone, excludeId: appointmentId,
+        });
+        if (capped.verdict === "REFUSED") {
+          const service = await tx.service.findFirst({ where: { id: claims.serviceId }, select: { nameAr: true } });
+          return {
+            ok: false as const,
+            code: "SERVICE_DAY_CAP_REACHED" as const,
+            params: { name: service?.nameAr ?? "", at: capped.date, limit: capped.cap ?? 0 },
+          };
+        }
+
         const updated = await tx.appointment.update({
           where: { id: appointmentId },
           data: {
@@ -635,6 +695,7 @@ export async function rescheduleAppointment(
             quotedPriceMinor: quotedService.priceMinor,
             rescheduleCount: { increment: 1 },
             updatedBy: caller.actor.userId,
+            ...(capped.verdict === "PENDING" && existing.pendingApprovalSince === null ? { pendingApprovalSince: now } : {}),
           },
         });
 
@@ -669,6 +730,7 @@ export async function rescheduleAppointment(
           appointmentId,
           start: updated.scheduledStart,
           end: updated.scheduledEnd,
+          pendingApproval: updated.pendingApprovalSince !== null,
         };
       }),
     );
@@ -724,7 +786,20 @@ export async function changeAppointmentStatus(
         params: { resource: "appointment" } as const,
       };
     }
+    return changeStatusInTx(tx, caller, appointment, event, options);
+  });
+}
 
+/** The body of a status change, inside a transaction the caller owns: decline and the day off cancel through it (SCHEDULE-DESIGN). */
+export async function changeStatusInTx(
+  tx: TransactionClient,
+  caller: CallerContext,
+  appointment: { id: string; status: AppointmentStatus; scheduledStart: Date; patientId: string; source: AppointmentSource; cancellationReason: string | null },
+  event: AppointmentEvent,
+  options: { reason?: string | null; now: Date },
+): Promise<StatusChangeResult> {
+  const appointmentId = appointment.id;
+  {
     const tenant = await tx.tenant.findUnique({
       where: { id: caller.tenantId },
       select: { noShowGraceMinutes: true },
@@ -789,5 +864,5 @@ export async function changeAppointmentStatus(
     await creditAbandonedPrePayments(tx, caller.actor.userId, appointmentId, decision.next);
 
     return { ok: true as const, status: decision.next };
-  });
+  }
 }

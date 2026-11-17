@@ -191,6 +191,8 @@ export class AppointmentsController {
       // CONTENDED would say the server is broken -- which is precisely the false sentence this
       // whole change removes.
       case "CONTENDED":
+      // The day's places for this service are taken (SCHEDULE-DESIGN): a conflict with the day, not a bad request.
+      case "SERVICE_DAY_CAP_REACHED":
         throw new ConflictException(refused);
       case "NOT_FOUND":
         // 404, never 403: a cross-tenant id must not be confirmed to exist (CLAUDE.md). The
@@ -222,6 +224,7 @@ export class AppointmentsController {
       case "SLOT_TAKEN":
       // The same 409 for both, for the reason given on `create`.
       case "CONTENDED":
+      case "SERVICE_DAY_CAP_REACHED":
         throw new ConflictException(refused);
       case "NOT_FOUND":
         throw new NotFoundException(refused);

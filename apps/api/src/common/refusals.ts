@@ -67,6 +67,8 @@ export interface RefusalParams {
    * have lost that.
    */
   windows?: string[];
+  /** SERVICE_DAY_CAP_REACHED: the next clinic dates (ISO) on which the service still has room, offered instead. */
+  days?: string[];
   /**
    * Which field a validation refusal is about. An enum member, not a label: the client owns the
    * Arabic for each, the same way `resource` works.
@@ -365,6 +367,15 @@ export const REFUSAL_CODES = [
   "GIVEN_DATE_REQUIRED",
   // Charts V Q5: a dose already saved is saved again (a correction) without saying why. Action: write the reason.
   "CORRECTION_REASON_REQUIRED",
+  // SCHEDULE-DESIGN: the chatbot or web chat books past a service's daily cap (`name` the service, `at` the date, `limit` the cap).
+  // Action: another day; the chatbot offers the next days with room. The desk is never refused (its booking waits for the doctor).
+  "SERVICE_DAY_CAP_REACHED",
+  // SCHEDULE-DESIGN Q6: approve or decline by anyone but the appointment's own doctor. Action: ask that doctor.
+  "NOT_APPOINTMENT_DOCTOR",
+  // SCHEDULE-DESIGN: approve or decline a booking no longer waiting (approved, declined, cancelled, or its visit started). Action: reload.
+  "BOOKING_NOT_PENDING",
+  // SCHEDULE-DESIGN Q8: a day off declared for a date before the clinic's today. Action: pick today or later.
+  "DAY_OFF_IN_PAST",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

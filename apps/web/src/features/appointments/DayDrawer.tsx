@@ -18,6 +18,7 @@ import {
 } from "../day-view/day-view-api.ts";
 import type { DayBooking } from "./book-api.ts";
 import { BusyElsewhereList } from "./BusyElsewhereList.tsx";
+import { PendingBadge } from "./PendingBadge.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -294,6 +295,7 @@ export function DayDrawer({
                             </span>
                           </span>
                           <span className="flex flex-wrap items-center justify-end gap-2">
+                            {booking.pendingApproval === true && <PendingBadge forDoctor={false} />}
                             <StatusBadge
                               status={booking.status as AppointmentStatus}
                             />

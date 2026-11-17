@@ -96,6 +96,8 @@ export interface QueueEntry {
    * column — and `queue-dto-allow-list.spec.ts` fails the build rather than letting one through.
    */
   visitStatus: "DRAFT" | "COMPLETED" | null;
+  /** SCHEDULE-DESIGN §7: booked by the desk past a daily cap and waiting for the doctor ("بانتظار موافقتك"). A workflow marker. */
+  pendingApproval: boolean;
 }
 
 export interface QueueQuery {

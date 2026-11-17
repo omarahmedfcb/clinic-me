@@ -157,8 +157,9 @@ export function DayTimeline({
               type="button"
               key={block.appointmentId}
               onClick={() => onOpenAppointment(block.appointmentId)}
-              title={`${clock.format(new Date(block.start))} — ${t(`appointment.status.${block.status}`)}`}
-              className={`absolute inset-y-1 rounded border ${TIMELINE_TONES[block.status]}`}
+              title={`${clock.format(new Date(block.start))} — ${t(`appointment.status.${block.status}`)}${block.pendingApproval === true ? ` — ${t("pending.badgeDesk")}` : ""}`}
+              data-pending={block.pendingApproval === true ? "true" : undefined}
+              className={`absolute inset-y-1 rounded border ${TIMELINE_TONES[block.status]}${block.pendingApproval === true ? " border-2 border-dashed border-warning" : ""}`}
               style={{
                 insetInlineStart: `${pct(ms(block.start))}%`,
                 width: `${Math.max(((ms(block.end) - ms(block.start)) / span) * 100, 1)}%`,

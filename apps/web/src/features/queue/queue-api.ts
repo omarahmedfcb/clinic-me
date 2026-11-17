@@ -56,6 +56,8 @@ export interface QueueEntry {
    * neither waiting nor finished.
    */
   visitStatus: "DRAFT" | "COMPLETED" | null;
+  /** SCHEDULE-DESIGN §7: booked by the desk past a daily cap; «بانتظار موافقتك» to the doctor until approved or started. */
+  pendingApproval?: boolean;
 }
 
 export interface NoShowCandidate {

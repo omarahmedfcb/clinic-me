@@ -215,8 +215,9 @@ describe("patient transfers over HTTP", () => {
       const appointmentId = await openAppointment();
       await api("POST", "/transfers", receptionToken, { appointmentId, toDoctorId });
 
-      const list = (await api("GET", "/transfers", receptionToken)).json["transfers"] as { requestedAt: string }[];
+      const list = (await api("GET", "/transfers", receptionToken)).json["transfers"] as { requestedAt: string; initiatedByName: string }[];
       expect(Date.parse(list[0]?.requestedAt ?? "")).not.toBeNaN();
+      expect(list[0]?.initiatedByName).toBe("Test User");
     });
 
     test("a doctor who is party to nothing sees nothing", async () => {

@@ -122,7 +122,7 @@ export function useQueue() {
           slotToken: slot.token,
           patientId: patient.id,
         });
-        push(result.ok ? "success" : "error", result.ok ? t("booking.booked") : result.refusal.message);
+        push(result.ok ? "success" : "error", result.ok ? t(result.pendingApproval ? "booking.pendingCreated" : "booking.booked") : result.refusal.message);
         if (result.ok) setBooking(false);
       } finally {
         setBookingBusy(false);

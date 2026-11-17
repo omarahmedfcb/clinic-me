@@ -31,9 +31,16 @@ describe("the shared time formatter", () => {
 
   test("a date and time together carry the same clock, and digits are Latin", () => {
     const text = dateTimeFormatter("ar", { timeZone: "UTC" }).format("2026-11-15T14:00:00.000Z");
-    expect(text.endsWith(`، ${ar("2:00 م")}`)).toBe(true);
+    expect(text.endsWith(`، ${ar("2:00 م")}⁩`)).toBe(true);
     expect(text).toContain("2026");
     expect(dateTimeFormatter("en", { timeZone: "UTC" }).format("2026-11-15T14:00:00.000Z")).toMatch(/2026, 2:00 PM$/);
+  });
+
+  test("the date and the time each sit in their own isolate, inside one, so Arabic reads «2026/11/17، 9:10 ص» in order (#295 review)", () => {
+    const at = "2026-11-17T07:10:00Z";
+    expect(dateTimeFormatter("ar", { timeZone: "Africa/Cairo" }).format(at))
+      .toBe("⁧⁧17‏/11‏/2026⁩، ⁧9:10 ص⁩⁩");
+    expect(dateTimeFormatter("en", { timeZone: "Africa/Cairo" }).format(at)).toBe("Nov 17, 2026, 9:10 AM");
   });
 
   test("a date: an instant in the clinic's zone, a calendar date exactly as written", () => {

@@ -42,6 +42,8 @@ const ALLOWED = {
   isWalkIn: "schedule",
   // The one field PR 5 adds. A status column the workflow sets — never anything a clinician typed.
   visitStatus: "workflow",
+  // SCHEDULE-DESIGN §7: a marker the desk's booking sets and the doctor's approval clears. Workflow, never clinician-authored.
+  pendingApproval: "workflow",
 } satisfies Record<keyof QueueEntry, Provenance>;
 
 describe("the queue row carries workflow facts and nothing a clinician authored", () => {
@@ -58,6 +60,7 @@ describe("the queue row carries workflow facts and nothing a clinician authored"
         "isWalkIn",
         "patientId",
         "patientName",
+        "pendingApproval",
         "scheduledEnd",
         "scheduledStart",
         "serviceId",

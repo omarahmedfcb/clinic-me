@@ -155,6 +155,8 @@ async function applyEvent(
       status: decision.next,
       updatedBy: caller.actor.userId,
       ...(stamp === undefined ? {} : { [stamp]: context.now }),
+      // SCHEDULE-DESIGN Q5: starting the visit of a booking that waited for the doctor's approval is that approval.
+      ...(event === "START_CONSULTATION" ? { pendingApprovalSince: null } : {}),
     },
   });
 

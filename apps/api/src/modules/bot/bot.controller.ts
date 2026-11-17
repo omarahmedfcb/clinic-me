@@ -278,7 +278,7 @@ export class BotController {
    */
   private refuse(code: string, params: unknown): never {
     const refused = refusal(code as never, params as never);
-    if (code === "SLOT_TAKEN" || code === "CONTENDED" || code === "ILLEGAL_TRANSITION") {
+    if (code === "SLOT_TAKEN" || code === "CONTENDED" || code === "ILLEGAL_TRANSITION" || code === "SERVICE_DAY_CAP_REACHED") {
       throw new ConflictException(refused);
     }
     if (code === "NOT_FOUND") throw new NotFoundException(refused);

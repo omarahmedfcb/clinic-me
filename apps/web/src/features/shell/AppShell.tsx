@@ -278,7 +278,7 @@ export function AppShell() {
             </div>
 
             {me.permissions["appointments.read"] !== "none" && (
-              <NotificationBell />
+              <NotificationBell onNavigate={navigate} />
             )}
 
             <div className="hidden items-center gap-2 md:flex">

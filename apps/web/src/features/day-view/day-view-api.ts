@@ -28,6 +28,8 @@ export interface DayBusyBlock {
    * lives on the badge in a list, and there is nothing to draw for them here.
    */
   status: AppointmentStatus;
+  /** SCHEDULE-DESIGN §7: waiting for the doctor's approval. Drawn distinctly, and not counted as an arrival. */
+  pendingApproval?: boolean;
 }
 
 export interface DayDescription {

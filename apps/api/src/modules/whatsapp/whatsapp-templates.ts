@@ -29,7 +29,9 @@ export type TemplateKey =
   | "autoCancelled"
   | "callIn"
   | "visitDocuments"
-  | "vaccineDue";
+  | "vaccineDue"
+  | "bookingConfirmed"
+  | "doctorDayOff";
 
 interface TemplateDefinition {
   name: string;
@@ -95,6 +97,20 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
       "مرحباً، نذكّركم بموعد جرعة {{1}} للطفل {{2}} يوم {{3}}.\n" +
       "يمكنكم حجز موعد في {{4}} بالرد على هذه الرسالة.",
     examples: ["شلل الأطفال بالفم", "يوسف", "الأحد 18 أكتوبر", "عيادة النور"],
+  },
+  // SCHEDULE-DESIGN Q1 (ruled 2026-11-16): {{1}} first name, {{2}} clinic, {{3}} doctor, {{4}} date, {{5}} time. On a desk booking
+  // and on the doctor's approval of one; sent only under the name in WHATSAPP_BOOKING_CONFIRMED_TEMPLATE once approved.
+  bookingConfirmed: {
+    name: "booking_confirmed_v1",
+    body: "مرحبًا {{1}}، تم تأكيد موعدك في {{2}} مع {{3}} يوم {{4}} الساعة {{5}}. في انتظارك.",
+    examples: ["أحمد", "عيادة النور", "د. محمد علي", "الأحد 18 أكتوبر", "10:30 ص"],
+  },
+  // SCHEDULE-DESIGN Q11: {{1}} first name, {{2}} clinic, {{3}} doctor, {{4}} date and time. The doctor's day off cancelled the booking;
+  // sent only under the name in WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE once approved.
+  doctorDayOff: {
+    name: "doctor_day_off_v1",
+    body: "مرحبًا {{1}}، نعتذر عن إلغاء موعدك في {{2}} مع {{3}} يوم {{4}} لظرف طارئ. للحجز في موعد آخر، رُدّ على هذه الرسالة وسنتواصل معك.",
+    examples: ["أحمد", "عيادة النور", "د. محمد علي", "الأحد 18 أكتوبر الساعة 10:30 ص"],
   },
 };
 

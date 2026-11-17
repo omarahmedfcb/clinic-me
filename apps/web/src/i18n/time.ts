@@ -68,7 +68,8 @@ export function dateTimeFormatter(
     format: (instant) => {
       const at = new Date(instant);
       if (Number.isNaN(at.getTime())) return "";
-      return `${date.format(at)}${locale === "ar" ? "، " : ", "}${time.format(at)}`;
+      if (locale === "en") return `${date.format(at)}, ${time.format(at)}`;
+      return ISOLATE.ar(`${ISOLATE.ar(date.format(at))}، ${time.format(at)}`);
     },
   };
 }

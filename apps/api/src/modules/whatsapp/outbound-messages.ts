@@ -42,6 +42,8 @@ import {
 import { noteSendFailure } from "./whatsapp-connections.ts";
 import { resolveTenantByPhoneNumberId, type ResolvedWhatsAppTenant } from "./whatsapp-tenants.ts";
 import { planReminder, reminderDedupeKey } from "./reminder-plan.ts";
+import { heldTemplateName, isHeldKind } from "./held-templates.ts";
+import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
 import { loadVaccineReminder, vaccineTemplateName, WAITING_FOR_TEMPLATE, type LoadedVaccineReminder } from "../vaccinations/vaccine-reminders.ts";
 import {
   buildTemplateSend,
@@ -55,7 +57,8 @@ import {
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-export type IntentKind = "APPOINTMENT_REMINDER" | "REMINDER_AUTO_CANCELLED" | "CALL_IN" | "VISIT_DOCUMENTS" | "VACCINE_DUE";
+export type IntentKind =
+  | "APPOINTMENT_REMINDER" | "REMINDER_AUTO_CANCELLED" | "CALL_IN" | "VISIT_DOCUMENTS" | "VACCINE_DUE" | "BOOKING_CONFIRMED" | "DOCTOR_DAY_OFF";
 
 /** The reason recorded on an appointment the platform cancelled for silence. Read by the desk, in Arabic. */
 export const NO_CONFIRMATION_REASON = "لم يؤكد المريض حضوره عبر واتساب";
@@ -77,6 +80,8 @@ const KIND_POLICY: Record<IntentKind, KindPolicy> = {
   CALL_IN: { backoffMs: [MINUTE_MS] },
   VISIT_DOCUMENTS: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] },
   VACCINE_DUE: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] },
+  BOOKING_CONFIRMED: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS] },
+  DOCTOR_DAY_OFF: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS] },
 };
 
 /**
@@ -159,7 +164,8 @@ async function sweepTenant(tenantId: string, now: Date, tally: PassTally): Promi
     // Far enough ahead to catch a reminder that quiet hours pushed to the next morning.
     const horizon = new Date(now.getTime() + (tenant.reminderLeadHours + 24) * HOUR_MS);
     const appointments = await tx.appointment.findMany({
-      where: { scheduledStart: { gt: now, lte: horizon }, status: { in: ["BOOKED", "CONFIRMED"] } },
+      // A booking waiting for the doctor's approval is told nothing yet, a reminder included (SCHEDULE-DESIGN §7).
+      where: { scheduledStart: { gt: now, lte: horizon }, status: { in: ["BOOKED", "CONFIRMED"] }, pendingApprovalSince: null },
       select: { id: true, scheduledStart: true, createdAt: true, status: true },
       take: 2000,
     });
@@ -359,7 +365,7 @@ async function resolveTenantForSending(tenantId: string): Promise<ResolvedWhatsA
 }
 
 /** Whether this patient has said yes to WhatsApp, now rather than when the reason for the message arose. */
-async function hasWhatsAppConsent(tx: TransactionClient, patientId: string): Promise<boolean> {
+export async function hasWhatsAppConsent(tx: TransactionClient, patientId: string): Promise<boolean> {
   const latest = await tx.consent.findFirst({
     where: { patientId, purpose: "WHATSAPP_COMMS" },
     orderBy: { grantedAt: "desc" },
@@ -494,7 +500,10 @@ function skipReason(loaded: Loaded, now: Date): string | null {
     case "VISIT_DOCUMENTS":
       return loaded.visitId === null ? "NO_COMPLETED_VISIT" : null;
     case "REMINDER_AUTO_CANCELLED":
+    case "DOCTOR_DAY_OFF":
       return null;
+    case "BOOKING_CONFIRMED":
+      return appointment.status === "BOOKED" || appointment.status === "CONFIRMED" ? null : "APPOINTMENT_CHANGED";
   }
 }
 
@@ -504,6 +513,8 @@ const PREVIEW: Record<IntentKind, string> = {
   CALL_IN: "دعوة للدخول إلى الطبيب",
   VISIT_DOCUMENTS: "رابط مستندات الزيارة",
   VACCINE_DUE: "تذكير بموعد تطعيم",
+  BOOKING_CONFIRMED: "تأكيد الحجز",
+  DOCTOR_DAY_OFF: "إلغاء الموعد لإجازة الطبيب",
 };
 
 function callInText(loaded: Loaded): string {
@@ -518,7 +529,8 @@ export async function sendIntent(intentId: string, tenantId: string, now: Date, 
   const skip = skipReason(loaded, now);
   if (skip !== null) return skipped(tenantId, actor, intentId, skip, now);
 
-  if (loaded.intent.kind === "VACCINE_DUE" && vaccineTemplateName() === null) {
+  const kind = loaded.intent.kind;
+  if ((kind === "VACCINE_DUE" && vaccineTemplateName() === null) || (isHeldKind(kind) && heldTemplateName(kind) === null)) {
     // Held, not sent and not failed, until an approved template is configured; the console counts these.
     await withTenant(tenantId, actor, (tx) =>
       tx.outboundMessageIntent.updateMany({
@@ -641,6 +653,17 @@ async function deliver(
         ...buildTemplateSend("vaccineDue", { params: [vaccine.vaccineNameAr, name, printedDate(vaccine.dueOn), loaded.clinicName] }),
         name: template,
       });
+    }
+
+    case "BOOKING_CONFIRMED":
+    case "DOCTOR_DAY_OFF": {
+      const template = heldTemplateName(intent.kind);
+      if (loaded.appointment === null || template === null) throw new Error(`${intent.kind} intent reached delivery with no appointment or no template.`);
+      const start = loaded.appointment.scheduledStart;
+      const params = intent.kind === "BOOKING_CONFIRMED"
+        ? [name, loaded.clinicName, loaded.doctorName, printedDate(calendarDayIn(start, loaded.timeZone)), printedTime(start, loaded.timeZone)]
+        : [name, loaded.clinicName, loaded.doctorName, when];
+      return send({ ...buildTemplateSend(intent.kind === "BOOKING_CONFIRMED" ? "bookingConfirmed" : "doctorDayOff", { params }), name: template });
     }
   }
 }

@@ -9,6 +9,7 @@ import { notificationSound } from "./sound.ts";
 import { NOTIFICATION_POLL_MS } from "../../lib/polling.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { Bell, Volume2, VolumeX } from "lucide-react";
+import { DECISION_KINDS, requestDecisions } from "../home/open-decisions.ts";
 
 /**
  * The notification bell: an unread count, a dropdown of recent items, and mark-as-read.
@@ -49,7 +50,13 @@ interface NotificationItem {
     | "CONSULTATION_STARTED"
     | "CONSULTATION_ENDED"
     | "PATIENT_CHECKED_IN"
-    | "PATIENT_PAID";
+    | "PATIENT_PAID"
+    | "BOOKING_PENDING_APPROVAL"
+    | "BOOKING_DECLINED"
+    | "TRANSFER_REQUESTED"
+    | "TRANSFER_ACCEPTED"
+    | "TRANSFER_REJECTED"
+    | "TRANSFER_LAPSED";
   occurredAt: string;
   source: string;
   payload: {
@@ -72,7 +79,7 @@ interface PausedChat {
 
 const POLL_MS = NOTIFICATION_POLL_MS;
 
-export function NotificationBell() {
+export function NotificationBell({ onNavigate }: { onNavigate?: (path: string) => void } = {}) {
   const { t, locale } = useLocale();
   const { authFetch, me } = useSession();
 
@@ -353,6 +360,12 @@ export function NotificationBell() {
                     : "border-b border-border bg-primary-soft/40 px-3 py-2 last:border-b-0"
                 }
               >
+                {onNavigate !== undefined && DECISION_KINDS.has(item.kind) && (
+                  <button type="button" className="mb-1 text-xs font-semibold text-primary underline" data-testid={`bell-open-decisions-${item.id}`}
+                    onClick={() => { setOpen(false); requestDecisions(onNavigate); }}>
+                    {t("notifications.openDecisions")}
+                  </button>
+                )}
                 <div className="flex items-center gap-2">
                   {!item.read && (
                     <span

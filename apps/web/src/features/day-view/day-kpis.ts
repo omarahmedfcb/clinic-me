@@ -44,7 +44,8 @@ export function summariseDay(busy: readonly DayBusyBlock[], now: Date): DaySumma
   let completed = 0;
 
   for (const block of busy) {
-    if (WAITING_STATUSES.has(block.status)) waiting += 1;
+    // A booking still waiting for the doctor's approval is not counted as an arrival (SCHEDULE-DESIGN §7).
+    if (WAITING_STATUSES.has(block.status) && block.pendingApproval !== true) waiting += 1;
     if (block.status === "COMPLETED") completed += 1;
     if (NOT_ARRIVED_STATUSES.has(block.status) && new Date(block.start).getTime() < now.getTime()) late += 1;
   }

@@ -94,6 +94,8 @@ export interface OccupancyRow {
   serviceBufferMinutes: number;
   /** Where the appointment is. The engine ignores it: a doctor is in one place, whatever the branch. */
   branchId?: string;
+  /** SCHEDULE-DESIGN §7: waiting for the doctor's approval. The engine ignores it; the day view shows it. */
+  pendingApproval?: boolean;
 }
 
 export interface SlotEngineService {
@@ -166,6 +168,8 @@ export interface BusyBlock {
    * anything on the timeline.
    */
   status: string;
+  /** Waiting for the doctor's approval (SCHEDULE-DESIGN §7): drawn distinctly, and not an arrival. */
+  pendingApproval?: boolean;
 }
 
 /**

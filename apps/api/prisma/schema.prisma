@@ -406,6 +406,10 @@ enum NotificationKind {
   PATIENT_CHECKED_IN
   /// A payment was recorded for the doctor's patient. The doctor only.
   PATIENT_PAID
+  /// The desk booked past a daily cap; the appointment's own doctor approves or declines (SCHEDULE-DESIGN).
+  BOOKING_PENDING_APPROVAL
+  /// The doctor declined a booking past a cap; the desk tells the patient.
+  BOOKING_DECLINED
 }
 
 enum AttachmentCategory {
@@ -545,6 +549,7 @@ model Tenant {
   doctors                  Doctor[]
   services                 Service[]
   scheduleTemplates        ScheduleTemplate[]
+  doctorServiceCaps        DoctorServiceCap[]
   scheduleBreaks           ScheduleBreak[]
   scheduleExceptions       ScheduleException[]
   contacts                 Contact[]
@@ -867,6 +872,7 @@ model Doctor {
   tenant             Tenant              @relation(fields: [tenantId], references: [id])
   membership         Membership          @relation(fields: [membershipId], references: [id])
   scheduleTemplates  ScheduleTemplate[]
+  serviceCaps        DoctorServiceCap[]
   scheduleExceptions ScheduleException[]
   appointments       Appointment[]
   transfersFrom      PatientTransfer[]   @relation("TransferFrom")
@@ -906,9 +912,32 @@ model Service {
   visitProcedures  VisitProcedure[]
   visitChargeLines VisitChargeLine[]
   dentalPlanItems  DentalPlanItem[]
+  doctorCaps       DoctorServiceCap[]
 
   @@index([tenantId])
   @@map("services")
+}
+
+/// SCHEDULE-DESIGN: the most bookings of one service a doctor takes on one weekday in one branch. No row means no cap.
+model DoctorServiceCap {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  doctorId  String   @map("doctor_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  weekday   Int
+  serviceId String   @map("service_id") @db.Uuid
+  cap       Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  branch  Branch  @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([doctorId, branchId, weekday, serviceId], map: "doctor_service_caps_doctor_branch_weekday_service_key")
+  @@index([tenantId])
+  @@map("doctor_service_caps")
 }
 
 model ScheduleTemplate {
@@ -1262,6 +1291,8 @@ model Appointment {
   consultationStartedAt     DateTime?         @map("consultation_started_at") @db.Timestamptz(6)
   consultationEndedAt       DateTime?         @map("consultation_ended_at") @db.Timestamptz(6)
   allowOverlap              Boolean           @default(false) @map("allow_overlap")
+  /// SCHEDULE-DESIGN §7: booked by the desk past a daily cap and waiting for the doctor. Beside the status, not a status.
+  pendingApprovalSince      DateTime?         @map("pending_approval_since") @db.Timestamptz(6)
   overlapAuthorisedByUserId String?           @map("overlap_authorised_by_user_id") @db.Uuid
   overlapReason             String?           @map("overlap_reason")
   /// INTERIM: filled with the clinic's only branch by a trigger until write paths set it (branches step 4).
@@ -2661,6 +2692,7 @@ model Branch {
   tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   memberships        MembershipBranch[]
   scheduleTemplates  ScheduleTemplate[]
+  serviceCaps        DoctorServiceCap[]
   scheduleExceptions ScheduleException[]
   appointments       Appointment[]
   visits             Visit[]

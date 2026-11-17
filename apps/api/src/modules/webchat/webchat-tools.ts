@@ -308,6 +308,10 @@ async function toolBookAppointment(session: WebchatSession, args: Record<string,
     now: new Date(),
   });
 
+  // SCHEDULE-DESIGN Q9: the web chat is refused at a service's daily cap like the chatbot, and is told the message and the days with room.
+  if (!result.ok && result.code === "SERVICE_DAY_CAP_REACHED") {
+    return { ok: false, reason: result.code, message: `اكتمل عدد ${result.params.name ?? ""} لهذا اليوم`, daysWithRoom: result.params.days ?? [] };
+  }
   if (!result.ok) return { ok: false, reason: result.code };
 
   const timezone = session.slots.tenantTimezone ?? DEFAULT_TIMEZONE;
