@@ -110,7 +110,7 @@ export async function listAuditLog(
            AND (${from}::date IS NULL OR a.created_at >= ${from}::date)
            -- The "to" day is inclusive: a reader asking for "up to the 9th" means the whole of it.
            AND (${to}::date IS NULL OR a.created_at < (${to}::date + INTERVAL '1 day'))
-      ), events AS (
+      ), events AS MATERIALIZED (
         SELECT a.actor_user_id, a.created_at,
                row_number() OVER (ORDER BY a.created_at DESC, a.actor_user_id)::int AS event,
                count(*) OVER ()::int AS total
