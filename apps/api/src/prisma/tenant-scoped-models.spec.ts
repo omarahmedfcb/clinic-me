@@ -48,7 +48,8 @@ describe("tenant-scoped-models registry", () => {
     // 88 as of 2026-11-14: DentalPlanItem and DentalPlanItemEvent, scoped (charts D2).
     // 89 as of 2026-11-14: VaccinationEntry, scoped (charts V).
     // 90 as of 2026-11-16: DoctorServiceCap, scoped (SCHEDULE-DESIGN).
-    expect(allModelNames).toHaveLength(90);
+    // 92 as of 2026-11-17: PregnancyEpisodeEntry and AntenatalEntry, scoped (CHARTS-DESIGN §11).
+    expect(allModelNames).toHaveLength(92);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -87,7 +88,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 76 scoped, 2 nullable, 8 none and 4 platform models (76 + 2 + 8 + 4 = 90)", () => {
+  test("has exactly 78 scoped, 2 nullable, 8 none and 4 platform models (78 + 2 + 8 + 4 = 92)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -130,6 +131,7 @@ describe("tenant-scoped-models registry", () => {
     // 2026-11-09: visit_specialty_sections joined as "scoped": one visit's section, in one clinic (F3).
     // 2026-11-09: visit_specialty_section_revisions joined as "scoped": one section's corrections (F4).
     // 2026-11-16: doctor_service_caps joined as "scoped": one doctor's caps in one clinic (SCHEDULE-DESIGN).
-    expect(counts).toEqual({ scoped: 76, nullable: 2, none: 8, platform: 4 });
+    // 78 as of 2026-11-17: PregnancyEpisodeEntry and AntenatalEntry, scoped (CHARTS-DESIGN §11).
+    expect(counts).toEqual({ scoped: 78, nullable: 2, none: 8, platform: 4 });
   });
 });

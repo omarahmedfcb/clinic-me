@@ -13,7 +13,7 @@ import {
 } from "class-validator";
 
 /** Every value in the object is a finite number. `@IsObject` alone would accept any shape. */
-function NumericValues() {
+export function NumericValues() {
   return (object: object, propertyName: string): void => {
     registerDecorator({
       name: "numericValues",

@@ -57,6 +57,8 @@ const TENANT_POLICY = {
   DentalPlanItem: "scoped",
   DentalPlanItemEvent: "scoped",
   VaccinationEntry: "scoped",
+  PregnancyEpisodeEntry: "scoped",
+  AntenatalEntry: "scoped",
   Prescription: "scoped",
   PrescriptionItem: "scoped",
   Payment: "scoped",

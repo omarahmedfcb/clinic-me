@@ -117,7 +117,7 @@ export function VisitDetailView({
           <SectionRows sections={sections} withTrail />
           {sections.some((section) => section.code === "DENTISTRY") && <VisitPlanRows authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} />}
           <TrendsPanel authFetch={authFetch} appointmentId={appointmentId} currentVisitId={visit.id} />
-          <VisitCorrection key={`${visit.id}-${version}`} authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} text={visit} sections={sections} onSaved={() => setVersion((n) => n + 1)} />
+          <VisitCorrection key={`${visit.id}-${version}`} authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} text={visit} vitals={visit.vitals ?? null} sections={sections} onSaved={() => setVersion((n) => n + 1)} />
 
           {visit.followUpDate !== null && (
             <div>

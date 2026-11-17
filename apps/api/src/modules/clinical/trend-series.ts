@@ -16,6 +16,8 @@ export interface TrendVisit {
   appointmentId: string;
   at: string;
   vitals: unknown;
+  /** A specialty record's numbers at this visit (CHARTS-DESIGN §11.0), one series per kind and key, never merged with a field. */
+  records?: Array<{ kind: string; key: string; unit: string; value: number }>;
   sections: Array<{ code: string; fields: TrendField[]; values: Record<string, unknown> }>;
 }
 
@@ -23,7 +25,7 @@ export interface TrendPoint { visitId: string; appointmentId: string; at: string
 
 export interface TrendSeries {
   id: string;
-  source: "VITALS" | "SECTION";
+  source: "VITALS" | "RECORD" | "SECTION";
   code: string | null;
   key: string;
   unit: string | null;
@@ -51,6 +53,10 @@ export function buildTrendSeries(visits: readonly TrendVisit[]): TrendSeries[] {
       if (value === null) continue;
       add(`vitals:${vital.key}`, () => ({ id: `vitals:${vital.key}`, source: "VITALS", code: null, key: vital.key, unit: vital.unit, label: null }), { ...base, value });
     }
+    for (const record of visit.records ?? []) {
+      const id = `record:${record.kind}:${record.key}`;
+      add(id, () => ({ id, source: "RECORD", code: record.kind, key: record.key, unit: record.unit, label: null }), { ...base, value: record.value });
+    }
     for (const section of visit.sections) {
       for (const field of section.fields) {
         if (field.type !== "number" || field.hidden === true) continue;
@@ -64,8 +70,9 @@ export function buildTrendSeries(visits: readonly TrendVisit[]): TrendSeries[] {
   }
 
   const vitalOrder = (id: string) => TREND_VITALS.findIndex((vital) => `vitals:${vital.key}` === id);
+  const sourceOrder = { VITALS: 0, RECORD: 1, SECTION: 2 } as const;
   return [...series.values()].sort((a, b) =>
-    a.source !== b.source ? (a.source === "VITALS" ? -1 : 1)
+    a.source !== b.source ? sourceOrder[a.source] - sourceOrder[b.source]
       : a.source === "VITALS" ? vitalOrder(a.id) - vitalOrder(b.id)
         : a.id.localeCompare(b.id));
 }

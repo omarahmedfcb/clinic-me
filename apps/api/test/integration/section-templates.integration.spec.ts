@@ -246,7 +246,9 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
         for (const key of removed) expect([typeof notes[key]?.en, typeof notes[key]?.ar]).toEqual(["string", "string"]);
         found.push(...removed.map((key) => `${row.code}.${key}`));
       }
-      expect(found.sort()).toEqual(["DENTISTRY.teeth_involved", "PAEDIATRICS.growth_chart", "PAEDIATRICS.head_circumference", "PAEDIATRICS.head_circumference", "PAEDIATRICS.height", "PAEDIATRICS.height", "PAEDIATRICS.weight", "PAEDIATRICS.weight"]);
+      expect(found.sort()).toEqual(["DENTISTRY.teeth_involved",
+        "OBGYN.abortions", "OBGYN.edd", "OBGYN.foetal_heart", "OBGYN.fundal_height", "OBGYN.gestational_age", "OBGYN.gravida", "OBGYN.lmp", "OBGYN.para",
+        "PAEDIATRICS.growth_chart", "PAEDIATRICS.head_circumference", "PAEDIATRICS.head_circumference", "PAEDIATRICS.height", "PAEDIATRICS.height", "PAEDIATRICS.weight", "PAEDIATRICS.weight"]);
     });
 
     test("DENTISTRY v2 drops the typed FDI field: the chart replaces it", async () => {

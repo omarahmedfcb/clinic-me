@@ -64,7 +64,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
-`procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`.
+`procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -166,11 +166,15 @@ the code.
 | `UNKNOWN_VACCINE_DOSE` | — | A vaccination row for a dose that is neither in the schedule nor an optional row (CHARTS-DESIGN V). Action: reload the record | 422 |
 | `VACCINE_NAME_REQUIRED` | — | An optional "other" vaccine saved without its name (V) | 422 |
 | `GIVEN_DATE_REQUIRED` | — | A dose marked given without the date it was given (V) | 422 |
-| `CORRECTION_REASON_REQUIRED` | — | A dose already saved is saved again (a correction) without a reason (V, Q5) | 422 |
+| `CORRECTION_REASON_REQUIRED` | — | A saved entry of a clinical record (a vaccination dose, a pregnancy, an antenatal row) is saved again (a correction) without a reason (V Q5; CHARTS-DESIGN §11) | 422 |
 | `SERVICE_DAY_CAP_REACHED` | `name`, `at`, `limit` | The chatbot or the web chat books a service past the doctor's daily cap for that day (SCHEDULE-DESIGN), `name` the service, `at` the date, `limit` the cap. The desk is never refused: its booking waits for the doctor. Action: another day | 409 |
 | `NOT_APPOINTMENT_DOCTOR` | — | Approving or declining a booking that waits for approval, by anyone but the appointment's own doctor (SCHEDULE-DESIGN Q6). Action: ask that doctor | 403 |
 | `BOOKING_NOT_PENDING` | — | Approving or declining a booking that no longer waits: approved, declined, cancelled, or its visit already started (SCHEDULE-DESIGN). Action: reload | 409 |
 | `DAY_OFF_IN_PAST` | `at` | «إجازة اليوم» for a date before the clinic's today, `at` that date (SCHEDULE-DESIGN Q8). Action: today or a later date | 422 |
+| `PREGNANCY_ALREADY_OPEN` | — | A second pregnancy opened, or a closed one reopened, while another is open (CHARTS-DESIGN §11). Action: close the open one first | 422 |
+| `PREGNANCY_NEEDS_FEMALE_PATIENT` | — | A pregnancy opened for a patient whose sex is not recorded as female (§11.1). Action: record the patient's sex | 422 |
+| `PREGNANCY_CLOSED` | — | A new antenatal row on a closed pregnancy (§11.1). Action: none; correct the outcome with a reason if it was closed by mistake | 422 |
+| `VISIT_NOT_IN_PROGRESS` | — | A new record row with no visit of the caller's in progress for this patient (CHARTS-DESIGN Q2). Action: add it from the visit | 422 |
 | `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |
 | `NOT_OPERATOR_OWNER` | — | Seating an operator, changing a seat, or clearing a second factor. The platform OWNER alone. Different action from `NOT_PERMITTED`: ask the owner | 422 |
 | `TOTP_ENROLMENT_REQUIRED` | — | The operator has no confirmed authenticator. The action is to enrol, and nothing else works until they do | 403 |

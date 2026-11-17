@@ -22,7 +22,8 @@ export function TrendsPanel({ authFetch, appointmentId, currentVisitId }: { auth
 
   if (series === undefined) return null;
   const longest = Math.max(0, ...(series ?? []).map((s) => s.points.length));
-  const title = (s: TrendSeries) => (s.source === "VITALS" ? t(`vitals.${s.key}` as TranslationKey) : (s.label ?? s.key));
+  const title = (s: TrendSeries) => (s.source === "VITALS" ? t(`vitals.${s.key}` as TranslationKey)
+    : s.source === "RECORD" ? t(`records.series.${s.key}` as TranslationKey) : (s.label ?? s.key));
 
   return (
     <section className="grid gap-3 border-t border-border pt-3" data-testid="trends">

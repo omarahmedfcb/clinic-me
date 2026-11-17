@@ -57,6 +57,19 @@ describe("correcting a completed visit (F4)", () => {
     expect(JSON.parse(String(post[1].body)).sections).toEqual({ DENTISTRY: { dental_chart: { dentition: "MIXED", teeth: { "55": { surfaces: { O: ["CARIES", "FRACTURED"] } } } } } });
   });
 
+  test("CHARTS-DESIGN Q3: the visit's vitals are corrected in the same save, sent only when they changed", async () => {
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => (init?.method === "POST" ? json({ visitRevisions: 1, sectionRevisions: 0 }, 201) : json({ allowed: true, closed: null })));
+    const onSaved = vi.fn();
+    render(<LocaleProvider><VisitCorrection authFetch={(path, init) => fetchMock(path, init)} appointmentId="a1" visitId="v1" text={TEXT} vitals={{ weightKg: 67, systolic: 110 }} sections={[]} onSaved={onSaved} /></LocaleProvider>);
+    fireEvent.click(await screen.findByTestId("correction-open"));
+    fireEvent.change(screen.getByLabelText(/الوزن/), { target: { value: "76" } });
+    fireEvent.change(screen.getByTestId("correction-reason"), { target: { value: "Weight misread" } });
+    fireEvent.click(screen.getByTestId("correction-save"));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST") as unknown as [string, RequestInit];
+    expect(JSON.parse(String(post[1].body))).toMatchObject({ reason: "Weight misread", vitals: { weightKg: 76, systolic: 110 } });
+  });
+
   test("there is no saving without a reason", async () => {
     renderCorrection(async () => json({ allowed: true, closed: null }));
     fireEvent.click(await screen.findByTestId("correction-open"));

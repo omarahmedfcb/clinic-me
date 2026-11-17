@@ -42,6 +42,7 @@ const RESOURCE_KEY: Record<string, TranslationKey> = {
   membership: "resource.membership",
   patient: "resource.patient",
   policy: "resource.policy",
+  pregnancy: "resource.pregnancy",
   service: "resource.service",
   transfer: "resource.transfer",
   visit: "resource.visit",
@@ -124,6 +125,10 @@ function substitute(
     if (name === "status") {
       const statusKey = STATUS_KEY[String(value)];
       return statusKey === undefined ? String(value) : t(statusKey);
+    }
+    if (name === "field") {
+      const label = t(`field.${String(value)}` as TranslationKey);
+      return label === `field.${String(value)}` ? String(value) : label;
     }
     return Array.isArray(value) ? value.join("، ") : String(value);
   });

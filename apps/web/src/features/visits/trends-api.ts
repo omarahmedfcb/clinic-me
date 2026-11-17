@@ -5,7 +5,7 @@ type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 export interface TrendPoint { visitId: string; appointmentId: string; at: string; value: number }
 export interface TrendSeries {
   id: string;
-  source: "VITALS" | "SECTION";
+  source: "VITALS" | "RECORD" | "SECTION";
   code: string | null;
   key: string;
   unit: string | null;

@@ -145,6 +145,18 @@ describe("F4: correcting a completed visit, its text and its specialty section, 
     expect((await inClinic((tx) => tx.visit.findUniqueOrThrow({ where: { id: visitId }, select: { diagnosis: true } }))).diagnosis).toBe("Viral URTI");
   });
 
+  test("vitals join the correction (CHARTS-DESIGN Q3): one revision row holding the previous vitals and the reason; the same vitals again write nothing", async () => {
+    const { visitId, path } = await completed(2);
+    await inClinic((tx) => tx.visit.update({ where: { id: visitId }, data: { vitals: { weightKg: 67, systolic: 110 } } }));
+    const saved = await call("doctor", "POST", path, { reason: "Weight misread", changes: {}, sections: {}, vitals: { weightKg: 76, systolic: 110 } });
+    expect(saved).toEqual({ status: 201, body: { visitRevisions: 1, sectionRevisions: 0 } });
+    const revision = await inClinic((tx) => tx.visitRevision.findFirstOrThrow({ where: { visitId } }));
+    expect(revision).toMatchObject({ changedFields: ["vitals"], previousValues: { vitals: { weightKg: 67, systolic: 110 } }, reason: "Weight misread" });
+    expect((await inClinic((tx) => tx.visit.findUniqueOrThrow({ where: { id: visitId }, select: { vitals: true } }))).vitals).toEqual({ weightKg: 76, systolic: 110 });
+    expect((await call("doctor", "POST", path, { reason: "Again", changes: {}, sections: {}, vitals: { systolic: 110, weightKg: 76 } })).body).toEqual({ visitRevisions: 0, sectionRevisions: 0 });
+    expect((await call("reception", "POST", path, { reason: "x", changes: {}, sections: {}, vitals: { weightKg: 1 } })).status).toBe(403);
+  });
+
   test("a save that changes nothing writes no revision", async () => {
     const { visitId, path } = await completed(2);
     expect((await call("doctor", "POST", path, { reason: "Checked", changes: { diagnosis: "Viral URTI" }, sections: { INTERNAL_MEDICINE: { bmi: 10 } } })).body)

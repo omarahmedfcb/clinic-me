@@ -12,6 +12,11 @@ export type VitalKey =
 
 export type Vitals = Partial<Record<VitalKey, number>>;
 
+/** A cleared field drops its key rather than storing undefined. */
+export function withoutBlanks(vitals: Partial<Record<VitalKey, number | undefined>>): Vitals {
+  return Object.fromEntries(Object.entries(vitals).filter(([, value]) => typeof value === "number" && Number.isFinite(value))) as Vitals;
+}
+
 /** The unit shown beside each field. A unit the user can type is a unit they can get wrong. */
 export const VITAL_UNITS: Record<VitalKey, string> = {
   weightKg: "kg",

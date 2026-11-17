@@ -198,6 +198,8 @@ export interface ClinicBlueprint {
   };
   /** CHARTS-DESIGN V: a toddler whose vaccination record is partly kept, with overdue doses and a waiting reminder, seen today. */
   vaccinationStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageMonths: number; phoneE164: string };
+  /** CHARTS-DESIGN §11.6: a second pregnancy dated by ultrasound at 11 weeks, six antenatal visits, and a visit waiting today. */
+  pregnancyStory?: { doctorKey: string; fullName: string; fullNameEn: string; ageYears: number; phoneE164: string };
 }
 
 export interface ScheduleExceptionBlueprint {
@@ -387,6 +389,9 @@ const NILE_FAMILY: ClinicBlueprint = {
   ],
   vaccinationStory: {
     doctorKey: "doctor-shared", fullName: "ليلى محمد عبد العزيز", fullNameEn: "Laila Mohamed Abdelaziz", gender: "FEMALE", ageMonths: 14, phoneE164: "+201115552004",
+  },
+  pregnancyStory: {
+    doctorKey: "doctor-obgyn", fullName: "سلمى حسن الشريف", fullNameEn: "Salma Hassan El-Sherif", ageYears: 29, phoneE164: "+201115552005",
   },
   dentalStory: {
     doctorKey: "doctor-dentist", fullName: "يوسف أحمد الشافعي", fullNameEn: "Youssef Ahmed El-Shafei", gender: "MALE", ageYears: 8, phoneE164: "+201115552003",

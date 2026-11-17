@@ -35,6 +35,8 @@ export interface VisitDetail {
   doctorId: string;
   appointmentId: string;
   status: string;
+  /** The visit's vitals as saved; corrected through the visit's correction (CHARTS-DESIGN Q3). */
+  vitals?: Record<string, number> | null;
   completedAt: string | null;
   createdAt: string;
   complaint: string | null;

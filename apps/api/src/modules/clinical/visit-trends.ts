@@ -36,6 +36,17 @@ export async function getAppointmentTrends(
       select: { visitId: true, code: true, fieldsAsUsed: true, fieldValues: true },
     });
 
+    const antenatal = await tx.antenatalEntry.findMany({
+      where: { visitId: { in: visits.map((visit) => visit.id) } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { visitId: true, episodeId: true, fundalHeightCm: true, fetalHeartBpm: true },
+    });
+    const latestRow = new Map(antenatal.map((row) => [`${row.visitId}:${row.episodeId}`, row]));
+    const recordsOf = (visitId: string) => [...latestRow.values()].filter((row) => row.visitId === visitId).flatMap((row) => [
+      ...(row.fundalHeightCm === null ? [] : [{ kind: "obstetric", key: "fundalHeightCm", unit: "cm", value: Number(row.fundalHeightCm) }]),
+      ...(row.fetalHeartBpm === null ? [] : [{ kind: "obstetric", key: "fetalHeartBpm", unit: "bpm", value: row.fetalHeartBpm }]),
+    ]);
+
     if (access.isAnotherDoctorsPatient) await recordSensitiveRead(tx, caller, actorRole, access, "FULL_HISTORY");
 
     const series = buildTrendSeries(visits.map((visit) => ({
@@ -43,6 +54,7 @@ export async function getAppointmentTrends(
       appointmentId: visit.appointmentId,
       at: (visit.completedAt ?? visit.createdAt).toISOString(),
       vitals: visit.vitals,
+      records: recordsOf(visit.id),
       sections: sections.filter((section) => section.visitId === visit.id).map((section) => ({
         code: section.code,
         fields: section.fieldsAsUsed as unknown as TrendField[],

@@ -29,7 +29,7 @@ import { EndVisitSection } from "./EndVisitSection.tsx";
 import { VisitTotalSection } from "./VisitTotalSection.tsx";
 import { PrintSection } from "./PrintSection.tsx";
 import { PrintSheetButton } from "./PrintSheetButton.tsx";
-import type { Vitals } from "../../domain/vitals.ts";
+import { withoutBlanks, type Vitals } from "../../domain/vitals.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -159,11 +159,15 @@ export function VisitDraftScreen({
   }
 
   const savedAt = state.kind === "saved" ? formatTime(state.at, locale) : "";
+  const changeVitals = (next: Vitals) => {
+    setVitals(next);
+    saver?.queue({ vitals: next });
+  };
 
   return (
     <main className="mx-auto max-w-3xl p-6">
       <OpenVisitTabs authFetch={authFetch} currentAppointmentId={appointmentId} />
-      <PatientHeader authFetch={authFetch} appointmentId={appointmentId} />
+      <PatientHeader authFetch={authFetch} appointmentId={appointmentId} vitals={vitals} onVitals={(next) => changeVitals(withoutBlanks({ ...vitals, ...next }))} />
 
       <div className="mb-4 flex items-baseline justify-between gap-3">
         <h2 className="text-base font-semibold text-ink">{t("draft.title")}</h2>
@@ -200,10 +204,7 @@ export function VisitDraftScreen({
           vitals={vitals}
           previous={(draft.previousVitals ?? {}) as Vitals}
           patientDateOfBirth={draft.patientDateOfBirth ?? null}
-          onChange={(next) => {
-            setVitals(next);
-            saver?.queue({ vitals: next });
-          }}
+          onChange={changeVitals}
         />
       </div>
 

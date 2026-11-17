@@ -15,7 +15,7 @@ import {
 } from "../patients/patients-api.ts";
 import { TrendsPanel } from "./TrendsPanel.tsx";
 import { VisitDetailView } from "./VisitDetailView.tsx";
-import { VaccinationsButton } from "../vaccinations/VaccinationsButton.tsx";
+import { RecordsMenu } from "../records/RecordsMenu.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -84,7 +84,7 @@ export function MyPatientRecord({
           <p className="numeric text-sm text-ink-muted">{patient.phoneE164}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <VaccinationsButton authFetch={authFetch} patientId={patientId} canWrite printButton testId="record-vaccinations" />
+          <RecordsMenu authFetch={authFetch} patientId={patientId} />
           <Button variant="secondary" size="sm" data-testid="back-to-my-patients" onClick={onBack}>
             {t("myPatients.back")}
           </Button>

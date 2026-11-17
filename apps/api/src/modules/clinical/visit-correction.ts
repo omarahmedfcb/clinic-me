@@ -1,6 +1,8 @@
 // F4's correction screen (ruled 2026-11-10): the doctor's own completed visit, under the visit's amendment rule, corrected
 // in one save with one reason: the visit's text and its specialty sections, one revision row per record that really changed.
+import { uuidv7 } from "uuidv7";
 import type { RefusalParams } from "../../common/refusals.ts";
+import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import type { CopyField } from "../section-templates/section-fields.ts";
@@ -19,6 +21,16 @@ class Refused extends Error {
   }
 }
 
+async function writeVitalsCorrection(tx: TransactionClient, visitId: string, before: unknown, vitals: Record<string, number>, reason: string, actorUserId: string): Promise<number | null> {
+  const previous = (typeof before === "object" && before !== null ? before : {}) as Record<string, unknown>;
+  const keys = [...new Set([...Object.keys(previous), ...Object.keys(vitals)])].sort();
+  if (keys.every((key) => previous[key] === vitals[key])) return null;
+  await tx.visitRevision.create({
+    data: injected({ id: uuidv7(), visitId, changedFields: ["vitals"], previousValues: { vitals: before ?? null }, actorUserId, reason }),
+  });
+  return (await tx.visit.update({ where: { id: visitId }, data: { vitals, revision: { increment: 1 } }, select: { revision: true } })).revision;
+}
+
 const CLOSED_CODE: Record<CorrectionClosed, string> = { NOT_A_DOCTOR: "NOT_A_DOCTOR", NOT_YOUR_VISIT: "NOT_YOUR_VISIT", NOT_COMPLETED: "NOT_COMPLETED", OUTSIDE_RULE: "NOT_PRESENT" };
 
 async function openFor(tx: TransactionClient, caller: CallerContext, appointmentId: string, visitId: string, now: Date) {
@@ -27,7 +39,7 @@ async function openFor(tx: TransactionClient, caller: CallerContext, appointment
   const { access } = resolved;
   const visit = await tx.visit.findFirst({
     where: { id: visitId, appointmentId, ...visitScope(caller) },
-    select: { status: true, doctorId: true, completedAt: true, revision: true, complaint: true, medicalHistory: true, examination: true, diagnosis: true, treatmentPlan: true, doctorNotes: true },
+    select: { status: true, doctorId: true, completedAt: true, revision: true, vitals: true, complaint: true, medicalHistory: true, examination: true, diagnosis: true, treatmentPlan: true, doctorNotes: true },
   });
   if (visit === null) return { ok: false as const, refusal: { code: "NOT_FOUND", params: { resource: "visit" as const } } };
   const closed: CorrectionClosed | null =
@@ -51,7 +63,7 @@ export async function correctVisit(
   caller: CallerContext,
   appointmentId: string,
   visitId: string,
-  input: { reason: string; changes: Partial<Record<AmendableField, string>>; sections: Record<string, Record<string, unknown>> },
+  input: { reason: string; changes: Partial<Record<AmendableField, string>>; sections: Record<string, Record<string, unknown>>; vitals?: Record<string, number> },
   now: Date,
 ): Promise<{ ok: true; value: { visitRevisions: number; sectionRevisions: number } } | { ok: false; refusal: CorrectionRefusal }> {
   try {
@@ -63,7 +75,8 @@ export async function correctVisit(
 
       const before = opened.visit.revision;
       const textChanges = Object.fromEntries(Object.entries(input.changes).filter(([field]) => (AMENDABLE as readonly string[]).includes(field)));
-      const after = await writeVisitTextCorrection(tx, visitId, opened.visit, { reason: input.reason, changes: textChanges }, caller.actor.userId);
+      let after = await writeVisitTextCorrection(tx, visitId, opened.visit, { reason: input.reason, changes: textChanges }, caller.actor.userId);
+      if (input.vitals !== undefined) after = await writeVitalsCorrection(tx, visitId, opened.visit.vitals, input.vitals, input.reason, caller.actor.userId) ?? after;
 
       let sectionRevisions = 0;
       for (const [code, values] of Object.entries(input.sections)) {

@@ -422,3 +422,221 @@ removes the three duplicated number fields from the section; nothing in producti
 deployed yet. The growth chart reads vitals. A visit with no vitals value has no point, never a fallback. The
 adoption offer for v2 names the removal. This replaces §1's "from the section's existing numeric fields", and it
 unblocks D0 as designed. The recommendation it overrode (keep the section fields and read them) is not carried forward.
+
+## 11–14. Four specialty records (brief of 2026-11-17)
+
+§15 ruled 2026-11-17. Four PRs in the order below, one preview each, auto-merge off, each after the previous merges.
+
+### 11.0 What every record shares (the vaccination pattern, §5, with two ruled differences)
+
+- **Placement.** A button in the patient header of the visit screen and of the doctor's record (`/visits/patients/:id`),
+  opening the record's own page. The button shown is the one for the doctor's specialty (OBGYN → obstetrics,
+  OPHTHALMOLOGY → eyes, ENT → hearing, NUTRITION → nutrition (Q1), PAEDIATRICS → vaccinations as today); every other record,
+  vaccinations included, sits under «سجلات أخرى». A doctor with two specialties gets two buttons.
+- **The page.** Compact rows, newest first, one expanded at a time on tap, an explicit Save, nothing written before it.
+- **Storage.** One append-only table per record (D5 trigger), like `vaccination_entries`: a row's current state is its
+  latest entry, the trail is all of them. **A re-save requires a reason** (`CORRECTION_REASON_REQUIRED`), shown in the
+  expanded trail; the audit trigger records each entry. Clinic-level, never hard-deleted.
+  Rejected: one generic table with a jsonb value per kind. Validation would live only in code, and T and the prints
+  would each re-parse it.
+- **Access, ruled.** Clinical content: read under `visits.readContent`, written under `visits.write`. That is doctors,
+  and an admin or owner with an active doctor record (G3); **reception and a non-practising owner or admin have no
+  access, not read-only** (unlike V). Any doctor of the clinic may write (V's Q2). Patient-scoped routes, tenant-checked;
+  a cross-tenant id is 404.
+- **Rows belong to a visit (§15 Q2).** A per-visit row is bound to the visit it was entered from, because its weight,
+  blood pressure and height *are* that visit's vitals (Q15) and because T plots per completed visit. The page opened
+  from a visit adds rows to that visit; opened from the doctor's record it shows the history and takes corrections only.
+- **Vitals are never duplicated (Q15).** Weight, height and blood pressure are read from `visits.vitals` and shown in
+  the row; the row's inputs for them write the visit's vitals while it is a draft. No record table has a weight,
+  height or blood-pressure column. Today a completed visit's vitals **cannot be corrected at all** (the correction path
+  carries the six text fields and section values only), so R1 adds vitals to it, with reason and revision (Q3).
+- **Print, ruled.** An Arabic sheet printed alone through the sheet-only print path (`print-sheet`, `data-sheet`, as
+  `VaccinationSheet.tsx`), on the clinic letterhead; the D45 exception, since it goes home with the patient. Numbers and
+  clinical abbreviations stay Latin and LTR inside it. **An empty record prints nothing** and its print button is
+  disabled. Each sheet fits **one A4 page**, proven by a Playwright PDF of the seeded sheet (as `report-one-page.spec.ts`).
+- **Specialty sections lose what the record now holds (§15 Q4).** Like PAEDIATRICS v2, a new template version removes
+  the duplicated fields with a removal note («تُسجَّل الآن في سجل الحمل»…), offered through the adoption offer; earlier
+  visits keep their snapshot.
+- **T.** A record's numeric series joins T as a series of its own, `record:<kind>:<key>` with a fixed unit, per
+  completed visit, never merged with a section field of the same name (§6's rule).
+
+### 11. Obstetrics: the pregnancy record
+
+**11.1 The episode.** One open pregnancy per patient at a time (`PREGNANCY_ALREADY_OPEN` otherwise); opened only for a
+patient whose sex is `FEMALE` (a patient with no recorded sex is refused, saying so). Episode facts: LMP; EDD; gravida,
+para and abortions (§15 Q5); the dating method. Each change is an episode entry, with a reason on change.
+- **EDD from LMP by Naegele's rule: LMP + 280 days.** Source: ACOG Committee Opinion No. 700, *Methods for Estimating
+  the Due Date* (ACOG, AIUM, SMFM), Obstet Gynecol 2017;129(5):e150–e154: "By convention, the EDD is 280 days after the
+  first day of the LMP."
+- **Ultrasound override, recorded.** The doctor may set the EDD from an ultrasound (date of scan, the scan's gestational
+  age); the entry records method `ULTRASOUND`, the LMP-based EDD it replaced, and the reason. The page shows the
+  difference in days and, as advice only, ACOG CO 700's redating thresholds for the scan's gestational age (more than
+  5 days before 9w0d; 7 days to 15w6d; 10 days to 21w6d; 14 days to 27w6d; 21 days from 28w0d, where CO 700 also
+  warns that a small fetus may be growth-restricted rather than misdated). Never applied automatically (Q6, ruled).
+- **Gestational age at a date** = completed weeks and days from (EDD − 280 days) to that date, in the clinic's zone,
+  the reference date passed in. With an LMP-dated EDD this equals date − LMP.
+- **Closing records the outcome** (§15 Q7): outcome, date, and for a birth the mode of delivery; a closed episode
+  takes no new visit rows and is read-only except by a corrected entry with a reason.
+
+**11.2 One row per antenatal visit:** gestational week (computed, never typed); weight and blood pressure (the visit's
+vitals); fundal height (cm, 10–45); fetal heart rate (bpm, 60–220, or "not heard"); fetal movement (present / reduced /
+absent / not assessed); urine protein and urine glucose (dipstick: negative, trace, 1+, 2+, 3+, 4+); oedema (none, 1+,
+2+, 3+); notes (500 characters).
+
+**11.3 T.** Weight and blood pressure are already T series (vitals, §6); fundal height and fetal heart rate join as
+`record:obstetric:*` (§15 Q8).
+
+**11.4 The printed antenatal card (ruled: printed).** Arabic frame: the clinic letterhead, the patient, the episode
+(LMP, EDD and its method, G/P/A), then a table, one line per visit: date, gestational week, weight, BP, fundal height,
+FHR, movement, urine protein/glucose, oedema. At most **16 visit lines** on the one page, the latest 16, with a line
+saying how many earlier visits are on the record (§15 Q9). A closed episode prints its outcome.
+
+**11.5 Sizes.** Screen: rows at most 720 px wide; the expanded row is a two-column form from `lg`, one column below.
+Print: table at 9 pt, the card one A4 page.
+
+**11.6 Seed.** The Nile clinic's OBGYN doctor has a patient in her second pregnancy (G2 P1), dated by ultrasound at
+11 weeks with the override recorded, six antenatal rows over the last five months with vitals, and a visit waiting today.
+
+### 12. Ophthalmology: the eye record
+
+**12.1 One row per visit:**
+- **Visual acuity per eye, uncorrected and corrected, pinhole optional**, on the 6/x Snellen scale: 6/60, 6/36, 6/24,
+  6/18, 6/12, 6/9, 6/7.5, 6/6, 6/5, 6/4, and below 6/60: 5/60, 4/60, 3/60, 2/60, 1/60, CF, HM, PL, NPL (Q10, ruled).
+  Notation: the Snellen fraction at 6 metres, test distance over the distance at which the line subtends 5′, as in the
+  ICO *Visual Acuity Measurement Standard* (Colenbrander, Ital J Ophthalmol 1988;2(1):1–15). No standard fixes this line
+  set; it is the conventional chart progression, for the pilot ophthalmologist to read (Q17). A choice, never free text.
+- **Intraocular pressure per eye**, mmHg, 0–80, feeding T (`record:eye:iopRight`, `iopLeft`).
+- **Spectacle prescription per eye:** sphere and cylinder in 0.25 D steps (−30 to +30, −10 to +10), axis 1–180°
+  required exactly when the cylinder is not zero, near add (+0.25 to +4.00, 0.25 steps, optional), and a monocular
+  pupillary distance in mm (20–40). Terms as ISO 13666:2019, *Ophthalmic optics — Spectacle lenses — Vocabulary*. The
+  steps and ranges are ours, not the standard's. The cylinder sign is recorded as written, never transposed.
+
+**12.2 The printed spectacle prescription.** An Arabic sheet: letterhead, patient, date, the conventional grid
+(rows OD/OS, columns SPH, CYL, AXIS, ADD, PD) in Latin and LTR, the doctor's name and a signature line. Visual acuity
+and IOP are not printed on it (it goes to the optician). One page; a row with no prescription prints no sheet.
+
+**12.3 Sizes.** Screen: the per-eye fields as two columns (OD, OS), at most 640 px. Print: the grid at most 120 mm wide.
+
+**12.4 Seed.** The Nile clinic's ophthalmologist has a myopic patient with three yearly rows (sphere drifting −2.00 to
+−2.75, IOP 14–17) and a visit waiting today.
+
+### 13. Nutrition: the nutrition record
+
+**13.1 One row per visit:** weight and height (the visit's vitals, Q15); waist circumference (cm, 40–250); body fat %
+(optional, 3–75); BMI **computed, never typed**; a target weight (kg).
+- **BMI = weight (kg) / height (m)²**, from that visit's vitals, one decimal. Categories for adults: under 18.5
+  underweight; 18.5–24.9 normal; 25.0–29.9 overweight; 30.0–34.9 obesity class I; 35.0–39.9 class II; 40.0 and over
+  class III. The four main cut-offs are WHO's own (WHO Nutrition Landscape Information System, citing TRS 854, *Physical
+  status: the use and interpretation of anthropometry*, 1995); the three obesity classes are TRS 894, *Obesity: preventing
+  and managing the global epidemic* (2000), Table 2.1, which names 25.0–29.9 "pre-obese". The screen says "overweight",
+  WHO's current term.
+- **Under 18, no category** (§15 Q11): children need WHO's BMI-for-age reference, which is under the licensing
+  question of §5.2. The row shows the number and says the category needs an adult.
+- No height on the visit, no BMI, never a fallback to an earlier visit's height.
+
+**13.2 T.** Weight (vitals), height (vitals `heightCm`, newly named for this record), BMI, waist and body fat as series;
+target weight as a dashed reference line on the weight series, not a series of its own (§15 Q12).
+
+**13.3 The printed diet plan.** An Arabic sheet: letterhead, patient, date, current weight, BMI and its category, target
+weight, then the meals the doctor filled: breakfast, morning snack, lunch, afternoon snack, dinner, and free lines for
+fluids and foods to avoid (each at most 400 characters, so the page holds). The plan is saved with the row; a new row
+opens with the previous plan's meals filled in, to edit (§15 Q13).
+
+**13.4 Sizes.** Screen: the meals as six stacked text areas, at most 720 px. Print: one A4 page.
+
+**13.5 Seed.** A nutrition doctor (§15 Q1) has an adult patient with four monthly rows, weight falling 96 → 89 kg toward
+a target of 80, and a diet plan.
+
+### 14. ENT: the hearing record (audiogram)
+
+**14.1 One audiogram per visit:** per ear, air- and bone-conduction thresholds at **250, 500, 1000, 2000, 4000 and
+8000 Hz**, in dB HL, −10 to 120 in 5 dB steps; any cell may be blank (not tested) or "no response" at the stated level.
+Bone conduction is not tested at 8000 Hz by convention; its cells are offered but optional.
+
+**14.2 The chart.** A fixed SVG drawn from the numbers, never drawn by hand: frequency on a log axis left to right, dB HL
+increasing downward, one octave as wide as 20 dB is tall (the ASHA convention). Symbols from ASHA, *Guidelines for
+Audiometric Symbols* [Guidelines], 1990, doi:10.1044/policy.GL1990-00006): "One octave on the frequency scale shall be
+equivalent in span to 20 dB on the HL scale." Right air O, left air X, right bone <, left bone >; masked air right △,
+left □; masked bone right [, left ] (the right ear's on the left of the frequency line, the left ear's on the right).
+**No response:** an arrow on the lower part of the symbol, about 45° down and to the left for the right ear, down and to
+the right for the left ear. ASHA: "Color coding is not necessary"; right red and left blue are kept as convention, the
+symbols carrying the ear. Masked symbols need a "masked" tick per cell (Q14, ruled). The chart is English and LTR (§1).
+
+**14.3 PTA per ear** (Q15, ruled): the mean of the air-conduction thresholds at 500, 1000, 2000 and 4000 Hz, the
+four-frequency average of WHO, *World report on hearing* (2021, ISBN 978-92-4-002048-1). WHO defines it on the better ear
+to grade hearing loss for epidemiological use; the record computes it for each ear, shows no grade, and names it
+"PTA (WHO, 4 frequencies)" on screen and print. With any of the four blank or "no response", no PTA and a sentence
+saying which frequency is missing. Feeds T (`record:hearing:ptaRight`, `ptaLeft`).
+
+**14.4 Print.** The audiogram prints **beside the ENT section's findings** on the visit report, at a fixed size like the
+odontogram: at most 60 mm high and 47 mm wide (the octave/20 dB aspect), with the PTA per ear under it. The record's own
+Arabic sheet prints the audiogram at 90 mm high with the threshold table and PTA (§15 Q16).
+
+**14.5 Sizes.** Screen: the chart at most 480 px wide when recording, 360 px read-only, the threshold grid beside it
+from `lg`, below it under that.
+
+**14.6 Seed.** The Nile clinic gains an ENT doctor with a patient showing a sloping high-frequency loss on the left
+(two audiograms a year apart), and a visit waiting today.
+
+### 15. Questions, all ruled 2026-11-17
+
+**Ruled:** every recommendation below was accepted as written. In the founder's words: Q1 yes, `NUTRITION` as the twelfth
+specialty with a small default section; Q2 yes; Q3 yes, vitals join the visit correction path in R1 with the same reason
+and revision trail; Q4 yes, new template versions remove the duplicated fields with removal notes through the adoption
+offer, earlier visits keeping their snapshot; Q5 G, P, A; Q6 advice only; Q7 as recommended; Q8 fundal height and fetal
+heart rate; Q9 the latest 16 with a count of earlier ones; Q10–Q14 yes, Q12 as a reference line; Q15 WHO four-frequency,
+named on screen and print; Q16 both; Q17 yes, building does not wait.
+
+**Sources re-checked 2026-11-17, before R1.** What changed from the first draft:
+- ACOG CO 700: the quoted sentence was a paraphrase; it is now the opinion's own words, with its journal citation. The
+  thresholds were right; the 28-week caution is added. Read from an archive of acog.org (acog.org itself returned 402).
+- WHO BMI: TRS 894 could not be reached directly. The main cut-offs now cite WHO's own NLiS page (which cites TRS 854,
+  1995); the obesity classes stay with TRS 894 Table 2.1 as reproduced, and "pre-obese" becomes WHO's current "overweight".
+- WHO hearing: the four-frequency average is WHO's **better-ear** grading measure; the record now says it applies the same
+  average per ear and shows no grade. Grade bands were not needed and are not quoted.
+- ASHA 1990: the 20 dB-per-octave rule and "colour coding is not necessary" are now quoted; a no-response arrow points
+  **about 45° outward**, not straight down, as the first draft said.
+- ISO 8596:2017 is **withdrawn as a source**: its scope is Landolt-ring testing for certification, "neither intended as a
+  standard for clinical measurements". The 6/x notation now cites the ICO standard as published by Colenbrander (1988),
+  and the line set is marked as convention for the pilot ophthalmologist (Q17).
+- ISO 13666:2019: title confirmed; the design now says the steps and ranges are ours, not the standard's.
+
+| # | Question | Recommendation (ruled as written) |
+|---|---|---|
+| Q1 | There is **no nutrition specialty**: the eleven fixed codes (F1) have none. Which button does a nutrition doctor see? | Add a twelfth code, `NUTRITION` («تغذية علاجية»), with a small default section (diet history, activity, goals). A CHECK change and one template; otherwise nutrition is only ever under «سجلات أخرى». |
+| Q2 | Rows bound to the visit they were entered from (§11.0), so vitals stay single-source and T plots per visit? | **Yes.** From the doctor's record the page reads and corrects; new rows only from a visit. The obstetric episode's facts can be edited from either. |
+| Q3 | A completed visit's vitals cannot be corrected today. Add them to the visit correction path, with the same reason and revision trail? | **Yes, in §11's PR**, the first that needs it: a wrong antenatal weight is otherwise uncorrectable. |
+| Q4 | OBGYN and OPHTHALMOLOGY templates duplicate the records (LMP, gestational age, gravida, para, abortions, EDD, fundal height, foetal heart; visual acuity, IOP and refraction per eye). Remove them in a new version, with a removal note in the adoption offer? | **Yes**, as Q15 did for PAEDIATRICS. Contraception, pregnancy test, anterior segment, fundus and glasses worn stay in the sections. |
+| Q5 | Obstetric history as gravida, para, abortions (as the OBGYN section has), or full GTPAL? | **G, P, A**, as the section and Egyptian practice write it ("G3 P2+0"). |
+| Q6 | ACOG's redating thresholds: advice only, or enforced? | **Advice only**; the doctor decides, the override and its reason are recorded. |
+| Q7 | Outcomes on closing. | Live birth, stillbirth, miscarriage, ectopic, termination; for a birth, mode (vaginal, assisted vaginal, caesarean). No baby record in this release. |
+| Q8 | Which obstetric numbers feed T beyond weight and BP (already vitals)? | **Fundal height and fetal heart rate.** |
+| Q9 | An antenatal card with more than 16 visits. | Print the latest 16 and say how many earlier ones are on the record; one page always. |
+| Q10 | Include CF, HM, PL, NPL and the x/60 lines below 6/60? | **Yes**; they are what a low-vision eye is recorded as. |
+| Q11 | BMI category from age 18, and none below? | **Yes**, until a BMI-for-age reference is licensed. |
+| Q12 | Target weight: a reference line on the weight trend, or a series? | **A reference line**; it is a goal, not a measurement. |
+| Q13 | Diet plans: fixed meal headings plus pre-fill from the previous plan, no saved templates per doctor in v1? | **Yes.** Saved plans like prescription favourites can follow. |
+| Q14 | Masking symbols in v1 (a "masked" tick per cell)? | **Yes**; an audiogram without them is ambiguous wherever masking was used. |
+| Q15 | PTA as WHO's four-frequency average (500, 1k, 2k, 4k) or the classic three-frequency (500, 1k, 2k)? | **Four-frequency (WHO 2021)**, named on screen and print. |
+| Q16 | The audiogram prints on the visit report beside the ENT findings (English, as the report is) **and** on its own Arabic sheet? | **Both**: the report carries the visit, the sheet goes home. |
+| Q17 | The pilot doctors' reading. | The obstetric, eye and hearing ranges above are reasonable defaults; a pilot OBGYN and ophthalmologist reading §11–12 before rollout, as Q5 of §7 did for dental. Building does not wait. |
+
+### 16. PR split, estimates, and the breaks each must survive
+
+Every PR carries a screen: each waits for a preview, auto-merge off.
+
+| PR | Delivers | Days | Breaks that must fail |
+|---|---|---|---|
+| R1 | Shared: the header button by specialty and «سجلات أخرى»; vitals in the visit correction path (Q3). §11 obstetrics: episode, antenatal rows, card, OBGYN v-next, T series, seed | 4.5 | reception reading or writing is refused by the API; a re-save without a reason is refused; a correction is visible in the audit; the card prints alone on one page; an empty record prints nothing; EDD (LMP + 280, override recorded) and gestational week pinned by unit tests |
+| R2 | §12 eyes: rows, prescription sheet, OPHTHALMOLOGY v-next, IOP series, seed | 3 | the same five; an axis with a zero cylinder, or none with a cylinder, is refused |
+| R3 | §13 nutrition: rows, diet sheet, BMI, `NUTRITION` code if ruled, seed | 3 | the same five; BMI and its category pinned at every boundary (18.4/18.5, 24.9/25.0, 29.9/30.0, 34.9/35.0, 39.9/40.0); no height, no BMI |
+| R4 | §14 hearing: audiogram, chart, PTA, report placement, sheet, seed | 3.5 | the same five; PTA pinned, and none when a frequency is missing; the chart's geometry pinned (one octave = 20 dB) |
+
+**Total ≈ 14 days.**
+
+**R1, as built (2026-11-17).** `modules/obstetrics/`: `pregnancy.ts` (pure dates), `pregnancy-record.ts`, two append-only tables
+(`pregnancy_episode_entries`, `antenatal_entries`). The record opens in a drawer from the patient header, as V's does; on the
+visit screen the drawer edits weight and BP through the screen's own vitals and autosave, so the visit stays their only
+writer. The header shows the doctor's specialty's record and puts the rest under «سجلات أخرى» (`records/RecordsMenu.tsx`).
+Visit corrections carry vitals as a `visit_revisions` row (`changedFields: ["vitals"]`). T gains a `RECORD` source. The card
+is `AntenatalCard.tsx`, proven one page by `e2e/antenatal-card-one-page.spec.ts`. Reads are not `READ_SENSITIVE`-audited, as V's are not.

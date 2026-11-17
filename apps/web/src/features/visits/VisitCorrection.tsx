@@ -10,6 +10,8 @@ import { chartValues, isChart, valuesToSave, type SectionValue, type VisitSectio
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { asOdontogram } from "./odontogram/odontogram-model.ts";
 import { asText, asValue, FieldInput } from "./SpecialtySections.tsx";
+import type { Vitals } from "../../domain/vitals.ts";
+import { VitalsSection } from "./VitalsSection.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 const TEXT_FIELDS = ["complaint", "medicalHistory", "examination", "diagnosis", "treatmentPlan", "doctorNotes"] as const;
@@ -19,10 +21,12 @@ const LABEL: Record<TextField, TranslationKey> = {
   diagnosis: "detail.diagnosis", treatmentPlan: "visit.treatmentPlan", doctorNotes: "visit.doctorNotes",
 };
 const EN = translatorFor("en");
+const sameVitals = (a: Vitals, b: Vitals) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
-export function VisitCorrection({ authFetch, appointmentId, visitId, text, sections, onSaved }: {
-  authFetch: AuthFetch; appointmentId: string; visitId: string; text: Record<TextField, string | null>; sections: VisitSection[]; onSaved: () => void;
+export function VisitCorrection({ authFetch, appointmentId, visitId, text, vitals = null, sections, onSaved }: {
+  authFetch: AuthFetch; appointmentId: string; visitId: string; text: Record<TextField, string | null>; vitals?: Vitals | null; sections: VisitSection[]; onSaved: () => void;
 }) {
+  const [vitalsDraft, setVitalsDraft] = useState<Vitals>(vitals ?? {});
   const { t } = useLocale();
   const [status, setStatus] = useState<{ allowed: boolean; closed: string | null } | null>(null);
   const [open, setOpen] = useState(false);
@@ -46,6 +50,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
     setDraft(Object.fromEntries(TEXT_FIELDS.map((f) => [f, text[f] ?? ""])) as Record<TextField, string>);
     setValues(Object.fromEntries(sections.map((s) => [s.code, Object.fromEntries(s.fields.map((f) => [f.key, asText(s.values[f.key])]))])));
     setCharts(Object.fromEntries(sections.map((s) => [s.code, chartValues(s)])));
+    setVitalsDraft(vitals ?? {});
     setReason("");
     setError(null);
     setOpen(true);
@@ -56,7 +61,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
     setError(null);
     const changes = Object.fromEntries(TEXT_FIELDS.filter((f) => draft[f] !== (text[f] ?? "")).map((f) => [f, draft[f]]));
     const sectionValues = Object.fromEntries(sections.map((s) => [s.code, valuesToSave(s.fields, charts[s.code] ?? {}, (f) => asValue(f, values[s.code]?.[f.key] ?? ""))]));
-    const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/correction`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason, changes, sections: sectionValues }) });
+    const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/correction`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason, changes, sections: sectionValues, ...(sameVitals(vitalsDraft, vitals ?? {}) ? {} : { vitals: vitalsDraft }) }) });
     setBusy(false);
     if (!response.ok) {
       const body = (await response.json().catch(() => null)) as { code?: string; params?: Record<string, unknown> } | null;
@@ -80,6 +85,7 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, secti
       {TEXT_FIELDS.map((field) => (
         <Textarea key={field} label={t(LABEL[field])} rows={2} value={draft[field]} data-testid={`correction-${field}`} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
       ))}
+      <div data-testid="correction-vitals"><VitalsSection vitals={vitalsDraft} previous={{}} patientDateOfBirth={null} onChange={setVitalsDraft} /></div>
       {sections.map((section) => (
         <div key={section.id} className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2" dir="ltr" lang="en" data-testid={`correction-section-${section.code}`}>
           <p className="text-sm font-semibold sm:col-span-2">{EN(`specialty.${section.code}` as TranslationKey)}</p>

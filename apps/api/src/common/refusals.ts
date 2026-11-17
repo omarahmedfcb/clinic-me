@@ -132,6 +132,14 @@ export const FIELD_NAMES = [
   "branchIds",
   "decision",
   "operatorId",
+  // CHARTS-DESIGN §11 (R1): the pregnancy record's episode and antenatal row.
+  "lmp",
+  "scanDate",
+  "gravida",
+  "closed",
+  "outcome",
+  "deliveryMode",
+  "fetalHeartBpm",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];
@@ -175,6 +183,8 @@ export const RESOURCE_NAMES = [
   "transfer",
   "visit",
   "whatsappConnection",
+  // CHARTS-DESIGN §11: a patient's pregnancy (an episode) in the pregnancy record.
+  "pregnancy",
 ] as const;
 
 export type ResourceName = (typeof RESOURCE_NAMES)[number];
@@ -376,6 +386,14 @@ export const REFUSAL_CODES = [
   "BOOKING_NOT_PENDING",
   // SCHEDULE-DESIGN Q8: a day off declared for a date before the clinic's today. Action: pick today or later.
   "DAY_OFF_IN_PAST",
+  // CHARTS-DESIGN §11: a second pregnancy opened while one is open. Action: close the open one first.
+  "PREGNANCY_ALREADY_OPEN",
+  // CHARTS-DESIGN §11.1: a pregnancy opened for a patient not recorded as female. Action: record the patient's sex.
+  "PREGNANCY_NEEDS_FEMALE_PATIENT",
+  // CHARTS-DESIGN §11.1: a new antenatal row on a closed pregnancy. Action: none; correct the outcome if it was closed by mistake.
+  "PREGNANCY_CLOSED",
+  // CHARTS-DESIGN Q2: a new record row with no visit of the caller's in progress for this patient. Action: add it from the visit.
+  "VISIT_NOT_IN_PROGRESS",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

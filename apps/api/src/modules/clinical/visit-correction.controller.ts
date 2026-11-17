@@ -11,6 +11,7 @@ import { refusal, type RefusalCode } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { correctionStatus, correctVisit, type CorrectionRefusal } from "./visit-correction.ts";
+import { NumericValues } from "./visit-draft.dto.ts";
 
 const TEXT_MAX = 20_000;
 
@@ -27,6 +28,7 @@ export class CorrectVisitDto {
   @IsString() @MaxLength(500) reason!: string;
   @ValidateNested() @Type(() => CorrectionChangesDto) changes!: CorrectionChangesDto;
   @IsObject() sections!: Record<string, Record<string, unknown>>;
+  @IsOptional() @IsObject() @NumericValues() vitals?: Record<string, number>;
 }
 
 function answer(refused: CorrectionRefusal) {
@@ -56,7 +58,7 @@ export class VisitCorrectionController {
   @RequirePermission("visits.write")
   async correct(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) appointmentId: string, @Param("visitId", ParseUUIDPipe) visitId: string, @Body() body: CorrectVisitDto) {
     const changes = Object.fromEntries(Object.entries(body.changes).filter(([, value]) => value !== undefined)) as Record<string, string>;
-    const result = await correctVisit(this.caller(request), appointmentId, visitId, { reason: body.reason, changes, sections: body.sections }, new Date());
+    const result = await correctVisit(this.caller(request), appointmentId, visitId, { reason: body.reason, changes, sections: body.sections, vitals: body.vitals }, new Date());
     if (result.ok) return result.value;
     throw answer(result.refusal);
   }

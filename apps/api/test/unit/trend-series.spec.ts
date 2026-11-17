@@ -28,6 +28,18 @@ describe("trend series (T)", () => {
     ]);
   });
 
+  test("a record's number is its own series, between the vitals and the sections, never merged with a field of the same key (§11.0)", () => {
+    const series = buildTrendSeries([
+      { ...visit("1", "2026-01-01T09:00:00Z", [{ code: "OBGYN", fields: [{ key: "fundal_height", label: "Fundal height", type: "number", unit: "cm" }], values: { fundal_height: 20 } }], { weightKg: 70 }),
+        records: [{ kind: "obstetric", key: "fundalHeightCm", unit: "cm", value: 21 }] },
+    ]);
+    expect(series.map((s) => [s.id, s.source, s.points[0]?.value])).toEqual([
+      ["vitals:weightKg", "VITALS", 70],
+      ["record:obstetric:fundalHeightCm", "RECORD", 21],
+      ["section:OBGYN:fundal_height:cm", "SECTION", 20],
+    ]);
+  });
+
   test("two doctors' own fields with the same label are separate series, because their keys differ", () => {
     const series = buildTrendSeries([
       visit("1", "2026-01-01T09:00:00Z", [{ code: "GENERAL", fields: [{ key: "own_a1", label: "Score", type: "number" }], values: { own_a1: 3 } }]),

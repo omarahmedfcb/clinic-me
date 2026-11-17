@@ -8,15 +8,21 @@ import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadPatientHeader, type PatientHeader as Header } from "./draft-api.ts";
 import { CompleteIntakeCard } from "./CompleteIntakeCard.tsx";
+import type { VisitVitals } from "../pregnancy/AntenatalRow.tsx";
+import { RecordsMenu } from "../records/RecordsMenu.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export function PatientHeader({
   authFetch,
   appointmentId,
+  vitals,
+  onVitals,
 }: {
   authFetch: AuthFetch;
   appointmentId: string;
+  vitals?: VisitVitals;
+  onVitals?: (next: VisitVitals) => void;
 }) {
   const { t, locale } = useLocale();
   const [header, setHeader] = useState<Header | null>(null);
@@ -53,6 +59,9 @@ export function PatientHeader({
         <span dir="ltr" className="text-sm text-ink-muted">
           {header.phoneE164}
         </span>
+        <div className="ms-auto">
+          <RecordsMenu authFetch={authFetch} patientId={header.patientId} appointmentId={appointmentId} vitals={vitals} onVitals={onVitals} />
+        </div>
       </div>
 
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">

@@ -599,6 +599,8 @@ model Tenant {
   dentalPlanItems          DentalPlanItem[]
   dentalPlanItemEvents     DentalPlanItemEvent[]
   vaccinationEntries       VaccinationEntry[]
+  pregnancyEpisodeEntries  PregnancyEpisodeEntry[]
+  antenatalEntries         AntenatalEntry[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -672,6 +674,8 @@ model User {
   sectionRevisionsActed     VisitSpecialtySectionRevision[]
   dentalPlanEventsActed     DentalPlanItemEvent[]
   vaccinationsRecorded      VaccinationEntry[]
+  pregnancyEntriesRecorded  PregnancyEpisodeEntry[]
+  antenatalEntriesRecorded  AntenatalEntry[]
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -1099,6 +1103,8 @@ model Patient {
   treatmentPlans         TreatmentPlan[]
   dentalPlanItems        DentalPlanItem[]
   vaccinationEntries     VaccinationEntry[]
+  pregnancyEntries       PregnancyEpisodeEntry[]
+  antenatalEntries       AntenatalEntry[]
   vaccineReminders       OutboundMessageIntent[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
@@ -1398,6 +1404,7 @@ model Visit {
   createdByUser         User                   @relation(fields: [createdBy], references: [id])
   priceAdjustedBy       User?                  @relation("VisitPriceAdjustedBy", fields: [priceAdjustedByUserId], references: [id])
   revisions             VisitRevision[]
+  antenatalEntries      AntenatalEntry[]
   prescriptions         Prescription[]
   payments              Payment[]
   treatmentPlanSessions TreatmentPlanSession[]
@@ -3259,6 +3266,107 @@ model VaccinationEntry {
 
   @@index([tenantId, patientId, doseKey])
   @@map("vaccination_entries")
+}
+
+enum PregnancyDating {
+  LMP
+  ULTRASOUND
+}
+
+enum PregnancyOutcome {
+  LIVE_BIRTH
+  STILLBIRTH
+  MISCARRIAGE
+  ECTOPIC
+  TERMINATION
+}
+
+enum DeliveryMode {
+  VAGINAL
+  ASSISTED_VAGINAL
+  CAESAREAN
+}
+
+enum FetalMovement {
+  PRESENT
+  REDUCED
+  ABSENT
+  NOT_ASSESSED
+}
+
+enum DipstickResult {
+  NEGATIVE
+  TRACE
+  PLUS_1
+  PLUS_2
+  PLUS_3
+  PLUS_4
+}
+
+enum OedemaGrade {
+  NONE
+  PLUS_1
+  PLUS_2
+  PLUS_3
+}
+
+/// CHARTS-DESIGN §11: a pregnancy's facts, append-only; an episode's state is its latest entry (D5 trigger, migration 20261117094500).
+model PregnancyEpisodeEntry {
+  id                  String            @id @db.Uuid
+  tenantId            String            @map("tenant_id") @db.Uuid
+  patientId           String            @map("patient_id") @db.Uuid
+  episodeId           String            @map("episode_id") @db.Uuid
+  lmp                 DateTime?         @db.Date
+  edd                 DateTime          @db.Date
+  dating              PregnancyDating
+  lmpEdd              DateTime?         @map("lmp_edd") @db.Date
+  scanDate            DateTime?         @map("scan_date") @db.Date
+  scanGestationalDays Int?              @map("scan_gestational_days")
+  gravida             Int
+  para                Int
+  abortions           Int
+  closed              Boolean           @default(false)
+  outcome             PregnancyOutcome?
+  outcomeOn           DateTime?         @map("outcome_on") @db.Date
+  deliveryMode        DeliveryMode?     @map("delivery_mode")
+  reason              String?
+  recordedByUserId    String            @map("recorded_by_user_id") @db.Uuid
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  recordedByUser User    @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, patientId])
+  @@map("pregnancy_episode_entries")
+}
+
+/// CHARTS-DESIGN §11.2: one antenatal row per visit, append-only; weight and blood pressure are the visit's vitals, never stored here (Q15).
+model AntenatalEntry {
+  id                 String          @id @db.Uuid
+  tenantId           String          @map("tenant_id") @db.Uuid
+  patientId          String          @map("patient_id") @db.Uuid
+  episodeId          String          @map("episode_id") @db.Uuid
+  visitId            String          @map("visit_id") @db.Uuid
+  fundalHeightCm     Decimal?        @map("fundal_height_cm") @db.Decimal(4, 1)
+  fetalHeartBpm      Int?            @map("fetal_heart_bpm")
+  fetalHeartNotHeard Boolean         @default(false) @map("fetal_heart_not_heard")
+  fetalMovement      FetalMovement?  @map("fetal_movement")
+  urineProtein       DipstickResult? @map("urine_protein")
+  urineGlucose       DipstickResult? @map("urine_glucose")
+  oedema             OedemaGrade?
+  notes              String?
+  reason             String?
+  recordedByUserId   String          @map("recorded_by_user_id") @db.Uuid
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  visit          Visit   @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  recordedByUser User    @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, episodeId])
+  @@map("antenatal_entries")
 }
 
 /// A doctor's own copy of a specialty's fields (§5); a trigger refuses a default field that differs from its version.

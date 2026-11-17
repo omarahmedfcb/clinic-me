@@ -104,6 +104,11 @@ export function useSession(): SessionValue {
   return value;
 }
 
+/** For a part of a shared header that has nothing to show without a signed-in caller (the specialty records). */
+export function useOptionalSession(): SessionValue | undefined {
+  return useContext(SessionContext);
+}
+
 const branchStorageKey = (membershipId: string): string => `clinic-os.branch.${membershipId}`;
 
 /** The remembered branch if it is still allowed, else the default branch, else the first; null unless multi-branch. */
