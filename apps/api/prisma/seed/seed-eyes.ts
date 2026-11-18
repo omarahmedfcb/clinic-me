@@ -6,6 +6,7 @@ import { injected } from "../../src/prisma/injected.ts";
 import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 import type { ClinicBlueprint } from "./blueprint.ts";
 import { firstFreeSlot } from "./free-slot.ts";
+import { seedSentSheet } from "./seed-sent-sheet.ts";
 import type { SeededStaff } from "./seed-staff.ts";
 import { dateOnly } from "./zoned-time.ts";
 
@@ -41,8 +42,9 @@ export async function seedEyeStory(clinic: ClinicBlueprint, staff: SeededStaff, 
     return { id, end };
   };
 
-  await withTenant(staff.tenantId, actor, async (tx) => {
+  const sheet = await withTenant(staff.tenantId, actor, async (tx) => {
     const [contactId, patientId] = [uuidv7(), uuidv7()];
+    let lastAppointmentId = "";
     await tx.contact.create({ data: injected({ id: contactId, phoneE164: story.phoneE164, whatsappOptIn: false }) });
     await tx.patient.create({
       data: injected({
@@ -52,6 +54,7 @@ export async function seedEyeStory(clinic: ClinicBlueprint, staff: SeededStaff, 
     });
     for (const year of YEARS) {
       const booked = await book(tx, patientId, { y: y - year.yearsAgo, m, d: Math.min(d, 28) }, "COMPLETED");
+      lastAppointmentId = booked.id;
       const visitId = uuidv7();
       await tx.visit.create({
         data: injected({ id: visitId, patientId, doctorId, appointmentId: booked.id, complaint: "مراجعة النظارة", diagnosis: "قصر نظر", status: "COMPLETED", completedAt: booked.end, createdBy: doctorUserId }),
@@ -65,5 +68,8 @@ export async function seedEyeStory(clinic: ClinicBlueprint, staff: SeededStaff, 
       });
     }
     await book(tx, patientId, { y, m, d }, "WAITING");
+    const { membershipId } = await tx.doctor.findUniqueOrThrow({ where: { id: doctorId }, select: { membershipId: true } });
+    return { patientId, appointmentId: lastAppointmentId, doctorUserId, doctorMembershipId: membershipId };
   });
+  await seedSentSheet(staff.tenantId, sheet, actor, referenceDate);
 }

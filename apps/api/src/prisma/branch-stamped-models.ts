@@ -38,6 +38,7 @@ const BRANCH_POLICY = {
   PregnancyEpisodeEntry: "clinic-level",
   AntenatalEntry: "clinic-level",
   EyeExamEntry: "clinic-level",
+  PatientSheetSend: "clinic-level",
   TeamThread: "clinic-level",
   TeamThreadMessage: "clinic-level",
   TeamThreadClosure: "clinic-level",

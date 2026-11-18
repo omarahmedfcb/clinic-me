@@ -400,6 +400,10 @@ export const REFUSAL_CODES = [
   "PREGNANCY_ALREADY_OPEN",
   // CHARTS-DESIGN §11.0 (2026-11-18): a specialty record outside the caller's assigned specialties. Action: none; the record's specialty owns it.
   "RECORD_NOT_YOUR_SPECIALTY",
+  // CHARTS-DESIGN §17.2: a sheet sent to a patient with no WhatsApp consent on file. Action: record consent first, or print it.
+  "SHEET_SEND_NO_CONSENT",
+  // CHARTS-DESIGN §17.2: a sheet with nothing on it, the emptiness that prints nothing. Action: fill the record first.
+  "SHEET_EMPTY",
   // CHARTS-DESIGN §11.1: a new antenatal row on a closed pregnancy. Action: none; correct the outcome if it was closed by mistake.
   "PREGNANCY_CLOSED",
   // CHARTS-DESIGN Q2: a new record row with no visit of the caller's in progress for this patient. Action: add it from the visit.

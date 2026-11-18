@@ -43,6 +43,7 @@ import { noteSendFailure } from "./whatsapp-connections.ts";
 import { resolveTenantByPhoneNumberId, type ResolvedWhatsAppTenant } from "./whatsapp-tenants.ts";
 import { planReminder, reminderDedupeKey } from "./reminder-plan.ts";
 import { heldTemplateName, isHeldKind } from "./held-templates.ts";
+import { SHEET_TITLE_AR, type SheetKind } from "../patient-sheets/sheet-kinds.ts";
 import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
 import { loadVaccineReminder, vaccineTemplateName, WAITING_FOR_TEMPLATE, type LoadedVaccineReminder } from "../vaccinations/vaccine-reminders.ts";
 import {
@@ -58,7 +59,8 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 export type IntentKind =
-  | "APPOINTMENT_REMINDER" | "REMINDER_AUTO_CANCELLED" | "CALL_IN" | "VISIT_DOCUMENTS" | "VACCINE_DUE" | "BOOKING_CONFIRMED" | "DOCTOR_DAY_OFF";
+  | "APPOINTMENT_REMINDER" | "REMINDER_AUTO_CANCELLED" | "CALL_IN" | "VISIT_DOCUMENTS" | "VACCINE_DUE" | "BOOKING_CONFIRMED" | "DOCTOR_DAY_OFF"
+  | "PATIENT_SHEET";
 
 /** The reason recorded on an appointment the platform cancelled for silence. Read by the desk, in Arabic. */
 export const NO_CONFIRMATION_REASON = "لم يؤكد المريض حضوره عبر واتساب";
@@ -82,6 +84,7 @@ const KIND_POLICY: Record<IntentKind, KindPolicy> = {
   VACCINE_DUE: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] },
   BOOKING_CONFIRMED: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS] },
   DOCTOR_DAY_OFF: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS] },
+  PATIENT_SHEET: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] },
 };
 
 /**
@@ -355,6 +358,11 @@ export type SendOutcome =
   | { result: "waiting" }
   | { result: "skipped"; reason: string };
 
+export const WAITING_FOR_CONNECTION = "waiting for a WhatsApp connection";
+
+/** Whether this clinic can send right now: an active clinic with an active connection. */
+export const whatsAppConnected = async (tenantId: string): Promise<boolean> => (await resolveTenantForSending(tenantId)) !== null;
+
 async function resolveTenantForSending(tenantId: string): Promise<ResolvedWhatsAppTenant | null> {
   const row = await prisma.tenant.findFirst({
     where: { id: tenantId, status: "ACTIVE" },
@@ -392,6 +400,8 @@ interface Loaded {
   where: string;
   clinicName: string;
   timeZone: string;
+  /** PATIENT_SHEET only: the stored sheet this message delivers (CHARTS-DESIGN §17). */
+  sheet?: { id: string; visitId: string; kind: SheetKind } | null;
   consent: boolean;
   lastInboundAt: Date | null;
   visitId: string | null;
@@ -478,6 +488,9 @@ async function load(
     consent: await hasWhatsAppConsent(tx, appointment.patient.id),
     lastInboundAt: lastInbound?.sentAt ?? null,
     visitId: visit?.id ?? null,
+    sheet: intent.kind === "PATIENT_SHEET"
+      ? await tx.patientSheetSend.findFirst({ where: { intentId: intent.id }, select: { id: true, visitId: true, kind: true } }) as Loaded["sheet"]
+      : null,
   };
 }
 
@@ -499,6 +512,8 @@ function skipReason(loaded: Loaded, now: Date): string | null {
       return appointment.status === "IN_CONSULTATION" ? null : "NOT_IN_CONSULTATION";
     case "VISIT_DOCUMENTS":
       return loaded.visitId === null ? "NO_COMPLETED_VISIT" : null;
+    case "PATIENT_SHEET":
+      return loaded.sheet == null ? "GONE" : null;
     case "REMINDER_AUTO_CANCELLED":
     case "DOCTOR_DAY_OFF":
       return null;
@@ -515,6 +530,7 @@ const PREVIEW: Record<IntentKind, string> = {
   VACCINE_DUE: "تذكير بموعد تطعيم",
   BOOKING_CONFIRMED: "تأكيد الحجز",
   DOCTOR_DAY_OFF: "إلغاء الموعد لإجازة الطبيب",
+  PATIENT_SHEET: "إرسال مستند للمريض",
 };
 
 function callInText(loaded: Loaded): string {
@@ -542,6 +558,16 @@ export async function sendIntent(intentId: string, tenantId: string, now: Date, 
   }
 
   const tenant = await resolveTenantForSending(tenantId);
+  if (tenant === null && kind === "PATIENT_SHEET") {
+    // A sheet the doctor sent is held until the clinic connects, never dropped (§17.4); it expires with its intent.
+    await withTenant(tenantId, actor, (tx) =>
+      tx.outboundMessageIntent.updateMany({
+        where: { id: intentId, status: "PENDING" },
+        data: { lastError: WAITING_FOR_CONNECTION, nextAttemptAt: new Date(now.getTime() + HOUR_MS) },
+      }),
+    );
+    return { result: "waiting" };
+  }
   if (tenant === null) return skipped(tenantId, actor, intentId, "NO_WHATSAPP", now);
 
   const waId = loaded.patient.phoneE164.replace(/\D/g, "");
@@ -651,6 +677,22 @@ async function deliver(
       if (vaccine === null || template === null) throw new Error("VACCINE_DUE intent reached delivery with no vaccine or no template.");
       return send({
         ...buildTemplateSend("vaccineDue", { params: [vaccine.vaccineNameAr, name, printedDate(vaccine.dueOn), loaded.clinicName] }),
+        name: template,
+      });
+    }
+
+    case "PATIENT_SHEET": {
+      const sheet = loaded.sheet;
+      const template = heldTemplateName("PATIENT_SHEET");
+      if (sheet == null || template === null) throw new Error("PATIENT_SHEET intent reached delivery with no sheet or no template.");
+      const { token } = await withTenant(tenantId, actor, (tx) =>
+        issueVisitDocumentLink(tx, { visitId: sheet.visitId, intentId: intent.id, sheetSendId: sheet.id, now }),
+      );
+      return send({
+        ...buildTemplateSend("patientSheet", {
+          params: [name, loaded.clinicName, SHEET_TITLE_AR[sheet.kind], String(DOCUMENT_LINK_TTL_DAYS)],
+          urlButtonSuffix: token,
+        }),
         name: template,
       });
     }

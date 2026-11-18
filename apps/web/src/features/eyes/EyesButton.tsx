@@ -10,6 +10,7 @@ import { loadPatientHeader } from "../visits/draft-api.ts";
 import { EyeRow } from "./EyeRow.tsx";
 import { loadEyes, saveEyes, type EyeInput, type EyeRecord as Record_ } from "./eyes-api.ts";
 import { latestRx, SpectacleSheet } from "./SpectacleSheet.tsx";
+import { SendSheetButton } from "../sheets/SendSheetButton.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -75,7 +76,10 @@ export function EyesButton({ authFetch, patientId, appointmentId, testId = "eyes
     <>
       <Button size="sm" variant="secondary" data-testid={`${testId}-open`} onClick={() => setOpen(true)}>{t("records.eyes")}</Button>
       <Drawer open={open} onOpenChange={setOpen} title={t("eyes.title")}
-        actions={<Button size="sm" variant="ghost" disabled={record === null || latestRx(record) === undefined} data-testid={`${testId}-print`} onClick={() => setPrinting(true)}>{t("eyes.print")}</Button>}>
+        actions={<>
+          <Button size="sm" variant="ghost" disabled={record === null || latestRx(record) === undefined} data-testid={`${testId}-print`} onClick={() => setPrinting(true)}>{t("eyes.print")}</Button>
+          {appointmentId !== undefined && <SendSheetButton authFetch={authFetch} appointmentId={appointmentId} kind="SPECTACLES" disabled={record === null || latestRx(record) === undefined} />}
+        </>}>
         {record !== null && <EyeRecord authFetch={authFetch} record={record} readOnly={false} onRecord={setRecord} />}
       </Drawer>
       {printing && record !== null && <SpectacleSheet authFetch={authFetch} record={record} patientName={patient.name} onClose={() => setPrinting(false)} />}

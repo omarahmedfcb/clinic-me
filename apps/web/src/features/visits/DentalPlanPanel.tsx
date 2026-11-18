@@ -12,6 +12,7 @@ import { loadServices, type Service } from "../services/services-api.ts";
 import { changePlan, loadPlan, openItems, type PlanChange, type PlanItem } from "./dental-plan-api.ts";
 import { SURFACES, surfaceLabel, teethOf, type Dentition, type Surface } from "./odontogram/odontogram-model.ts";
 import { requestPrint } from "./print-sheet-event.ts";
+import { SendSheetButton } from "../sheets/SendSheetButton.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Pending = { itemId: string; kind: "cancel" | "revert" | "reprice"; reason: string; priceMinor: number | null };
@@ -155,7 +156,10 @@ export function DentalPlanPanel({ authFetch, appointmentId, visitId, items, onIt
 
       {error !== null && <p role="alert" className="text-sm text-danger" dir="auto">{error}</p>}
       {open.length > 0 && (
-        <div><Button size="sm" variant="ghost" data-testid="plan-print" onClick={() => requestPrint("treatmentPlan")}>{t("dentalPlan.print")}</Button></div>
+        <div className="flex flex-wrap items-start gap-2">
+          <Button size="sm" variant="ghost" data-testid="plan-print" onClick={() => requestPrint("treatmentPlan")}>{t("dentalPlan.print")}</Button>
+          <SendSheetButton authFetch={authFetch} appointmentId={appointmentId} kind="TREATMENT_PLAN" />
+        </div>
       )}
     </div>
   );

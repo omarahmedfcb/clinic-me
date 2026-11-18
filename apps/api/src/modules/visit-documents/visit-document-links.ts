@@ -35,7 +35,7 @@ export function hashDocumentToken(token: string): string {
  */
 export async function issueVisitDocumentLink(
   tx: TransactionClient,
-  input: { visitId: string; intentId: string | null; now: Date },
+  input: { visitId: string; intentId: string | null; sheetSendId?: string; now: Date },
 ): Promise<{ token: string; expiresAt: Date }> {
   if (input.intentId !== null) {
     await tx.visitDocumentLink.updateMany({
@@ -52,6 +52,7 @@ export async function issueVisitDocumentLink(
       id: uuidv7(),
       visitId: input.visitId,
       intentId: input.intentId,
+      sheetSendId: input.sheetSendId ?? null,
       tokenHash: hashDocumentToken(token),
       expiresAt,
     }),
@@ -64,6 +65,8 @@ export interface ResolvedLink {
   linkId: string;
   tenantId: string;
   visitId: string;
+  /** Set for a sent sheet's link (CHARTS-DESIGN §17): it opens that sheet only, and the visit papers' route refuses it. */
+  sheetSendId: string | null;
 }
 
 /**
@@ -77,15 +80,15 @@ export async function resolveDocumentToken(token: string, now: Date): Promise<Re
   if (!TOKEN_SHAPE.test(token)) return null;
 
   const rows = await prisma.$queryRaw<
-    { linkId: string; tenantId: string; visitId: string; expiresAt: Date; revokedAt: Date | null }[]
+    { linkId: string; tenantId: string; visitId: string; sheetSendId: string | null; expiresAt: Date; revokedAt: Date | null }[]
   >`
-    SELECT link_id AS "linkId", tenant_id AS "tenantId", visit_id AS "visitId",
+    SELECT link_id AS "linkId", tenant_id AS "tenantId", visit_id AS "visitId", sheet_send_id AS "sheetSendId",
            expires_at AS "expiresAt", revoked_at AS "revokedAt"
     FROM resolve_visit_document_link(${hashDocumentToken(token)})
   `;
   const row = rows[0];
   if (row === undefined || row.revokedAt !== null || row.expiresAt.getTime() <= now.getTime()) return null;
-  return { linkId: row.linkId, tenantId: row.tenantId, visitId: row.visitId };
+  return { linkId: row.linkId, tenantId: row.tenantId, visitId: row.visitId, sheetSendId: row.sheetSendId };
 }
 
 /** Best-effort bookkeeping: how often a link was opened. Never allowed to fail a patient's page load. */

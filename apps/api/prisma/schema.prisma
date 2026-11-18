@@ -602,6 +602,7 @@ model Tenant {
   pregnancyEpisodeEntries  PregnancyEpisodeEntry[]
   antenatalEntries         AntenatalEntry[]
   eyeExamEntries           EyeExamEntry[]
+  patientSheetSends        PatientSheetSend[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -678,6 +679,7 @@ model User {
   pregnancyEntriesRecorded  PregnancyEpisodeEntry[]
   antenatalEntriesRecorded  AntenatalEntry[]
   eyeExamsRecorded          EyeExamEntry[]
+  sheetsSent                PatientSheetSend[]
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -878,6 +880,7 @@ model Doctor {
   tenant             Tenant              @relation(fields: [tenantId], references: [id])
   membership         Membership          @relation(fields: [membershipId], references: [id])
   scheduleTemplates  ScheduleTemplate[]
+  sheetSends         PatientSheetSend[]
   serviceCaps        DoctorServiceCap[]
   scheduleExceptions ScheduleException[]
   appointments       Appointment[]
@@ -1108,6 +1111,7 @@ model Patient {
   pregnancyEntries       PregnancyEpisodeEntry[]
   antenatalEntries       AntenatalEntry[]
   eyeExamEntries         EyeExamEntry[]
+  sheetSends             PatientSheetSend[]
   vaccineReminders       OutboundMessageIntent[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
@@ -1409,6 +1413,7 @@ model Visit {
   revisions             VisitRevision[]
   antenatalEntries      AntenatalEntry[]
   eyeExamEntries        EyeExamEntry[]
+  sheetSends            PatientSheetSend[]
   prescriptions         Prescription[]
   payments              Payment[]
   treatmentPlanSessions TreatmentPlanSession[]
@@ -2642,6 +2647,7 @@ model OutboundMessageIntent {
   appointment   Appointment?        @relation(fields: [appointmentId], references: [id])
   patient       Patient?            @relation(fields: [patientId], references: [id], onDelete: Restrict)
   documentLinks VisitDocumentLink[]
+  sheetSend     PatientSheetSend?
 
   @@unique([tenantId, dedupeKey])
   @@index([tenantId])
@@ -2655,6 +2661,8 @@ model VisitDocumentLink {
   tenantId      String    @map("tenant_id") @db.Uuid
   visitId       String    @map("visit_id") @db.Uuid
   intentId      String?   @map("intent_id") @db.Uuid
+  /// Set when the link opens one sent sheet (§17); such a token never opens the visit's papers, nor they it.
+  sheetSendId   String?   @map("sheet_send_id") @db.Uuid
   tokenHash     String    @unique @map("token_hash")
   expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
   revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
@@ -2666,7 +2674,8 @@ model VisitDocumentLink {
 
   tenant Tenant                 @relation(fields: [tenantId], references: [id])
   visit  Visit                  @relation(fields: [visitId], references: [id])
-  intent OutboundMessageIntent? @relation(fields: [intentId], references: [id])
+  intent    OutboundMessageIntent? @relation(fields: [intentId], references: [id])
+  sheetSend PatientSheetSend?      @relation(fields: [sheetSendId], references: [id])
 
   @@index([tenantId, visitId])
   @@map("visit_document_links")
@@ -3371,6 +3380,32 @@ model AntenatalEntry {
 
   @@index([tenantId, episodeId])
   @@map("antenatal_entries")
+}
+
+/// CHARTS-DESIGN §17: a sheet sent on WhatsApp, append-only, holding the sheet as it stood when sent (migration 20261118083000).
+model PatientSheetSend {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  patientId    String   @map("patient_id") @db.Uuid
+  visitId      String   @map("visit_id") @db.Uuid
+  doctorId     String   @map("doctor_id") @db.Uuid
+  intentId     String   @unique @map("intent_id") @db.Uuid
+  /// VACCINATIONS | TREATMENT_PLAN | ANTENATAL | SPECTACLES (CHECK in SQL).
+  kind         String
+  content      Json
+  sentByUserId String   @map("sent_by_user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient    Patient               @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  visit      Visit                 @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  doctor     Doctor                @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  intent     OutboundMessageIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+  sentByUser User                  @relation(fields: [sentByUserId], references: [id], onDelete: Restrict)
+  links      VisitDocumentLink[]
+
+  @@index([tenantId, visitId])
+  @@map("patient_sheet_sends")
 }
 
 /// CHARTS-DESIGN §12: one eye examination per visit, append-only; the prescription's steps and axis rule are CHECKs (migration 20261118054000).

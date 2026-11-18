@@ -672,3 +672,44 @@ is `AntenatalCard.tsx`, proven one page by `e2e/antenatal-card-one-page.spec.ts`
 table `eye_exam_entries` whose CHECKs repeat those rules. The API and the screens name the eyes `od` and `os`, as an optician writes
 them; the columns keep `right_*` and `left_*`. IOP per eye joins T. The sheet (`SpectacleSheet.tsx`) prints the latest examination with
 a prescription, its grid at most 120 mm wide, proven by `e2e/spectacle-sheet-one-page.spec.ts`.
+
+## 17. Sending a patient sheet on WhatsApp (brief of 2026-11-18)
+
+Every Arabic patient sheet that prints alone gets «إرسال واتساب» beside «طباعة»: the vaccination report, the dental treatment
+plan, the antenatal card, the spectacle prescription, and R3's diet plan when it lands. It is the documents link's mechanism
+(token, consent check, retries, expiry), not a new channel. Rulings of 2026-11-18, asked before the build: **a new template,
+held until approved** (`visit_documents_v2` names the prescription, investigations and sick leave, and would misdescribe these),
+and **sent only from inside a visit**, so the link keeps its shape: it names a visit, and the visit names the patient.
+
+**17.1 How a sheet becomes a document.** `POST /patient-sheets/send` (`{ appointmentId, kind }`, the visit found from its appointment) builds the sheet's content on the server, from
+the same reader the screen prints from (`getVaccinationRecord`, `getPregnancyRecord`, `getEyeRecord`, the visit's dental plan), and
+stores it whole in one append-only row of `patient_sheet_sends`: kind, visit, patient, who sent it, when, the content as JSON, and
+its message intent. The link opens that row, so the patient reads the sheet exactly as it stood when the doctor pressed send:
+a later correction does not reach a message already sent. Clinic identity, logo, signature and stamp are read when opened, as the
+visit papers' link reads them. *Rejected:* rendering the live record (the patient would see entries added after the send) and
+taking the content from the browser (the screen would author what the clinic sends under its own name).
+
+**17.2 Who may send, and what refuses.** `visits.write`, the visit visible to the caller (`visitScope`), a visit in draft or
+completed, and for a specialty record the record gate (§11.0): a doctor sends only the records whose specialty is assigned to them.
+Refused before anything is written: no WhatsApp consent on the patient (`SHEET_SEND_NO_CONSENT`, 422); an empty sheet, the same
+emptiness that prints nothing (`SHEET_EMPTY`, 422). Reception never sends: it holds no clinical read.
+
+**17.3 What the patient sees.** A template message, `patient_sheet_v1`: «مرحباً {{1}}، أرسلت لك {{2}} {{3}}. يمكنك فتحه وتحميله من
+الرابط أدناه، والرابط صالح لمدة {{4}} يوماً.» (first name, clinic, the sheet's Arabic title, 30), with a URL button to `/s/<token>`.
+The page shows that one sheet, rendered by the same component the doctor prints, with «تحميل PDF» made by the same renderer the visit
+papers use. Nothing else of the visit is on it. Every refusal is the same 404, the link's existing rule.
+
+**17.4 Held, and said so.** A send is accepted and stays PENDING, never skipped, when: the template's approved name is not yet in
+`WHATSAPP_PATIENT_SHEET_TEMPLATE` (as BOOKING_CONFIRMED waits), or the clinic has no active WhatsApp connection. The response says
+which (`HELD_TEMPLATE`, `HELD_NO_CONNECTION`), the button's line says it in words, and the intent is retried hourly. A held sheet
+expires 7 days after the send (a week-old sheet is better reprinted); the link itself, once sent, lasts 30 days.
+
+**17.5 Audit of each send.** The `patient_sheet_sends` row is the record: who, when, which sheet, which visit, what it said, and its
+intent, whose status (sent, held, failed, expired) is the delivery's outcome. It is append-only and audited by `audit_row_change`
+like every clinical table, and under each button the visit screen shows that sheet's latest send, its time and its state
+(`GET /patient-sheets?appointmentId=`). The review seed sends one spectacle prescription under a fixed, review-only link.
+
+**17.6 Build and breaks.** One PR, a screen (auto-merge off, preview). A new intent kind, `PATIENT_SHEET`, because VISIT_DOCUMENTS is
+one message per visit, dedupes on the appointment, and opens only a completed visit's three papers; the token table gains
+`sheet_send_id`, and each public route refuses the other's tokens. Breaks that must fail: a send with no consent is accepted; a held
+send is skipped or reported as sent; the link's page renders anything but the stored sheet; a visit-papers token opens a sheet.

@@ -10,6 +10,7 @@ import { AntenatalCard } from "./AntenatalCard.tsx";
 import type { VisitVitals } from "./AntenatalRow.tsx";
 import { loadPregnancy, type PregnancyRecord as Record_ } from "./pregnancy-api.ts";
 import { PregnancyRecord } from "./PregnancyRecord.tsx";
+import { SendSheetButton } from "../sheets/SendSheetButton.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -48,7 +49,10 @@ export function PregnancyButton({ authFetch, patientId, appointmentId, vitals, o
     <>
       <Button size="sm" variant="secondary" data-testid={`${testId}-open`} onClick={() => setOpen(true)}>{t("records.pregnancy")}</Button>
       <Drawer open={open} onOpenChange={setOpen} title={t("pregnancy.title")}
-        actions={<Button size="sm" variant="ghost" disabled={empty} data-testid={`${testId}-print`} onClick={() => setPrinting(true)}>{t("pregnancy.print")}</Button>}>
+        actions={<>
+          <Button size="sm" variant="ghost" disabled={empty} data-testid={`${testId}-print`} onClick={() => setPrinting(true)}>{t("pregnancy.print")}</Button>
+          {appointmentId !== undefined && <SendSheetButton authFetch={authFetch} appointmentId={appointmentId} kind="ANTENATAL" disabled={empty} />}
+        </>}>
         {record !== null && <PregnancyRecord authFetch={authFetch} record={record} readOnly={false} vitals={vitals} onVitals={onVitals} onRecord={setRecord} />}
       </Drawer>
       {printing && record !== null && <AntenatalCard authFetch={authFetch} record={record} patientName={patient.name} onClose={() => setPrinting(false)} />}

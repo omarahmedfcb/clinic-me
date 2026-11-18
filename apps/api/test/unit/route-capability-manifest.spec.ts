@@ -296,6 +296,9 @@ describe("the manifest itself is legible", () => {
        * - the web chat by its own throttle and the bot actor it resolves per clinic,
        * - the WhatsApp webhook by Meta's verify token (GET) and request signature (POST), not by a user.
        */
+      // CHARTS-DESIGN §17: a sent sheet's link, by the same token as the visit papers', refused on the other's route.
+      "GET /public/patient-sheets/:token",
+      "GET /public/patient-sheets/:token/pdf",
       "GET /public/visit-documents/:token",
       "GET /public/visit-documents/:token/pdf/:kind",
       "GET /public/whatsapp-signup/config",

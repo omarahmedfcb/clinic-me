@@ -29,6 +29,7 @@ export type TemplateKey =
   | "autoCancelled"
   | "callIn"
   | "visitDocuments"
+  | "patientSheet"
   | "vaccineDue"
   | "bookingConfirmed"
   | "doctorDayOff";
@@ -41,7 +42,7 @@ interface TemplateDefinition {
   /** Quick-reply button labels (max 20 characters each), in order. */
   quickReplies?: string[];
   /** A URL button: its label, and the address the dynamic part is appended to. */
-  urlButton?: { label: string };
+  urlButton?: { label: string; path?: "d" | "s" };
 }
 
 export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
@@ -88,6 +89,14 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
       "تجد في الرابط أدناه الروشتة وطلب الفحوصات والإجازة المرضية (إن وُجدت) الخاصة بزيارتك ويمكنك تحميلها. الرابط صالح لمدة {{3}} يوماً.",
     examples: ["أحمد", "عيادة النور", "30"],
     urlButton: { label: "عرض المستندات" },
+  },
+  // CHARTS-DESIGN §17.3: {{1}} first name, {{2}} clinic, {{3}} the sheet's title, {{4}} days the link works. Sent only under the name in
+  // WHATSAPP_PATIENT_SHEET_TEMPLATE once approved; the button opens /s/<token>, that one sheet.
+  patientSheet: {
+    name: "patient_sheet_v1",
+    body: "مرحباً {{1}}، أرسلت لك {{2}} {{3}}. يمكنك فتحه وتحميله من الرابط أدناه، والرابط صالح لمدة {{4}} يوماً.",
+    examples: ["أحمد", "عيادة النور", "وصفة النظارة", "30"],
+    urlButton: { label: "عرض المستند", path: "s" },
   },
   // CHARTS-DESIGN §5.5: {{1}} the vaccine, {{2}} the child's first name, {{3}} the due date, {{4}} clinic. Sent only under the name in
   // WHATSAPP_VACCINE_DUE_TEMPLATE, once the founder has it approved; the name here is what the submission script proposes.
@@ -190,8 +199,8 @@ export function templateSubmission(
     buttons.push({
       type: "URL",
       text: definition.urlButton.label,
-      url: `${base}/d/{{1}}`,
-      example: [`${base}/d/example-token`],
+      url: `${base}/${definition.urlButton.path ?? "d"}/{{1}}`,
+      example: [`${base}/${definition.urlButton.path ?? "d"}/example-token`],
     });
   }
   if (buttons.length > 0) components.push({ type: "BUTTONS", buttons });

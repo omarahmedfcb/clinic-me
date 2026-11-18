@@ -60,6 +60,7 @@ const TENANT_POLICY = {
   PregnancyEpisodeEntry: "scoped",
   AntenatalEntry: "scoped",
   EyeExamEntry: "scoped",
+  PatientSheetSend: "scoped",
   Prescription: "scoped",
   PrescriptionItem: "scoped",
   Payment: "scoped",

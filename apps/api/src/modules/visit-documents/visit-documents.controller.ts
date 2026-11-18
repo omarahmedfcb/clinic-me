@@ -43,7 +43,7 @@ export class VisitDocumentsController {
   ): Promise<{ documents: PublicVisitDocuments; tenantId: string; visitId: string }> {
     const now = new Date();
     const link = await resolveDocumentToken(token, now);
-    if (link === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "visit" }));
+    if (link === null || link.sheetSendId !== null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "visit" }));
 
     const documents = await loadVisitDocuments(link.tenantId, link.visitId, this.storage);
     if (documents === null) throw new NotFoundException(refusal("NOT_FOUND", { resource: "visit" }));

@@ -17,13 +17,12 @@
 // is a token, and everything else is derived from it.
 
 import { createHash } from "node:crypto";
-import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
+import { withTenant } from "../../prisma/with-tenant.ts";
 import { systemActor } from "../audit/system-actor.ts";
 import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
-import type { CallerContext } from "../appointments/appointments.service.ts";
 import type { StorageProvider } from "../attachments/storage/storage-provider.ts";
 import { visitScope } from "../clinical/visit-scope.ts";
-import { readBrandingImage } from "../clinic-identity/clinic-identity.service.ts";
+import { loadPrintIdentity } from "./print-identity.ts";
 import { recordLinkView } from "./visit-document-links.ts";
 
 export const DOCUMENT_KINDS = ["prescription", "investigations", "sickLeave"] as const;
@@ -96,17 +95,6 @@ export interface PublicVisitDocuments {
   sickLeave: { days: number | null; from: string | null; note: string | null };
 }
 
-/**
- * The caller the shared clinic-identity and desk readers expect. They use `tenantId` and `actor` only; the
- * role is a label and `membershipId` is empty because no membership is acting -- a link is.
- */
-function linkCaller(tenantId: string, actor: ActorContext): CallerContext & { membershipId: string } {
-  return { tenantId, actor, role: "AI_AGENT", membershipId: "" };
-}
-
-const dataUri = (image: { bytes: Buffer; mimeType: string } | null): string | null =>
-  image === null ? null : `data:${image.mimeType};base64,${image.bytes.toString("base64")}`;
-
 const isoDay = (value: Date | null): string | null => (value === null ? null : value.toISOString().slice(0, 10));
 
 /** Null when the visit is gone or not completed: a link to a visit that is not finished shows nothing. */
@@ -116,7 +104,6 @@ export async function loadVisitDocuments(
   storage: StorageProvider,
 ): Promise<PublicVisitDocuments | null> {
   const actor = await systemActor();
-  const caller = linkCaller(tenantId, actor);
 
   const core = await withTenant(tenantId, actor, async (tx) => {
     const visit = await tx.visit.findFirst({
@@ -148,45 +135,9 @@ export async function loadVisitDocuments(
             phoneE164: true,
           },
         },
-        doctor: {
-          select: {
-            id: true,
-            printedName: true,
-            printedNameEn: true,
-            profileLinesAr: true,
-            profileLinesEn: true,
-            title: true,
-            syndicateNumber: true,
-            licenseNumber: true,
-            signatureStorageKey: true,
-            stampStorageKey: true,
-            membership: { select: { user: { select: { fullName: true } } } },
-          },
-        },
       },
     });
     if (visit === null) return null;
-
-    const tenant = await tx.tenant.findUniqueOrThrow({
-      where: { id: tenantId },
-      select: {
-        name: true,
-        address: true,
-        phone: true,
-        secondaryPhone: true,
-        taxRegistrationNumber: true,
-        commercialRegisterNumber: true,
-        email: true,
-        whatsappPhone: true,
-        printedWorkingHours: true,
-        tagline: true,
-        nameEn: true,
-        addressEn: true,
-        logoStorageKey: true,
-        currency: true,
-        timezone: true,
-      },
-    });
 
     const prescription = await tx.prescription.findFirst({
       where: { visitId },
@@ -215,55 +166,16 @@ export async function loadVisitDocuments(
       select: { name: true, notes: true },
     });
 
-    return { visit, tenant, prescription, investigations, freeText: visit.investigations };
+    return { visit, prescription, investigations, freeText: visit.investigations };
   });
   if (core === null) return null;
 
-  const { visit, tenant } = core;
-
-  const [logo, signature, stamp] = await Promise.all([
-    tenant.logoStorageKey === null ? null : readBrandingImage(caller, storage, { kind: "logo" }),
-    visit.doctor.signatureStorageKey === null
-      ? null
-      : readBrandingImage(caller, storage, { kind: "signature", doctorId: visit.doctor.id }),
-    visit.doctor.stampStorageKey === null
-      ? null
-      : readBrandingImage(caller, storage, { kind: "stamp", doctorId: visit.doctor.id }),
-  ]);
-
-  const day = calendarDayIn(visit.completedAt ?? visit.appointment.scheduledStart, tenant.timezone);
+  const { visit } = core;
+  const { timezone, ...identity } = await loadPrintIdentity(tenantId, actor, visit.doctorId, storage);
 
   return {
-    visitDate: day,
-    currency: tenant.currency,
-    clinic: {
-      name: tenant.name,
-      address: tenant.address,
-      phone: tenant.phone,
-      secondaryPhone: tenant.secondaryPhone,
-      taxRegistrationNumber: tenant.taxRegistrationNumber,
-      commercialRegisterNumber: tenant.commercialRegisterNumber,
-      email: tenant.email,
-      whatsappPhone: tenant.whatsappPhone,
-      printedWorkingHours: tenant.printedWorkingHours,
-      tagline: tenant.tagline,
-      nameEn: tenant.nameEn,
-      addressEn: tenant.addressEn,
-      hasLogo: logo !== null,
-    },
-    doctor: {
-      doctorId: visit.doctor.id,
-      printedName: visit.doctor.printedName ?? visit.doctor.membership.user.fullName,
-      printedNameEn: visit.doctor.printedNameEn,
-      profileLinesAr: visit.doctor.profileLinesAr,
-      profileLinesEn: visit.doctor.profileLinesEn,
-      title: visit.doctor.title,
-      syndicateNumber: visit.doctor.syndicateNumber,
-      licenseNumber: visit.doctor.licenseNumber,
-      hasSignature: signature !== null,
-      hasStamp: stamp !== null,
-    },
-    images: { logo: dataUri(logo), signature: dataUri(signature), stamp: dataUri(stamp) },
+    visitDate: calendarDayIn(visit.completedAt ?? visit.appointment.scheduledStart, timezone),
+    ...identity,
     patient: {
       patientId: visit.patient.id,
       fileNumber: visit.patient.fileNumber,

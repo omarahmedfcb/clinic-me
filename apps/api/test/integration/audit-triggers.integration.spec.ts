@@ -339,7 +339,8 @@ describe("audit triggers", () => {
     // 82 as of 2026-11-16: doctor_service_caps (SCHEDULE-DESIGN).
     // 84 as of 2026-11-17: pregnancy_episode_entries and antenatal_entries (CHARTS-DESIGN §11).
     // 85 as of 2026-11-18: eye_exam_entries (CHARTS-DESIGN §12).
-    expect(Number(counted[0]?.n)).toBe(85);
+    // 86 as of 2026-11-18: patient_sheet_sends (CHARTS-DESIGN §17).
+    expect(Number(counted[0]?.n)).toBe(86);
   });
 
   /**

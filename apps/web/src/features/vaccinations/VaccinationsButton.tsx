@@ -9,6 +9,7 @@ import { loadPatientHeader } from "../visits/draft-api.ts";
 import { loadVaccinations, type VaccinationRecord as Record_ } from "./vaccinations-api.ts";
 import { VaccinationRecord } from "./VaccinationRecord.tsx";
 import { VaccinationSheet, type Child } from "./VaccinationSheet.tsx";
+import { SendSheetButton } from "../sheets/SendSheetButton.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -43,7 +44,12 @@ export function VaccinationsButton({ authFetch, patientId, appointmentId, canWri
 
   if (record === null) return null;
   const print = (id: string) => (
-    <Button size="sm" variant="ghost" data-testid={id} onClick={() => setPrinting(true)}>{t("vaccinations.print")}</Button>
+    <>
+      <Button size="sm" variant="ghost" data-testid={id} onClick={() => setPrinting(true)}>{t("vaccinations.print")}</Button>
+      {appointmentId !== undefined && id.endsWith("drawer-print") && (
+        <SendSheetButton authFetch={authFetch} appointmentId={appointmentId} kind="VACCINATIONS" disabled={!(record.rows ?? []).some((row) => row.current !== null)} />
+      )}
+    </>
   );
   return (
     <>

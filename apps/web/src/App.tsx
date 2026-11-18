@@ -12,6 +12,7 @@ import { PlatformConsole } from "./features/platform/PlatformConsole.tsx";
 import { AppShell } from "./features/shell/AppShell.tsx";
 import { WebchatPage } from "./features/webchat/WebchatPage.tsx";
 import { isDocumentsPath, VisitDocumentsPage } from "./features/documents/VisitDocumentsPage.tsx";
+import { isSentSheetPath, SentSheetPage } from "./features/sheets/SentSheetPage.tsx";
 import { refreshAccessToken } from "./features/auth/refresh-session.ts";
 import { HOME_PATH } from "./features/shell/navigation.ts";
 
@@ -115,6 +116,8 @@ export function App() {
 
   /** `/d/<token>`: a patient's documents, from the WhatsApp link. No membership, no session, no shell. */
   if (isDocumentsPath()) return <VisitDocumentsPage />;
+  /** `/s/<token>`: one sheet a doctor sent on WhatsApp (CHARTS-DESIGN §17). Same terms as `/d/`. */
+  if (isSentSheetPath()) return <SentSheetPage />;
 
   /**
    * **The operator's console, outside the clinic application entirely** — pilot-readiness 0b–0f.
