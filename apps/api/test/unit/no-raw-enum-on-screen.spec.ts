@@ -39,7 +39,7 @@ function enumFieldNames(): Set<string> {
   );
   const fields = new Set<string>();
   for (const line of schema.split(/\r?\n/)) {
-    const match = /^\s{2}(\w+)\s+(\w+)(\?|\[\])?\s/.exec(line);
+    const match = /^\s{2}(\w+)\s+(\w+)(\?|\[\])?(\s|$)/.exec(line);
     if (match !== null && enums.has(match[2] as string)) fields.add(match[1] as string);
   }
   return fields;
@@ -66,7 +66,12 @@ function offendersIn(source: string): string[] {
     ["bare JSX child {x.enum}", new RegExp(`>\\s*\\{\\s*\\w+\\.(?:${names})\\s*\\}\\s*<`, "g")],
   ];
   for (const [shape, pattern] of shapes) {
-    for (const match of text.matchAll(pattern)) found.push(`${shape}: ${match[0].trim()}`);
+    for (const match of text.matchAll(pattern)) {
+      // A select's value is never shown: its options carry the labels. Any other element's value is.
+      const tag = /<(\w+)[^<]*$/.exec(text.slice(0, match.index))?.[1];
+      if (shape === "value={x.enum}" && (tag === "Select" || tag === "select")) continue;
+      found.push(`${shape}: ${match[0].trim()}`);
+    }
   }
   return found;
 }
@@ -78,7 +83,8 @@ describe("no stored enum reaches a screen untranslated", () => {
     expect(FIELDS.size).toBeGreaterThan(10);
     // The two the ruling was about, plus one from each end of the derived set — so a regex that
     // stopped parsing the schema fails here rather than quietly guarding nothing.
-    for (const field of ["status", "gender", "relationshipToContact", "eventType"]) {
+    // `oedema` has nothing after its type in the schema: the line shape the first regex missed (2026-11-17).
+    for (const field of ["status", "gender", "relationshipToContact", "eventType", "oedema"]) {
       expect([...FIELDS]).toContain(field);
     }
   });

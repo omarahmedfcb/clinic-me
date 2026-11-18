@@ -15,7 +15,7 @@ export const CARD_ROWS = 16;
 
 const AR = {
   title: "كارت متابعة الحمل", name: "اسم المريضة", printed: "تاريخ الطباعة", lmp: "أول يوم لآخر دورة", edd: "الموعد المتوقع للولادة",
-  dating: "التأريخ", byLmp: "حسب آخر دورة", byScan: "حسب السونار", history: "الحمل / الولادة / الإجهاض",
+  datedBy: "التأريخ", byLmp: "حسب آخر دورة", byScan: "حسب السونار", history: "الحمل / الولادة / الإجهاض",
   date: "التاريخ", week: "الأسبوع", weight: "الوزن", bp: "الضغط", fundal: "قاع الرحم", fhr: "نبض الجنين", movement: "الحركة",
   urine: "البول (زلال/سكر)", oedema: "التورّم", earlier: "و{n} زيارة سابقة مسجّلة في السجل.", none: "لا توجد زيارات متابعة.", closed: "النتيجة",
   disclaimer: "هذا الكارت للمتابعة ولا يُعد تقريرًا طبيًا رسميًا.",
@@ -45,7 +45,7 @@ export function AntenatalReport({ record, patientName, clinic, logo, today }: {
             <div><span className="block text-[10px] text-neutral-600">{AR.name}</span>{patientName || "—"}</div>
             <div><span className="block text-[10px] text-neutral-600">{AR.lmp}</span>{arabicDate(episode.current.lmp)}</div>
             <div><span className="block text-[10px] text-neutral-600">{AR.edd}</span><span data-testid="antenatal-card-edd">{arabicDate(episode.current.edd)}</span></div>
-            <div><span className="block text-[10px] text-neutral-600">{AR.dating}</span>{episode.current.dating === "LMP" ? AR.byLmp : AR.byScan}</div>
+            <div><span className="block text-[10px] text-neutral-600">{AR.datedBy}</span>{episode.current.dating === "LMP" ? AR.byLmp : AR.byScan}</div>
             <div><span className="block text-[10px] text-neutral-600">{AR.history}</span><span dir="ltr">{`G${episode.current.gravida} P${episode.current.para}+${episode.current.abortions}`}</span></div>
             <div><span className="block text-[10px] text-neutral-600">{AR.printed}</span>{arabicDate(today)}</div>
             {episode.current.closed && episode.current.outcome !== null && (

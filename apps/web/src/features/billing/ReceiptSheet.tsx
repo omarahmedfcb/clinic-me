@@ -10,6 +10,9 @@ import {
 } from "../visits/clinic-identity-api.ts";
 import { Letterhead } from "../visits/print-blocks.tsx";
 import { EN, printedDate } from "../visits/print-english.ts";
+import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
+
+const IN_ENGLISH = translatorFor("en");
 import { PRINT_STYLESHEET } from "../visits/print-styles.ts";
 import type { DeskCharge, Receipt } from "./billing-api.ts";
 
@@ -107,7 +110,7 @@ export function ReceiptSheet({
           </div>
           <div>
             <span className="block text-[10px] uppercase tracking-wide text-neutral-600">Method</span>
-            <span className="text-sm">{receipt.method}</span>
+            <span className="text-sm" data-testid="receipt-method">{IN_ENGLISH(`payment.method.${receipt.method}` as TranslationKey)}</span>
           </div>
         </section>
 
