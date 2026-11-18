@@ -1,12 +1,12 @@
-// CHARTS-DESIGN §5.6 (V): the vaccination record on patient-scoped routes. Read under patients.read (reception included), written under
-// visits.write (doctors), so reception is refused at the route when it tries to save.
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Req, UnprocessableEntityException, UseGuards } from "@nestjs/common";
+// CHARTS-DESIGN §5.6 (V), amended 2026-11-18 by §11.0: clinical content, read under visits.readContent and written under visits.write, only
+// by a doctor (or admin or owner through their doctor record) assigned PAEDIATRICS. Reception sees no clinical record, this one included.
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from "@nestjs/common";
 import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, ValidateIf } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
-import { refusal } from "../../common/refusals.ts";
+import { recordError } from "../records/record-http.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { getVaccinationRecord, saveVaccinationEntry, type VaccinationRefusal } from "./vaccinations.ts";
@@ -39,10 +39,7 @@ export class VaccinationEntryDto {
   reason?: string | null;
 }
 
-function vaccinationRefusal(refused: VaccinationRefusal) {
-  const body = refusal(refused.code, refused.params);
-  return refused.code === "NOT_FOUND" ? new NotFoundException(body) : new UnprocessableEntityException(body);
-}
+const vaccinationRefusal = (refused: VaccinationRefusal) => recordError(refused.code, refused.params);
 
 @Controller("patients/:id/vaccinations")
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
@@ -52,7 +49,7 @@ export class VaccinationsController {
   }
 
   @Get()
-  @RequirePermission("patients.read")
+  @RequirePermission("visits.readContent")
   async record(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) patientId: string) {
     const result = await getVaccinationRecord(this.caller(request), patientId, new Date());
     if (result.ok) return result.value;

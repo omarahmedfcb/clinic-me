@@ -4,6 +4,7 @@ import { uuidv7 } from "uuidv7";
 import { todayInClinic } from "../../common/clinic-time.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
+import { recordAccess, type RecordRefusal } from "../records/record-access.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { recordRows, SCHEDULE, type EntryState, type RecordRow, type Schedule, type ScheduledDose } from "./schedule.ts";
@@ -11,7 +12,8 @@ import { scheduleVaccineReminder } from "./vaccine-reminders.ts";
 
 export type VaccinationRefusal =
   | { code: "NOT_FOUND"; params: { resource: "patient" } }
-  | { code: RefusedCode; params: RefusalParams };
+  | { code: RefusedCode; params: RefusalParams }
+  | RecordRefusal;
 type RefusedCode = "UNKNOWN_VACCINE_DOSE" | "VACCINE_NAME_REQUIRED" | "GIVEN_DATE_REQUIRED" | "CORRECTION_REASON_REQUIRED";
 export type VaccinationResult<T> = { ok: true; value: T } | { ok: false; refusal: VaccinationRefusal };
 
@@ -42,6 +44,8 @@ const refused = (code: RefusedCode) => ({ ok: false as const, refusal: { code, p
 
 export async function getVaccinationRecord(caller: CallerContext, patientId: string, now: Date): Promise<VaccinationResult<VaccinationRecord>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const access = await recordAccess(tx, caller, "vaccinations");
+    if (access !== null) return { ok: false as const, refusal: access };
     const patient = await tx.patient.findFirst({ where: { id: patientId }, select: { id: true, dateOfBirth: true } });
     if (patient === null) return notFound;
     const { timezone } = await tx.tenant.findUniqueOrThrow({ where: { id: caller.tenantId }, select: { timezone: true } });
@@ -62,6 +66,8 @@ export async function getVaccinationRecord(caller: CallerContext, patientId: str
 }
 
 export async function saveVaccinationEntry(caller: CallerContext, patientId: string, input: EntryInput, now: Date): Promise<VaccinationResult<VaccinationRecord>> {
+  const access = await withTenant(caller.tenantId, caller.actor, (tx) => recordAccess(tx, caller, "vaccinations"));
+  if (access !== null) return { ok: false, refusal: access };
   const compulsory = SCHEDULE.compulsory.find((dose) => dose.code === input.doseKey);
   const optionalCode = input.doseKey.startsWith("opt:") ? input.doseKey.split(":")[1] : undefined;
   const catalogued = SCHEDULE.optional.find((dose) => dose.code === optionalCode);

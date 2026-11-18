@@ -7,6 +7,7 @@ import { injected } from "../../src/prisma/injected.ts";
 import { type ActorContext, withTenant } from "../../src/prisma/with-tenant.ts";
 import type { ClinicBlueprint } from "./blueprint.ts";
 import type { SeededStaff } from "./seed-staff.ts";
+import { firstFreeSlot } from "./free-slot.ts";
 import { dateOnly, zonedWallClockToUtc } from "./zoned-time.ts";
 
 const WEEKS = [10, 14, 18, 22, 26, 28];
@@ -36,14 +37,7 @@ export async function seedPregnancyStory(clinic: ClinicBlueprint, staff: SeededS
   };
 
   await withTenant(staff.tenantId, actor, async (tx) => {
-    const free = async (day: { y: number; m: number; d: number }) => {
-      for (let quarter = 9 * 4; quarter < 22 * 4; quarter += 1) {
-        const start = zonedWallClockToUtc(day.y, day.m, day.d, Math.floor(quarter / 4), (quarter % 4) * 15, clinic.timezone);
-        const end = new Date(start.getTime() + 20 * 60_000);
-        if ((await tx.appointment.count({ where: { doctorId, scheduledStart: { lt: end }, scheduledEnd: { gt: start } } })) === 0) return start;
-      }
-      throw new Error(`seed-pregnancy: no free 20 minutes for the obstetrician on ${day.y}-${day.m}-${day.d}`);
-    };
+    const free = (day: { y: number; m: number; d: number }) => firstFreeSlot(tx, doctorId, day, clinic.timezone);
     const [contactId, patientId, episodeId] = [uuidv7(), uuidv7(), uuidv7()];
     await tx.contact.create({ data: injected({ id: contactId, phoneE164: story.phoneE164, whatsappOptIn: false }) });
     await tx.patient.create({

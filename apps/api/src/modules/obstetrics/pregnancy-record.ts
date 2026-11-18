@@ -7,10 +7,12 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { visitScope } from "../clinical/visit-scope.ts";
+import { recordAccess } from "../records/record-access.ts";
 import { eddFromLmp, eddFromScan, gestationalAge, redatingAdvice, type GestationalAge, type RedatingAdvice } from "./pregnancy.ts";
 
-type Code = "NOT_FOUND" | "CORRECTION_REASON_REQUIRED" | "INVALID_FIELD" | "PREGNANCY_ALREADY_OPEN" | "PREGNANCY_NEEDS_FEMALE_PATIENT"
+type Code = "NOT_FOUND" | "CORRECTION_REASON_REQUIRED" | "INVALID_FIELD" | "PREGNANCY_ALREADY_OPEN" | "RECORD_NOT_YOUR_SPECIALTY"
   | "PREGNANCY_CLOSED" | "VISIT_NOT_IN_PROGRESS";
+const denied = (caller: CallerContext) => withTenant(caller.tenantId, caller.actor, (tx) => recordAccess(tx, caller, "pregnancy"));
 export type PregnancyResult<T> = { ok: true; value: T } | { ok: false; refusal: { code: Code; params: RefusalParams } };
 
 export interface EpisodeState {
@@ -57,6 +59,8 @@ async function draftVisitOf(tx: TransactionClient, caller: CallerContext, patien
 
 export async function getPregnancyRecord(caller: CallerContext, patientId: string, appointmentId: string | null, now: Date): Promise<PregnancyResult<PregnancyRecord>> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const refused = await recordAccess(tx, caller, "pregnancy");
+    if (refused !== null) return { ok: false as const, refusal: refused };
     const patient = await patientOf(tx, patientId);
     if (patient === null) return refuse("NOT_FOUND", { resource: "patient" });
     const { timezone } = await tx.tenant.findUniqueOrThrow({ where: { id: caller.tenantId }, select: { timezone: true } });
@@ -131,6 +135,8 @@ function episodeProblem(input: EpisodeInput): string | null {
 }
 
 export async function saveEpisodeEntry(caller: CallerContext, patientId: string, input: EpisodeInput, now: Date): Promise<PregnancyResult<PregnancyRecord>> {
+  const access = await denied(caller);
+  if (access !== null) return { ok: false, refusal: access };
   const problem = episodeProblem(input);
   if (problem !== null) return refuse("INVALID_FIELD", { field: problem as never });
   const reason = input.reason?.trim() || null;
@@ -143,7 +149,6 @@ export async function saveEpisodeEntry(caller: CallerContext, patientId: string,
     const latest = new Map(entries.map((entry) => [entry.episodeId, entry.closed]));
     let episodeId = input.episodeId;
     if (episodeId === undefined) {
-      if (patient.gender !== "FEMALE") return "PREGNANCY_NEEDS_FEMALE_PATIENT";
       if ([...latest.values()].some((closed) => !closed)) return "PREGNANCY_ALREADY_OPEN";
       if (input.closed === true) return "INVALID_FIELD";
       episodeId = uuidv7();
@@ -170,6 +175,8 @@ export async function saveEpisodeEntry(caller: CallerContext, patientId: string,
 }
 
 export async function saveAntenatalEntry(caller: CallerContext, patientId: string, input: AntenatalInput, now: Date): Promise<PregnancyResult<PregnancyRecord>> {
+  const access = await denied(caller);
+  if (access !== null) return { ok: false, refusal: access };
   if (input.fetalHeartNotHeard === true && input.fetalHeartBpm != null) return refuse("INVALID_FIELD", { field: "fetalHeartBpm" });
   const reason = input.reason?.trim() || null;
   const saved = await withTenant(caller.tenantId, caller.actor, async (tx): Promise<Code | "SAVED"> => {

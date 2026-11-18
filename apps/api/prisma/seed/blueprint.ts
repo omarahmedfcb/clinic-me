@@ -200,6 +200,8 @@ export interface ClinicBlueprint {
   vaccinationStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageMonths: number; phoneE164: string };
   /** CHARTS-DESIGN §11.6: a second pregnancy dated by ultrasound at 11 weeks, six antenatal visits, and a visit waiting today. */
   pregnancyStory?: { doctorKey: string; fullName: string; fullNameEn: string; ageYears: number; phoneE164: string };
+  /** CHARTS-DESIGN §12.4: a myopic adult with three yearly eye examinations and a visit waiting today. */
+  eyeStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
 }
 
 export interface ScheduleExceptionBlueprint {
@@ -392,6 +394,9 @@ const NILE_FAMILY: ClinicBlueprint = {
   },
   pregnancyStory: {
     doctorKey: "doctor-obgyn", fullName: "سلمى حسن الشريف", fullNameEn: "Salma Hassan El-Sherif", ageYears: 29, phoneE164: "+201115552005",
+  },
+  eyeStory: {
+    doctorKey: "doctor-ophthalmology", fullName: "عمر خالد منصور", fullNameEn: "Omar Khaled Mansour", gender: "MALE", ageYears: 24, phoneE164: "+201115552006",
   },
   dentalStory: {
     doctorKey: "doctor-dentist", fullName: "يوسف أحمد الشافعي", fullNameEn: "Youssef Ahmed El-Shafei", gender: "MALE", ageYears: 8, phoneE164: "+201115552003",

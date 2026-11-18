@@ -1,13 +1,13 @@
 // CHARTS-DESIGN §11 (R1): the pregnancy record on patient-scoped routes. Clinical content: read under visits.readContent and written
 // under visits.write, so reception and a non-practising owner or admin are refused at the route, reading as well as writing.
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, UnprocessableEntityException, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
-import { refusal, type RefusalCode } from "../../common/refusals.ts";
+import { recordError } from "../records/record-http.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { getPregnancyRecord, saveAntenatalEntry, saveEpisodeEntry, type PregnancyResult, type PregnancyRecord } from "./pregnancy-record.ts";
@@ -49,8 +49,7 @@ export class AntenatalEntryDto {
 
 function answer(result: PregnancyResult<PregnancyRecord>): PregnancyRecord {
   if (result.ok) return result.value;
-  const body = refusal(result.refusal.code as RefusalCode, result.refusal.params);
-  throw result.refusal.code === "NOT_FOUND" ? new NotFoundException(body) : new UnprocessableEntityException(body);
+  throw recordError(result.refusal.code, result.refusal.params);
 }
 
 @Controller("patients/:id/pregnancy")

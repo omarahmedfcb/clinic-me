@@ -74,6 +74,8 @@ export interface RefusalParams {
    * Arabic for each, the same way `resource` works.
    */
   field?: FieldName;
+  /** Every invalid field of a form at once (the eye record, 2026-11-18), each as `field` or `eye.field`; the client words each by its input. */
+  fields?: string[];
 }
 
 /**
@@ -140,6 +142,14 @@ export const FIELD_NAMES = [
   "outcome",
   "deliveryMode",
   "fetalHeartBpm",
+  // CHARTS-DESIGN §12 (R2): the eye examination's numbers; PD is binocular, with an optional near PD (2026-11-18).
+  "iop",
+  "sphere",
+  "cylinder",
+  "axis",
+  "add",
+  "pd",
+  "nearPd",
 ] as const;
 
 export type FieldName = (typeof FIELD_NAMES)[number];
@@ -388,12 +398,14 @@ export const REFUSAL_CODES = [
   "DAY_OFF_IN_PAST",
   // CHARTS-DESIGN §11: a second pregnancy opened while one is open. Action: close the open one first.
   "PREGNANCY_ALREADY_OPEN",
-  // CHARTS-DESIGN §11.1: a pregnancy opened for a patient not recorded as female. Action: record the patient's sex.
-  "PREGNANCY_NEEDS_FEMALE_PATIENT",
+  // CHARTS-DESIGN §11.0 (2026-11-18): a specialty record outside the caller's assigned specialties. Action: none; the record's specialty owns it.
+  "RECORD_NOT_YOUR_SPECIALTY",
   // CHARTS-DESIGN §11.1: a new antenatal row on a closed pregnancy. Action: none; correct the outcome if it was closed by mistake.
   "PREGNANCY_CLOSED",
   // CHARTS-DESIGN Q2: a new record row with no visit of the caller's in progress for this patient. Action: add it from the visit.
   "VISIT_NOT_IN_PROGRESS",
+  // CHARTS-DESIGN §12 (2026-11-18): a number outside its accepted range or step, `field` naming it; the client says the range. Action: correct it.
+  "FIELD_OUT_OF_RANGE",
   // A field the DTO refused, with `field` saying which. Added 2026-09-15 after the founder read
   // "a system error occurred" for a typing mistake: a ValidationPipe rejection carries no code, and
   // a client that has no code renders its generic apology — which blames the server for the user.

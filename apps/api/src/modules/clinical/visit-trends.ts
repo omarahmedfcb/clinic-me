@@ -42,10 +42,17 @@ export async function getAppointmentTrends(
       select: { visitId: true, episodeId: true, fundalHeightCm: true, fetalHeartBpm: true },
     });
     const latestRow = new Map(antenatal.map((row) => [`${row.visitId}:${row.episodeId}`, row]));
-    const recordsOf = (visitId: string) => [...latestRow.values()].filter((row) => row.visitId === visitId).flatMap((row) => [
+    const eyes = await tx.eyeExamEntry.findMany({
+      where: { visitId: { in: visits.map((visit) => visit.id) } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { visitId: true, rightIop: true, leftIop: true },
+    });
+    const latestEye = new Map(eyes.map((row) => [row.visitId, row]));
+    const recordsOf = (visitId: string) => [...[...latestRow.values()].filter((row) => row.visitId === visitId).flatMap((row) => [
       ...(row.fundalHeightCm === null ? [] : [{ kind: "obstetric", key: "fundalHeightCm", unit: "cm", value: Number(row.fundalHeightCm) }]),
       ...(row.fetalHeartBpm === null ? [] : [{ kind: "obstetric", key: "fetalHeartBpm", unit: "bpm", value: row.fetalHeartBpm }]),
-    ]);
+    ]), ...(([["iopRight", latestEye.get(visitId)?.rightIop], ["iopLeft", latestEye.get(visitId)?.leftIop]] as const)
+      .flatMap(([key, value]) => (value == null ? [] : [{ kind: "eye", key, unit: "mmHg", value: Number(value) }])))];
 
     if (access.isAnotherDoctorsPatient) await recordSensitiveRead(tx, caller, actorRole, access, "FULL_HISTORY");
 

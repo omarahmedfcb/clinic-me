@@ -50,6 +50,7 @@ describe("charts V: the vaccination record", () => {
     clinic = await seedClinic();
     await inClinic(async (tx) => {
       await tx.patient.update({ where: { id: clinic.patientId }, data: { dateOfBirth: new Date("2025-09-14T00:00:00Z") } });
+      await tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code: "PAEDIATRICS", position: 1 }) });
       await tx.consent.create({
         data: injected({ id: randomUUID(), patientId: clinic.patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: new Date(), capturedByUserId: clinic.userId, evidence: {} }),
       });
@@ -68,11 +69,12 @@ describe("charts V: the vaccination record", () => {
     await prisma.$disconnect();
   });
 
-  test("reception reads the record and is refused at the route when it writes", async () => {
-    const read = await call("GET", base(), undefined, receptionToken);
+  test("reception sees no clinical record, this one included (ruled 2026-11-18): refused reading and writing; the paediatrician reads it", async () => {
+    expect((await call("GET", base(), undefined, receptionToken)).status).toBe(403);
+    expect((await save({ doseKey: "OPV_1", given: true, givenOn: "2025-11-14", givenAt: "THIS_CLINIC" }, receptionToken)).status).toBe(403);
+    const read = await call("GET", base());
     expect(read.status).toBe(200);
     expect((read.body as Record_).rows.length).toBeGreaterThan(10);
-    expect((await save({ doseKey: "OPV_1", given: true, givenOn: "2025-11-14", givenAt: "THIS_CLINIC" }, receptionToken)).status).toBe(403);
   });
 
   test("a doctor's save is a new entry, and its next dose becomes a reminder 7 days before at 10:00 in the clinic's zone", async () => {

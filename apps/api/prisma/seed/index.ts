@@ -16,6 +16,7 @@ import { seedDentalStory } from "./seed-dental.ts";
 import { seedVaccinationStory } from "./seed-vaccination.ts";
 import { seedCapStory } from "./seed-caps.ts";
 import { seedPregnancyStory } from "./seed-pregnancy.ts";
+import { seedEyeStory } from "./seed-eyes.ts";
 import { seedBranchLimit, seedLimitRequest, seedSecondBranch } from "./seed-second-branch.ts";
 import { seedReviewWhatsApp } from "./seed-review-whatsapp.ts";
 import { seedStaff } from "./seed-staff.ts";
@@ -127,6 +128,7 @@ async function main(): Promise<void> {
     await seedVaccinationStory(clinic, staff, actor, referenceDate);
     await seedCapStory(clinic, staff, actor, referenceDate);
     await seedPregnancyStory(clinic, staff, actor, referenceDate);
+    await seedEyeStory(clinic, staff, actor, referenceDate);
     const secondBranchId = await seedSecondBranch(clinic, staff, actor, scheduleValidFrom);
     await seedBranchLimit(clinic, staff, actor);
     await seedLimitRequest(clinic, staff, actor, referenceDate);

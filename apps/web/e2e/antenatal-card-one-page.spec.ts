@@ -32,7 +32,7 @@ async function mockApi(page: Page): Promise<void> {
     if (url.includes(`/patients/${PATIENT}/pregnancy`)) return json(RECORD);
     if (url.includes(`/patients/${PATIENT}/vaccinations`)) return json({ patientId: PATIENT, dateOfBirth: null, schedule: {}, optionalVaccines: [], rows: [], overdueCount: 0 });
     if (url.includes(`/patients/${PATIENT}/visits`)) return json([]);
-    if (url.endsWith(`/patients/${PATIENT}`)) return json({ id: PATIENT, fullNameAr: "سلمى حسن الشريف", fullNameEn: "Salma Hassan El-Sherif", phoneE164: "+201115552005" });
+    if (url.endsWith(`/patients/${PATIENT}`)) return json({ id: PATIENT, fullNameAr: "سلمى حسن الشريف", fullNameEn: "Salma Hassan El-Sherif", phoneE164: "+201115552005", gender: "FEMALE", dateOfBirth: "1997-03-12" });
     if (url.endsWith("/api/doctors")) return json([{ id: "d1", membershipId: "m1", fullName: "منى عادل الصاوي", title: "د.", specialty: "نساء", specialties: ["OBGYN"], licenseNumber: "1", isActive: true }]);
     if (url.includes("/clinic-identity")) {
       return json({ name: "عيادة النيل لطب الأسرة", address: "شارع النيل، الجيزة", phones: ["+20235550101"], hasLogo: false, taxRegistrationNumber: null, commercialRegisterNumber: null, email: null, whatsappNumber: null, workingHours: null, tagline: null });

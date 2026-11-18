@@ -37,6 +37,7 @@ const BRANCH_POLICY = {
   VaccinationEntry: "clinic-level",
   PregnancyEpisodeEntry: "clinic-level",
   AntenatalEntry: "clinic-level",
+  EyeExamEntry: "clinic-level",
   TeamThread: "clinic-level",
   TeamThreadMessage: "clinic-level",
   TeamThreadClosure: "clinic-level",

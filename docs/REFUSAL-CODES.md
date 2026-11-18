@@ -172,9 +172,10 @@ the code.
 | `BOOKING_NOT_PENDING` | — | Approving or declining a booking that no longer waits: approved, declined, cancelled, or its visit already started (SCHEDULE-DESIGN). Action: reload | 409 |
 | `DAY_OFF_IN_PAST` | `at` | «إجازة اليوم» for a date before the clinic's today, `at` that date (SCHEDULE-DESIGN Q8). Action: today or a later date | 422 |
 | `PREGNANCY_ALREADY_OPEN` | — | A second pregnancy opened, or a closed one reopened, while another is open (CHARTS-DESIGN §11). Action: close the open one first | 422 |
-| `PREGNANCY_NEEDS_FEMALE_PATIENT` | — | A pregnancy opened for a patient whose sex is not recorded as female (§11.1). Action: record the patient's sex | 422 |
+| `RECORD_NOT_YOUR_SPECIALTY` | — | Reading or writing a specialty record outside the caller's assigned specialties, for any patient; an admin or owner counts only through their own doctor record; reception sees no record, vaccinations included (CHARTS-DESIGN §11.0, 2026-11-18). Replaces `PREGNANCY_NEEDS_FEMALE_PATIENT`: there is no patient rule | 403 |
 | `PREGNANCY_CLOSED` | — | A new antenatal row on a closed pregnancy (§11.1). Action: none; correct the outcome with a reason if it was closed by mistake | 422 |
 | `VISIT_NOT_IN_PROGRESS` | — | A new record row with no visit of the caller's in progress for this patient (CHARTS-DESIGN Q2). Action: add it from the visit | 422 |
+| `FIELD_OUT_OF_RANGE` | `fields` | Numbers outside their accepted range or step on a clinical record (the eye record, 2026-11-18), every one at once, each `field` or `eye.field` (`od.add`); the client shows each under its own input with its range («المسافة بين الحدقتين: من 40 إلى 80 مم»), never "the value was not accepted". Action: correct them | 422 |
 | `INVALID_FIELD` | `field` | A field the DTO refused, with `field` saying which. Added 2026-09-15: a `ValidationPipe` rejection carries no code, and a client with no code renders its generic apology — so a mistyped short name reached the operator as "a system error occurred" | 400 |
 | `NOT_OPERATOR_OWNER` | — | Seating an operator, changing a seat, or clearing a second factor. The platform OWNER alone. Different action from `NOT_PERMITTED`: ask the owner | 422 |
 | `TOTP_ENROLMENT_REQUIRED` | — | The operator has no confirmed authenticator. The action is to enrol, and nothing else works until they do | 403 |

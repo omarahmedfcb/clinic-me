@@ -12,7 +12,7 @@ import { PregnancyController } from "../../src/modules/obstetrics/pregnancy.cont
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
-import { actorFor, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
+import { actorFor, createTestUser, deleteTestUser, seedClinic, teardownClinic, type ClinicFixture } from "./fixtures.ts";
 
 @Module({ controllers: [PregnancyController], providers: [{ provide: APP_INTERCEPTOR, useClass: ActorContextInterceptor }] })
 class PregnancyTestModule {}
@@ -27,6 +27,8 @@ describe("charts R1: the pregnancy record", () => {
   let clinic: ClinicFixture;
   let doctorToken = "";
   let receptionToken = "";
+  let eyeDoctorUser = "";
+  let eyeDoctorToken = "";
   let appointmentId = "";
   let visitId = "";
   let episodeId = "";
@@ -50,6 +52,7 @@ describe("charts R1: the pregnancy record", () => {
     const start = new Date("2026-06-07T08:00:00Z");
     await inClinic(async (tx) => {
       await tx.patient.update({ where: { id: clinic.patientId }, data: { gender: "FEMALE" } });
+      await tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code: "OBGYN", position: 1 }) });
       await tx.appointment.create({
         data: injected({
           id: appointmentId, branchId: clinic.branchId, patientId: clinic.patientId, doctorId: clinic.doctorId, serviceId: clinic.serviceId,
@@ -61,6 +64,15 @@ describe("charts R1: the pregnancy record", () => {
     });
     doctorToken = await issueAccessToken({ sub: clinic.userId, membershipId: clinic.membershipId, tenantId: clinic.tenantId, role: "DOCTOR" });
     receptionToken = await issueAccessToken({ sub: clinic.userId, membershipId: clinic.membershipId, tenantId: clinic.tenantId, role: "RECEPTIONIST" });
+    eyeDoctorUser = await createTestUser();
+    const eyeMembership = randomUUID();
+    await inClinic(async (tx) => {
+      await tx.membership.create({ data: injected({ id: eyeMembership, userId: eyeDoctorUser, role: "DOCTOR", status: "ACTIVE" }) });
+      const eyeDoctor = randomUUID();
+      await tx.doctor.create({ data: injected({ id: eyeDoctor, membershipId: eyeMembership, title: "Dr.", specialty: "Ophthalmology", licenseNumber: `L-${randomUUID().slice(0, 8)}` }) });
+      await tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: eyeDoctor, code: "OPHTHALMOLOGY", position: 1 }) });
+    });
+    eyeDoctorToken = await issueAccessToken({ sub: eyeDoctorUser, membershipId: eyeMembership, tenantId: clinic.tenantId, role: "DOCTOR" });
     app = await NestFactory.create<NestExpressApplication>(PregnancyTestModule, { logger: false });
     app.useGlobalPipes(refusingValidationPipe());
     await app.listen(0, "127.0.0.1");
@@ -70,7 +82,13 @@ describe("charts R1: the pregnancy record", () => {
   afterAll(async () => {
     await app?.close();
     await teardownClinic(clinic);
+    await deleteTestUser(eyeDoctorUser);
     await prisma.$disconnect();
+  });
+
+  test("§11.0: an ophthalmologist is refused the pregnancy record by URL, reading and writing, as a doctor of another specialty", async () => {
+    expect(await call("GET", base(), undefined, eyeDoctorToken)).toMatchObject({ status: 403, body: { code: "RECORD_NOT_YOUR_SPECIALTY" } });
+    expect(await open({}, eyeDoctorToken)).toMatchObject({ status: 403, body: { code: "RECORD_NOT_YOUR_SPECIALTY" } });
   });
 
   test("reception is refused at the route, reading as well as writing", async () => {
@@ -121,7 +139,7 @@ describe("charts R1: the pregnancy record", () => {
     expect((redated.body as Record_).episodes[0]).toMatchObject({ current: { edd: "2026-12-20", dating: "ULTRASOUND" }, advice: { supportsRedating: true } });
   });
 
-  test("a closed pregnancy takes no new row, and a patient not recorded as female has none opened", async () => {
+  test("a closed pregnancy takes no new row; the record has no patient rule, so the obstetrician reads it whatever the patient's sex", async () => {
     const closed = await call("POST", `${base()}/episodes`, {
       episodeId, dating: "LMP", lmp: "2026-03-01", gravida: 2, para: 1, abortions: 0, closed: true, outcome: "MISCARRIAGE", outcomeOn: "2026-06-08", reason: "Lost at 14 weeks",
     });
@@ -131,6 +149,6 @@ describe("charts R1: the pregnancy record", () => {
     await inClinic((tx) => tx.visit.update({ where: { id: visitId }, data: { status: "COMPLETED", completedAt: new Date() } }));
     expect(await row({ appointmentId, fundalHeightCm: 14 })).toMatchObject({ status: 422, body: { code: "PREGNANCY_CLOSED" } });
     await inClinic((tx) => tx.patient.update({ where: { id: clinic.patientId }, data: { gender: "MALE" } }));
-    expect(await open()).toMatchObject({ status: 422, body: { code: "PREGNANCY_NEEDS_FEMALE_PATIENT" } });
+    expect((await call("GET", base())).status).toBe(200);
   });
 });

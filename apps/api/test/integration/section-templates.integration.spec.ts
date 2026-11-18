@@ -248,6 +248,8 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
       }
       expect(found.sort()).toEqual(["DENTISTRY.teeth_involved",
         "OBGYN.abortions", "OBGYN.edd", "OBGYN.foetal_heart", "OBGYN.fundal_height", "OBGYN.gestational_age", "OBGYN.gravida", "OBGYN.lmp", "OBGYN.para",
+        "OPHTHALMOLOGY.iop_left", "OPHTHALMOLOGY.iop_right", "OPHTHALMOLOGY.refraction_left", "OPHTHALMOLOGY.refraction_right",
+        "OPHTHALMOLOGY.visual_acuity_left", "OPHTHALMOLOGY.visual_acuity_right",
         "PAEDIATRICS.growth_chart", "PAEDIATRICS.head_circumference", "PAEDIATRICS.head_circumference", "PAEDIATRICS.height", "PAEDIATRICS.height", "PAEDIATRICS.weight", "PAEDIATRICS.weight"]);
     });
 

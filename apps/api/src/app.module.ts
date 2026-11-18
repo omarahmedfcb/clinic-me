@@ -28,6 +28,7 @@ import { MembershipsModule } from "./modules/memberships/memberships.module.ts";
 import { PatientsModule } from "./modules/patients/patients.module.ts";
 import { VaccinationsModule } from "./modules/vaccinations/vaccinations.module.ts";
 import { ObstetricsModule } from "./modules/obstetrics/obstetrics.module.ts";
+import { OphthalmologyModule } from "./modules/ophthalmology/ophthalmology.module.ts";
 import { PlatformModule } from "./modules/platform/platform.module.ts";
 import { ClinicalModule } from "./modules/clinical/clinical.module.ts";
 import { QueueModule } from "./modules/queue/queue.module.ts";
@@ -59,6 +60,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     PatientsModule,
     VaccinationsModule,
     ObstetricsModule,
+    OphthalmologyModule,
     MembershipsModule,
     DoctorsModule,
     SectionTemplatesModule,

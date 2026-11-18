@@ -1,5 +1,5 @@
-// CHARTS-DESIGN §11 (R1), the screens: the doctor's specialty's record is a button and the rest sit under «سجلات أخرى», never for reception;
-// a re-save asks for a reason before Save is offered; the card prints the latest 16 visits and counts the rest, and an empty record nothing.
+// CHARTS-DESIGN §11 (R1), the screens: a re-save asks for a reason before Save is offered; the card prints the latest 16 visits and counts
+// the rest, and an empty record nothing. Which records the header shows: records/RecordsMenu.spec.tsx.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
@@ -10,7 +10,6 @@ vi.mock("../auth/session.tsx", async () => {
   const session = () => ({ me, authFetch: async () => new Response("{}") });
   return { ...actual, useSession: session, useOptionalSession: session };
 });
-const { RecordsMenu, splitRecords } = await import("../records/RecordsMenu.tsx");
 const { PregnancyRecord } = await import("./PregnancyRecord.tsx");
 const { AntenatalReport, CARD_ROWS } = await import("./AntenatalCard.tsx");
 
@@ -28,31 +27,6 @@ const episode = (rows: ReturnType<typeof row>[]) => ({
 const record = (episodes: unknown[], currentVisit: unknown = null) => ({ patientId: "p1", sex: "FEMALE", today: "2026-05-21", episodes, currentVisit }) as never;
 
 afterEach(() => { cleanup(); me = { role: "DOCTOR", membershipId: "m1", permissions: { "visits.readContent": "full" } }; });
-
-describe("the records in the patient header", () => {
-  test("the doctor's specialty's record is a button of its own; every other record is under «سجلات أخرى»", () => {
-    expect(splitRecords(["OBGYN"])).toEqual({ own: ["pregnancy"], other: ["vaccinations"] });
-    expect(splitRecords(["PAEDIATRICS"])).toEqual({ own: ["vaccinations"], other: ["pregnancy"] });
-    expect(splitRecords([])).toEqual({ own: [], other: ["pregnancy", "vaccinations"] });
-  });
-
-  test("reception, holding no clinical read, sees no record at all and asks for nothing", async () => {
-    me = { role: "RECEPTIONIST", membershipId: "m2", permissions: { "visits.readContent": "none" } };
-    const authFetch = vi.fn(async () => json([]));
-    render(<LocaleProvider><RecordsMenu authFetch={authFetch} patientId="p1" /></LocaleProvider>);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByTestId("records-menu")).toBeNull();
-    expect(authFetch).not.toHaveBeenCalled();
-  });
-
-  test("an obstetrician sees the pregnancy record as a button and vaccinations under «سجلات أخرى»", async () => {
-    const authFetch = vi.fn(async (path: string) => (path === "/api/doctors" ? json([{ id: "d1", membershipId: "m1", specialties: ["OBGYN"] }]) : json({ fullNameAr: "منى" })));
-    render(<LocaleProvider><RecordsMenu authFetch={authFetch} patientId="p1" /></LocaleProvider>);
-    expect(await screen.findByTestId("record-pregnancy-open")).toBeTruthy();
-    expect(screen.getByTestId("records-other").textContent).toContain("سجلات أخرى");
-    expect(screen.getByTestId("records-other-list").contains(screen.queryByTestId("record-pregnancy-open"))).toBe(false);
-  });
-});
 
 describe("the pregnancy record", () => {
   test("today's visit is added as a new row through its own visit, and a saved row asks for a reason before Save is offered", async () => {

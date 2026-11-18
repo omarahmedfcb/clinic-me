@@ -201,6 +201,11 @@ skips it.
 
 **5.6 Access.** Read under `patients.read` (every staff role, reception included); written under `visits.write` (doctors).
 Both are patient-scoped routes, `/patients/:id/vaccinations`, tenant-checked like every patient read.
+**Amended 2026-11-18 (§11.0):** clinical content, read under `visits.readContent` and written under `visits.write`, by a
+doctor (or an admin or owner through their own doctor record) assigned PAEDIATRICS, family doctors included when the admin
+assigns it, for any patient. **Reception sees no clinical record at all, this one included:** the read-only exception of
+2026-11-15 is withdrawn (ruled 2026-11-18), the button leaves reception's patient page, and the API refuses reception like
+every other record. Q2's "any doctor" now means any doctor assigned PAEDIATRICS.
 
 **5.7 PAEDIATRICS v3** drops the growth chart field; the adoption offer names the removal ("growth charts are deferred").
 
@@ -423,16 +428,30 @@ deployed yet. The growth chart reads vitals. A visit with no vitals value has no
 adoption offer for v2 names the removal. This replaces §1's "from the section's existing numeric fields", and it
 unblocks D0 as designed. The recommendation it overrode (keep the section fields and read them) is not carried forward.
 
+### 10.1 Post-rollout list (started 2026-11-18)
+
+Work the founder has named for after the rollout. Not scheduled; each needs its own design before building.
+
+- **A printed sheet or record that implies a billable service adds it to the visit's charges automatically, priced from
+  the price list.** Today the doctor adds the procedure from the picker, which prices it (CHARTS-DESIGN D2, Q6).
+
 ## 11–14. Four specialty records (brief of 2026-11-17)
 
 §15 ruled 2026-11-17. Four PRs in the order below, one preview each, auto-merge off, each after the previous merges.
 
 ### 11.0 What every record shares (the vaccination pattern, §5, with two ruled differences)
 
-- **Placement.** A button in the patient header of the visit screen and of the doctor's record (`/visits/patients/:id`),
-  opening the record's own page. The button shown is the one for the doctor's specialty (OBGYN → obstetrics,
-  OPHTHALMOLOGY → eyes, ENT → hearing, NUTRITION → nutrition (Q1), PAEDIATRICS → vaccinations as today); every other record,
-  vaccinations included, sits under «سجلات أخرى». A doctor with two specialties gets two buttons.
+- **One gate on records, ruled 2026-11-18 at the #299 review, replacing the earlier «سجلات أخرى» rule: the specialties the
+  admin assigned to the doctor, nothing else.** OBGYN → pregnancy, PAEDIATRICS → vaccinations, OPHTHALMOLOGY → eyes,
+  NUTRITION → nutrition, ENT → hearing. A doctor sees a button in the patient header (visit screen and the doctor's record)
+  for every record whose specialty is assigned to them, **for any patient**; two specialties, two buttons; no «other
+  records» menu. The API refuses reading or writing a record outside the caller's assigned specialties
+  (`RECORD_NOT_YOUR_SPECIALTY`, 403); an admin or owner counts only through their own doctor record.
+- **There is no patient rule.** No age or sex check, no hiding or refusing by patient: whether a record fits the patient
+  is the doctor's judgement, and a patient who outgrows a record simply stops seeing that doctor. (A same-day draft that
+  added such checks was struck; `records/record-rules.ts` holds the one gate on each side.)
+- **The vaccination record follows the same gate** (§5.6 amended): whichever doctors the admin assigned PAEDIATRICS,
+  family doctors included when assigned. Reception sees no clinical record, vaccinations included (ruled 2026-11-18).
 - **The page.** Compact rows, newest first, one expanded at a time on tap, an explicit Save, nothing written before it.
 - **Storage.** One append-only table per record (D5 trigger), like `vaccination_entries`: a row's current state is its
   latest entry, the trail is all of them. **A re-save requires a reason** (`CORRECTION_REASON_REQUIRED`), shown in the
@@ -507,13 +526,21 @@ Print: table at 9 pt, the card one A4 page.
   set; it is the conventional chart progression, for the pilot ophthalmologist to read (Q17). A choice, never free text.
 - **Intraocular pressure per eye**, mmHg, 0–80, feeding T (`record:eye:iopRight`, `iopLeft`).
 - **Spectacle prescription per eye:** sphere and cylinder in 0.25 D steps (−30 to +30, −10 to +10), axis 1–180°
-  required exactly when the cylinder is not zero, near add (+0.25 to +4.00, 0.25 steps, optional), and a monocular
-  pupillary distance in mm (20–40). Terms as ISO 13666:2019, *Ophthalmic optics — Spectacle lenses — Vocabulary*. The
-  steps and ranges are ours, not the standard's. The cylinder sign is recorded as written, never transposed.
+  required exactly when the cylinder is not zero, and near add (+0.25 to +4.00, 0.25 steps, optional; negative or zero
+  refused). Terms as ISO 13666:2019, *Ophthalmic optics — Spectacle lenses — Vocabulary*. The steps and ranges are ours,
+  not the standard's. The cylinder sign is recorded as written, never transposed.
+- **PD, corrected at the founder's review of #299 (2026-11-18): one binocular distance for both eyes**, 40–80 mm in
+  0.5 mm steps, with an optional near PD in the same range. Reason: in Egypt a prescription writes the binocular PD
+  (62–66 mm typical), so the first draft's per-eye 20–40 mm refused every real prescription. Stored in the existing
+  columns `pd_mm` (the distance PD) and `near_pd_mm` (the near PD), renamed from the first draft's `right_pd` / `left_pd`.
+  An invalid save reports every invalid field at once, each under its own input with its range.
+- **Every refusal names its range** (`FIELD_OUT_OF_RANGE`, e.g. «المسافة بين الحدقتين: من 40 إلى 80 مم»), never only
+  "the value was not accepted"; `eye-range-messages.spec.ts` holds each message to the bounds in `eye-exam.ts`.
 
 **12.2 The printed spectacle prescription.** An Arabic sheet: letterhead, patient, date, the conventional grid
-(rows OD/OS, columns SPH, CYL, AXIS, ADD, PD) in Latin and LTR, the doctor's name and a signature line. Visual acuity
-and IOP are not printed on it (it goes to the optician). One page; a row with no prescription prints no sheet.
+(rows OD/OS, columns SPH, CYL, AXIS, ADD) in Latin and LTR, PD printed once below it as opticians expect ("PD 64 mm ·
+Near PD 61 mm"), the doctor's name and a signature line. Visual acuity and IOP are not printed on it (it goes to the
+optician). One page; a row with no prescription prints no sheet.
 
 **12.3 Sizes.** Screen: the per-eye fields as two columns (OD, OS), at most 640 px. Print: the grid at most 120 mm wide.
 
@@ -640,3 +667,8 @@ visit screen the drawer edits weight and BP through the screen's own vitals and 
 writer. The header shows the doctor's specialty's record and puts the rest under «سجلات أخرى» (`records/RecordsMenu.tsx`).
 Visit corrections carry vitals as a `visit_revisions` row (`changedFields: ["vitals"]`). T gains a `RECORD` source. The card
 is `AntenatalCard.tsx`, proven one page by `e2e/antenatal-card-one-page.spec.ts`. Reads are not `READ_SENSITIVE`-audited, as V's are not.
+
+**R2, as built (2026-11-18).** `modules/ophthalmology/`: `eye-exam.ts` (the acuity scale and the prescription's rules, pure), one append-only
+table `eye_exam_entries` whose CHECKs repeat those rules. The API and the screens name the eyes `od` and `os`, as an optician writes
+them; the columns keep `right_*` and `left_*`. IOP per eye joins T. The sheet (`SpectacleSheet.tsx`) prints the latest examination with
+a prescription, its grid at most 120 mm wide, proven by `e2e/spectacle-sheet-one-page.spec.ts`.

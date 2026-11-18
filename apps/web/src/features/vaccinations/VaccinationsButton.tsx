@@ -21,8 +21,8 @@ async function loadChild(authFetch: AuthFetch, patientId?: string, appointmentId
   return header === null ? null : { id: header.patientId, child: { nameAr: header.fullNameAr, nameEn: header.fullNameEn } };
 }
 
-export function VaccinationsButton({ authFetch, patientId, appointmentId, canWrite, printButton = false, asMenuItem = false, testId = "vaccinations" }: {
-  authFetch: AuthFetch; patientId?: string; appointmentId?: string; canWrite: boolean; printButton?: boolean; asMenuItem?: boolean; testId?: string;
+export function VaccinationsButton({ authFetch, patientId, appointmentId, canWrite, printButton = false, testId = "vaccinations" }: {
+  authFetch: AuthFetch; patientId?: string; appointmentId?: string; canWrite: boolean; printButton?: boolean; testId?: string;
 }) {
   const { t } = useLocale();
   const [record, setRecord] = useState<Record_ | null>(null);
@@ -47,7 +47,7 @@ export function VaccinationsButton({ authFetch, patientId, appointmentId, canWri
   );
   return (
     <>
-      <Button size="sm" variant={asMenuItem ? "ghost" : "secondary"} data-testid={`${testId}-open`} onClick={() => setOpen(true)}>
+      <Button size="sm" variant="secondary" data-testid={`${testId}-open`} onClick={() => setOpen(true)}>
         {t("vaccinations.title")}
         {record.overdueCount > 0 && (
           <span className="ms-2 rounded-full bg-danger px-2 text-xs text-surface" data-testid={`${testId}-overdue-badge`}>{record.overdueCount}</span>

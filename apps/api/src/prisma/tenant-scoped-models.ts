@@ -59,6 +59,7 @@ const TENANT_POLICY = {
   VaccinationEntry: "scoped",
   PregnancyEpisodeEntry: "scoped",
   AntenatalEntry: "scoped",
+  EyeExamEntry: "scoped",
   Prescription: "scoped",
   PrescriptionItem: "scoped",
   Payment: "scoped",

@@ -601,6 +601,7 @@ model Tenant {
   vaccinationEntries       VaccinationEntry[]
   pregnancyEpisodeEntries  PregnancyEpisodeEntry[]
   antenatalEntries         AntenatalEntry[]
+  eyeExamEntries           EyeExamEntry[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -676,6 +677,7 @@ model User {
   vaccinationsRecorded      VaccinationEntry[]
   pregnancyEntriesRecorded  PregnancyEpisodeEntry[]
   antenatalEntriesRecorded  AntenatalEntry[]
+  eyeExamsRecorded          EyeExamEntry[]
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -1105,6 +1107,7 @@ model Patient {
   vaccinationEntries     VaccinationEntry[]
   pregnancyEntries       PregnancyEpisodeEntry[]
   antenatalEntries       AntenatalEntry[]
+  eyeExamEntries         EyeExamEntry[]
   vaccineReminders       OutboundMessageIntent[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
@@ -1405,6 +1408,7 @@ model Visit {
   priceAdjustedBy       User?                  @relation("VisitPriceAdjustedBy", fields: [priceAdjustedByUserId], references: [id])
   revisions             VisitRevision[]
   antenatalEntries      AntenatalEntry[]
+  eyeExamEntries        EyeExamEntry[]
   prescriptions         Prescription[]
   payments              Payment[]
   treatmentPlanSessions TreatmentPlanSession[]
@@ -3367,6 +3371,45 @@ model AntenatalEntry {
 
   @@index([tenantId, episodeId])
   @@map("antenatal_entries")
+}
+
+/// CHARTS-DESIGN §12: one eye examination per visit, append-only; the prescription's steps and axis rule are CHECKs (migration 20261118054000).
+model EyeExamEntry {
+  id                String   @id @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  patientId         String   @map("patient_id") @db.Uuid
+  visitId           String   @map("visit_id") @db.Uuid
+  rightVaUnaided    String?  @map("right_va_unaided")
+  leftVaUnaided     String?  @map("left_va_unaided")
+  rightVaCorrected  String?  @map("right_va_corrected")
+  leftVaCorrected   String?  @map("left_va_corrected")
+  rightVaPinhole    String?  @map("right_va_pinhole")
+  leftVaPinhole     String?  @map("left_va_pinhole")
+  rightIop          Decimal? @map("right_iop") @db.Decimal(4, 1)
+  leftIop           Decimal? @map("left_iop") @db.Decimal(4, 1)
+  rightSphere       Decimal? @map("right_sphere") @db.Decimal(5, 2)
+  leftSphere        Decimal? @map("left_sphere") @db.Decimal(5, 2)
+  rightCylinder     Decimal? @map("right_cylinder") @db.Decimal(5, 2)
+  leftCylinder      Decimal? @map("left_cylinder") @db.Decimal(5, 2)
+  rightAxis         Int?     @map("right_axis")
+  leftAxis          Int?     @map("left_axis")
+  rightAdd          Decimal? @map("right_add") @db.Decimal(4, 2)
+  leftAdd           Decimal? @map("left_add") @db.Decimal(4, 2)
+  /// The binocular distance PD for both eyes, mm (CHARTS-DESIGN §12.1, 2026-11-18).
+  pdMm              Decimal? @map("pd_mm") @db.Decimal(3, 1)
+  /// The near PD, optional, mm.
+  nearPdMm          Decimal? @map("near_pd_mm") @db.Decimal(3, 1)
+  reason            String?
+  recordedByUserId  String   @map("recorded_by_user_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  visit          Visit   @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  recordedByUser User    @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, patientId])
+  @@map("eye_exam_entries")
 }
 
 /// A doctor's own copy of a specialty's fields (§5); a trigger refuses a default field that differs from its version.

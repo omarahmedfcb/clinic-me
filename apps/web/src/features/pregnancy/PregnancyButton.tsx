@@ -22,8 +22,8 @@ async function patientOf(authFetch: AuthFetch, patientId?: string, appointmentId
   return header === null ? null : { id: header.patientId, name: header.fullNameAr };
 }
 
-export function PregnancyButton({ authFetch, patientId, appointmentId, vitals, onVitals, asMenuItem = false, testId = "pregnancy" }: {
-  authFetch: AuthFetch; patientId?: string; appointmentId?: string; vitals?: VisitVitals; onVitals?: (next: VisitVitals) => void; asMenuItem?: boolean; testId?: string;
+export function PregnancyButton({ authFetch, patientId, appointmentId, vitals, onVitals, testId = "pregnancy" }: {
+  authFetch: AuthFetch; patientId?: string; appointmentId?: string; vitals?: VisitVitals; onVitals?: (next: VisitVitals) => void; testId?: string;
 }) {
   const { t } = useLocale();
   const [patient, setPatient] = useState<{ id: string; name: string } | null>(null);
@@ -46,7 +46,7 @@ export function PregnancyButton({ authFetch, patientId, appointmentId, vitals, o
   const empty = record === null || record.episodes.length === 0;
   return (
     <>
-      <Button size="sm" variant={asMenuItem ? "ghost" : "secondary"} data-testid={`${testId}-open`} onClick={() => setOpen(true)}>{t("records.pregnancy")}</Button>
+      <Button size="sm" variant="secondary" data-testid={`${testId}-open`} onClick={() => setOpen(true)}>{t("records.pregnancy")}</Button>
       <Drawer open={open} onOpenChange={setOpen} title={t("pregnancy.title")}
         actions={<Button size="sm" variant="ghost" disabled={empty} data-testid={`${testId}-print`} onClick={() => setPrinting(true)}>{t("pregnancy.print")}</Button>}>
         {record !== null && <PregnancyRecord authFetch={authFetch} record={record} readOnly={false} vitals={vitals} onVitals={onVitals} onRecord={setRecord} />}

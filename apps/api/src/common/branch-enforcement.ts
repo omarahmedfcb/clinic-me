@@ -104,6 +104,8 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "GET /patients/:id/pregnancy": "clinic-level",
   "POST /patients/:id/pregnancy/episodes": "clinic-level",
   "POST /patients/:id/pregnancy/antenatal": "clinic-level",
+  "GET /patients/:id/eyes": "clinic-level",
+  "POST /patients/:id/eyes": "clinic-level",
   "PATCH /patients/:id": "clinic-level",
   "GET /patients/:id/appointments": "clinic-level",
   "GET /patients/:id/balance": "clinic-level",

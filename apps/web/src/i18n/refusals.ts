@@ -86,11 +86,20 @@ const DEVELOPER_FACING = new Set(["MISSING_CONTEXT", "ILLEGAL_TRANSITION", "TERM
  * untranslated refusal must read as "nobody has written this yet" and never as a blank, which would
  * look like the server sent nothing.
  */
+/** The ranged message for one refused field, `field` or `eye.field` (`od.add`), as FIELD_OUT_OF_RANGE names them. */
+export const rangeText = (t: (key: TranslationKey) => string) => (field: string): string => {
+  const key = `range.${field.split(".").pop() ?? field}` as TranslationKey;
+  return t(key) === key ? t("refusal.FIELD_OUT_OF_RANGE").replace("{field}", field) : t(key);
+};
+
 export function refusalText(
   refusal: Refusal,
   t: (key: TranslationKey) => string,
 ): string {
   if (DEVELOPER_FACING.has(refusal.code)) return t("refusal.INTERNAL");
+  if (refusal.code === "FIELD_OUT_OF_RANGE" && Array.isArray(refusal.params?.["fields"])) {
+    return [...new Set((refusal.params["fields"] as string[]).map(rangeText(t)))].join(" · ");
+  }
 
   const key = `refusal.${refusal.code}` as TranslationKey;
   const template = t(key);
