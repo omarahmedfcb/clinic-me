@@ -6,6 +6,6 @@ import { refusal, type RefusalCode, type RefusalParams } from "../../common/refu
 export function recordError(code: string, params: RefusalParams): Error {
   const body = refusal(code as RefusalCode, params);
   if (code === "NOT_FOUND") return new NotFoundException(body);
-  if (code === "RECORD_NOT_YOUR_SPECIALTY") return new ForbiddenException(body);
+  if (code === "RECORD_NOT_YOUR_SPECIALTY" || code === "DIET_TEMPLATE_NOT_YOURS") return new ForbiddenException(body);
   return new UnprocessableEntityException(body);
 }

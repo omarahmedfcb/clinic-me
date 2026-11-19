@@ -202,6 +202,8 @@ export interface ClinicBlueprint {
   pregnancyStory?: { doctorKey: string; fullName: string; fullNameEn: string; ageYears: number; phoneE164: string };
   /** CHARTS-DESIGN §12.4: a myopic adult with three yearly eye examinations and a visit waiting today. */
   eyeStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
+  /** CHARTS-DESIGN §13.5: four monthly rows, 96 → 89 kg toward 80, a food-built plan, and the doctor's shared and private templates. */
+  nutritionStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
 }
 
 export interface ScheduleExceptionBlueprint {
@@ -364,6 +366,23 @@ const NILE_FAMILY: ClinicBlueprint = {
         break: { startHour: 11, startMinute: 30, endHour: 12, endMinute: 0, label: "استراحة" },
       },
     },
+    // CHARTS-DESIGN §13.5 (2026-11-18): a nutrition doctor, last so every doctor above keeps their seeded days.
+    {
+      key: "doctor-nutrition",
+      fullName: "هالة سمير عبد الفتاح",
+      phoneE164: "+201005551008",
+      email: "h.abdelfattah@nile-family.example",
+      role: "DOCTOR",
+      doctor: {
+        specialty: "التغذية العلاجية",
+        specialties: ["NUTRITION"],
+        licenseNumber: "EG-NU-41275",
+        printedNameEn: "Dr Hala Samir Abdelfattah",
+        title: "أخصائي",
+        shift: { startHour: 14, startMinute: 0, endHour: 19, endMinute: 0 },
+        break: { startHour: 16, startMinute: 30, endHour: 17, endMinute: 0, label: "استراحة" },
+      },
+    },
   ],
   insurers: [
     {
@@ -397,6 +416,9 @@ const NILE_FAMILY: ClinicBlueprint = {
   },
   eyeStory: {
     doctorKey: "doctor-ophthalmology", fullName: "عمر خالد منصور", fullNameEn: "Omar Khaled Mansour", gender: "MALE", ageYears: 24, phoneE164: "+201115552006",
+  },
+  nutritionStory: {
+    doctorKey: "doctor-nutrition", fullName: "سامية عبد الحميد الشربيني", fullNameEn: "Samia Abdelhamid El-Sherbini", gender: "FEMALE", ageYears: 41, phoneE164: "+201115552007",
   },
   dentalStory: {
     doctorKey: "doctor-dentist", fullName: "يوسف أحمد الشافعي", fullNameEn: "Youssef Ahmed El-Shafei", gender: "MALE", ageYears: 8, phoneE164: "+201115552003",

@@ -51,7 +51,8 @@ describe("tenant-scoped-models registry", () => {
     // 92 as of 2026-11-17: PregnancyEpisodeEntry and AntenatalEntry, scoped (CHARTS-DESIGN §11).
     // 93 as of 2026-11-18: EyeExamEntry, scoped (CHARTS-DESIGN §12).
     // 94 as of 2026-11-18: PatientSheetSend, scoped (CHARTS-DESIGN §17).
-    expect(allModelNames).toHaveLength(94);
+    // 98 as of 2026-11-18: Food (none, the shared list), ClinicFood, NutritionEntry and DietTemplate, scoped (CHARTS-DESIGN §13.6).
+    expect(allModelNames).toHaveLength(98);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -90,7 +91,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 80 scoped, 2 nullable, 8 none and 4 platform models (80 + 2 + 8 + 4 = 94)", () => {
+  test("has exactly 83 scoped, 2 nullable, 9 none and 4 platform models (83 + 2 + 9 + 4 = 98)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -136,6 +137,7 @@ describe("tenant-scoped-models registry", () => {
     // 78 as of 2026-11-17: PregnancyEpisodeEntry and AntenatalEntry, scoped (CHARTS-DESIGN §11).
     // 79 as of 2026-11-18: EyeExamEntry, scoped (CHARTS-DESIGN §12).
     // 80 as of 2026-11-18: PatientSheetSend, scoped: one sheet sent from one clinic's visit (CHARTS-DESIGN §17).
-    expect(counts).toEqual({ scoped: 80, nullable: 2, none: 8, platform: 4 });
+    // 83 as of 2026-11-18: ClinicFood, NutritionEntry and DietTemplate, scoped; Food joins the 9 "none", read-only for every clinic.
+    expect(counts).toEqual({ scoped: 83, nullable: 2, none: 9, platform: 4 });
   });
 });

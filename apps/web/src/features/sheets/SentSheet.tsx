@@ -1,5 +1,6 @@
 // CHARTS-DESIGN §17.3: the one sheet a link opens, drawn by the same report component the doctor prints, from the content as sent.
 import { AntenatalReport } from "../pregnancy/AntenatalCard.tsx";
+import { DietReport } from "../nutrition/DietSheet.tsx";
 import { latestRx, SpectacleReport } from "../eyes/SpectacleSheet.tsx";
 import { VaccinationReport } from "../vaccinations/VaccinationSheet.tsx";
 import { TreatmentPlanSheet } from "../visits/TreatmentPlanSheet.tsx";
@@ -7,7 +8,7 @@ import type { PatientHeader } from "../visits/draft-api.ts";
 import type { PublicSentSheet } from "./sheets-api.ts";
 
 /** The `data-sheet` each report prints under, which the print stylesheet selects on. */
-export const PRINTED_AS = { VACCINATIONS: "vaccinations", ANTENATAL: "antenatal", SPECTACLES: "spectacles", TREATMENT_PLAN: "treatmentPlan" } as const;
+export const PRINTED_AS = { VACCINATIONS: "vaccinations", ANTENATAL: "antenatal", SPECTACLES: "spectacles", TREATMENT_PLAN: "treatmentPlan", DIET_PLAN: "diet" } as const;
 
 export function SentSheet({ sheet }: { sheet: PublicSentSheet }) {
   const { clinic, images } = sheet;
@@ -23,6 +24,10 @@ export function SentSheet({ sheet }: { sheet: PublicSentSheet }) {
     case "SPECTACLES": {
       const { record, patient } = sheet.content;
       return <SpectacleReport row={latestRx(record)} patientName={patient.fullNameAr} clinic={clinic} logo={images.logo} />;
+    }
+    case "DIET_PLAN": {
+      const { row, patient } = sheet.content;
+      return <DietReport row={row} patientName={patient.fullNameAr} clinic={clinic} logo={images.logo} />;
     }
     case "TREATMENT_PLAN": {
       const { items, patient, printedOn } = sheet.content;

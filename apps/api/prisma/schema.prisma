@@ -603,6 +603,9 @@ model Tenant {
   antenatalEntries         AntenatalEntry[]
   eyeExamEntries           EyeExamEntry[]
   patientSheetSends        PatientSheetSend[]
+  clinicFoods              ClinicFood[]
+  nutritionEntries         NutritionEntry[]
+  dietTemplates            DietTemplate[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -680,6 +683,9 @@ model User {
   antenatalEntriesRecorded  AntenatalEntry[]
   eyeExamsRecorded          EyeExamEntry[]
   sheetsSent                PatientSheetSend[]
+  clinicFoodsAdded          ClinicFood[]
+  nutritionEntriesRecorded  NutritionEntry[] @relation("NutritionEntryRecordedBy")
+  dietTemplatesAuthored     DietTemplate[]   @relation("DietTemplateAuthor")
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -1112,6 +1118,7 @@ model Patient {
   antenatalEntries       AntenatalEntry[]
   eyeExamEntries         EyeExamEntry[]
   sheetSends             PatientSheetSend[]
+  nutritionEntries       NutritionEntry[]
   vaccineReminders       OutboundMessageIntent[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
@@ -1414,6 +1421,7 @@ model Visit {
   antenatalEntries      AntenatalEntry[]
   eyeExamEntries        EyeExamEntry[]
   sheetSends            PatientSheetSend[]
+  nutritionEntries      NutritionEntry[]
   prescriptions         Prescription[]
   payments              Payment[]
   treatmentPlanSessions TreatmentPlanSession[]
@@ -3384,6 +3392,93 @@ model AntenatalEntry {
 
   @@index([tenantId, episodeId])
   @@map("antenatal_entries")
+}
+
+/// CHARTS-DESIGN §13.6: the shared, read-only food list, loaded from prisma/data/healthy-foods-eg.csv by migration 20261118105000.
+model Food {
+  code       String  @id
+  category   String
+  nameAr     String  @map("name_ar")
+  nameEn     String  @map("name_en")
+  portionAr  String  @map("portion_ar")
+  portionG   Decimal @map("portion_g") @db.Decimal(6, 1)
+  kcal       Decimal @db.Decimal(6, 1)
+  proteinG   Decimal @map("protein_g") @db.Decimal(6, 2)
+  carbsG     Decimal @map("carbs_g") @db.Decimal(6, 2)
+  fatG       Decimal @map("fat_g") @db.Decimal(6, 2)
+  fiberG     Decimal @map("fiber_g") @db.Decimal(6, 2)
+  notes      String?
+  homeStyle  Boolean @map("home_style")
+  source     String
+
+  @@map("foods")
+}
+
+/// CHARTS-DESIGN §13.6: a food a clinic's nutrition doctor added, seen only in that clinic; append-only.
+model ClinicFood {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  category        String
+  nameAr          String   @map("name_ar")
+  nameEn          String?  @map("name_en")
+  portionAr       String   @map("portion_ar")
+  portionG        Decimal  @map("portion_g") @db.Decimal(6, 1)
+  kcal            Decimal  @db.Decimal(6, 1)
+  proteinG        Decimal  @map("protein_g") @db.Decimal(6, 2)
+  carbsG          Decimal  @map("carbs_g") @db.Decimal(6, 2)
+  fatG            Decimal  @map("fat_g") @db.Decimal(6, 2)
+  fiberG          Decimal  @map("fiber_g") @db.Decimal(6, 2)
+  notes           String?
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  createdByUser User   @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("clinic_foods")
+}
+
+/// CHARTS-DESIGN §13 (R3): one nutrition entry per visit, append-only with a reason on re-save; the plan is food lines with snapshots.
+model NutritionEntry {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  patientId        String   @map("patient_id") @db.Uuid
+  visitId          String   @map("visit_id") @db.Uuid
+  waistCm          Decimal? @map("waist_cm") @db.Decimal(4, 1)
+  bodyFatPct       Decimal? @map("body_fat_pct") @db.Decimal(3, 1)
+  targetWeightKg   Decimal? @map("target_weight_kg") @db.Decimal(4, 1)
+  plan             Json
+  reason           String?
+  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  visit          Visit   @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  recordedByUser User    @relation("NutritionEntryRecordedBy", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, patientId])
+  @@map("nutrition_entries")
+}
+
+/// CHARTS-DESIGN §13.6: a clinic's diet template, its author's to edit (and an admin's); `private` hides it from other doctors.
+model DietTemplate {
+  id           String    @id @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  name         String
+  authorUserId String    @map("author_user_id") @db.Uuid
+  private      Boolean   @default(false)
+  plan         Json
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  authorUser User   @relation("DietTemplateAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("diet_templates")
 }
 
 /// CHARTS-DESIGN §17: a sheet sent on WhatsApp, append-only, holding the sheet as it stood when sent (migration 20261118083000).

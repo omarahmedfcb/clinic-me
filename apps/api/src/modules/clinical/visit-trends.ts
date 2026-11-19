@@ -5,6 +5,7 @@ import type { CallerContext } from "../appointments/appointments.service.ts";
 import { isPresentWithDoctor, recordSensitiveRead, resolveAccess, type ClinicalRefusal } from "./clinical.access.ts";
 import { buildTrendSeries, type TrendField, type TrendSeries } from "./trend-series.ts";
 import { visitScope } from "./visit-scope.ts";
+import { bmi } from "../nutrition/bmi.ts";
 
 type Result<T> = { ok: true; value: T } | { ok: false; refusal: ClinicalRefusal };
 
@@ -48,6 +49,21 @@ export async function getAppointmentTrends(
       select: { visitId: true, rightIop: true, leftIop: true },
     });
     const latestEye = new Map(eyes.map((row) => [row.visitId, row]));
+    const nutrition = await tx.nutritionEntry.findMany({
+      where: { visitId: { in: visits.map((visit) => visit.id) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { visitId: true, waistCm: true, bodyFatPct: true },
+    });
+    const latestNutrition = new Map(nutrition.map((row) => [row.visitId, row]));
+    const nutritionOf = (visit: { id: string; vitals: unknown }) => {
+      const row = latestNutrition.get(visit.id);
+      if (row === undefined) return [];
+      const vitals = (typeof visit.vitals === "object" && visit.vitals !== null ? visit.vitals : {}) as Record<string, unknown>;
+      const value = bmi(typeof vitals["weightKg"] === "number" ? vitals["weightKg"] : null, typeof vitals["heightCm"] === "number" ? vitals["heightCm"] : null);
+      return [
+        ...(row.waistCm === null ? [] : [{ kind: "nutrition", key: "waistCm", unit: "cm", value: Number(row.waistCm) }]),
+        ...(row.bodyFatPct === null ? [] : [{ kind: "nutrition", key: "bodyFatPct", unit: "%", value: Number(row.bodyFatPct) }]),
+        ...(value === null ? [] : [{ kind: "nutrition", key: "bmi", unit: "kg/m²", value }]),
+      ];
+    };
     const recordsOf = (visitId: string) => [...[...latestRow.values()].filter((row) => row.visitId === visitId).flatMap((row) => [
       ...(row.fundalHeightCm === null ? [] : [{ kind: "obstetric", key: "fundalHeightCm", unit: "cm", value: Number(row.fundalHeightCm) }]),
       ...(row.fetalHeartBpm === null ? [] : [{ kind: "obstetric", key: "fetalHeartBpm", unit: "bpm", value: row.fetalHeartBpm }]),
@@ -61,7 +77,7 @@ export async function getAppointmentTrends(
       appointmentId: visit.appointmentId,
       at: (visit.completedAt ?? visit.createdAt).toISOString(),
       vitals: visit.vitals,
-      records: recordsOf(visit.id),
+      records: [...recordsOf(visit.id), ...nutritionOf(visit)],
       sections: sections.filter((section) => section.visitId === visit.id).map((section) => ({
         code: section.code,
         fields: section.fieldsAsUsed as unknown as TrendField[],

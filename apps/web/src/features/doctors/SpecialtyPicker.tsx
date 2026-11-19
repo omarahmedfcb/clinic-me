@@ -1,11 +1,11 @@
 // Release F1 (TEMPLATES-DESIGN.md §3): the doctor's fixed-list specialties, each one a section on the visit form, in the order picked.
-// The full list of eleven is always offered (ruled 2026-11-03); with none picked, the doctor has no specialty section yet.
+// The full list (twelve since NUTRITION, 2026-11-18) is always offered; with none picked, the doctor has no specialty section yet.
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 
 export const SPECIALTY_CODES = [
   "DERMATOLOGY", "PAEDIATRICS", "INTERNAL_MEDICINE", "FAMILY_MEDICINE", "OBGYN", "OPHTHALMOLOGY",
-  "ENT", "ORTHOPAEDICS", "CARDIOLOGY", "DENTISTRY", "PHYSIOTHERAPY",
+  "ENT", "ORTHOPAEDICS", "CARDIOLOGY", "DENTISTRY", "PHYSIOTHERAPY", "NUTRITION",
 ] as const;
 
 export function SpecialtyPicker({ selected, disabled, onChange }: { selected: string[]; disabled: boolean; onChange: (next: string[]) => void }) {

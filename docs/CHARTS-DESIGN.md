@@ -574,6 +574,32 @@ opens with the previous plan's meals filled in, to edit (§15 Q13).
 **13.5 Seed.** A nutrition doctor (§15 Q1) has an adult patient with four monthly rows, weight falling 96 → 89 kg toward
 a target of 80, and a diet plan.
 
+**13.6 Extensions (founder, 2026-11-18), replacing 13.3's free-text meals.**
+- **Foods.** Ruled: one shared, read-only list of 184 foods for every clinic (`foods`). It comes from the founder's
+  `healthy-foods-eg.csv`, committed at `prisma/data/`. Values are per 100 g, with an Egyptian household portion in grams. Codes,
+  categories and notes are kept, the file's source line is recorded, and the "home-style estimate" rows are flagged. A
+  migration loads it. A unit test parses the file strictly (a malformed row is refused, naming its line) and fails if the
+  migration drifts from the file. Each clinic's nutrition doctor adds their own foods (`clinic_foods`), seen only in that
+  clinic. *Rejected:* a full copy per clinic, where a correction to the file would reach no existing clinic.
+- **The plan is built from foods.** Five meals (breakfast, morning snack, lunch, afternoon snack, dinner) each hold food
+  lines with a quantity in portions or grams, plus free text for fluids and for foods to avoid (each at most 400
+  characters). **At most eight foods per meal**, the largest plan proven to print on one page
+  (`e2e/diet-sheet-one-page.spec.ts`: 5 × 8 lines and both texts at 400 characters; at 20 a meal it ran to two pages). Each line snapshots the food's per-100 g values, so a later correction to the list never changes a plan
+  already given.
+  - **Totals:** kcal, protein, carbs, fat and fibre, per meal and per day, with `grams = portions × portion_g` and
+    `value = grams / 100 × per_100g`. kcal is a whole number, the rest one decimal. They are computed by one pure
+    function that the API and the web share.
+- **Templates are a library, not a clinical record** (founder's review, 2026-11-19). A plan can be saved as a template owned
+  by the clinic, with its author's name. Any nutrition doctor of the clinic can use it. Its author and an admin edit it in
+  place; any other doctor's edit saves a new template owned by that doctor (name prefilled «نسخة من {name}», editable),
+  and the original is never written over, even by a direct PATCH. No correction reason is asked: the reason rule is the
+  patient's plan entries' alone. «خاص بي» hides a template from the other doctors, and the API enforces that. A new plan
+  starts empty, from a template, or from the patient's previous plan.
+- **The Arabic diet sheet** shows the meals with portions and the day's totals, prints alone on one page, and has
+  «إرسال واتساب» (kind `DIET_PLAN`, §17).
+- **«الدايت»** sits beside the prescription in the visit, for a doctor assigned NUTRITION, and opens the record with its
+  plan. The header button (§11.0) opens the same record. NUTRITION becomes a specialty code.
+
 ### 14. ENT: the hearing record (audiogram)
 
 **14.1 One audiogram per visit:** per ear, air- and bone-conduction thresholds at **250, 500, 1000, 2000, 4000 and

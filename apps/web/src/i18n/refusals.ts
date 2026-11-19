@@ -43,6 +43,7 @@ const RESOURCE_KEY: Record<string, TranslationKey> = {
   patient: "resource.patient",
   policy: "resource.policy",
   pregnancy: "resource.pregnancy",
+  dietTemplate: "resource.dietTemplate",
   service: "resource.service",
   transfer: "resource.transfer",
   visit: "resource.visit",

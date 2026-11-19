@@ -1,0 +1,186 @@
+code,category,name_ar,name_en,portion_ar,portion_g,kcal,protein_g,carbs_g,fat_g,fiber_g,notes
+# NOMED OS healthy-foods table v1 (2026-11-18). Values per 100 g edible portion unless stated; sourced from USDA FoodData Central (SR Legacy / Foundation, public domain) and standard food-composition references; rounded for planning. Review by a licensed dietitian before release. Composite Egyptian dishes are home-style estimates and are marked as such.
+GR001,grains,شوفان جاف,Oats dry,نصف كوب,40,389,16.9,66.3,6.9,10.6,
+GR002,grains,شوفان مطبوخ بالماء,Oatmeal cooked with water,كوب,234,71,2.5,12,1.5,1.7,
+GR003,grains,خبز بلدي (قمح كامل),Baladi bread whole wheat,رغيف صغير,90,260,9,52,1.5,6,home-style estimate
+GR004,grains,خبز أسمر توست,Whole wheat toast bread,شريحة,30,252,12.5,43,3.5,6,
+GR005,grains,خبز شوفان,Oat bread,شريحة,35,250,10,45,3.5,5,
+GR006,grains,أرز بني مطبوخ,Brown rice cooked,كوب,195,123,2.7,25.6,1,1.6,
+GR007,grains,أرز أبيض مطبوخ,White rice cooked,كوب,158,130,2.7,28.2,0.3,0.4,
+GR008,grains,أرز بسمتي مطبوخ,Basmati rice cooked,كوب,160,121,3,25,0.4,0.6,
+GR009,grains,برغل مطبوخ,Bulgur cooked,كوب,182,83,3.1,18.6,0.2,4.5,
+GR010,grains,كينوا مطبوخة,Quinoa cooked,كوب,185,120,4.4,21.3,1.9,2.8,
+GR011,grains,فريك مطبوخ,Freekeh cooked,كوب,180,115,4.5,22,0.8,4,home-style estimate
+GR012,grains,مكرونة قمح كامل مطبوخة,Whole wheat pasta cooked,كوب,140,124,5.3,26.5,0.5,3.9,
+GR013,grains,مكرونة مطبوخة,Pasta cooked,كوب,140,158,5.8,30.9,0.9,1.8,
+GR014,grains,شعير مطبوخ,Barley pearled cooked,كوب,157,123,2.3,28.2,0.4,3.8,
+GR015,grains,ذرة مسلوقة,Corn boiled,كوز متوسط,100,96,3.4,21,1.5,2.4,
+GR016,grains,بطاطا مسلوقة,Sweet potato boiled,حبة متوسطة,150,76,1.4,17.7,0.1,2.5,
+GR017,grains,بطاطس مسلوقة,Potato boiled,حبة متوسطة,150,87,1.9,20.1,0.1,1.8,
+GR018,grains,كسكسي مطبوخ,Couscous cooked,كوب,157,112,3.8,23.2,0.2,1.4,
+GR019,grains,رقائق ذرة بدون سكر,Corn flakes plain,كوب,30,357,7.5,84,0.4,3.3,
+GR020,grains,بليلة (قمح مسلوق),Boiled wheat berries,كوب,170,135,5,29,0.8,4,home-style estimate
+LG001,legumes,عدس مطبوخ,Lentils cooked,كوب,198,116,9,20.1,0.4,7.9,
+LG002,legumes,فول مدمس مسلوق بدون زيت,Fava beans cooked no oil,كوب,170,110,7.6,19.7,0.4,5.4,
+LG003,legumes,حمص مسلوق,Chickpeas cooked,كوب,164,164,8.9,27.4,2.6,7.6,
+LG004,legumes,فاصوليا بيضاء مطبوخة,White beans cooked,كوب,179,139,9.7,25.1,0.4,6.3,
+LG005,legumes,فاصوليا حمراء مطبوخة,Kidney beans cooked,كوب,177,127,8.7,22.8,0.5,6.4,
+LG006,legumes,لوبيا مطبوخة,Black-eyed peas cooked,كوب,171,116,7.7,20.8,0.5,6.5,
+LG007,legumes,بسلة خضراء مطبوخة,Green peas cooked,كوب,160,84,5.4,15.6,0.2,5.5,
+LG008,legumes,فول صويا مسلوق (إدامامي),Edamame cooked,كوب,155,122,11,9.9,5.2,5.2,
+LG009,legumes,طحينة,Tahini,ملعقة كبيرة,15,595,17,21,54,9.3,
+LG010,legumes,حمص بالطحينة,Hummus,ملعقتان كبيرتان,30,166,7.9,14.3,9.6,6,
+LG011,legumes,ترمس مسلوق,Lupini beans cooked,نصف كوب,80,119,15.6,9.9,2.9,2.8,
+LG012,legumes,فول نابت مسلوق,Sprouted fava beans cooked,كوب,170,105,8,17,0.5,5,home-style estimate
+VG001,vegetables,خيار,Cucumber,حبة متوسطة,150,15,0.7,3.6,0.1,0.5,
+VG002,vegetables,طماطم,Tomato,حبة متوسطة,120,18,0.9,3.9,0.2,1.2,
+VG003,vegetables,خس,Lettuce,كوب مقطع,50,15,1.4,2.9,0.2,1.3,
+VG004,vegetables,جرجير,Arugula (rocket),كوب,20,25,2.6,3.7,0.7,1.6,
+VG005,vegetables,سبانخ نيئة,Spinach raw,كوب,30,23,2.9,3.6,0.4,2.2,
+VG006,vegetables,سبانخ مطبوخة,Spinach cooked,كوب,180,23,3,3.8,0.3,2.4,
+VG007,vegetables,ملوخية مطبوخة بدون طشة,Molokhia cooked no fried garlic,كوب,200,40,3,6,0.8,2.5,home-style estimate
+VG008,vegetables,بامية مطبوخة بالصلصة,Okra cooked in tomato,كوب,180,45,2,8,0.8,3.2,home-style estimate
+VG009,vegetables,كوسة مطبوخة,Zucchini cooked,كوب,180,15,1.1,2.7,0.4,1,
+VG010,vegetables,باذنجان مشوي,Eggplant grilled,كوب,100,35,0.8,8.7,0.2,2.5,
+VG011,vegetables,فلفل رومي,Bell pepper,حبة متوسطة,120,26,1,6,0.3,2.1,
+VG012,vegetables,جزر,Carrot,حبة متوسطة,70,41,0.9,9.6,0.2,2.8,
+VG013,vegetables,بروكلي مطبوخ,Broccoli cooked,كوب,156,35,2.4,7.2,0.4,3.3,
+VG014,vegetables,قرنبيط مطبوخ,Cauliflower cooked,كوب,125,23,1.8,4.1,0.5,2.3,
+VG015,vegetables,كرنب نيء,Cabbage raw,كوب مقطع,90,25,1.3,5.8,0.1,2.5,
+VG016,vegetables,فاصوليا خضراء مطبوخة,Green beans cooked,كوب,125,35,1.9,7.9,0.3,3.2,
+VG017,vegetables,بصل,Onion,حبة متوسطة,110,40,1.1,9.3,0.1,1.7,
+VG018,vegetables,ثوم,Garlic,فص,3,149,6.4,33,0.5,2.1,
+VG019,vegetables,مشروم طازج,Mushrooms raw,كوب شرائح,70,22,3.1,3.3,0.3,1,
+VG020,vegetables,بنجر مسلوق,Beetroot boiled,حبة متوسطة,80,44,1.7,10,0.2,2,
+VG021,vegetables,فجل,Radish,5 حبات,45,16,0.7,3.4,0.1,1.6,
+VG022,vegetables,كرفس,Celery,عود,40,16,0.7,3,0.2,1.6,
+VG023,vegetables,بقدونس,Parsley,ربع كوب مفروم,15,36,3,6.3,0.8,3.3,
+VG024,vegetables,كزبرة خضراء,Coriander leaves,ربع كوب,4,23,2.1,3.7,0.5,2.8,
+VG025,vegetables,نعناع طازج,Fresh mint,ملعقة كبيرة,2,44,3.3,8.4,0.7,8,
+VG026,vegetables,يقطين (قرع) مطبوخ,Pumpkin cooked,كوب,245,20,0.7,4.9,0.1,1.1,
+VG027,vegetables,خرشوف مسلوق,Artichoke boiled,حبة متوسطة,120,53,2.9,11.9,0.3,5.7,
+VG028,vegetables,سلطة خضراء (بدون زيت),Green salad no dressing,طبق,200,20,1,4,0.2,1.5,home-style estimate
+VG029,vegetables,سلطة بلدي بزيت زيتون,Baladi salad with olive oil,طبق,220,60,1,4.5,4.5,1.5,home-style estimate; 1 tsp oil
+VG030,vegetables,خضار سوتيه,Sautéed mixed vegetables,كوب,150,60,2,8,2.5,3,home-style estimate; 1 tsp oil
+VG031,vegetables,طماطم شيري,Cherry tomatoes,كوب,150,18,0.9,3.9,0.2,1.2,
+VG032,vegetables,كرنب بروكسل مطبوخ,Brussels sprouts cooked,كوب,155,36,2.6,7.1,0.5,2.6,
+VG033,vegetables,هليون مطبوخ,Asparagus cooked,كوب,180,22,2.4,4.1,0.2,2,
+VG034,vegetables,كراث,Leek,كوب مقطع,90,61,1.5,14.2,0.3,1.8,
+VG035,vegetables,مخلل خيار,Pickled cucumber,حبة صغيرة,35,12,0.5,2.4,0.2,1,high sodium
+FR001,fruits,تفاح,Apple,حبة متوسطة,180,52,0.3,13.8,0.2,2.4,
+FR002,fruits,موز,Banana,حبة متوسطة,120,89,1.1,22.8,0.3,2.6,
+FR003,fruits,برتقال,Orange,حبة متوسطة,150,47,0.9,11.8,0.1,2.4,
+FR004,fruits,يوسفي,Mandarin,حبة متوسطة,90,53,0.8,13.3,0.3,1.8,
+FR005,fruits,جوافة,Guava,حبة متوسطة,90,68,2.6,14.3,1,5.4,
+FR006,fruits,مانجو,Mango,نصف حبة,100,60,0.8,15,0.4,1.6,
+FR007,fruits,فراولة,Strawberries,كوب,150,32,0.7,7.7,0.3,2,
+FR008,fruits,عنب,Grapes,كوب,150,69,0.7,18.1,0.2,0.9,
+FR009,fruits,بطيخ,Watermelon,شريحة,280,30,0.6,7.6,0.2,0.4,
+FR010,fruits,شمام (كانتالوب),Cantaloupe,شريحة,160,34,0.8,8.2,0.2,0.9,
+FR011,fruits,كمثرى,Pear,حبة متوسطة,180,57,0.4,15.2,0.1,3.1,
+FR012,fruits,خوخ,Peach,حبة متوسطة,150,39,0.9,9.5,0.3,1.5,
+FR013,fruits,مشمش,Apricot,3 حبات,105,48,1.4,11.1,0.4,2,
+FR014,fruits,برقوق,Plum,2 حبتان,130,46,0.7,11.4,0.3,1.4,
+FR015,fruits,كيوي,Kiwi,حبة,70,61,1.1,14.7,0.5,3,
+FR016,fruits,رمان (حبوب),Pomegranate arils,نصف كوب,87,83,1.7,18.7,1.2,4,
+FR017,fruits,تين طازج,Fresh fig,2 حبتان,100,74,0.8,19.2,0.3,2.9,
+FR018,fruits,بلح طازج (رطب),Fresh dates,3 حبات,45,145,1.3,37,0.4,3.5,home-style estimate
+FR019,fruits,تمر جاف,Dried dates,3 حبات,24,282,2.5,75,0.4,8,
+FR020,fruits,أناناس,Pineapple,شريحة,85,50,0.5,13.1,0.1,1.4,
+FR021,fruits,جريب فروت,Grapefruit,نصف حبة,120,42,0.8,10.7,0.1,1.6,
+FR022,fruits,توت,Berries mixed,كوب,140,50,1,12,0.4,4,
+FR023,fruits,أفوكادو,Avocado,نصف حبة,70,160,2,8.5,14.7,6.7,
+FR024,fruits,ليمون,Lemon,حبة,60,29,1.1,9.3,0.3,2.8,
+FR025,fruits,خوخ ناشف (قراصيا),Prunes,3 حبات,25,240,2.2,63.9,0.4,7.1,
+FR026,fruits,زبيب,Raisins,ملعقة كبيرة,10,299,3.1,79.2,0.5,3.7,
+FR027,fruits,قصب سكر عصير,Sugarcane juice,كوب,240,60,0.2,15,0,0,high sugar; home-style estimate
+DA001,dairy,لبن خالي الدسم,Skim milk,كوب,240,34,3.4,5,0.1,0,
+DA002,dairy,لبن قليل الدسم 1.5%,Low-fat milk 1.5%,كوب,240,46,3.4,4.9,1.5,0,
+DA003,dairy,لبن كامل الدسم,Whole milk,كوب,240,61,3.2,4.8,3.3,0,
+DA004,dairy,زبادي خالي الدسم,Nonfat yogurt plain,علبة,170,56,5.7,7.7,0.2,0,
+DA005,dairy,زبادي قليل الدسم,Low-fat yogurt plain,علبة,170,63,5.3,7,1.6,0,
+DA006,dairy,زبادي يوناني قليل الدسم,Greek yogurt low-fat plain,علبة,170,73,9.9,3.9,1.9,0,
+DA007,dairy,جبنة قريش,Egyptian qarish cheese,ربع كوب,60,98,14,3,3,0,home-style estimate
+DA008,dairy,جبنة قطن (كوتاج) قليلة الدسم,Cottage cheese low-fat,نصف كوب,113,72,12.4,2.7,1,0,
+DA009,dairy,جبنة فيتا قليلة الملح,Feta cheese,قطعة,30,264,14.2,4.1,21.3,0,high sodium
+DA010,dairy,جبنة بيضاء بلدي,Egyptian white cheese,قطعة,30,250,13,3,21,0,home-style estimate; high sodium
+DA011,dairy,لبنة قليلة الدسم,Labneh low-fat,ملعقتان كبيرتان,30,110,9,4,6,0,home-style estimate
+DA012,dairy,جبنة موتزاريلا قليلة الدسم,Mozzarella part-skim,شريحة,28,254,24.3,2.8,15.9,0,
+DA013,dairy,لبن رايب,Laban (buttermilk),كوب,240,40,3.3,4.8,0.9,0,
+DA014,dairy,جبنة شيدر,Cheddar cheese,شريحة,28,403,22.9,3.1,33.1,0,
+DA015,dairy,حليب لوز غير محلّى,Almond milk unsweetened,كوب,240,15,0.6,0.6,1.1,0.4,
+DA016,dairy,حليب صويا غير محلّى,Soy milk unsweetened,كوب,240,33,2.9,1.7,1.6,0.4,
+PR001,protein,صدر دجاج مشوي بدون جلد,Chicken breast grilled skinless,قطعة,120,165,31,0,3.6,0,
+PR002,protein,فخذ دجاج مشوي بدون جلد,Chicken thigh roasted skinless,قطعة,100,179,24.8,0,8.2,0,
+PR003,protein,ديك رومي صدر مطبوخ,Turkey breast cooked,شريحة,85,135,30,0,0.7,0,
+PR004,protein,لحم بقري قليل الدهن مشوي,Lean beef grilled,قطعة,100,217,26,0,12,0,
+PR005,protein,لحم بتلو مشوي,Veal grilled,قطعة,100,172,30.1,0,5,0,
+PR006,protein,لحم مفروم قليل الدهن مطبوخ,Lean ground beef cooked,نصف كوب,85,215,26,0,12,0,
+PR007,protein,كبدة بقري مطبوخة,Beef liver cooked,قطعة,85,175,26.5,5.1,4.7,0,high cholesterol
+PR008,protein,سمك بلطي مشوي,Tilapia grilled,سمكة متوسطة,150,128,26.2,0,2.7,0,
+PR009,protein,سمك بوري مشوي,Mullet grilled,سمكة متوسطة,150,150,24.8,0,4.9,0,
+PR010,protein,سلمون مشوي,Salmon grilled,قطعة,100,208,20.4,0,13.4,0,
+PR011,protein,تونة معلبة بالماء,Tuna canned in water,علبة صغيرة مصفاة,120,116,25.5,0,0.8,0,
+PR012,protein,تونة معلبة بالزيت مصفاة,Tuna canned in oil drained,علبة صغيرة,120,198,29.1,0,8.2,0,
+PR013,protein,سردين معلب,Sardines canned,علبة صغيرة,90,208,24.6,0,11.5,0,
+PR014,protein,جمبري مسلوق,Shrimp boiled,كوب,100,99,24,0.2,0.3,0,
+PR015,protein,بيض كامل مسلوق,Whole egg boiled,حبة,50,155,12.6,1.1,10.6,0,
+PR016,protein,بياض بيض مسلوق,Egg white boiled,حبة,33,52,10.9,0.7,0.2,0,
+PR017,protein,سمك ماكريل مشوي,Mackerel grilled,قطعة,100,262,23.9,0,17.8,0,
+PR018,protein,سمك قاروص مشوي,Sea bass grilled,قطعة,100,124,23.6,0,2.6,0,
+PR019,protein,أرانب مطبوخة,Rabbit cooked,قطعة,100,197,29.1,0,8,0,
+PR020,protein,سمك موسى مشوي,Sole grilled,قطعة,100,117,24.2,0,1.5,0,
+PR021,protein,توفو,Tofu firm,نصف كوب,126,144,17.3,2.8,8.7,2.3,
+PR022,protein,كفتة دجاج مشوية,Grilled chicken kofta,قطعتان,100,180,20,4,9,0.5,home-style estimate
+NT001,nuts_oils,زيت زيتون,Olive oil,ملعقة صغيرة,5,884,0,0,100,0,
+NT002,nuts_oils,زيت ذرة,Corn oil,ملعقة صغيرة,5,884,0,0,100,0,
+NT003,nuts_oils,زيت عباد الشمس,Sunflower oil,ملعقة صغيرة,5,884,0,0,100,0,
+NT004,nuts_oils,زبدة فول سوداني طبيعية,Peanut butter natural,ملعقة كبيرة,16,588,25.1,20,50.4,6,
+NT005,nuts_oils,لوز نيء,Almonds raw,10 حبات,12,579,21.2,21.6,49.9,12.5,
+NT006,nuts_oils,جوز (عين جمل),Walnuts,3 حبات,12,654,15.2,13.7,65.2,6.7,
+NT007,nuts_oils,فول سوداني محمص غير مملح,Peanuts roasted unsalted,ملعقة كبيرة,15,587,23.7,21.5,49.7,8.4,
+NT008,nuts_oils,كاجو نيء,Cashews raw,10 حبات,15,553,18.2,30.2,43.9,3.3,
+NT009,nuts_oils,بندق,Hazelnuts,10 حبات,14,628,15,16.7,60.8,9.7,
+NT010,nuts_oils,فستق,Pistachios,15 حبة,10,560,20.2,27.2,45.3,10.6,
+NT011,nuts_oils,بذور الشيا,Chia seeds,ملعقة كبيرة,12,486,16.5,42.1,30.7,34.4,
+NT012,nuts_oils,بذور الكتان مطحونة,Flaxseed ground,ملعقة كبيرة,7,534,18.3,28.9,42.2,27.3,
+NT013,nuts_oils,لب أبيض (بذور قرع),Pumpkin seeds,ملعقة كبيرة,10,559,30.2,10.7,49.1,6,
+NT014,nuts_oils,لب سوري (بذور عباد الشمس),Sunflower seeds,ملعقة كبيرة,10,584,20.8,20,51.5,8.6,
+NT015,nuts_oils,سمسم,Sesame seeds,ملعقة كبيرة,9,573,17.7,23.4,49.7,11.8,
+NT016,nuts_oils,زيتون أخضر,Green olives,5 حبات,20,145,1,3.8,15.3,3.3,high sodium
+NT017,nuts_oils,زبدة,Butter,ملعقة صغيرة,5,717,0.9,0.1,81.1,0,
+NT018,nuts_oils,سمن بلدي,Ghee,ملعقة صغيرة,5,876,0.3,0,99.5,0,
+BV001,beverages,ماء,Water,كوب,240,0,0,0,0,0,
+BV002,beverages,شاي بدون سكر,Tea unsweetened,كوب,240,1,0,0.3,0,0,
+BV003,beverages,قهوة سادة,Black coffee,فنجان,120,1,0.1,0,0,0,
+BV004,beverages,كركديه بدون سكر,Hibiscus unsweetened,كوب,240,2,0,0.5,0,0,
+BV005,beverages,ينسون بدون سكر,Anise tea unsweetened,كوب,240,2,0,0.4,0,0,
+BV006,beverages,شاي أخضر,Green tea,كوب,240,1,0,0.2,0,0,
+BV007,beverages,عصير برتقال طازج بدون سكر,Fresh orange juice no sugar,كوب,240,45,0.7,10.4,0.2,0.2,
+BV008,beverages,عصير ليمون بدون سكر,Lemonade unsweetened,كوب,240,10,0.2,3,0,0,
+BV009,beverages,ماء جوز الهند,Coconut water,كوب,240,19,0.7,3.7,0.2,1.1,
+BV010,beverages,عصير طماطم,Tomato juice,كوب,240,17,0.8,3.5,0.3,0.4,
+BV011,beverages,مشروب غازي دايت,Diet soft drink,علبة,330,0,0,0,0,0,artificial sweetener
+BV012,beverages,لبن بالقهوة بدون سكر (لاتيه),Latte unsweetened skim,كوب,240,30,3,4.5,0.1,0,
+SW001,sweeteners,عسل نحل,Honey,ملعقة صغيرة,7,304,0.3,82.4,0,0.2,
+SW002,sweeteners,سكر أبيض,White sugar,ملعقة صغيرة,4,387,0,100,0,0,
+SW003,sweeteners,دبس تمر,Date molasses,ملعقة صغيرة,7,300,1,75,0,1,home-style estimate
+SW004,sweeteners,عسل أسود,Blackstrap molasses,ملعقة صغيرة,7,290,0,74.7,0.1,0,
+SW005,sweeteners,شوكولاتة داكنة 70%,Dark chocolate 70%,مربع,10,598,7.8,45.9,42.6,10.9,
+SW006,sweeteners,مربى قليلة السكر,Low-sugar jam,ملعقة صغيرة,7,200,0.3,50,0.1,0.8,
+SW007,sweeteners,ستيفيا,Stevia,كيس,1,0,0,0,0,0,
+DS001,dishes,شوربة عدس,Lentil soup,طبق,250,70,4,11,1,3,home-style estimate
+DS002,dishes,شوربة خضار,Vegetable soup,طبق,250,35,1.5,6,0.8,2,home-style estimate
+DS003,dishes,شوربة دجاج صافية,Clear chicken broth,طبق,250,15,2,0.5,0.5,0,home-style estimate
+DS004,dishes,فول بالطماطم والبصل,Fava beans with tomato and onion,طبق,200,120,7,20,1.5,5,home-style estimate; no oil
+DS005,dishes,فتة بالخبز المحمص بدون سمن,Fattah no ghee,طبق,250,120,4,22,1.5,2,home-style estimate
+DS006,dishes,شكشوكة بالبيض,Shakshuka,طبق,200,110,7,6,7,1.5,home-style estimate; 1 tsp oil
+DS007,dishes,صينية خضار بالفرن,Oven vegetables,طبق,250,55,2,9,1.5,3,home-style estimate; 1 tsp oil
+DS008,dishes,دجاج مسلوق بالخضار,Boiled chicken with vegetables,طبق,300,110,13,5,4,1.5,home-style estimate
+DS009,dishes,سلطة تونة بالخضار,Tuna salad with vegetables,طبق,250,80,12,4,2,1.5,home-style estimate; tuna in water
+DS010,dishes,أومليت بياض بيض بالخضار,Egg white omelette with vegetables,طبق,150,60,10,3,0.8,1,home-style estimate
+DS011,dishes,زبادي بالخيار,Cucumber yogurt (salata zabadi),نصف كوب,120,50,3.5,5,1.5,0.5,home-style estimate; low-fat yogurt
+DS012,dishes,بابا غنوج,Baba ghanoush,ملعقتان كبيرتان,40,90,2.5,6,6,2.5,home-style estimate
+DS013,dishes,كشري خفيف (بدون طشة وبصل مقلي),Light koshari,طبق صغير,250,150,5,30,1,3,home-style estimate
+DS014,dishes,سمك مشوي بالخضار,Grilled fish with vegetables,طبق,300,100,16,4,2.5,1.5,home-style estimate
+DS015,dishes,صدر دجاج بالفرن مع بطاطا,Baked chicken with sweet potato,طبق,300,135,16,10,3,1.5,home-style estimate

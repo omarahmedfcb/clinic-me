@@ -20,6 +20,7 @@ import { VitalsSection } from "./VitalsSection.tsx";
 import { ClinicalProfileSection } from "./ClinicalProfileSection.tsx";
 import { PatientHeader } from "./PatientHeader.tsx";
 import { InvestigationsSection, PrescriptionSection } from "./OrdersSection.tsx";
+import { DietButton } from "../nutrition/DietButton.tsx";
 import { ProceduresSection } from "./ProceduresSection.tsx";
 import { AttachmentsSection } from "./AttachmentsSection.tsx";
 import { SickLeaveSection } from "./SickLeaveSection.tsx";
@@ -243,6 +244,7 @@ export function VisitDraftScreen({
       <div className="mt-4 grid gap-4">
         <InvestigationsSection authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} />
         <PrescriptionSection authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} />
+        <DietButton authFetch={authFetch} appointmentId={appointmentId} />
         <ProceduresSection
           authFetch={authFetch}
           appointmentId={appointmentId}

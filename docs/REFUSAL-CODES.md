@@ -64,7 +64,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
-`procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`.
+`procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`, `dietTemplate`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -174,6 +174,7 @@ the code.
 | `PREGNANCY_ALREADY_OPEN` | — | A second pregnancy opened, or a closed one reopened, while another is open (CHARTS-DESIGN §11). Action: close the open one first | 422 |
 | `RECORD_NOT_YOUR_SPECIALTY` | — | Reading or writing a specialty record outside the caller's assigned specialties, for any patient; an admin or owner counts only through their own doctor record; reception sees no record, vaccinations included (CHARTS-DESIGN §11.0, 2026-11-18). Replaces `PREGNANCY_NEEDS_FEMALE_PATIENT`: there is no patient rule | 403 |
 | `SHEET_SEND_NO_CONSENT` | — | A sheet sent on WhatsApp to a patient with no WhatsApp consent on file (CHARTS-DESIGN §17.2); nothing is written | 422 |
+| `DIET_TEMPLATE_NOT_YOURS` | — | Archiving a diet template its author did not write, unless an admin (CHARTS-DESIGN §13.6); an edit by them saves their own copy instead, and a private one answers 404 | 403 |
 | `WHATSAPP_CONSENT_NOT_GIVEN` | — | Revoking WhatsApp consent on a patient's file when none is on file; nothing is written (desk consent, 2026-11-18) | 422 |
 | `SHEET_EMPTY` | — | A sheet sent with nothing on it, the same emptiness that prints nothing (CHARTS-DESIGN §17.2) | 422 |
 | `PREGNANCY_CLOSED` | — | A new antenatal row on a closed pregnancy (§11.1). Action: none; correct the outcome with a reason if it was closed by mistake | 422 |

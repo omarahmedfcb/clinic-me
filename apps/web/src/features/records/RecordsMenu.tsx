@@ -5,6 +5,7 @@ import { useOptionalSession } from "../auth/session.tsx";
 import { ownDoctorId } from "../auth/own-doctor.ts";
 import { loadDoctors } from "../doctors/doctors-api.ts";
 import { EyesButton } from "../eyes/EyesButton.tsx";
+import { NutritionButton } from "../nutrition/NutritionButton.tsx";
 import type { VisitVitals } from "../pregnancy/AntenatalRow.tsx";
 import { PregnancyButton } from "../pregnancy/PregnancyButton.tsx";
 import { VaccinationsButton } from "../vaccinations/VaccinationsButton.tsx";
@@ -36,7 +37,9 @@ export function RecordsMenu({ authFetch, patientId, appointmentId, vitals, onVit
         ? <PregnancyButton key={key} authFetch={authFetch} patientId={patientId} appointmentId={appointmentId} vitals={vitals} onVitals={onVitals} testId={`record-${key}`} />
         : key === "eyes"
           ? <EyesButton key={key} authFetch={authFetch} patientId={patientId} appointmentId={appointmentId} testId={`record-${key}`} />
-          : <VaccinationsButton key={key} authFetch={authFetch} patientId={patientId} appointmentId={appointmentId} canWrite printButton testId={`record-${key}`} />)}
+          : key === "nutrition"
+            ? <NutritionButton key={key} authFetch={authFetch} patientId={patientId} appointmentId={appointmentId} testId={`record-${key}`} />
+            : <VaccinationsButton key={key} authFetch={authFetch} patientId={patientId} appointmentId={appointmentId} canWrite printButton testId={`record-${key}`} />)}
     </div>
   );
 }

@@ -16,7 +16,7 @@ import { SHEET_KINDS } from "./print-sheet-event.ts";
  * names it, so a CSS rename that silently stops applying fails a test instead of a print run.
  */
 export const PRINT_MARKERS = ["print-root", "print-sheet", "print-letterhead", "print-signature"] as const;
-const PRINTED_ALONE = [...SHEET_KINDS, "vaccinations", "antenatal", "spectacles"] as const;
+const PRINTED_ALONE = [...SHEET_KINDS, "vaccinations", "antenatal", "spectacles", "diet"] as const;
 
 export const PRINT_STYLESHEET = `
 @media print {

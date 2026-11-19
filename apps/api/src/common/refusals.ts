@@ -195,6 +195,8 @@ export const RESOURCE_NAMES = [
   "whatsappConnection",
   // CHARTS-DESIGN §11: a patient's pregnancy (an episode) in the pregnancy record.
   "pregnancy",
+  // CHARTS-DESIGN §13.6: a clinic's diet template; a private one answers as missing to everyone but its author.
+  "dietTemplate",
 ] as const;
 
 export type ResourceName = (typeof RESOURCE_NAMES)[number];
@@ -406,6 +408,8 @@ export const REFUSAL_CODES = [
   "SHEET_EMPTY",
   // Ruled 2026-11-18: revoking WhatsApp consent on a patient who has none on file. Action: none; nothing is sent to them already.
   "WHATSAPP_CONSENT_NOT_GIVEN",
+  // CHARTS-DESIGN §13.6: archiving another doctor's diet template (an edit saves the caller's own copy instead). Action: none.
+  "DIET_TEMPLATE_NOT_YOURS",
   // CHARTS-DESIGN §11.1: a new antenatal row on a closed pregnancy. Action: none; correct the outcome if it was closed by mistake.
   "PREGNANCY_CLOSED",
   // CHARTS-DESIGN Q2: a new record row with no visit of the caller's in progress for this patient. Action: add it from the visit.

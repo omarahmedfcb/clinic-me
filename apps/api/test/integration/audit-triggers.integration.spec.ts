@@ -340,7 +340,8 @@ describe("audit triggers", () => {
     // 84 as of 2026-11-17: pregnancy_episode_entries and antenatal_entries (CHARTS-DESIGN §11).
     // 85 as of 2026-11-18: eye_exam_entries (CHARTS-DESIGN §12).
     // 86 as of 2026-11-18: patient_sheet_sends (CHARTS-DESIGN §17).
-    expect(Number(counted[0]?.n)).toBe(86);
+    // 89 as of 2026-11-18: clinic_foods, nutrition_entries and diet_templates (CHARTS-DESIGN §13.6); foods is the vendor's, read-only.
+    expect(Number(counted[0]?.n)).toBe(89);
   });
 
   /**

@@ -94,12 +94,13 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
     await prisma.$disconnect();
   });
 
-  test("the eleven specialties each have version 1, with the approved number of fields", async () => {
+  test("the twelve specialties each have version 1, with the approved number of fields", async () => {
     const rows = await prisma.specialtyTemplate.findMany({ where: { version: 1 } });
     const counts = Object.fromEntries(rows.map((row) => [row.code, (row.fields as unknown[]).length]));
+    // NUTRITION joined 2026-11-18 (CHARTS-DESIGN §13.6) with three fields; its measurements and plan live in the nutrition record.
     expect(counts).toEqual({
       DERMATOLOGY: 8, PAEDIATRICS: 7, INTERNAL_MEDICINE: 7, FAMILY_MEDICINE: 6, OBGYN: 10, OPHTHALMOLOGY: 9,
-      ENT: 7, ORTHOPAEDICS: 8, CARDIOLOGY: 7, DENTISTRY: 8, PHYSIOTHERAPY: 7,
+      ENT: 7, ORTHOPAEDICS: 8, CARDIOLOGY: 7, DENTISTRY: 8, PHYSIOTHERAPY: 7, NUTRITION: 3,
     });
   });
 
