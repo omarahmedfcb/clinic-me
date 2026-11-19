@@ -6,6 +6,7 @@ import { EditPatientCard } from "./EditPatientCard.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { ageInYears } from "../../domain/age.ts";
+import { WhatsAppConsentPanel } from "./WhatsAppConsentPanel.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { dateFormatter } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
@@ -280,6 +281,8 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
           )}
         </Card>
       )}
+
+      <WhatsAppConsentPanel authFetch={authFetch} patientId={patient.id} canRevoke={canWrite} />
 
       {/* Clinic credit — ruling 5. Shown to anyone who may read payments, because "do I have credit?"
           is asked at the desk; the refund is offered to whoever may record money, since giving it

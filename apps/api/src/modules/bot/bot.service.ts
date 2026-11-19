@@ -167,6 +167,7 @@ export async function recordBotConsent(
         grantedAt: now,
         withdrawnAt: input.granted ? null : now,
         capturedByUserId: ctx.actor.userId,
+        source: "WHATSAPP_CHAT",
         evidence: {
           channel: "whatsapp",
           ...(input.externalMessageId === undefined ? {} : { externalMessageId: input.externalMessageId }),

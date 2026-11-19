@@ -13,6 +13,8 @@ import { searchPatients, type PatientSummary } from "../patients/patients-api.ts
 import { loadServices, type Service } from "../services/services-api.ts";
 import { book, loadSlots, moveAppointment, type DayBooking, type Slot } from "./book-api.ts";
 import { ServiceCapsLine } from "../booking/ServiceCapsLine.tsx";
+import { WhatsAppConsentBox } from "../patients/WhatsAppConsentBox.tsx";
+import { loadConsent } from "../patients/whatsapp-consent-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -40,6 +42,9 @@ export function SlotDialog({
   const [doctorId, setDoctorId] = useState(moving?.doctorId ?? prefer?.doctorId ?? doctors[0]?.id ?? "");
   const [serviceId, setServiceId] = useState(moving?.serviceId ?? "");
   const [patientId, setPatientId] = useState<string | null>(null);
+  const [patientPhone, setPatientPhone] = useState("");
+  const [consenting, setConsenting] = useState<boolean | null>(null);
+  const [consent, setConsent] = useState(false);
   const [patientQuery, setPatientQuery] = useState("");
   const [matches, setMatches] = useState<PatientSummary[]>([]);
   const [patientName, setPatientName] = useState("");
@@ -95,7 +100,7 @@ export function SlotDialog({
     setFailure(null);
     const result =
       moving === null
-        ? await book(authFetch, { slotToken: chosen, patientId: patientId ?? "" })
+        ? await book(authFetch, { slotToken: chosen, patientId: patientId ?? "", ...(consent ? { whatsappConsent: true } : {}) })
         : await moveAppointment(authFetch, moving.appointmentId, chosen);
     setBusy(false);
     if (!result.ok) {
@@ -159,9 +164,15 @@ export function SlotDialog({
               }}
             />
             {patientId !== null ? (
-              <p className="text-sm text-ink" data-testid="patient-chosen">
-                {patientName}
-              </p>
+              <>
+                <p className="text-sm text-ink" data-testid="patient-chosen">
+                  {patientName}
+                </p>
+                {consenting === true && <p className="text-xs text-ink-muted" data-testid="booking-whatsapp-consented">{t("consent.whatsapp.already")}</p>}
+                {consenting === false && (
+                  <WhatsAppConsentBox phone={patientPhone} checked={consent} onChange={setConsent} testId="booking-whatsapp-consent" />
+                )}
+              </>
             ) : (
               <ul className="grid gap-1" data-testid="patient-matches">
                 {matches.slice(0, 5).map((patient) => (
@@ -173,6 +184,10 @@ export function SlotDialog({
                       onClick={() => {
                         setPatientId(patient.id);
                         setPatientName(patient.fullNameAr);
+                        setPatientPhone(patient.phoneE164);
+                        setConsent(false);
+                        setConsenting(null);
+                        void loadConsent(authFetch, patient.id).then((found) => setConsenting(found?.state === "GRANTED"));
                       }}
                     >
                       {patient.fullNameAr}

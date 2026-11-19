@@ -23,6 +23,7 @@ import {
   toAsciiDigits,
 } from "../../domain/egyptian-national-id.ts";
 import { refusalText } from "../platform/refusal-text.ts";
+import { WhatsAppConsentBox } from "./WhatsAppConsentBox.tsx";
 import {
   createPatient,
   loadHousehold,
@@ -56,6 +57,7 @@ export function NewPatientDialog({
   const [fullNameAr, setFullNameAr] = useState(initialName);
   const [fullNameEn, setFullNameEn] = useState("");
   const [phoneE164, setPhone] = useState(initialPhone);
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [secondaryPhone, setSecondaryPhone] = useState("");
   /** What the three selects hold, and what the server gets (ISO). Q31 as amended 2026-09-09. */
   const [dobParts, setDobParts] = useState<BirthDateParts>(EMPTY_BIRTH_DATE);
@@ -167,6 +169,7 @@ export function NewPatientDialog({
       gender: gender as "MALE" | "FEMALE",
       nationality,
       relationshipToContact: relationship,
+      ...(whatsappConsent ? { whatsappConsent: true } : {}),
       ...(fullNameEn.trim() === "" ? {} : { fullNameEn: fullNameEn.trim() }),
       ...(secondaryPhone.trim() === "" ? {} : { secondaryPhone: secondaryPhone.trim() }),
       ...(isEgyptian && nationalId.trim() !== "" ? { nationalId: nationalId.trim() } : {}),
@@ -245,6 +248,9 @@ export function NewPatientDialog({
           error={fieldError("phoneE164") ?? required(phoneE164)}
           onChange={(e) => setPhone(e.target.value)}
         />
+        {phoneE164.trim() !== "" && (
+          <WhatsAppConsentBox phone={phoneE164} checked={whatsappConsent} onChange={setWhatsappConsent} testId="new-patient-whatsapp-consent" />
+        )}
 
         {household !== null && (
           <div

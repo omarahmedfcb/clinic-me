@@ -34,6 +34,7 @@ import {
   UpdatePatientDto,
 } from "./patients.dto.ts";
 import { listMyPatients } from "./my-patients.ts";
+import { recordDeskConsent } from "./whatsapp-consent.ts";
 import {
   createPatient,
   getPatient,
@@ -90,10 +91,13 @@ export class PatientsController {
   @RequirePermission("patients.write")
   @ThrottleOnly(INTAKE_THROTTLER, WRITE_THROTTLE_LIMITS.intake, WRITE_THROTTLE_LIMITS.windowMs)
   async create(@Req() request: AuthenticatedRequest, @Body() body: CreatePatientDto) {
-    return createPatient(this.caller(request), {
-      ...body,
-      dateOfBirth: body.dateOfBirth === undefined ? null : new Date(body.dateOfBirth),
+    const { whatsappConsent, ...fields } = body;
+    const created = await createPatient(this.caller(request), {
+      ...fields,
+      dateOfBirth: fields.dateOfBirth === undefined ? null : new Date(fields.dateOfBirth),
     });
+    if (whatsappConsent === true) await recordDeskConsent(this.caller(request), created.id, new Date());
+    return created;
   }
 
   /** Kinship, both directions — Q30. A family, not D28's shared-phone household. */

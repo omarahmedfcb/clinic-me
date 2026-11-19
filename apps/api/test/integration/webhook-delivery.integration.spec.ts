@@ -77,6 +77,7 @@ describe("the webhook outbox", () => {
           patientId: clinic.patientId,
           purpose: "WHATSAPP_COMMS",
           granted,
+          source: "WHATSAPP_CHAT",
           grantedAt: new Date(),
           withdrawnAt: granted ? null : new Date(),
           capturedByUserId: clinic.userId,

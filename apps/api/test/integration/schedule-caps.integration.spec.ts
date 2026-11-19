@@ -69,7 +69,7 @@ describe("SCHEDULE-DESIGN: daily caps, the doctor's approval, and the day off", 
     await as(clinic, async (tx) => {
       await tx.tenant.update({ where: { id: clinic.tenantId }, data: { whatsappPhoneNumberId: `pn-${randomUUID()}` } });
       await tx.doctorServiceCap.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, branchId: clinic.branchId, weekday: WEEKDAY, serviceId: clinic.serviceId, cap: 1 }) });
-      await tx.consent.create({ data: injected({ id: randomUUID(), patientId: clinic.patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: new Date(), capturedByUserId: clinic.userId, evidence: {} }) });
+      await tx.consent.create({ data: injected({ id: randomUUID(), patientId: clinic.patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: new Date(), capturedByUserId: clinic.userId, source: "WHATSAPP_CHAT", evidence: {} }) });
     });
     callers.doctor = { tenantId: clinic.tenantId, actor: actorFor(clinic.userId), role: "DOCTOR", membershipId: clinic.membershipId };
     callers.reception = await member(clinic, "RECEPTIONIST");

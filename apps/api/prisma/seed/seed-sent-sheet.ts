@@ -15,7 +15,7 @@ export async function seedSentSheet(
   await withTenant(tenantId, doctor, (tx) => tx.consent.create({
     data: injected({
       id: uuidv7(), patientId: story.patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: referenceDate, withdrawnAt: null,
-      capturedByUserId: story.doctorUserId, evidence: { channel: "whatsapp", recordedAt: referenceDate.toISOString(), seed: true },
+      capturedByUserId: story.doctorUserId, source: "DESK_VERBAL", evidence: { channel: "whatsapp", recordedAt: referenceDate.toISOString(), seed: true },
     }),
   }));
   const sent = await sendSheet({ tenantId, actor: doctor, role: "DOCTOR", membershipId: story.doctorMembershipId }, story.appointmentId, "SPECTACLES", referenceDate);

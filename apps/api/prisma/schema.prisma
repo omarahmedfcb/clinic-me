@@ -1703,6 +1703,10 @@ model Consent {
   grantedAt        DateTime       @map("granted_at") @db.Timestamptz(6)
   withdrawnAt      DateTime?      @map("withdrawn_at") @db.Timestamptz(6)
   capturedByUserId String         @map("captured_by_user_id") @db.Uuid
+  /// WHATSAPP_CHAT | DESK_VERBAL | DESK_REVOKED | WHATSAPP_STOP (CHECK in SQL, migration 20261118101500).
+  source           String
+  /// A desk revocation's reason, required for DESK_REVOKED.
+  reason           String?
   evidence         Json
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)

@@ -1,5 +1,5 @@
 import { Transform, Type } from "class-transformer";
-import { IsEmail, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsBoolean, IsEmail, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 
 /**
  * Request shapes for the patients endpoints.
@@ -99,6 +99,11 @@ export class CreatePatientDto {
   @MinLength(1)
   @MaxLength(NAME_MAX)
   fullNameAr!: string;
+
+  /** The registration form's box: the patient agreed aloud to WhatsApp on their number (ruled 2026-11-18). */
+  @IsOptional()
+  @IsBoolean()
+  whatsappConsent?: boolean;
 
   @IsOptional()
   @IsString()

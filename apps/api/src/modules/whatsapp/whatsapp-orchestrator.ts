@@ -18,6 +18,8 @@ import { ResolvedWhatsAppTenant } from "./whatsapp-tenants.ts";
 import { detectLang, type Lang } from "./whatsapp-flow-text.ts";
 import { handleHumanRequest, wantsHuman } from "./whatsapp-handoff.ts";
 import { noteSendFailure } from "./whatsapp-connections.ts";
+import { isStopRequest } from "../patients/stop-words.ts";
+import { stopMessages } from "./whatsapp-stop.ts";
 
 const FALLBACK_REPLY =
   "معذرة، حدث خطأ أثناء إتمام طلبك. من فضلك حاول مرة أخرى.\n" +
@@ -94,6 +96,11 @@ export async function handleInboundWhatsAppMessage(input: InboundWhatsAppMessage
   }
 
   if (ingest.alreadyProcessed) return;
+  // «إيقاف» withdraws WhatsApp consent for everyone on this number, before anything else, even while staff hold the chat (ruled 2026-11-18).
+  if (input.input.kind === "text" && isStopRequest(input.input.text)) {
+    await stopMessages(tenant, input, ingest.conversationId, ingest.contactId);
+    return;
+  }
   // Staff replied from the Business app (coexistence): the message is logged above and the bot says
   // nothing on this chat. The pause lapses by itself, or staff hand it back.
   if (ingest.botPausedUntil !== null && ingest.botPausedUntil.getTime() > Date.now()) {

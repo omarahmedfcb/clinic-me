@@ -1,4 +1,4 @@
-import { IsEnum, IsISO8601, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from "class-validator";
+import { IsBoolean, IsEnum, IsISO8601, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from "class-validator";
 
 /**
  * Boundary validation — `whitelist: true, forbidNonWhitelisted: true` (CLAUDE.md), so anything not
@@ -69,6 +69,11 @@ export class CreateAppointmentDto {
   @IsString()
   @MaxLength(2000)
   bookingNotes?: string;
+
+  /** The desk's box: the patient agreed aloud to WhatsApp on their number (ruled 2026-11-18). Unticked changes nothing. */
+  @IsOptional()
+  @IsBoolean()
+  whatsappConsent?: boolean;
 }
 
 export class RescheduleAppointmentDto {

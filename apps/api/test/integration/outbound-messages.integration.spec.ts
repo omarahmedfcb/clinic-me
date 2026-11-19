@@ -189,6 +189,7 @@ describe("the WhatsApp outbox", () => {
             grantedAt: new Date(),
             withdrawnAt: new Date(),
             capturedByUserId: clinic.userId,
+            source: "WHATSAPP_CHAT",
             evidence: { channel: "test" },
           }),
         }),

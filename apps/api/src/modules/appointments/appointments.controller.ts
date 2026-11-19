@@ -40,6 +40,7 @@ import {
   type CallerContext,
 } from "./appointments.service.ts";
 import { describeMonth, listDayBookings } from "./month-book.ts";
+import { recordDeskConsent } from "../patients/whatsapp-consent.ts";
 
 /**
  * The HTTP face of the appointments service. **Mapping only.**
@@ -180,7 +181,10 @@ export class AppointmentsController {
       now: new Date(),
     });
 
-    if (result.ok) return result;
+    if (result.ok) {
+      if (body.whatsappConsent === true) await recordDeskConsent(this.caller(request), body.patientId, new Date());
+      return result;
+    }
 
     const refused = refusal(result.code, result.params);
     switch (result.code) {

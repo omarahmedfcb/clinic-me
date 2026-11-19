@@ -116,7 +116,7 @@ export async function loadSlots(
  */
 export async function book(
   authFetch: AuthFetch,
-  input: { slotToken: string; patientId: string },
+  input: { slotToken: string; patientId: string; whatsappConsent?: boolean },
 ): Promise<{ ok: true } | Refused> {
   const response = await authFetch("/api/appointments", {
     method: "POST",

@@ -148,3 +148,23 @@ can be deleted from WhatsApp Manager once nothing in flight uses them.
   there is one). The medical report and the invoice are not on the link and their PDF routes are 404.
 - Responses are `no-store`, `noindex`, `no-referrer`.
 - PDFs are produced by the same React sheets the doctor prints, so the patient's PDF is the doctor's paper.
+
+## Consent at the desk, and «إيقاف» (ruled 2026-11-18)
+
+- **No OTP, ever.** One checkbox on the registration form and the booking dialog: «يوافق على استقبال رسائل العيادة على واتساب
+  على الرقم {phone}». Ticked, it writes one `consents` row (`WHATSAPP_COMMS`, source `DESK_VERBAL`), naming the staff member and
+  the clinic time. Unticked, it changes nothing. A patient who already consents gets no second row, and the dialog says so in
+  place of the box.
+- **Sources.** Every consent row names its source: `WHATSAPP_CHAT`, `DESK_VERBAL`, `DESK_REVOKED` or `WHATSAPP_STOP`. The
+  database requires a reason on a desk revocation.
+- **The patient's file** shows the latest entry: its source, who recorded it and when. It revokes only with a reason.
+  With no consent on file, «تسجيل موافقة شفهية» records the same `DESK_VERBAL` entry for the patient's current phone, for
+  reception and doctors alike (founder's review, 2026-11-19), so an existing patient need not wait for a new booking.
+- **«إيقاف».** An inbound message that is exactly «إيقاف» withdraws consent for every consenting patient on that number. It is
+  handled in our webhook before the bot or a staff pause, and gets one logged reply. The match is on the whole message only,
+  so «إيقاف الموعد» is a question for the bot (`whatsapp-stop-words.spec.ts` lists both kinds).
+- **The opt-out line** «للإيقاف أرسل: إيقاف» ends every template's submitted body and the free-form call-in. The five templates
+  already approved (both reminders, auto-cancelled, call-in, visit documents) have new names, ready to submit. They keep sending
+  under their approved names until `WHATSAPP_OPT_OUT_TEMPLATES=approved` switches all five at once.
+  *Rejected:* switching now, which would stop reminders, call-ins and the documents link until Meta approves the new
+  versions.

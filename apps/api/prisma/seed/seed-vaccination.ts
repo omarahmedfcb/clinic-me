@@ -38,7 +38,7 @@ export async function seedVaccinationStory(clinic: ClinicBlueprint, staff: Seede
       }),
     });
     await tx.consent.create({
-      data: injected({ id: uuidv7(), patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: referenceDate, capturedByUserId: staff.receptionUserId, evidence: { method: "seed" } }),
+      data: injected({ id: uuidv7(), patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: referenceDate, capturedByUserId: staff.receptionUserId, source: "DESK_VERBAL", evidence: { method: "seed" } }),
     });
 
     for (const code of GIVEN) {

@@ -174,6 +174,7 @@ the code.
 | `PREGNANCY_ALREADY_OPEN` | — | A second pregnancy opened, or a closed one reopened, while another is open (CHARTS-DESIGN §11). Action: close the open one first | 422 |
 | `RECORD_NOT_YOUR_SPECIALTY` | — | Reading or writing a specialty record outside the caller's assigned specialties, for any patient; an admin or owner counts only through their own doctor record; reception sees no record, vaccinations included (CHARTS-DESIGN §11.0, 2026-11-18). Replaces `PREGNANCY_NEEDS_FEMALE_PATIENT`: there is no patient rule | 403 |
 | `SHEET_SEND_NO_CONSENT` | — | A sheet sent on WhatsApp to a patient with no WhatsApp consent on file (CHARTS-DESIGN §17.2); nothing is written | 422 |
+| `WHATSAPP_CONSENT_NOT_GIVEN` | — | Revoking WhatsApp consent on a patient's file when none is on file; nothing is written (desk consent, 2026-11-18) | 422 |
 | `SHEET_EMPTY` | — | A sheet sent with nothing on it, the same emptiness that prints nothing (CHARTS-DESIGN §17.2) | 422 |
 | `PREGNANCY_CLOSED` | — | A new antenatal row on a closed pregnancy (§11.1). Action: none; correct the outcome with a reason if it was closed by mistake | 422 |
 | `VISIT_NOT_IN_PROGRESS` | — | A new record row with no visit of the caller's in progress for this patient (CHARTS-DESIGN Q2). Action: add it from the visit | 422 |

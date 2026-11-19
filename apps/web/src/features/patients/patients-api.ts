@@ -214,6 +214,8 @@ export interface NewPatient {
   referralSource?: string;
   notes?: string;
   relationshipToContact: Relationship;
+  /** The desk's box: the patient agreed aloud to WhatsApp on this number (ruled 2026-11-18). */
+  whatsappConsent?: boolean;
 }
 
 /** Null means the number is new. D28: intake asks before it writes, never after. */

@@ -404,6 +404,8 @@ export const REFUSAL_CODES = [
   "SHEET_SEND_NO_CONSENT",
   // CHARTS-DESIGN §17.2: a sheet with nothing on it, the emptiness that prints nothing. Action: fill the record first.
   "SHEET_EMPTY",
+  // Ruled 2026-11-18: revoking WhatsApp consent on a patient who has none on file. Action: none; nothing is sent to them already.
+  "WHATSAPP_CONSENT_NOT_GIVEN",
   // CHARTS-DESIGN §11.1: a new antenatal row on a closed pregnancy. Action: none; correct the outcome if it was closed by mistake.
   "PREGNANCY_CLOSED",
   // CHARTS-DESIGN Q2: a new record row with no visit of the caller's in progress for this patient. Action: add it from the visit.

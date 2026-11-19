@@ -49,6 +49,7 @@ import { loadVaccineReminder, vaccineTemplateName, WAITING_FOR_TEMPLATE, type Lo
 import {
   buildTemplateSend,
   firstName,
+  OPT_OUT_LINE,
   printedDate,
   printedDateTime,
   printedTime,
@@ -534,7 +535,7 @@ const PREVIEW: Record<IntentKind, string> = {
 };
 
 function callInText(loaded: Loaded): string {
-  return `مرحباً ${firstName(loaded.patient.fullNameAr)}، حان دورك الآن. تفضّل بالدخول إلى ${loaded.where}.`;
+  return `مرحباً ${firstName(loaded.patient.fullNameAr)}، حان دورك الآن. تفضّل بالدخول إلى ${loaded.where}.\n${OPT_OUT_LINE}`;
 }
 
 export async function sendIntent(intentId: string, tenantId: string, now: Date, deps: OutboundDeps): Promise<SendOutcome> {

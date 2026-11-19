@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ThrottlingModule } from "../../common/throttling.module.ts";
 import { WRITE_THROTTLERS } from "../../common/write-throttle.ts";
 import { PatientsController } from "./patients.controller.ts";
+import { WhatsAppConsentController } from "./whatsapp-consent.controller.ts";
 
 /**
  * The controller only. The service is a set of plain exported functions rather than an injectable
@@ -10,5 +11,5 @@ import { PatientsController } from "./patients.controller.ts";
  */
 @Module({
   imports: [ThrottlingModule],
-  controllers: [PatientsController] })
+  controllers: [PatientsController, WhatsAppConsentController] })
 export class PatientsModule {}

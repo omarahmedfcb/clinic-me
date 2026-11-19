@@ -34,8 +34,13 @@ export type TemplateKey =
   | "bookingConfirmed"
   | "doctorDayOff";
 
+/** Every template's last line (ruled 2026-11-18); the inbound «إيقاف» withdraws consent (whatsapp-stop.ts). */
+export const OPT_OUT_LINE = "للإيقاف أرسل: إيقاف";
+
 interface TemplateDefinition {
   name: string;
+  /** The name Meta approved before the opt-out line; sent until WHATSAPP_OPT_OUT_TEMPLATES=approved switches every template at once. */
+  approvedName?: string;
   body: string;
   /** One example per `{{n}}`, which Meta requires to review a template. */
   examples: string[];
@@ -48,7 +53,8 @@ interface TemplateDefinition {
 export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
   // {{1}} first name, {{2}} clinic, {{3}} doctor, {{4}} date and time, {{5}} the confirm-by time.
   reminderWithDeadline: {
-    name: "appointment_reminder_confirm_v2",
+    name: "appointment_reminder_confirm_v3",
+    approvedName: "appointment_reminder_confirm_v2",
     body:
       "مرحباً {{1}}، نذكّرك بموعدك في {{2}} مع {{3}} يوم {{4}}.\n" +
       "يرجى تأكيد حضورك قبل الساعة {{5}}، وإلا سيتم إلغاء الموعد تلقائياً لإتاحته لمريض آخر. " +
@@ -58,7 +64,8 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
   },
   // The same reminder for an appointment that will not be cancelled if nobody answers.
   reminderPlain: {
-    name: "appointment_reminder_v2",
+    name: "appointment_reminder_v3",
+    approvedName: "appointment_reminder_v2",
     body:
       "مرحباً {{1}}، نذكّرك بموعدك في {{2}} مع {{3}} يوم {{4}}.\n" +
       "يرجى تأكيد حضورك، أو تعديل الموعد أو إلغاءه إن لم تتمكن من الحضور.",
@@ -67,7 +74,8 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
   },
   // {{1}} first name, {{2}} clinic, {{3}} doctor, {{4}} date and time.
   autoCancelled: {
-    name: "appointment_auto_cancelled",
+    name: "appointment_auto_cancelled_v2",
+    approvedName: "appointment_auto_cancelled",
     body:
       "مرحباً {{1}}، تم إلغاء موعدك في {{2}} مع {{3}} يوم {{4}} لأننا لم نتلقَّ تأكيداً لحضورك.\n" +
       "يمكنك حجز موعد جديد في أي وقت بإرسال رسالة هنا.",
@@ -77,13 +85,15 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
   // Meta rejects a body that starts or ends with a variable, and reclassifies friendly filler as
   // MARKETING, so the closing words state what happens next instead of wishing the patient well.
   callIn: {
-    name: "patient_call_in_v2",
+    name: "patient_call_in_v3",
+    approvedName: "patient_call_in_v2",
     body: "مرحباً {{1}}، حان دورك الآن. تفضّل بالدخول إلى {{2}} لبدء الكشف.",
     examples: ["أحمد", "غرفة 2 - د. محمد علي"],
   },
   // {{1}} first name, {{2}} clinic, {{3}} how many days the link stays valid.
   visitDocuments: {
-    name: "visit_documents_v2",
+    name: "visit_documents_v3",
+    approvedName: "visit_documents_v2",
     body:
       "مرحباً {{1}}، شكراً لزيارتك {{2}}.\n" +
       "تجد في الرابط أدناه الروشتة وطلب الفحوصات والإجازة المرضية (إن وُجدت) الخاصة بزيارتك ويمكنك تحميلها. الرابط صالح لمدة {{3}} يوماً.",
@@ -160,6 +170,11 @@ export function cleanParam(value: string): string {
   return cleaned === "" ? "-" : cleaned.slice(0, 120);
 }
 
+export const optOutTemplatesApproved = (env: NodeJS.ProcessEnv = process.env): boolean => env["WHATSAPP_OPT_OUT_TEMPLATES"]?.trim() === "approved";
+export const sendingName = (definition: TemplateDefinition, env: NodeJS.ProcessEnv = process.env): string =>
+  definition.approvedName !== undefined && !optOutTemplatesApproved(env) ? definition.approvedName : definition.name;
+export const submittedBody = (definition: TemplateDefinition): string => `${definition.body}\n${OPT_OUT_LINE}`;
+
 export function buildTemplateSend(
   key: TemplateKey,
   input: { params: string[]; quickReplyPayloads?: string[]; urlButtonSuffix?: string },
@@ -171,7 +186,7 @@ export function buildTemplateSend(
   }
   const buttonIndex = definition.quickReplies?.length ?? 0;
   return {
-    name: definition.name,
+    name: sendingName(definition),
     language: TEMPLATE_LANGUAGE,
     bodyParams: input.params.map(cleanParam),
     ...(input.quickReplyPayloads === undefined ? {} : { quickReplyPayloads: input.quickReplyPayloads }),
@@ -186,7 +201,7 @@ export function templateSubmission(
 ): { name: string; language: string; category: "UTILITY"; components: unknown[] } {
   const definition = TEMPLATES[key];
   const components: unknown[] = [
-    { type: "BODY", text: definition.body, example: { body_text: [definition.examples] } },
+    { type: "BODY", text: submittedBody(definition), example: { body_text: [definition.examples] } },
   ];
 
   const buttons: unknown[] = [];

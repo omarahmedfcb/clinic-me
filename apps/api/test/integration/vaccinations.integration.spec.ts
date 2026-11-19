@@ -52,7 +52,7 @@ describe("charts V: the vaccination record", () => {
       await tx.patient.update({ where: { id: clinic.patientId }, data: { dateOfBirth: new Date("2025-09-14T00:00:00Z") } });
       await tx.doctorSpecialty.create({ data: injected({ id: randomUUID(), doctorId: clinic.doctorId, code: "PAEDIATRICS", position: 1 }) });
       await tx.consent.create({
-        data: injected({ id: randomUUID(), patientId: clinic.patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: new Date(), capturedByUserId: clinic.userId, evidence: {} }),
+        data: injected({ id: randomUUID(), patientId: clinic.patientId, purpose: "WHATSAPP_COMMS", granted: true, grantedAt: new Date(), capturedByUserId: clinic.userId, source: "WHATSAPP_CHAT", evidence: {} }),
       });
     });
     doctorToken = await issueAccessToken({ sub: clinic.userId, membershipId: clinic.membershipId, tenantId: clinic.tenantId, role: "DOCTOR" });
