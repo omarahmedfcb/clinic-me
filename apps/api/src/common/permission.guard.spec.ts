@@ -80,8 +80,11 @@ describe("PermissionGuard, release D: an ADMIN or OWNER who is also a doctor", (
     expect(lookup).not.toHaveBeenCalled();
   });
 
-  test("the record never reaches the desk: an owner who practises still has no appointments.write", async () => {
+  test("an owner who practises books at own level (ruled 2026-11-19), never full; one who does not, not at all", async () => {
     lookup.mockResolvedValue("doctor-1");
+    await expect(guardRequiring("appointments.write", "own").canActivate(fakeContext("OWNER"))).resolves.toBe(true);
+    await expect(guardRequiring("appointments.write", "full").canActivate(fakeContext("OWNER"))).rejects.toThrow(ForbiddenException);
+    lookup.mockResolvedValue(null);
     await expect(guardRequiring("appointments.write").canActivate(fakeContext("OWNER"))).rejects.toThrow(ForbiddenException);
   });
 

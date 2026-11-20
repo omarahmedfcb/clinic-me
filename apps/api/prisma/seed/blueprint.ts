@@ -532,13 +532,6 @@ const SHIFA_DERM: ClinicBlueprint = {
   patientCount: 80,
   staff: [
     {
-      key: "owner",
-      fullName: "مصطفى عصام الغباشي",
-      phoneE164: "+201115552001",
-      email: "owner@shifa-derm.example",
-      role: "OWNER",
-    },
-    {
       key: "reception",
       fullName: "ياسمين وليد الشربيني",
       phoneE164: "+201115552002",
@@ -559,6 +552,24 @@ const SHIFA_DERM: ClinicBlueprint = {
         title: "أخصائي",
         shift: { startHour: 10, startMinute: 0, endHour: 15, endMinute: 0 },
         break: { startHour: 12, startMinute: 30, endHour: 13, endMinute: 0, label: "استراحة" },
+      },
+    },
+    // 2026-11-19: a practising owner (G3), so the review build shows the owner's third case on the queue; last, so the doctor above
+    // keeps her seeded days. عيادة النيل's owner does not practise, the other case.
+    {
+      key: "owner",
+      fullName: "مصطفى عصام الغباشي",
+      phoneE164: "+201115552001",
+      email: "owner@shifa-derm.example",
+      role: "OWNER",
+      doctor: {
+        specialty: "الأمراض الجلدية",
+        specialties: ["DERMATOLOGY"],
+        licenseNumber: "EG-DM-30512",
+        printedNameEn: "Dr Moustafa Essam El-Ghobashy",
+        title: "استشاري",
+        shift: { startHour: 15, startMinute: 0, endHour: 20, endMinute: 0 },
+        break: { startHour: 17, startMinute: 30, endHour: 18, endMinute: 0, label: "استراحة" },
       },
     },
   ],

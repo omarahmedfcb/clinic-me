@@ -106,6 +106,8 @@ export function useQueue() {
   refreshRef.current = refresh;
 
   const myDoctorId = isDoctorRole(me) ? ownDoctorId(me, doctors) : null;
+  // Ruled 2026-11-19: any login holding a doctor record, a practising owner or admin included, acts as the doctor on that record's rows only.
+  const practisingDoctorId = ownDoctorId(me, doctors);
 
   /** Open requests, keyed by the appointment they hang off, for the badge on that row. */
   const pendingByAppointment = new Map<string, Transfer>();
@@ -275,6 +277,7 @@ export function useQueue() {
     now,
     refresh,
     myDoctorId,
+    practisingDoctorId,
     pendingByAppointment,
     pending,
     book,

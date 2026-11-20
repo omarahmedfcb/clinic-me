@@ -554,6 +554,15 @@ One person, one membership. A doctor record may attach to a DOCTOR, ADMIN or OWN
 
 **Role change both ways (G3, ruled 2026-11-09).** A DOCTOR changed to ADMIN keeps the doctor record and becomes a practising admin; an ADMIN or OWNER gains a record through `POST /doctors` and keeps the role, counted in `max_doctors` like any active record. A membership holding a record is never changed to RECEPTIONIST (`MEMBERSHIP_CANNOT_PRACTISE`, and the `memberships_doctor_role` trigger). A practising admin also sees the doctor's notices (`PATIENT_CHECKED_IN`, `PATIENT_PAID`) for their own patients, as `visibleTo` gives any doctor. The person screen edits the user and the record together, as two writes (`PATCH /staff`, then `PATCH` or `POST /doctors`), not one transaction. Tests: `person-roles.integration.spec.ts`, `desk-notification-kinds.integration.spec.ts`.
 
+**The practising owner or admin on the queue, a third case (ruled 2026-11-19).** The queue shows them the doctor filter
+reception has, with every doctor offered and their own selected by default. On their own doctor record's rows they act as
+the doctor: start, pause, resume, complete, and open the visit, with a doctor's refusals. On another doctor's rows they act as
+their role: no doctor moves, while check-in and booking follow their level. An admin is full there; an owner is own, so only
+their own rows. The doctor record now also grants an OWNER `appointments.write` at own level, narrowed by
+`appointments/own-booking.ts` (another doctor's slot or appointment answers 404, as their check-in does). The API refuses a
+start on another doctor's patient whatever the screen shows (`moveOwn`, `NOT_PERMITTED`). A non-practising owner stays
+read-only. Tests: `practising-owner-queue.integration.spec.ts`, `QueuePage.spec.tsx`.
+
 The guard decides it per request from the database (`membership_practising_doctor()`, which answers only for a membership whose stored role is ADMIN or OWNER), never from a token. Admin reads stay clinic-wide; `isPinnedToOwnDoctor` still pins only a DOCTOR. The audit trail shows the membership's role. Rejected: a second DOCTOR membership for the same person (the 2026-09-09 "one role per clinic" ruling), and a token claim (a stale grant would outlive an archived record by the token's life). Tests: `admin-also-doctor.integration.spec.ts`, `practising-grants.spec.ts`.
 
 ---

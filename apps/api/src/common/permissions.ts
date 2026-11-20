@@ -363,7 +363,8 @@ const CLINICAL: Partial<Record<Capability, PermissionLevel>> = {
 export const DOCTOR_RECORD_GRANTS: Partial<Record<MembershipRole, Partial<Record<Capability, PermissionLevel>>>> = {
   // Ruled 2026-11-03: an admin who practises records payments at own level, pinned to their own doctor, as the owner does.
   ADMIN: { ...CLINICAL, "payments.record": OWN },
-  OWNER: { ...CLINICAL, "appointments.queueActions": OWN, "appointments.overrideSlotConflict": OWN, "payments.record": OWN },
+  // Ruled 2026-11-19: and booking for their own doctor record, narrowed by `appointments/own-booking.ts`.
+  OWNER: { ...CLINICAL, "appointments.queueActions": OWN, "appointments.overrideSlotConflict": OWN, "payments.record": OWN, "appointments.write": OWN },
 };
 
 const RANK: Record<PermissionLevel, number> = { none: 0, own: 1, full: 2 };

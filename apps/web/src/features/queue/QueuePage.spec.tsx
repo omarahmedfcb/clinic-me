@@ -59,6 +59,7 @@ const ENTRIES = [
   entry("e4", "d2", "Karim Nabil", "IN_CONSULTATION", { coverage: undefined, visitStatus: "DRAFT" }),
   entry("e5", "d2", "Laila Samir", "PAUSED"),
   entry("e6", "d-gone", "Nour Hamed", "BOOKED"),
+  entry("e7", "d2", "Samir Fathy", "ARRIVED"),
 ];
 
 const CANDIDATES = [
@@ -131,6 +132,11 @@ const member = (role: string, membershipId: string, granted: string[]) => ({
 const RECEPTION = member("RECEPTIONIST", "m-desk", ["appointments.queueActions", "appointments.write", "patients.transfer", "patients.transfer.read"]);
 const DOCTOR = member("DOCTOR", "m2", ["appointments.completeVisit", "appointments.write", "visits.write", "patients.transfer", "patients.transfer.read"]);
 const OWNER = member("OWNER", "m-owner", []);
+// Ruled 2026-11-19: an owner holding the doctor record d2 (membership m2), with booking and queue actions at own level from it.
+const PRACTISING_OWNER = {
+  ...member("OWNER", "m2", ["appointments.completeVisit", "visits.write"]),
+  permissions: { ...permissions(["appointments.completeVisit", "visits.write"]), "appointments.write": "own", "appointments.queueActions": "own" },
+};
 let me: Record<string, unknown> = RECEPTION;
 
 vi.mock("../auth/session.tsx", async () => {
@@ -237,9 +243,11 @@ describe("the queue board, characterised before the split", () => {
     fireEvent.click(within(row("Karim Nabil")).getByRole("button", { name: label("queue.action.openVisit") }));
     expect(openVisit).toHaveBeenCalledWith("e4");
 
-    fireEvent.click(within(row("Mona Adel")).getByRole("button", { name: label("queue.action.start") }));
-    await waitFor(() => expect(openVisit).toHaveBeenCalledWith("e3"));
-    expect(calls.find((call) => call.method === "PATCH")).toEqual({ path: "/api/queue/e3/start", method: "PATCH", body: { expectedStatus: "ARRIVED" } });
+    // Ruled 2026-11-19: the start is the appointment's own doctor's; a colleague's arrived patient offers this doctor none.
+    expect(within(row("Mona Adel")).queryByRole("button", { name: label("queue.action.start") })).toBeNull();
+    fireEvent.click(within(row("Samir Fathy")).getByRole("button", { name: label("queue.action.start") }));
+    await waitFor(() => expect(openVisit).toHaveBeenCalledWith("e7"));
+    expect(calls.find((call) => call.method === "PATCH")).toEqual({ path: "/api/queue/e7/start", method: "PATCH", body: { expectedStatus: "ARRIVED" } });
   });
 
   test("an action sends the status on screen, then refreshes the board", async () => {
@@ -397,5 +405,49 @@ describe("the queue board, characterised before the split", () => {
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
     await waitFor(() => expect(queueLoads()).toBe(before + 2));
     expect(setSpy.mock.calls.filter(([, ms]) => ms === QUEUE_POLL_MS).length).toBe(pollsSet + 1);
+  });
+});
+
+describe("an owner who practises (ruled 2026-11-19)", () => {
+  test("they filter by doctor with their own selected, start their own patient, and see the booking button", async () => {
+    me = PRACTISING_OWNER;
+    renderPage();
+    const filter = (await screen.findByTestId("queue-doctor-filter")) as HTMLSelectElement;
+    expect(filter.value).toBe("d2");
+    expect(screen.queryByRole("button", { name: "Mona Adel" })).toBeNull();
+    expect(within(row("Samir Fathy")).getByRole("button", { name: label("queue.action.start") })).toBeTruthy();
+    expect(screen.getByTestId("queue-book")).toBeTruthy();
+  });
+
+  test("on another doctor's rows they act as the owner: no start, and no check-in at own level", async () => {
+    me = PRACTISING_OWNER;
+    renderPage();
+    fireEvent.change(await screen.findByTestId("queue-doctor-filter"), { target: { value: "" } });
+    await screen.findByRole("button", { name: "Mona Adel" });
+    expect(within(row("Mona Adel")).queryByRole("button", { name: label("queue.action.start") })).toBeNull();
+    expect(within(row("Sara Ali")).queryByRole("button", { name: label("queue.action.checkIn") })).toBeNull();
+    expect(within(row("Samir Fathy")).getByRole("button", { name: label("queue.action.start") })).toBeTruthy();
+  });
+
+  test("an owner who does not practise sees neither a start nor the booking button", async () => {
+    me = OWNER;
+    renderPage();
+    fireEvent.change(await screen.findByTestId("queue-doctor-filter"), { target: { value: "" } });
+    await screen.findByRole("button", { name: "Mona Adel" });
+    expect(screen.queryAllByRole("button", { name: label("queue.action.start") })).toEqual([]);
+    expect(screen.queryByTestId("queue-book")).toBeNull();
+  });
+
+  test("ruled 2026-11-20: an owner who does not practise reads the no-show list but confirms nobody absent; reception still does", async () => {
+    me = OWNER;
+    renderPage();
+    await screen.findByText(label("queue.noShow.warning"));
+    expect(screen.getAllByText("Sara Ali").length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId("queue-no-show-confirm")).toEqual([]);
+    cleanup();
+    me = RECEPTION;
+    renderPage();
+    await screen.findByText(label("queue.noShow.warning"));
+    expect(screen.queryAllByTestId("queue-no-show-confirm").length).toBeGreaterThan(0);
   });
 });

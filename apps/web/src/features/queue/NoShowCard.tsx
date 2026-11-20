@@ -9,11 +9,14 @@ export function NoShowCard({
   rows,
   busyId,
   act,
+  mayConfirm,
 }: {
   candidates: NoShowCandidate[];
   rows: QueueEntry[];
   busyId: string | null;
   act: (entry: QueueEntry, move: QueueMove) => Promise<void>;
+  // Ruled 2026-11-20: only someone who may act on the row confirms it absent; a non-practising owner reads the list.
+  mayConfirm: (doctorId: string | undefined) => boolean;
 }) {
   const { t, locale } = useLocale();
   return (
@@ -45,16 +48,17 @@ export function NoShowCard({
                         {t("queue.noShow.since").replace("{time}", formatTime(candidate.eligibleSince, locale))}
                       </div>
                     </div>
-                    <Button
+                    {mayConfirm(entry?.doctorId) && <Button
                       size="sm"
                       variant="danger"
+                      data-testid="queue-no-show-confirm"
                       disabled={entry === undefined || busyId === candidate.appointmentId}
                       onClick={() => {
                         if (entry !== undefined) void act(entry, "no-show");
                       }}
                     >
                       {t("queue.noShow.confirm")}
-                    </Button>
+                    </Button>}
                   </li>
                 );
               })}

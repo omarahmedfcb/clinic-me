@@ -24,6 +24,7 @@ import { lockDoctorDay } from "./slot-day-lock.ts";
 import { resolveSlotBranch } from "./slot-branch.ts";
 import { capState, decideCap, nextDaysWithRoom } from "./service-caps.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+import { outsideOwnBooking } from "./own-booking.ts";
 import { queueBookingConfirmation } from "../whatsapp/booking-messages.ts";
 import { forReadBranches, withBusyElsewhere, type DayView } from "./read-scope.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
@@ -417,6 +418,9 @@ export async function bookAppointment(
       withTenant(caller.tenantId, caller.actor, async (tx) => {
         const branch = resolveSlotBranch(claims.branchId);
         if (!branch.ok) return branch;
+        if (await outsideOwnBooking(tx, caller, claims.doctorId)) {
+          return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "doctor" } as const };
+        }
         const patient = await tx.patient.findFirst({ where: { id: input.patientId } });
         if (patient === null) {
           return {
@@ -610,7 +614,8 @@ export async function rescheduleAppointment(
         const existing = await tx.appointment.findFirst({ where: { id: appointmentId } });
         if (
           existing === null ||
-          (await refusedOutOfBranch(tx, caller, { table: "appointments", id: existing.id, branchId: existing.branchId }))
+          (await refusedOutOfBranch(tx, caller, { table: "appointments", id: existing.id, branchId: existing.branchId })) ||
+          (await outsideOwnBooking(tx, caller, existing.doctorId))
         ) {
           return {
             ok: false as const,
@@ -778,7 +783,8 @@ export async function changeAppointmentStatus(
     const appointment = await tx.appointment.findFirst({ where: { id: appointmentId } });
     if (
       appointment === null ||
-      (await refusedOutOfBranch(tx, caller, { table: "appointments", id: appointment.id, branchId: appointment.branchId }))
+      (await refusedOutOfBranch(tx, caller, { table: "appointments", id: appointment.id, branchId: appointment.branchId })) ||
+      (await outsideOwnBooking(tx, caller, appointment.doctorId))
     ) {
       return {
         ok: false as const,

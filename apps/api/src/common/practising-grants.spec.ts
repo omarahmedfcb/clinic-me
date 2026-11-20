@@ -11,13 +11,15 @@ describe("what a doctor record adds (release D)", () => {
     }
   });
 
-  test("an OWNER gains the five, plus queue actions, slot override and recording payments at own, never the desk", () => {
-    const own = ["appointments.queueActions", "appointments.overrideSlotConflict", "payments.record"];
+  // 2026-11-19: booking joins the own-level grants, for the owner's own doctor record only (appointments/own-booking.ts).
+  test("an OWNER gains the five, plus queue actions, slot override, payments and booking at own, never patients.write", () => {
+    const own = ["appointments.queueActions", "appointments.overrideSlotConflict", "payments.record", "appointments.write"];
     for (const capability of CAPABILITIES) {
       const expected = (CLINICAL as readonly string[]).includes(capability) ? "full" : own.includes(capability) ? "own" : permissionLevel("OWNER", capability);
       expect([capability, practisingLevel("OWNER", capability)]).toEqual([capability, expected]);
     }
-    expect(practisingLevel("OWNER", "appointments.write")).toBe("none");
+    expect(practisingLevel("OWNER", "appointments.write")).toBe("own");
+    expect(permissionLevel("OWNER", "appointments.write")).toBe("none");
     expect(practisingLevel("OWNER", "patients.write")).toBe("none");
   });
 

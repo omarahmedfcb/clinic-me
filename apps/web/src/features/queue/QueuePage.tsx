@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { Select } from "../../design-system/fields.tsx";
+import { isDoctorRole } from "../auth/own-doctor.ts";
 import { Card, EmptyState, StatusBadge } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -50,10 +53,15 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
   const {
     authFetch, me, push, entries, candidates, doctors, failed, busyId, setBusyId, openId, setOpenId,
     booking, setBooking, bookingBusy, transferFor, setTransferFor, transferBusy, rejections,
-    setRejections, now, refresh, myDoctorId, pendingByAppointment, pending, book, submitTransfer,
+    setRejections, now, refresh, myDoctorId, practisingDoctorId, pendingByAppointment, pending, book, submitTransfer,
     decide, doctorName, refusalMessage, canCompleteVisit, canQueueActions, canPauseResume,
     canTransfer, canWriteVisits, canBook,
   } = useQueue();
+  // Ruled 2026-11-19: everyone but a plain doctor filters by doctor; a practising owner or admin starts on their own doctor record.
+  const [filter, setFilter] = useState<string | null>(null);
+  const showFilter = !isDoctorRole(me) && doctors.length > 1;
+  const shownDoctor = showFilter ? (filter ?? practisingDoctorId ?? "") : "";
+  const queueActionsFull = me.permissions["appointments.queueActions"] === "full";
 
   async function act(entry: QueueEntry, move: QueueMove): Promise<void> {
     if (busyId !== null) return;
@@ -95,7 +103,7 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
     );
   }
 
-  const rows = entries ?? [];
+  const rows = (entries ?? []).filter((entry) => shownDoctor === "" || entry.doctorId === shownDoctor);
   const byDoctor = new Map<string, QueueEntry[]>();
   for (const entry of rows) {
     byDoctor.set(entry.doctorId, [...(byDoctor.get(entry.doctorId) ?? []), entry]);
@@ -112,9 +120,17 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
           {onOpenMonth !== undefined && (
             <Button variant="secondary" data-testid="queue-open-month" onClick={onOpenMonth}>{t("home.openMonth")}</Button>
           )}
-          {canBook && <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
+          {canBook && <Button data-testid="queue-book" onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
         </div>
       </header>
+
+      {showFilter && (
+        <div className="max-w-xs">
+          <Select label={t("book.doctor")} value={shownDoctor} data-testid="queue-doctor-filter"
+            options={[{ value: "", label: t("book.allDoctors") }, ...doctors.map((doctor) => ({ value: doctor.id, label: doctorName(doctor.id) }))]}
+            onChange={(event) => setFilter(event.target.value)} />
+        </div>
+      )}
 
       {booking && (
         <BookAppointmentDialog
@@ -123,7 +139,7 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
             if (!next) setBooking(false);
           }}
           doctors={doctors}
-          pinnedDoctorId={myDoctorId}
+          pinnedDoctorId={isDoctorRole(me) || me.permissions["appointments.write"] === "own" ? practisingDoctorId : null}
           busy={bookingBusy}
           authFetch={authFetch}
           onBook={(slot, patient) => void book(slot, patient)}
@@ -171,7 +187,9 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
           <Card key={doctorId} title={doctorName(doctorId)}>
             <ul className="flex flex-col">
               {group.map((entry) => {
-                const move = nextMove(entry.status, canCompleteVisit, canQueueActions, canPauseResume);
+                // The doctor's moves only on the caller's own doctor record's rows; the desk's, where the level allows (own: only those).
+                const mine = practisingDoctorId !== null && entry.doctorId === practisingDoctorId;
+                const move = nextMove(entry.status, canCompleteVisit && mine, canQueueActions && (queueActionsFull || mine), canPauseResume && mine);
                 const busy = busyId === entry.appointmentId;
                 return (
                   <li
@@ -234,7 +252,7 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
                     <div className="flex gap-2">
                       {/* A row already mid-consultation: the doctor navigated away, or someone else
                           started it. Without this the only way back to the record is the URL. */}
-                      {mayOpenVisit(me.permissions, entry.status) && entry.status === "IN_CONSULTATION" && (
+                      {mine && mayOpenVisit(me.permissions, entry.status) && entry.status === "IN_CONSULTATION" && (
                         <Button
                           size="sm"
                           variant="secondary"
@@ -279,7 +297,8 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
        * "mark all" here, and the warning is on screen rather than in a comment, because the
        * failure it prevents is marking a patient absent who is sitting in the waiting room.
        */}
-      <NoShowCard candidates={candidates} rows={rows} busyId={busyId} act={act} />
+      <NoShowCard candidates={candidates} rows={rows} busyId={busyId} act={act}
+        mayConfirm={(rowDoctorId) => canQueueActions && (queueActionsFull || (practisingDoctorId !== null && rowDoctorId === practisingDoctorId))} />
 
       <AppointmentDetailPanel
         appointmentId={openId}
