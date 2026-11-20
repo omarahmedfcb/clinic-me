@@ -286,8 +286,13 @@ export function latinSearchKey(fullNameAr: string, fullNameEn: string | null): s
     (part): part is string => part !== null && part.length > 0,
   );
   if (parts.length === 0) return null;
-  return [...new Set(parts.join(" ").toLowerCase().split(" "))].join(" ");
+  // Ruled 2026-11-20: a lone article ("Al Sayed" beside "El Sayed") is no name; kept, it let «على» find every «السيد».
+  const words = [...new Set(parts.join(" ").toLowerCase().split(" "))].filter((word) => !LONE_ARTICLES.has(word));
+  return words.length === 0 ? null : words.join(" ");
 }
+
+/** Mirrored by migration 20261120170900_search_key_without_lone_article, which rebuilt the stored keys once. */
+export const LONE_ARTICLES: ReadonlySet<string> = new Set(["al", "el"]);
 
 /**
  * Lower-cases and strips accents from a recorded English name, so "José" and "Jose" are one key.

@@ -355,6 +355,7 @@ const SIMILARITY_THRESHOLD = 0.3;
  * computed from name similarity would silently delete the single most reliable way to find somebody.
  */
 const RELATIVE_FLOOR = 0.7;
+const ARABIC_SCRIPT = /\p{Script=Arabic}/u;
 const DEFAULT_LIMIT = 20;
 
 /**
@@ -406,6 +407,8 @@ export async function searchPatients(
   if (query.length === 0) return [];
 
   const latin = latinSearchKey(query, null) ?? query.toLowerCase();
+  // Ruled 2026-11-20: an Arabic-script query searches the Arabic key only; a Latin-script query searches both.
+  const useLatin = !ARABIC_SCRIPT.test(query);
 
   return withTenant(ctx.tenantId, ctx.actor, async (tx) => {
     // Only the phone comparison uses the normalised form: a name or a national ID must still be
@@ -440,7 +443,7 @@ export async function searchPatients(
                ) AS phone_hit,
                greatest(
                  word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')),
-                 word_similarity(${latin}, coalesce(name_search_latin, ''))
+                 CASE WHEN ${useLatin} THEN word_similarity(${latin}, coalesce(name_search_latin, '')) ELSE 0 END
                ) AS score
           FROM patients
          WHERE tenant_id = ${ctx.tenantId}::uuid
@@ -449,7 +452,7 @@ export async function searchPatients(
                 phone_e164 ILIKE '%' || ${phoneQuery} || '%'
              OR national_id = ${query}
              OR word_similarity(normalize_arabic_name(${query}), coalesce(name_search_ar, '')) >= ${SIMILARITY_THRESHOLD}
-             OR word_similarity(${latin}, coalesce(name_search_latin, '')) >= ${SIMILARITY_THRESHOLD}
+             OR (${useLatin} AND word_similarity(${latin}, coalesce(name_search_latin, '')) >= ${SIMILARITY_THRESHOLD})
            )
       )
       SELECT id, "fullNameAr", "fullNameEn", "phoneE164", "dateOfBirth", gender, nationality, status
