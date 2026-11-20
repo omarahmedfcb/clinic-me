@@ -1,4 +1,4 @@
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from "class-validator";
 
 /**
  * `priceMinor` is integer minor units and there is no currency field (CLAUDE.md): currency lives
@@ -14,6 +14,11 @@ import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, Mi
  * guarantee that did not exist — which is worse than saying nothing, because it stops anyone
  * looking. Both constraints now exist (`20260903130000_service_price_and_duration_constraints`).
  */
+/** Ruled 2026-11-19: with a doctor, only the services that doctor offers. */
+export class ListServicesQuery {
+  @IsOptional() @IsUUID() doctorId?: string;
+}
+
 export class CreateServiceDto {
   @IsString() @MinLength(1) @MaxLength(120)
   nameAr!: string;

@@ -535,3 +535,24 @@ describe("a stale interactive tap with nothing to interpret it against", () => {
     expect(result.handled).toBe(false);
   });
 });
+
+describe("the services a doctor offers (ruled 2026-11-19)", () => {
+  test("picking a doctor asks the API for that doctor's services, and lists only those", async () => {
+    const listServices = jest.fn().mockResolvedValue(ok({ services: [SERVICE, { ...SERVICE, id: "svc-2", nameAr: "Second" }] }));
+    const client = fakeClient({ listServices });
+    const state: FlowState = { step: "BOOKING_DOCTOR", lang: "ar", patientId: "pat-1", patientName: "Sara", complaint: "x" };
+    const result = await runFlow(ctxFor(client, state, { kind: "interactive", id: "doc_doc-1" }));
+    expect(listServices).toHaveBeenCalledWith("doc-1");
+    expect(result.nextState).toMatchObject({ step: "BOOKING_SERVICE", doctorId: "doc-1" });
+    const rows = result.outgoing?.kind === "list" ? result.outgoing.sections.flatMap((section) => section.rows.map((row) => row.id)) : [];
+    expect(rows).toEqual(["svc_svc-1", "svc_svc-2"]);
+  });
+
+  test("a service picked from the list is checked against the same doctor's list", async () => {
+    const listServices = jest.fn().mockResolvedValue(ok({ services: [SERVICE] }));
+    const client = fakeClient({ listServices });
+    const state: FlowState = { step: "BOOKING_SERVICE", lang: "ar", doctorId: "doc-1", doctorName: "Dr", patientId: "pat-1", patientName: "Sara", complaint: "x" };
+    await runFlow(ctxFor(client, state, { kind: "interactive", id: "svc_svc-1" }));
+    expect(listServices).toHaveBeenCalledWith("doc-1");
+  });
+});

@@ -54,14 +54,15 @@ export function SlotDialog({
   const [failure, setFailure] = useState<{ code: string; params: Record<string, unknown> } | null>(null);
 
   useEffect(() => {
-    void loadServices(authFetch)
+    // Only the chosen doctor's services (ruled 2026-11-19); a service that doctor does not offer is dropped.
+    void loadServices(authFetch, doctorId)
       .then((all) => {
         const active = all.filter((service) => service.isActive);
         setServices(active);
-        setServiceId((current) => (current === "" ? (active[0]?.id ?? "") : current));
+        setServiceId((current) => (active.some((service) => service.id === current) ? current : (active[0]?.id ?? "")));
       })
       .catch(() => undefined);
-  }, [authFetch]);
+  }, [authFetch, doctorId]);
 
   useEffect(() => {
     let cancelled = false;

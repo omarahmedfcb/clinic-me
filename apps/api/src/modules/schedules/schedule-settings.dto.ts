@@ -4,6 +4,11 @@ import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsUUID, Matches, Max, Min, Va
 
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+export class ReplaceDoctorServicesDto {
+  @IsArray() @ArrayMaxSize(500) @IsUUID("all", { each: true })
+  serviceIds!: string[];
+}
+
 export class ServiceCapDto {
   @IsUUID()
   serviceId!: string;

@@ -45,8 +45,9 @@ export interface ServiceInput {
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
-export async function loadServices(authFetch: AuthFetch): Promise<Service[]> {
-  const response = await authFetch("/api/services");
+/** With a doctor, only the services that doctor offers (ruled 2026-11-19). */
+export async function loadServices(authFetch: AuthFetch, doctorId?: string): Promise<Service[]> {
+  const response = doctorId === undefined || doctorId === "" ? await authFetch("/api/services") : await authFetch(`/api/services?doctorId=${doctorId}`);
   if (!response.ok) throw new Error(`GET /services -> ${response.status}`);
   return (await response.json()) as Service[];
 }

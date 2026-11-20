@@ -195,7 +195,7 @@ wrong feedback exactly the way a stale build does.
 
 **Arabic never travels through a shell payload.** The rule above about `sed` and `perl` was written
 too narrowly: the same morning, `curl -d '{"fullName":"أحمد عبد الرحمن الشناوي"}'` mangled every
-Arabic character to `?`, and the API stored `"???? ??? ?????? ???????"` as the owner's name. No file
+Arabic character to `?`, and the API stored `"???? ??? ?????? ???????"` as the owner's name. No file <!-- encoding-check: allow -->
 was edited and no `sed` was involved. Either write the text with the editor, or hold it as a literal
 in a file the editor wrote and run that file — never interpolate it into a command.
 

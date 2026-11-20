@@ -730,7 +730,7 @@ function serviceListOutgoing(lang: Lang, services: { id: string; nameAr: string;
 }
 
 async function beginBookingService(ctx: FlowContext, lang: Lang, person: Person, doctor: { id: string; name: string }): Promise<FlowResult> {
-  const services = await ctx.client.listServices();
+  const services = await ctx.client.listServices(doctor.id);
   if (!services.ok) return errorResult(lang, "");
   if (services.value.services.length === 0) return errorResult(lang, "");
 
@@ -749,7 +749,7 @@ async function beginBookingService(ctx: FlowContext, lang: Lang, person: Person,
 async function stepBookingService(ctx: FlowContext, state: Extract<FlowState, { step: "BOOKING_SERVICE" }>): Promise<FlowResult> {
   const id = idOf(ctx.input);
   const doctor = { id: state.doctorId, name: state.doctorName };
-  const services = await ctx.client.listServices();
+  const services = await ctx.client.listServices(doctor.id);
   if (id?.startsWith("svc_")) {
     if (!services.ok) return errorResult(state.lang, "");
     const picked = services.value.services.find((s) => s.id === id.slice(4));

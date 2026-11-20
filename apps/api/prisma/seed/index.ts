@@ -15,6 +15,7 @@ import { seedClinical } from "./seed-clinical.ts";
 import { seedDentalStory } from "./seed-dental.ts";
 import { seedVaccinationStory } from "./seed-vaccination.ts";
 import { seedCapStory } from "./seed-caps.ts";
+import { seedNarrowedDoctor } from "./seed-doctor-services.ts";
 import { seedPregnancyStory } from "./seed-pregnancy.ts";
 import { seedEyeStory } from "./seed-eyes.ts";
 import { seedNutritionStory } from "./seed-nutrition.ts";
@@ -128,6 +129,7 @@ async function main(): Promise<void> {
     await seedDentalStory(clinic, staff, actor, referenceDate);
     await seedVaccinationStory(clinic, staff, actor, referenceDate);
     await seedCapStory(clinic, staff, actor, referenceDate);
+    await seedNarrowedDoctor(clinic, staff, actor);
     await seedPregnancyStory(clinic, staff, actor, referenceDate);
     await seedEyeStory(clinic, staff, actor, referenceDate);
     await seedNutritionStory(clinic, staff, actor, referenceDate);

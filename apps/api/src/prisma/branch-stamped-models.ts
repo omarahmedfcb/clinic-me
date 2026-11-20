@@ -43,6 +43,7 @@ const BRANCH_POLICY = {
   ClinicFood: "clinic-level",
   NutritionEntry: "clinic-level",
   DietTemplate: "clinic-level",
+  DoctorService: "clinic-level",
   TeamThread: "clinic-level",
   TeamThreadMessage: "clinic-level",
   TeamThreadClosure: "clinic-level",

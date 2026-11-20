@@ -392,6 +392,8 @@ export const REFUSAL_CODES = [
   // SCHEDULE-DESIGN: the chatbot or web chat books past a service's daily cap (`name` the service, `at` the date, `limit` the cap).
   // Action: another day; the chatbot offers the next days with room. The desk is never refused (its booking waits for the doctor).
   "SERVICE_DAY_CAP_REACHED",
+  // Ruled 2026-11-19: a booking or slot request for a service the doctor does not offer. Action: choose one of the doctor's services.
+  "SERVICE_NOT_OFFERED_BY_DOCTOR",
   // SCHEDULE-DESIGN Q6: approve or decline by anyone but the appointment's own doctor. Action: ask that doctor.
   "NOT_APPOINTMENT_DOCTOR",
   // SCHEDULE-DESIGN: approve or decline a booking no longer waiting (approved, declined, cancelled, or its visit started). Action: reload.

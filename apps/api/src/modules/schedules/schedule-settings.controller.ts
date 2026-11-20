@@ -11,7 +11,8 @@ import { RequirePermission } from "../../common/require-permission.decorator.ts"
 import { refusal, type RefusalCode, type RefusalParams } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { declareDayOff, previewDayOff } from "./day-off.ts";
-import { DayOffDto, ReplaceWeekdayCapsDto } from "./schedule-settings.dto.ts";
+import { DayOffDto, ReplaceDoctorServicesDto, ReplaceWeekdayCapsDto } from "./schedule-settings.dto.ts";
+import { getDoctorServices, replaceDoctorServices } from "../doctors/doctor-services.ts";
 import { getServiceCaps, replaceWeekdayCaps } from "./service-cap-settings.ts";
 import type { ScheduleCaller } from "./schedules.service.ts";
 
@@ -33,6 +34,23 @@ export class ScheduleSettingsController {
       role: request.authClaims.role,
       membershipId: request.authClaims.membershipId,
     };
+  }
+
+  // Ruled 2026-11-19: the services this doctor offers; an empty set is every service.
+  @Get("services")
+  @RequirePermission("doctorSchedules.manage")
+  async services(@Req() request: AuthenticatedRequest, @Param("doctorId", ParseUUIDPipe) doctorId: string) {
+    const found = await getDoctorServices(this.caller(request), doctorId);
+    if (found === null) refuse("NOT_FOUND", { resource: "doctor" });
+    return found;
+  }
+
+  @Put("services")
+  @RequirePermission("doctorSchedules.manage")
+  async putServices(@Req() request: AuthenticatedRequest, @Param("doctorId", ParseUUIDPipe) doctorId: string, @Body() body: ReplaceDoctorServicesDto) {
+    const result = await replaceDoctorServices(this.caller(request), doctorId, body.serviceIds);
+    if (!result.ok) refuse(result.code, result.params as RefusalParams);
+    return result.value;
   }
 
   @Get("caps")

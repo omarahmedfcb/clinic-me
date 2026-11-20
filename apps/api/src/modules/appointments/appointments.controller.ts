@@ -111,6 +111,7 @@ export class AppointmentsController {
     if (!result.ok) {
       const refused = refusal(result.code, result.params);
       if (result.code === "OUTSIDE_HORIZON") throw new BadRequestException(refused);
+      if (result.code === "SERVICE_NOT_OFFERED_BY_DOCTOR") throw new UnprocessableEntityException(refused);
       throw new NotFoundException(refused);
     }
     return { slots: result.slots };
@@ -205,6 +206,7 @@ export class AppointmentsController {
       case "PAST_SLOT":
         // 422, not 400: the request is well formed and was offered once. What is wrong is the world
         // -- that time has passed -- so "correct your input" would be the wrong sentence.
+      case "SERVICE_NOT_OFFERED_BY_DOCTOR":
         throw new UnprocessableEntityException(refused);
       default:
         // INVALID_TOKEN and EXPIRED_TOKEN. Both are 400: the request is not something this server

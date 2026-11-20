@@ -623,6 +623,10 @@ ALTER TABLE appointments ADD CONSTRAINT no_double_booking
 
 Application-level checks race under concurrency; this constraint cannot be bypassed. Authorised overrides use a separate `allow_overlap` flag on the appointment, excluded from the constraint predicate.
 
+### The services a doctor offers
+
+Ruled 2026-11-19: `doctor_services` links a doctor to the services they offer, and a doctor with no rows offers every active service, so an existing clinic changes nothing until it narrows a doctor. `offeredServiceIds` (`modules/doctors/doctor-services.ts`) is the one rule. Availability and booking both refuse a service outside it with `SERVICE_NOT_OFFERED_BY_DOCTOR`; booking re-checks because a slot token minted before the doctor was narrowed is still valid. `GET /services?doctorId=`, the chatbot's `/bot/services?doctorId=`, the web chat's `list_services` and the caps editor all list through it. The set is read and replaced at `/doctors/:doctorId/schedule/services` under `doctorSchedules.manage`, so a doctor edits only their own; ticking every service saves the empty set, so a service added later is offered too.
+
 ### Slot engine
 
 Pure, deterministic, zero I/O. **Corrected 2026-08-28 — `PHASE-2.md` §4 and §7 are authoritative where this section is thinner.** The version below carried three errors: it omitted `timezone`, which `CLAUDE.md` requires to be a parameter; it left `date` as an unspecified type; and its last two steps described an algorithm that produces wrong results.

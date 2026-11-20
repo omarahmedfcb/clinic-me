@@ -76,10 +76,14 @@ export function BookAppointmentDialog({
 
   useEffect(() => {
     if (!open) return;
-    void loadServices(authFetch)
-      .then(setServices)
+    // Only the chosen doctor's services (ruled 2026-11-19); a service that doctor does not offer is dropped.
+    void loadServices(authFetch, doctorId)
+      .then((rows) => {
+        setServices(rows);
+        setServiceId((current) => (rows.some((service) => service.id === current) ? current : ""));
+      })
       .catch(() => setServices([]));
-  }, [authFetch, open]);
+  }, [authFetch, open, doctorId]);
 
   // Pinned roles cannot change the doctor, so keep the field in step if the list arrives late.
   useEffect(() => {

@@ -2,6 +2,7 @@ import type { ServiceType } from "../../generated/prisma/client.ts";
 import { LIVE_STATUSES } from "../appointments/domain/transition.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
+import { offeredServiceIds } from "../doctors/doctor-services.ts";
 
 /**
  * Services — what a clinic offers, how long it takes, and what it costs.
@@ -56,9 +57,11 @@ export type UpdateServiceInput = Partial<CreateServiceInput> & { isActive?: bool
  * boundary is to wait for it. The controller passes `new Date()`; a test passes whatever it needs
  * to put an appointment one minute on either side of the line.
  */
-export async function listServices(caller: CallerContext, now: Date): Promise<ServiceSummary[]> {
+/** With a doctor, only that doctor's services (ruled 2026-11-19; none linked means all). Without one, the clinic's whole list. */
+export async function listServices(caller: CallerContext, now: Date, doctorId?: string): Promise<ServiceSummary[]> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const rows = await tx.service.findMany({ orderBy: { createdAt: "asc" } });
+    const offered = doctorId === undefined ? null : await offeredServiceIds(tx, doctorId);
+    const rows = await tx.service.findMany({ where: offered === null ? {} : { id: { in: offered } }, orderBy: { createdAt: "asc" } });
     const counts = await countFutureAppointments(tx, now);
     return rows.map((row) => toSummary(row, counts.get(row.id) ?? 0));
   });

@@ -117,9 +117,14 @@ export const WEBCHAT_TOOLS: GptTool[] = [
     type: "function",
     name: "list_services",
     description:
-      "List the selected clinic's services. If exactly one is returned, use it directly without asking. " +
-      "If more than one, ask the patient which the visit is for.",
-    parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
+      "List the services the chosen doctor offers (pass their doctorId; null lists the clinic's). If exactly one is returned, " +
+      "use it directly without asking. If more than one, ask the patient which the visit is for.",
+    parameters: {
+      type: "object",
+      properties: { doctorId: { type: ["string", "null"], description: "The chosen doctor's id from list_doctors, or null before one is chosen." } },
+      required: ["doctorId"],
+      additionalProperties: false,
+    },
     strict: true,
   },
   {
@@ -237,12 +242,14 @@ async function toolListDoctors(session: WebchatSession): Promise<unknown> {
   };
 }
 
-async function toolListServices(session: WebchatSession): Promise<unknown> {
+async function toolListServices(session: WebchatSession, args: Record<string, unknown>): Promise<unknown> {
   const caller = callerFor(session);
   if (!caller) return { ok: false, reason: "NO_CLINIC_SELECTED" };
 
   assertBotCapability("bot.listServices");
-  const services = await listServices(caller, new Date());
+  const doctorId = asString(args["doctorId"]);
+  if (doctorId && !/^[0-9a-f-]{36}$/i.test(doctorId)) return { ok: false, reason: "INVALID_INPUT" };
+  const services = await listServices(caller, new Date(), doctorId || undefined);
   return {
     ok: true,
     services: services
@@ -347,7 +354,7 @@ async function dispatchWebchatTool(session: WebchatSession, name: string, rawArg
     case "list_doctors":
       return toolListDoctors(session);
     case "list_services":
-      return toolListServices(session);
+      return toolListServices(session, args);
     case "list_slots":
       return toolListSlots(session, args);
     case "book_appointment":

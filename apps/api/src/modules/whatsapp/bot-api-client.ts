@@ -170,8 +170,9 @@ export class BotApiClient {
     return this.request("/bot/doctors", { method: "GET" });
   }
 
-  async listServices(): Promise<BotResult<{ services: BotService[] }>> {
-    return this.request("/bot/services", { method: "GET" });
+  /** With a doctor, only that doctor's services (ruled 2026-11-19). */
+  async listServices(doctorId?: string): Promise<BotResult<{ services: BotService[] }>> {
+    return this.request(doctorId === undefined ? "/bot/services" : `/bot/services?doctorId=${encodeURIComponent(doctorId)}`, { method: "GET" });
   }
 
   async listSlots(input: {

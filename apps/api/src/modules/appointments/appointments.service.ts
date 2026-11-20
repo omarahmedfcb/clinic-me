@@ -24,6 +24,7 @@ import { lockDoctorDay } from "./slot-day-lock.ts";
 import { resolveSlotBranch } from "./slot-branch.ts";
 import { capState, decideCap, nextDaysWithRoom } from "./service-caps.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+import { offersService } from "../doctors/doctor-services.ts";
 import { outsideOwnBooking } from "./own-booking.ts";
 import { queueBookingConfirmation } from "../whatsapp/booking-messages.ts";
 import { forReadBranches, withBusyElsewhere, type DayView } from "./read-scope.ts";
@@ -95,7 +96,7 @@ export interface OfferedSlot {
 
 export type AvailabilityResult =
   | { ok: true; slots: OfferedSlot[] }
-  | { ok: false; code: "NOT_FOUND" | "OUTSIDE_HORIZON"; params: RefusalParams };
+  | { ok: false; code: "NOT_FOUND" | "OUTSIDE_HORIZON" | "SERVICE_NOT_OFFERED_BY_DOCTOR"; params: RefusalParams };
 
 export type BookingResult =
   // `pendingApproval`: the desk booked past a daily cap and the doctor has yet to approve (SCHEDULE-DESIGN §7).
@@ -114,7 +115,9 @@ export type BookingResult =
     // stale and a fresh one would work, this one says the time itself is gone and none would.
     | "PAST_SLOT"
     // The chatbot or web chat, past the service's daily cap (SCHEDULE-DESIGN). The desk is never refused.
-    | "SERVICE_DAY_CAP_REACHED";
+    | "SERVICE_DAY_CAP_REACHED"
+    // Ruled 2026-11-19: a service this doctor does not offer, whatever the screen or the token said.
+    | "SERVICE_NOT_OFFERED_BY_DOCTOR";
     params: RefusalParams;
   };
 
@@ -189,6 +192,10 @@ export async function findAvailableSlots(
           resource: context.reason === "UNKNOWN_DOCTOR" ? ("doctor" as const) : ("service" as const),
         },
       };
+    }
+
+    if (!(await offersService(tx, query.doctorId, query.serviceId))) {
+      return { ok: false as const, code: "SERVICE_NOT_OFFERED_BY_DOCTOR" as const, params: {} };
     }
 
     const horizonEnd = addDays(query.now.toISOString().slice(0, 10), context.tenant.bookingHorizonDays);
@@ -420,6 +427,9 @@ export async function bookAppointment(
         if (!branch.ok) return branch;
         if (await outsideOwnBooking(tx, caller, claims.doctorId)) {
           return { ok: false as const, code: "NOT_FOUND" as const, params: { resource: "doctor" } as const };
+        }
+        if (!(await offersService(tx, claims.doctorId, claims.serviceId))) {
+          return { ok: false as const, code: "SERVICE_NOT_OFFERED_BY_DOCTOR" as const, params: {} };
         }
         const patient = await tx.patient.findFirst({ where: { id: input.patientId } });
         if (patient === null) {

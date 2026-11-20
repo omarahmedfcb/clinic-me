@@ -35,7 +35,7 @@ const QUOTED = /"[^"\n]*"|'[^'\n]*'/g;
  * Narrow on purpose, and named rather than pattern-matched. Damage hidden in these two would be in
  * a checker and its fixtures, visible to anyone reading them, and neither holds product data.
  */
-const SELF = ["scripts/check-encoding.mjs", "test/unit/check-encoding.spec.ts"];
+const SELF = ["scripts/check-encoding.mjs", "test/unit/check-encoding.spec.ts", "test/unit/check-encoding-tree.spec.ts"];
 
 /**
  * A deliberate quotation of the damage — in a document explaining the rule, or a fixture.

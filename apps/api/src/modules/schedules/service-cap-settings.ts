@@ -8,6 +8,7 @@ import { injected } from "../../prisma/injected.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { resolveWritableDoctor, type ScheduleCaller } from "./schedules.service.ts";
 import { resolveTemplateBranch } from "./template-branch.ts";
+import { offeredServiceIds } from "../doctors/doctor-services.ts";
 
 export interface CapRow { branchId: string; weekday: number; serviceId: string; cap: number }
 
@@ -37,7 +38,9 @@ export async function getServiceCaps(
         select: { branchId: true, weekday: true, serviceId: true, cap: true },
         orderBy: [{ branchId: "asc" }, { weekday: "asc" }],
       }),
-      tx.service.findMany({ where: { isActive: true }, select: { id: true, nameAr: true, nameEn: true }, orderBy: { nameAr: "asc" } }),
+      offeredServiceIds(tx, doctor.id).then((offered) => tx.service.findMany({
+        where: { isActive: true, ...(offered === null ? {} : { id: { in: offered } }) }, select: { id: true, nameAr: true, nameEn: true }, orderBy: { nameAr: "asc" },
+      })),
     ]);
     return { caps, services, days };
   });

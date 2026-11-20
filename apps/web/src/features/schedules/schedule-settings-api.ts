@@ -67,3 +67,17 @@ export async function loadPendingBookings(authFetch: AuthFetch): Promise<Pending
 export async function decideBooking(authFetch: AuthFetch, appointmentId: string, decision: "approve" | "decline"): Promise<Outcome<{ ok: true }>> {
   return outcome(await authFetch(`/api/appointments/${appointmentId}/${decision}`, { method: "POST" }));
 }
+
+// Ruled 2026-11-19: the services a doctor offers. An empty set saved means every service of the clinic.
+export interface DoctorServices { offersAll: boolean; serviceIds: string[]; services: { id: string; nameAr: string; nameEn: string }[] }
+
+export async function loadDoctorServices(authFetch: AuthFetch, doctorId: string): Promise<DoctorServices | null> {
+  const response = await authFetch(`/api/doctors/${doctorId}/schedule/services`);
+  if (!response.ok) return null;
+  const body = (await response.json().catch(() => null)) as Partial<DoctorServices> | null;
+  return body !== null && Array.isArray(body.serviceIds) && Array.isArray(body.services) ? (body as DoctorServices) : null;
+}
+
+export async function saveDoctorServices(authFetch: AuthFetch, doctorId: string, serviceIds: string[]): Promise<Outcome<DoctorServices>> {
+  return outcome<DoctorServices>(await authFetch(`/api/doctors/${doctorId}/schedule/services`, json("PUT", { serviceIds })));
+}

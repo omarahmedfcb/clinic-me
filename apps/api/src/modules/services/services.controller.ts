@@ -1,11 +1,11 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
 import { PermissionGuard } from "../../common/permission.guard.ts";
 import { RequirePermission } from "../../common/require-permission.decorator.ts";
 import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
-import { CreateServiceDto, UpdateServiceDto } from "./services.dto.ts";
+import { CreateServiceDto, ListServicesQuery, UpdateServiceDto } from "./services.dto.ts";
 import { createService, getService, listServices, updateService, type CallerContext } from "./services.service.ts";
 
 /** Mapping only. Cross-tenant ids resolve to `null` and become 404, never 403. */
@@ -19,8 +19,8 @@ export class ServicesController {
   /** Reading is a booking need, not a management one — reception picks the service. */
   @Get()
   @RequirePermission("appointments.read")
-  async list(@Req() request: AuthenticatedRequest) {
-    return listServices(this.caller(request), new Date());
+  async list(@Req() request: AuthenticatedRequest, @Query() query: ListServicesQuery) {
+    return listServices(this.caller(request), new Date(), query.doctorId);
   }
 
   @Get(":id")

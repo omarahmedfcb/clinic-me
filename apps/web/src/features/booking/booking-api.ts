@@ -50,8 +50,9 @@ async function refusalOf(response: Response): Promise<BookingRefusal> {
   }
 }
 
-export async function loadServices(authFetch: AuthFetch): Promise<ServiceOption[]> {
-  const response = await authFetch("/api/services");
+/** With a doctor, only the services that doctor offers (ruled 2026-11-19). */
+export async function loadServices(authFetch: AuthFetch, doctorId?: string): Promise<ServiceOption[]> {
+  const response = doctorId === undefined || doctorId === "" ? await authFetch("/api/services") : await authFetch(`/api/services?doctorId=${doctorId}`);
   if (!response.ok) throw new Error(`services: ${response.status}`);
   return (await response.json()) as ServiceOption[];
 }

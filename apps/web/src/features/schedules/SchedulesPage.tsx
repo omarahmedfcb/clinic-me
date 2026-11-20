@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { EmptyState } from "../../design-system/display.tsx";
 import { Select } from "../../design-system/fields.tsx";
@@ -14,6 +15,7 @@ import { PatternEditor } from "./PatternEditor.tsx";
 import { BreaksSection } from "./BreaksSection.tsx";
 import { DayOffCard } from "./DayOffCard.tsx";
 import { ServiceCapsSection } from "./ServiceCapsSection.tsx";
+import { DoctorServicesSection } from "./DoctorServicesSection.tsx";
 import { weekToIcs } from "./export-calendar.ts";
 import { WeeklyTemplates } from "./WeeklyTemplates.tsx";
 import { WeekGrid } from "./WeekGrid.tsx";
@@ -46,6 +48,7 @@ export function SchedulesPage() {
     weekError, loading, loadFailed, saving, saveError, exceptionBusy, setExceptionBusy, exceptionError,
     setExceptionError, readOnly, refresh, applied, templates, preserved, onSave, editDay,
   } = useScheduleEditor();
+  const [servicesVersion, setServicesVersion] = useState(0);
 
   function onExportCalendar(): void {
     if (doctor === null) return;
@@ -246,7 +249,10 @@ export function SchedulesPage() {
         <BreaksSection templates={templates} onEditDay={editDay} readOnly={readOnly} />
       )}
 
-      {settingsOpen === true && doctorId !== null && <ServiceCapsSection authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} />}
+      {settingsOpen === true && doctorId !== null && (
+        <DoctorServicesSection authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} onSaved={() => setServicesVersion((v) => v + 1)} />
+      )}
+      {settingsOpen === true && doctorId !== null && <ServiceCapsSection key={servicesVersion} authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} />}
 
       {!readOnly && doctorId !== null && <DayOffCard authFetch={authFetch} doctorId={doctorId} onDone={() => void refresh(doctorId)} />}
 

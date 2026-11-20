@@ -9,7 +9,7 @@ import { ensurePlatformAdmin } from "../prisma/seed/platform-admin.ts";
 
 /**
  * **The name comes from a file, not from `argv`.** `CLAUDE.md`: Arabic never travels through a shell
- * payload — a `curl -d` with an Arabic name once stored `"???? ??? ?????? ???????"` as a clinic
+ * payload — a `curl -d` with an Arabic name once stored `"???? ??? ?????? ???????"` as a clinic (encoding-check: allow)
  * owner's, silently. A JSON file the editor wrote has no such failure mode, and the operator's name
  * is exactly the field that would carry one.
  *

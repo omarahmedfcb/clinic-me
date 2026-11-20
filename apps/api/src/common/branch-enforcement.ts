@@ -109,6 +109,8 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /patient-sheets/send": "clinic-level",
   "GET /patients/:id/whatsapp-consent": "clinic-level",
   "POST /patients/:id/whatsapp-consent": "clinic-level",
+  "GET /doctors/:doctorId/schedule/services": "clinic-level",
+  "PUT /doctors/:doctorId/schedule/services": "clinic-level",
   "GET /patients/:id/nutrition": "clinic-level",
   "POST /patients/:id/nutrition": "clinic-level",
   "GET /nutrition/foods": "clinic-level",

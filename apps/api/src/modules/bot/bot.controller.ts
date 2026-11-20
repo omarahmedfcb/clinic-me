@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   ConflictException,
+  UnprocessableEntityException,
   Controller,
   Get,
   NotFoundException,
@@ -28,6 +29,7 @@ import {
 } from "../appointments/appointments.service.ts";
 import { listDoctors } from "../doctors/doctors.service.ts";
 import { listServices } from "../services/services.service.ts";
+import { ListServicesQuery } from "../services/services.dto.ts";
 import {
   BotBookDto,
   BotCancelDto,
@@ -118,8 +120,8 @@ export class BotController {
    */
   @Get("services")
   @RequirePermission("bot.listServices")
-  async services(@Req() request: AuthenticatedRequest) {
-    const rows = await listServices(this.caller(request), new Date());
+  async services(@Req() request: AuthenticatedRequest, @Query() query: ListServicesQuery) {
+    const rows = await listServices(this.caller(request), new Date(), query.doctorId);
     const currency = await readClinicCurrency(this.caller(request));
     return {
       services: rows
@@ -169,6 +171,7 @@ export class BotController {
     if (result.ok) return { slots: result.slots };
     const refused = refusal(result.code, result.params);
     if (result.code === "OUTSIDE_HORIZON") throw new BadRequestException(refused);
+    if (result.code === "SERVICE_NOT_OFFERED_BY_DOCTOR") throw new UnprocessableEntityException(refused);
     throw new NotFoundException(refused);
   }
 
@@ -282,6 +285,7 @@ export class BotController {
       throw new ConflictException(refused);
     }
     if (code === "NOT_FOUND") throw new NotFoundException(refused);
+    if (code === "SERVICE_NOT_OFFERED_BY_DOCTOR") throw new UnprocessableEntityException(refused);
     throw new BadRequestException(refused);
   }
 }

@@ -9,6 +9,7 @@ import { refusalText } from "../../i18n/refusals.ts";
 import { useSession } from "../auth/session.tsx";
 import { DoctorFields, useDoctorForm } from "../doctors/DoctorFields.tsx";
 import { DoctorLimitRequest } from "../doctors/DoctorLimitRequest.tsx";
+import { DoctorServicesFields, useDoctorServices } from "../schedules/DoctorServicesSection.tsx";
 import { createDoctor, loadDoctor, updateDoctor, writeFailureText, type Doctor } from "../doctors/doctors-api.ts";
 import { roleLabel } from "../memberships/role-label.ts";
 import { ImageField } from "../settings/ImageField.tsx";
@@ -42,6 +43,8 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
   const [saved, setSaved] = useState(false);
   const form = useDoctorForm(doctor);
   const record = useNewDoctorRecord();
+  const manageServices = me.permissions["doctorSchedules.manage"] === "full";
+  const services = useDoctorServices(authFetch, manageServices ? (doctor?.id ?? null) : null);
 
   const load = useCallback(async (): Promise<void> => {
     if (membershipId === null) return;
@@ -66,7 +69,7 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
 
   const roleFixed = member === null || member.role === "OWNER" || member.role === "AI_AGENT" || member.userId === me.user.id;
   const mayPractise = member !== null && doctor === null && ["ADMIN", "OWNER", "DOCTOR"].includes(member.role);
-  const ready = member === null || (fullName.trim() !== "" && phone.trim() !== "" && (doctor === null || form.valid) && (!record.on || record.valid));
+  const ready = member === null || (fullName.trim() !== "" && phone.trim() !== "" && (doctor === null || form.valid) && (!record.on || record.valid) && (services.loaded == null || services.ticked.size > 0));
 
   async function save(): Promise<void> {
     if (member === null || !ready || busy) return;
@@ -88,6 +91,11 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
       if (doctor !== null && Object.keys(patch).length > 0) {
         const result = await updateDoctor(authFetch, doctor.id, patch);
         if (!result.ok) return setError(writeFailureText(result, t));
+      }
+      // Ruled 2026-11-20: the drawer's one save carries the ticked services, which it once left to a second button nobody pressed.
+      if (doctor !== null && services.dirty) {
+        const result = await services.save();
+        if (!result.ok) return setError(refusalText(result.refusal, t));
       }
       if (doctor === null && record.on) {
         const result = await createDoctor(authFetch, { membershipId: member.membershipId, ...record.values() });
@@ -154,6 +162,12 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
           <>
             <p className="mt-2 text-sm font-semibold text-ink">{t("staff.person.doctorSection")}</p>
             <DoctorFields doctor={doctor} form={form} canManage={canManage} onImagesChanged={() => void load()} />
+            {manageServices && services.loaded !== undefined && (
+              <>
+                <p className="mt-2 text-xs font-semibold text-ink">{t("doctorServices.title")}</p>
+                <DoctorServicesFields state={services} readOnly={!canManage} />
+              </>
+            )}
           </>
         )}
         {canManage && mayPractise && <NewDoctorRecord record={record} />}

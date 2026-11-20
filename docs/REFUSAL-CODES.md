@@ -168,6 +168,7 @@ the code.
 | `GIVEN_DATE_REQUIRED` | — | A dose marked given without the date it was given (V) | 422 |
 | `CORRECTION_REASON_REQUIRED` | — | A saved entry of a clinical record (a vaccination dose, a pregnancy, an antenatal row) is saved again (a correction) without a reason (V Q5; CHARTS-DESIGN §11) | 422 |
 | `SERVICE_DAY_CAP_REACHED` | `name`, `at`, `limit` | The chatbot or the web chat books a service past the doctor's daily cap for that day (SCHEDULE-DESIGN), `name` the service, `at` the date, `limit` the cap. The desk is never refused: its booking waits for the doctor. Action: another day | 409 |
+| `SERVICE_NOT_OFFERED_BY_DOCTOR` | — | Slots or a booking asked for a service the doctor does not offer, at the desk, the chatbot or the web chat; a doctor with no services linked offers all (ruled 2026-11-19). Action: choose one of the doctor's services | 422 |
 | `NOT_APPOINTMENT_DOCTOR` | — | Approving or declining a booking that waits for approval, by anyone but the appointment's own doctor (SCHEDULE-DESIGN Q6). Action: ask that doctor | 403 |
 | `BOOKING_NOT_PENDING` | — | Approving or declining a booking that no longer waits: approved, declined, cancelled, or its visit already started (SCHEDULE-DESIGN). Action: reload | 409 |
 | `DAY_OFF_IN_PAST` | `at` | «إجازة اليوم» for a date before the clinic's today, `at` that date (SCHEDULE-DESIGN Q8). Action: today or a later date | 422 |
