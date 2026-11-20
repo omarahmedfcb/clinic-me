@@ -445,6 +445,12 @@ no commit, so feedback on it cannot be traced to code anyone else can check out)
 behind `origin` (the stale-build trap this command exists to prevent), and an API that never answers
 `/health` — READY is printed after that answer arrives, never on a timer.
 
+**It serves a frozen copy of what it built**, at `../clinic-os-review-web` beside the repository, never
+the live `apps/web/dist`: a later build in the same checkout (an e2e run) rewrites `dist`, and on
+2026-11-19 that put another branch's screens in front of a review. It also refuses READY unless the
+served bundle carries the commit it was started from, and `node scripts/preview-bundle.mjs <commit>`
+re-checks a running preview at any time.
+
 **To review a pull request before it merges:**
 
 ```bash

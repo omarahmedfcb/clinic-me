@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { waitForHealth } from "./wait-for-health.mjs";
+import { freezeBundle, servedBundleProblem } from "./preview-bundle.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const API = path.join(ROOT, "apps", "api");
@@ -289,6 +290,9 @@ step("npm", ["run", "build"], {
   },
 });
 if (hasMarketing) step("npm", ["run", "build"], { cwd: MARKETING, shell: true });
+// Served from a copy outside the repository: a later build in this checkout (an e2e run) rewrites apps/web/dist, never this.
+const FROZEN_WEB = path.resolve(ROOT, "..", "clinic-os-review-web");
+freezeBundle(path.join(WEB, "dist"), FROZEN_WEB);
 
 // --- serve -------------------------------------------------------------------------------------
 // Outside the repository, per CLAUDE.md: a storage root inside it gets committed by a later `git add -A`.
@@ -324,7 +328,7 @@ const api = spawn(process.execPath, ["-r", "dotenv/config", path.join(API, "dist
   },
 });
 
-const web = spawn("npx", ["vite", "preview", "--port", String(PORT_WEB), "--strictPort"], {
+const web = spawn("npx", ["vite", "preview", "--port", String(PORT_WEB), "--strictPort", "--outDir", `"${FROZEN_WEB}"`], {
   cwd: WEB,
   stdio: "inherit",
   shell: true,
@@ -432,6 +436,16 @@ if (marketing !== null) {
   }
 }
 
+const stale = await servedBundleProblem(`http://localhost:${PORT_WEB}/`, commit);
+if (stale !== null) {
+  api.kill();
+  web.kill();
+  marketing?.kill();
+  webhookEcho?.kill();
+  webhookDispatch?.kill();
+  refuse("the served bundle is not this build", `${stale}\n\nAnother preview, or a process holding :${PORT_WEB}, is the usual cause.`);
+}
+
 {
   const rule = "─".repeat(72);
   const marketingLine = marketing === null ? "" : `      http://localhost:${PORT_MARKETING}   (marketing site)\n`;
@@ -460,7 +474,8 @@ if (marketing !== null) {
       `  branch ${builtBranch}${prLabel}\n` +
       `  commit ${commit}   built ${builtAt}\n  database ${REVIEW_DB}   api :${PORT_API}\n\n` +
       `  The login footer shows that branch and commit. If it shows anything else you are\n` +
-      `  looking at a cached page -- hard-reload before giving feedback.\n\n` +
+      `  looking at a cached page -- hard-reload before giving feedback.\n` +
+      `  Re-check what is served at any time: node scripts/preview-bundle.mjs ${commit}\n\n` +
       `  Ctrl+C to stop.\n${rule}\n`,
   );
 }
