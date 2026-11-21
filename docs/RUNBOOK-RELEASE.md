@@ -106,6 +106,9 @@ $PSQL -c "SELECT t.name, f.renewal_on FROM platform_clinic_files f JOIN tenants 
 # each row is a clinic the subscription pass will name for suspension: empty is expected
 $PSQL -c "SELECT t.name, f.subscription_starts_on FROM platform_clinic_files f JOIN tenants t ON t.id = f.tenant_id WHERE t.status = 'ACTIVE' AND f.subscription_starts_on > (now() AT TIME ZONE t.timezone)::date;"
 # each row is a clinic whose bot pauses until that day: empty is expected for a live clinic
+$PSQL -c "SELECT t.name FROM tenants t WHERE t.status = 'ACTIVE' AND t.bot_paused;"
+# each row is a clinic whose bot is paused today; the release's pass resumes it unless its first paid day is still ahead
+# (or its number is in SUBSCRIPTION_EXEMPT_PHONE_NUMBER_IDS). Ask Amir, before the release, whether each should speak again
 ```
 
 ## 2. Stop both processes, then back up and prove the backup
@@ -124,6 +127,7 @@ Take the dump, the roles, the attachments and the env file, into a directory onl
 STAMP=$(date -u +%Y%m%dT%H%M%SZ); B=/var/backups/nomed-os/pre-release-$STAMP
 install -d -m 700 "$B"
 echo "B=$B" >> /root/release-session.sh          # for a new shell, and for the rollback
+echo "STAMP=$STAMP" >> /root/release-session.sh  # R1 names the failed database with it
 pg_dump -h 127.0.0.1 -U postgres -d nomed_os --format=custom -f "$B/nomed_os.dump"
 pg_dumpall -h 127.0.0.1 -U postgres --roles-only -f "$B/roles.sql"
 tar -czf "$B/attachments.tar.gz" -C /var/lib/nomed-os/attachments .
@@ -142,6 +146,7 @@ table's exact row count with the live one. Nothing is writing, so the two must b
 createdb -h 127.0.0.1 -U postgres nomed_os_restore_check
 pg_restore -h 127.0.0.1 -U postgres -d nomed_os_restore_check --exit-on-error "$B/nomed_os.dump"; echo "pg_restore exit $?"   # must be 0
 COUNTS="SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1"
+printf 'COUNTS=%q\n' "$COUNTS" >> /root/release-session.sh   # R1 compares with it, in what may be a new shell
 psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "$COUNTS" > "$B/counts-live.txt"
 psql -h 127.0.0.1 -U postgres -d nomed_os_restore_check -tAX -c "$COUNTS" > "$B/counts-restored.txt"
 diff "$B/counts-live.txt" "$B/counts-restored.txt" && echo IDENTICAL       # must print IDENTICAL
@@ -292,10 +297,18 @@ node scripts/ops/timestamp-correction/correct-timestamps.mjs apply --rulings /ro
 ## 7. Migrate, which pins the database to UTC
 
 ```bash
+. /root/release-session.sh
+set -a; . /etc/nomed-os/migrate.env; set +a
+export CORRECTION_DATABASE_URL="$DATABASE_URL"       # verify below needs it, and a new shell has lost §6's
 cd "$REL/apps/api"
 npx prisma migrate deploy; echo "exit $?"           # must be 0, ending "All migrations have been successfully applied."
 npx prisma migrate status                            # "Database schema is up to date!"
 ```
+
+**If `migrate deploy` exits non-zero, stop.** Do not run it again, and do not try to repair the migration on the server.
+The database is now part-migrated: `_prisma_migrations` names the failed migration with no `finished_at`. Roll back with
+R1 (§10), and bring the error to Amir; the fix comes back through `develop`. (Found in the second rehearsal, where one
+migration refused production's data.)
 
 `20261109071500_utc_database_and_clinic_dates` runs `ALTER DATABASE nomed_os SET timezone TO 'UTC'` itself. The
 cluster's `Asia/Shanghai` default stays as it is, and the database setting overrides it for every new session. Verify,
@@ -325,7 +338,9 @@ date -u +%FT%TZ                               # downtime ends here; write it dow
 The checklist. Every line is an output to keep for the hand-back, not a box to tick:
 
 1. `pm2 list`: both processes `online`, with a restart count that does not climb over two minutes.
-2. `curl -fsS http://127.0.0.1:<PORT>/api/health`, then `curl -fsS https://<SITE>/api/health` from outside the server: `{"status":"ok","database":"reachable"}`.
+2. `curl -fsS http://127.0.0.1:<PORT>/health` on the API itself, then `curl -fsS https://<SITE>/api/health` from outside
+   the server, through the proxy that maps `/api/` onto the API. Both answer `{"status":"ok","database":"reachable"}`. On
+   the API's own port `/api/health` is a 404 (found in the second rehearsal).
 3. The commit: `cat <BASE>/current/DEPLOYED_COMMIT` equals `REL_SHA`, and the operator console's build line
    (`GET /platform/build`) shows the same.
 4. `pm2 logs nomed-os-api --lines 50 --nostream`: no `refuses`, no `is required`, no stack trace.
@@ -336,14 +351,15 @@ The checklist. Every line is an output to keep for the hand-back, not a box to t
    clinic remembers, not eight hours off. A recent receipt keeps its date and number.
 8. The subscription report (`SERVER-SETUP.md` §11b): it acts on nothing until an operator confirms it. Read it in the
    console («تقرير الاشتراكات بعد التحديث»), or run `<BASE>/entrypoint.sh npm run subscription:pass -- report <operator phone>`.
-   It must name only what §1's two queries predicted. Fix anything else with Amir, then confirm:
+   It must name only what §1's three queries predicted (suspensions, pauses, resumes). Fix anything else with Amir, then confirm:
    «أكِّد التقرير», or `... subscription:pass -- confirm <REL_SHA> <operator phone>`.
 9. `pm2 logs clinic-os-outbound --lines 30 --nostream`: a pass every 30 seconds, with no error.
 10. The web footer or build line shows `REL_SHA`'s first seven characters (the browser cache can hold the old one; check
     in a private window).
 11. A dropped line is survived (#311). Signed in as a doctor on a visit, switch the browser to offline (developer tools,
     Network, "Offline"), type a line in the complaint, and see «انقطع الاتصال بالإنترنت…» at the top. Switch back online:
-    the banner clears, and the line is saved once. As the superuser,
+    the banner clears. **Keep the tab open until the notes section no longer shows its unsaved mark** (about two seconds).
+    The autosave runs after its own short delay, and text not yet saved lives only in that tab. Then the line is saved once. As the superuser,
     `SELECT count(*) FROM idempotent_requests WHERE completed_at IS NOT NULL;` is above 0, which shows the proxy passed the
     `Idempotency-Key` header through (S5).
 
@@ -385,6 +401,10 @@ than a day, so no cleanup job is needed.
 Which path applies depends on how far the release got. Decide before the clinics open; once they have written data on
 the new release, rolling back loses it.
 
+**In either rollback, first remove §9's cron entries** if they were installed (`crontab -e`, delete the three lines). They
+call the release's entrypoint and scripts, which the old release does not have: `branches:enforce-limits` does not exist in
+`60dbd01`. (Found in the second rehearsal.)
+
 **R0: stopped before §6 `apply`.** The database is unchanged.
 1. Restore the old `api.env` from `$B/api.env`.
 2. **Before anything starts:** if §5 already rotated the passwords, put the new ones into that restored file's
@@ -399,32 +419,39 @@ the new release, rolling back loses it.
    cp -p "$B/pm2-dump.pm2" ~/.pm2/dump.pm2 && pm2 resurrect
    pm2 start nomed-os-api clinic-os-outbound && pm2 save
    ```
-4. Check, as before the release: `pm2 list` shows both `online`, and `curl -fsS http://127.0.0.1:<PORT>/health` (the old
-   code's path; the new code's is `/api/health`) answers `{"status":"ok","database":"reachable"}`.
+4. Check, as before the release: `pm2 list` shows both `online`, and `curl -fsS http://127.0.0.1:<PORT>/health` answers
+   `{"status":"ok","database":"reachable"}`.
 
 **R1: after `apply` or `migrate`, before the clinics open.** The schema is many releases ahead of `60dbd01`, and the old
 code cannot run on it: there is no down-migration path back across 61 migrations. Restore the pre-release dump:
 
 ```bash
+. /root/release-session.sh                         # $B, $STAMP and $COUNTS, which a new shell has lost (second rehearsal)
+[ -n "$STAMP" ] && [ -n "$COUNTS" ] || echo "STOP: the session file lacks STAMP or COUNTS"
 pm2 stop nomed-os-api clinic-os-outbound
 psql -h 127.0.0.1 -U postgres -d postgres -c "ALTER DATABASE nomed_os RENAME TO nomed_os_failed_$STAMP;"
 createdb -h 127.0.0.1 -U postgres nomed_os
 pg_restore -h 127.0.0.1 -U postgres -d nomed_os --exit-on-error "$B/nomed_os.dump"; echo "exit $?"   # must be 0
 psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "$COUNTS" | diff - "$B/counts-live.txt" && echo IDENTICAL
-APP_URL=$(sed -nE 's/^APP_DATABASE_URL="?([^"?]*).*/\1/p' "$B/api.env")   # the old file's URL, as R1 runs on it
 psql "$APP_URL" -tAX -c "SHOW timezone;"        # must print Asia/Shanghai again, which the old code expects
 ```
 
+`$APP_URL` is the current file's URL: the role's password is the one §5 set, wherever the release stopped. The old file's
+is burned.
+
 The roles live in the cluster, so a restore into the same cluster finds them (`docs/DEPLOY.md` §7c covers a fresh
 cluster, where the order matters). A database dump carries no `ALTER DATABASE` setting, so the restored database is back
-on the cluster's `Asia/Shanghai`. Then restore the old `api.env` and the old start command, start both processes, and run
-§8's checks 1, 2, 4, 5 and 7. The renamed `nomed_os_failed_…` database stays for Amir to examine; it is dropped only on
+on the cluster's `Asia/Shanghai`. Then put the old files back and start the old processes with **R0's steps 1 to 4**:
+the old `api.env` with the new passwords in it, the old start files and definitions, the explicit start, and the check
+against the old `/health`. Run §8's checks 5 and 7 after it. The renamed `nomed_os_failed_…` database stays for Amir to examine; it is dropped only on
 his word.
 
 **R2: the clinics have already written data on the new release.** Not a runbook action. A restore erases a day of
 clinical records, so call Amir: the answer is almost always a fix forward.
 
-## 11. Rehearsal of 2026-11-21
+## 11. Rehearsals
+
+### Rehearsal of 2026-11-21
 
 Run by Claude in a throwaway Docker container on Amir's machine, local only. The release commit was `404a4c8` (#312).
 Each section was executed as written, as Omar would, with no step skipped or reordered. Every defect was fixed in this
@@ -523,6 +550,97 @@ nothing from it was committed or copied out of the container, and only counts an
 
 **Not reached, because the stop in §6 is the founder's to rule on:** §6 `apply`, §7 `migrate deploy`, the §8 checklist
 (item 11 included), §9's cron jobs, and rollback R1. A second rehearsal runs them once the ordering is ruled on.
+
+### Second rehearsal of 2026-11-21
+
+A fresh container, built the same way, on the release commit `346d9c2` (#314, the correction's chain order). It ran from
+15:46 to 16:03 UTC and was deleted afterwards. The dump, the secrets rule and the reporting rule are as in the first
+rehearsal: counts and timings only.
+
+**Omar's S1–S6:** no answers had arrived. Every assumption in the first rehearsal's table stands. In addition:
+- the cron daemon was started by hand, as a server already runs one;
+- the rehearsal blanked `SUBSCRIPTION_EXEMPT_PHONE_NUMBER_IDS`, because the real value sits with the secrets. Item 8's
+  answer on production may therefore differ.
+
+**The result: the release commit cannot be released. One of its migrations refuses production's data.**
+
+- **§1 to §6 passed on the fixed text** (36 s with the clinics open; then 4, 0, 0, 0 and 2 s).
+  - §6 on the fixed correction: `propose` exit 0, with **nothing unruled** and no disagreement. `measure` exit 0: an 8-hour
+    offset from 9,128 samples, **0 unexplained**, 0 refused tables, 0 receipts that would change day. `apply` exit 0, with
+    the same sha256.
+  - `propose` ruled 48 rows where the committed file has 49. The one no longer needed is the `conversations.updated_at`
+    row ruled on 2026-11-09. In chain order its audit trail explains it; the decision, shift, is the same.
+- **§7 failed.** `migrate deploy` stopped on `20261118101500_consent_source` (#301): `Audit: refusing to write UPDATE on
+  public.consents with no actor bound`.
+  - Its `UPDATE consents SET source = …` binds no actor. Production has 5 consent rows; development and CI have none, so the
+    trigger never fired there.
+  - `20261120170900_search_key_without_lone_article` (#307) has the same gap. It would refuse next, on the 63 production
+    patients whose Latin key holds "al" or "el".
+  - The codebase's own pattern (`20260909190000_patient_file_number` and others) binds `system_actor_id()` around such an
+    update. Fixing the two means editing migrations already applied on the dev, review and test databases (never on
+    production). **That is the founder's call**, so it was not done.
+  - The database was left part-migrated: 127 of 134 recorded, the failed one unfinished. R1 recovered it.
+- **To rehearse everything after §7 anyway, a labelled local patch** added the system-actor binding to those two migrations,
+  in the container's copy of the release only (not the release, and not committed). Then §2 to §9 ran again:
+  - §7: all 61 migrations applied in **3.2 s**; schema up to date; `SHOW timezone` UTC; 134 recorded; `verify` 0 shifted
+    across 76 tables; `idempotent_requests` RLS `t|t`.
+  - **§8, the full checklist:**
+    1. both processes online, 0 restarts;
+    2. see discrepancy 2 below;
+    3. `DEPLOYED_COMMIT` correct in the file and in the API's environment. `GET /platform/build` was not checked: it needs the
+       operator's second factor;
+    4. no refusals in the log;
+    5. RLS 0;
+    6. no `DATABASE_URL` in the API's environment;
+    7. by stored values only: the sampled appointment moved exactly +8 h, and 0 receipts changed date. Whether the times match
+       what the clinic remembers needs Omar and the clinic;
+    8. the report named 2 resumes that §1 did not predict (discrepancy 3);
+    9. a pass every 30 s, report-only, no error;
+    10. the web bundle carries the commit;
+    11. **passed**: signed in headless as the doctor of a draft visit (on a rehearsal password set in the throwaway), offline,
+        typed. The banner showed after 237 ms, the text stayed, the banner cleared 41 ms after the line returned, and the line
+        was **saved exactly once**, 1.9 s later. 11 of 11 keyed writes completed, so nginx passed `Idempotency-Key`. A first
+        attempt closed the tab before the autosave fired and lost the line; that was the test's error, now written into
+        item 11.
+  - §9: the three entries that do not depend on S8 were installed and each run by hand, all exit 0. Cron then ran the
+    webhook dispatch itself at 16:01:01. The backup and drill lines stay out until S8.
+- **R1 was exercised twice**, after the failed migration (on the release commit) and after the full patched run. Both times
+  on the fixed text: IDENTICAL row counts, `Asia/Shanghai` again, the old API online and answering, RLS 0, the sampled
+  appointment back to its exact pre-release value, the failed database kept.
+
+**Discrepancies, each fixed in this document**
+
+1. **§7** said nothing about a failed `migrate deploy`. It now says stop, do not rerun or repair on the server, and roll
+   back with R1. Its `verify` line also lost `CORRECTION_DATABASE_URL` in a new shell (`no PostgreSQL user name
+   specified`); §7 now sets it again.
+2. **§8 item 2:** `/api/health` on the API's own port is a 404. The API serves `/health`, and the proxy maps `/api/` onto it.
+   R0's note that the new code's path is `/api/health` was wrong too. Both corrected.
+3. **§8 item 8:** the report would resume the bot of the 2 active clinics paused today. §1's queries predicted suspensions
+   and pauses, never resumes. §1 now lists the paused clinics, for Amir to confirm before the release; on the pre-release
+   data that query counts the same 2.
+4. **R1** lost `$STAMP` and `$COUNTS` in a new shell. The rename went to `nomed_os_failed_`, and the count comparison ran an
+   empty query and reported all 60 tables missing. §2 now writes both to the session file, and R1 refuses to start without
+   them.
+5. **R1** read the app URL from the old `api.env`, whose password §5 burned (`password authentication failed`). It now uses
+   the current URL, and hands over to R0's steps 1 to 4 for the old files and the start.
+6. **R0 and R1** left §9's cron entries running against the old release. Both now remove them first.
+7. **§8 item 11** did not say to wait for the save. It does now.
+
+**Timings**
+
+| | |
+|---|---|
+| §1 (clinics open) | 36 s |
+| Downtime on the release commit | 15:48:26 → 15:52:14 UTC, **3 min 48 s**, ending on R1's recovery |
+| Patched run: `pm2 stop` → serving | 15:52:55 → 15:53:27, **32 s** |
+| Patched run: `pm2 stop` → the checklist passing | → 15:59:50, **6 min 55 s**. Mostly the headless driving of items 7 and 11, including the rerun of 11 |
+| `migrate deploy`, 61 migrations | **3.2 s** |
+| The correction (propose, measure, apply) | 2 s |
+| R1 | 49 s, each time |
+
+**Before a third rehearsal:** the founder's ruling on the two migrations. The class is wider than two files: any data
+migration that writes existing rows of an audited table without binding an actor. It is caught only by real data, so the
+fix should carry a guard that scans for it.
 
 ## 12. Hand back this evidence
 
