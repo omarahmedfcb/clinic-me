@@ -17,6 +17,42 @@ export function measureOffset(deltasMs) {
   return { ok: true, offsetMs: hours * HOUR_MS, hours, medianMs: median, samples: deltasMs.length, shifted: large.length, small };
 }
 
+const canonical = (value) => {
+  if (value === null || value === undefined) return "null";
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+
+function chainOf(group, before) {
+  const previous = (write) => canonical(write.previous);
+  const next = (write) => canonical(write.next);
+  let heads = before === undefined ? [] : group.filter((write) => previous(write) === before);
+  if (heads.length !== 1) heads = group.filter((write) => !group.some((other) => other !== write && next(other) === previous(write)));
+  if (heads.length !== 1) return group;
+  const ordered = [heads[0]];
+  const rest = group.filter((write) => write !== heads[0]);
+  while (rest.length > 0) {
+    const following = rest.filter((write) => previous(write) === next(ordered[ordered.length - 1]));
+    if (following.length !== 1) return group;
+    ordered.push(following[0]);
+    rest.splice(rest.indexOf(following[0]), 1);
+  }
+  return ordered;
+}
+
+export function inChainOrder(writes) {
+  const ordered = [];
+  for (let start = 0; start < writes.length; ) {
+    let end = start + 1;
+    while (end < writes.length && writes[end].atMs === writes[start].atMs) end += 1;
+    const group = writes.slice(start, end);
+    ordered.push(...(group.length === 1 ? group : chainOf(group, ordered.length === 0 ? undefined : canonical(ordered[ordered.length - 1].next))));
+    start = end;
+  }
+  return ordered;
+}
+
 export function changedColumns(write, columns) {
   return columns
     .map((column) => ({ column, before: instant(write.previous?.[column]), after: instant(write.next?.[column]) }))

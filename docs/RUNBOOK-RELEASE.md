@@ -479,12 +479,26 @@ nothing from it was committed or copied out of the container, and only counts an
    sources it. Proven in a clean shell.
 8. **§6, the stop.** `propose` exited **3**, with one row unruled. `measure` exited **3** with either file, the committed one
    or the proposed one, on one `appointments.updated_at` "changed outside the audit trail".
-   - **The cause:** that appointment has two UPDATE audit rows from one transaction, with the identical timestamp. The
-     correction orders same-instant writes by `id`, which here puts the earlier write last. So the stored value (the later
-     write's) looks unexplained.
-   - **This is a defect in the correction's ordering, not in the data.** Writes inside one transaction should follow
-     their chain (each write's previous value is the one before's new value).
-   - #278 recorded "no unexplained values" on this dump; why it did not meet this row is **not explained**.
+   - **The cause, corrected after this record was first written.** That appointment has two UPDATE audit rows from one
+     transaction, with the identical timestamp. The planner's query, `SELECT entity_id::text AS id, … ORDER BY entity_id,
+     created_at, id`, ends on the output alias `id` (= `entity_id`), not on `audit_logs.id`. In PostgreSQL a bare `ORDER
+     BY` name matching an output column means that column (shown: `… id` and `… id DESC` return the same order). So writes
+     sharing an instant were not ordered at all. They came out as the scan and sort produced them, here with the later write
+     first, which made the stored value look unexplained. The first draft of this item blamed the `id` order; that was wrong.
+   - **This was a defect in the correction, not in the data. Fixed by the PR that follows** (`fix/timestamp-correction-chain-order`):
+     writes of one instant follow their before-and-after chain, and the `ORDER BY` names `audit_logs`' own columns.
+   - **Why #278 recorded "no unexplained values" on the same dump:**
+     - **The tool:** `scripts/ops/timestamp-correction/` is byte-identical between #278's rehearsed commit (`80d4aeb`) and the
+       rehearsal's `404a4c8`. The planner refactor inside #278 left the query, alias and all, unchanged.
+     - **The dump:** #278 recorded no checksum. Its session log shows the same file and size, 1,875,319 bytes, dated
+       2026-11-08 11:19:39; today's sha256 is `c91d1751e496a199407e23437a33dcd66092e98e0b3b0a20a09ff5d3d9428394`.
+     - **The command:** #278's `rehearse.sh` ran `correct-timestamps.mjs measure --rulings rulings-production-2026-11.json`
+       (sha256 `0b588b09…`, the same file measured here) from the Windows checkout. It ran against the stock `postgres:16`
+       image started with `-c timezone=Asia/Singapore`, after `pg_restore -j 4` (parallel) and `ANALYZE`. This rehearsal
+       restored serially on PostgreSQL 16.16 and did not analyse.
+     - **Which of those differences made the tied pair come out in chain order then, and in reverse now, cannot be
+       established.** The order was undefined in both runs. Either restore could have gone either way, and the image #278
+       used can no longer be reproduced exactly.
    - The runbook behaved as written: exit 3 means stop and bring the report to Amir. The rehearsal stopped here.
    - Everything else in `measure` was as designed: an 8-hour offset from 9128 samples, and 0 receipts that would change day.
 9. **R0.** It started the old processes before the new passwords were put into the restored `api.env`. And because §2

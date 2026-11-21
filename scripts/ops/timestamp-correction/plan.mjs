@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { applyRowRulings, decideAuditedRow, decideUnauditedTable, measureOffset, TOLERANCE_MS } from "./decide.mjs";
+import { applyRowRulings, decideAuditedRow, decideUnauditedTable, inChainOrder, measureOffset, TOLERANCE_MS } from "./decide.mjs";
 
 const HERE = import.meta.dirname;
 export const API = path.resolve(HERE, "..", "..", "..", "apps", "api");
@@ -65,13 +65,13 @@ export function createPlanner(rulingsPath = null) {
       if (audited.has(table)) {
         const current = (await db.query(`SELECT id::text AS id, to_jsonb(t) AS j FROM ${ident(table)} t`)).rows;
         const audits = (await db.query(`SELECT entity_id::text AS id, extract(epoch FROM created_at) * 1000 AS at, previous_state, new_state
-            FROM audit_logs WHERE entity_type = $1 ORDER BY entity_id, created_at, id`, [table])).rows;
+            FROM audit_logs WHERE entity_type = $1 ORDER BY audit_logs.entity_id, audit_logs.created_at, audit_logs.id`, [table])).rows;
         const byRow = new Map();
         for (const a of audits) byRow.set(a.id, [...(byRow.get(a.id) ?? []), { atMs: Number(a.at), previous: a.previous_state, next: a.new_state }]);
         const shiftByColumn = Object.fromEntries(cols.map((c) => [c, []]));
         const open = [];
         for (const row of current) {
-          const decided = decideAuditedRow(row.j, byRow.get(row.id) ?? [], cols, offsetMs);
+          const decided = decideAuditedRow(row.j, inChainOrder(byRow.get(row.id) ?? []), cols, offsetMs);
           for (const c of decided.shift) shiftByColumn[c].push(row.id);
           for (const u of decided.unexplained) open.push({ id: row.id, ...u });
         }

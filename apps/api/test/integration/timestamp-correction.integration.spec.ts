@@ -124,6 +124,32 @@ describeRoundTrip("the one-time timestamp correction (2c)", () => {
     expect(JSON.parse(r.stdout).refusedTables).toEqual(expect.arrayContaining([expect.objectContaining({ table: "users", why: "MIXED_WITHOUT_ROW_RULING", missing: 1 })]));
   });
 
+  test("two UPDATE audit rows of one transaction, at one instant, whose id order is the reverse of their chain: ordered by the chain, nothing unexplained", async () => {
+    // The production pattern of the rehearsal of 2026-11-21: one transaction writes a row twice, so both audit rows carry the same
+    // created_at. Here their ids, and their physical order, are made the reverse of the chain (each write's old value is the last one's new).
+    const plus8 = new PrismaClient({ adapter: new PrismaPg(new Pool({ connectionString: urlFor(DB), max: 1 }), { disposeExternalPool: true }) });
+    await plus8.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_actor_id', ${ids.user}, true), set_config('app.current_tenant_id', ${ids.tenant}, true)`;
+      await tx.appointment.update({ where: { id: ids.appointment }, data: { bookingNotes: "first" } });
+      await tx.appointment.update({ where: { id: ids.appointment }, data: { bookingNotes: "second" } });
+    });
+    await plus8.$disconnect();
+    const pair = await utc(async (c) => (await c.query<{ id: string; created_at: string; note: string }>(
+      `SELECT id::text AS id, created_at::text AS created_at, new_state->>'booking_notes' AS note FROM audit_logs
+        WHERE entity_type = 'appointments' AND entity_id = $1 AND action = 'UPDATE' ORDER BY id`, [ids.appointment])).rows);
+    expect(pair.map((row) => row.note)).toEqual(["first", "second"]);
+    expect(pair[0]?.created_at).toBe(pair[1]?.created_at);
+    const [low, high] = [randomUUID(), randomUUID()].sort();
+    await utc(async (c) => {
+      await c.query("SET session_replication_role = replica");
+      await c.query("UPDATE audit_logs SET id = $1::uuid WHERE id = $2::uuid", [low, pair[1]!.id]);
+      await c.query("UPDATE audit_logs SET id = $1::uuid WHERE id = $2::uuid", [high, pair[0]!.id]);
+    });
+    const r = run("measure");
+    expect(r.out.unexplainedRows).toBe(0);
+    expect(r.code).toBe(0);
+  });
+
   test("measure finds the offset in the data and would apply, changing nothing", async () => {
     const r = run("measure");
     expect(r.code).toBe(0);

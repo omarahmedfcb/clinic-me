@@ -6,6 +6,7 @@ export type Measured =
   | { ok: false; reason: "FRESH_OR_ALREADY_CORRECTED" | "UNEXPECTED_OFFSET"; medianMs?: number; samples: number; small: number };
 export interface Write { atMs: number; previous: Record<string, unknown> | null; next: Record<string, unknown> }
 export function measureOffset(deltasMs: number[]): Measured;
+export function inChainOrder<W extends Write>(writes: W[]): W[];
 export function changedColumns(write: Write, columns: string[]): { column: string; value: number | null }[];
 export function pathOf(changed: { value: number | null }[], atMs: number, offsetMs: number): "prisma" | "sql" | "CONFLICTING" | "UNDETERMINED";
 export function decideAuditedRow(current: Record<string, unknown>, writes: Write[], columns: string[], offsetMs: number): { shift: string[]; unexplained: { column: string; why: string }[] };

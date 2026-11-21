@@ -65,4 +65,19 @@ describe("the timestamp correction's decisions (2c)", () => {
       keep: [{ id: "r1", column: "created_at" }], shift: [{ id: "r2", column: "created_at" }], missing: [{ id: "r3", column: "created_at" }],
     });
   });
+
+  test("writes of one instant follow their before-and-after chain, whatever order they arrive in (rehearsal of 2026-11-21)", () => {
+    const create = { atMs: T, previous: null, next: { updated_at: iso(T - 8 * H), note: "a" } };
+    const first = { atMs: T + 60_000, previous: create.next, next: { updated_at: iso(T + 60_000 - 8 * H), note: "b" } };
+    const second = { atMs: T + 60_000, previous: first.next, next: { updated_at: iso(T + 60_007 - 8 * H), note: "c" } };
+    expect(d.inChainOrder([create, second, first])).toEqual([create, first, second]);
+    expect(d.decideAuditedRow({ updated_at: second.next.updated_at }, d.inChainOrder([create, second, first]), ["updated_at"], 8 * H).unexplained).toEqual([]);
+    expect(d.decideAuditedRow({ updated_at: second.next.updated_at }, [create, second, first], ["updated_at"], 8 * H).unexplained).toHaveLength(1);
+  });
+
+  test("a group of one instant with no single chain is left as it came, so measure stops rather than guesses", () => {
+    const a = { atMs: T, previous: { note: "x" }, next: { note: "y" } };
+    const b = { atMs: T, previous: { note: "x" }, next: { note: "z" } };
+    expect(d.inChainOrder([b, a])).toEqual([b, a]);
+  });
 });
