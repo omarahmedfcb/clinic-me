@@ -1,29 +1,104 @@
+// HOME-DESIGN §7 (ruled 2026-11-21): for a practising owner or admin the admin-only sections fold into «إدارة العيادة», closed
+// at first and remembered per user in localStorage; the current section is never hidden by a closed group.
 import { CircleHelp } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import { BUILD_VERSION } from "../auth/BuildStamp.tsx";
 import { NavIcon, NAV_ICON_SIZE, NAV_ICON_STROKE } from "./nav-icons.tsx";
-import type { visibleNavItems } from "./navigation.ts";
+import { adminGroupMemoryKey, type visibleNavItems } from "./navigation.ts";
 
 const isPlainLeftClick = (event: React.MouseEvent): boolean =>
   !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0);
+
+function readGroupOpen(userId: string | null): boolean | null {
+  if (userId === null) return null;
+  try {
+    const raw = window.localStorage.getItem(adminGroupMemoryKey(userId));
+    return raw === "true" ? true : raw === "false" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeGroupOpen(userId: string | null, open: boolean): void {
+  if (userId === null) return;
+  try {
+    window.localStorage.setItem(adminGroupMemoryKey(userId), String(open));
+  } catch {
+    // Blocked storage: the group still folds, it is only not remembered.
+  }
+}
 
 export function SidebarNav({
   items,
   currentKey,
   onNavigate,
   className,
+  foldAdmin = false,
+  userId = null,
 }: {
   items: ReturnType<typeof visibleNavItems>;
   currentKey: string | null;
   onNavigate: (path: string) => void;
   className?: string;
+  foldAdmin?: boolean;
+  userId?: string | null;
 }) {
   const { t } = useLocale();
+  const top = foldAdmin ? items.filter((item) => item.group !== "admin") : items;
+  const grouped = foldAdmin ? items.filter((item) => item.group === "admin") : [];
+  const currentInGroup = grouped.some((item) => item.key === currentKey);
+  const [choice, setChoice] = useState<boolean>(() => readGroupOpen(userId) ?? false);
+  // The current section is never hidden: a closed group opens around it without changing the remembered choice.
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => setDismissed(false), [currentKey]);
+  const shown = choice || (currentInGroup && !dismissed);
+  const toggle = (): void => {
+    const next = !shown;
+    writeGroupOpen(userId, next);
+    setChoice(next);
+    setDismissed(!next);
+  };
 
   return (
     <nav aria-label={t("shell.nav.sectionLabel")} className={className}>
-      <ul className="flex flex-col gap-1">
+      <NavList items={top} currentKey={currentKey} onNavigate={onNavigate} />
+      {grouped.length > 0 && (
+        <div className="mt-3 border-t border-border pt-3" data-testid="nav-admin-group" data-open={shown ? "true" : "false"}>
+          <button
+            type="button"
+            aria-expanded={shown}
+            aria-controls="nav-admin-group-items"
+            data-testid="nav-admin-group-toggle"
+            data-current={currentInGroup ? "true" : "false"}
+            onClick={toggle}
+            className={cx(
+              "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-semibold",
+              currentInGroup && !shown ? "text-primary" : "text-ink-subtle hover:text-primary",
+            )}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true" className={`h-3 w-3 shrink-0 transition-transform ${shown ? "rotate-90" : ""} rtl:-scale-x-100`}>
+              <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="flex-1">{t("shell.nav.adminGroup")}</span>
+          </button>
+          {shown && <NavList id="nav-admin-group-items" items={grouped} currentKey={currentKey} onNavigate={onNavigate} />}
+        </div>
+      )}
+    </nav>
+  );
+}
+
+function NavList({ items, currentKey, onNavigate, id }: {
+  items: ReturnType<typeof visibleNavItems>;
+  currentKey: string | null;
+  onNavigate: (path: string) => void;
+  id?: string;
+}) {
+  const { t } = useLocale();
+  return (
+      <ul id={id} className="flex flex-col gap-1">
         {items.map((item) => (
           <li key={item.key}>
             {item.path === undefined ? (
@@ -60,7 +135,6 @@ export function SidebarNav({
           </li>
         ))}
       </ul>
-    </nav>
   );
 }
 

@@ -20,7 +20,7 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
   const { me, authFetch } = useSession();
   const now = useMemo(() => new Date(), []);
   const first = firstName(me.user.fullName);
-  const addressed = me.role === "DOCTOR" ? t("home.doctorName").replace("{name}", first) : first;
+  const addressed = me.holdsDoctorRecord === true ? t("home.doctorName").replace("{name}", first) : first;
   const mayReadAppointments = (me.permissions["appointments.read"] ?? "none") !== "none";
   return (
     <div className="mx-auto grid max-w-4xl gap-6" data-testid="home">

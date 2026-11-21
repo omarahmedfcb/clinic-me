@@ -70,6 +70,8 @@ export interface CurrentUser {
   isMultiBranch?: boolean;
   /** The selected branch is suspended: its records read, and no screen offers a write in it (Q9). */
   branchReadOnly?: boolean;
+  /** The membership holds an active doctor record, whatever its role: what addresses a person as «د.». A display hint. */
+  holdsDoctorRecord?: boolean;
   /** From #204: an ADMIN or OWNER in the last 14 days of the subscription; null for everyone else. A display hint. */
   subscriptionNotice?: { endsOn: string; daysLeft: number } | null;
 }

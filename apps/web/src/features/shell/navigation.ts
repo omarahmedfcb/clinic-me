@@ -32,6 +32,8 @@ export interface NavItem {
    * desk, which is «المدفوعات». A nested path under `path` needs no entry: that is matched already.
    */
   owns?: readonly string[];
+  /** HOME-DESIGN §7: folded into «إدارة العيادة» for a practising owner or admin. A list, not derived from the matrix. */
+  group?: "admin";
 }
 
 /**
@@ -91,7 +93,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // to SEE, never by the capability of an action offered once you arrive.** The actions inside the
   // screen gate themselves.
   { key: "shell.nav.queue", capability: "appointments.read", path: "/queue", owns: ["/appointments"] },
-  { key: "shell.nav.patients", capability: "patients.browse", path: "/patients" },
+  { key: "shell.nav.patients", capability: "patients.browse", path: "/patients", group: "admin" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).
   // The قريبًا badge came off when the screen shipped — for work that lands, never for work that
   // is merely deferred (the founder's distinction, ruled 2026-09-03).
@@ -104,26 +106,26 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // screen shipped, which is the only reason it ever comes off.
   // `/charges/:id` is the desk, which is where a payments row leads and so is the same section.
   { key: "shell.nav.payments", capability: "payments.read", path: "/payments", owns: ["/charges"] },
-  { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules" },
-  { key: "shell.nav.services", capability: "services.manage", path: "/services" },
+  { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules", group: "admin" },
+  { key: "shell.nav.services", capability: "services.manage", path: "/services", group: "admin" },
   // `users.manage` rather than `appointments.write`: the list is readable by anyone who can book,
   // but the only action on the screen is deactivation, and that is what the capability has to
   // match. A link that opens a screen whose every control is refused is worse than no link.
-  { key: "shell.nav.doctors", capability: "users.manage", path: "/doctors" },
+  { key: "shell.nav.doctors", capability: "users.manage", path: "/doctors", group: "admin" },
   // The badge came off when the screen shipped (PR 10) — for work that lands, never for work that
   // is merely deferred.
-  { key: "shell.nav.users", capability: "users.manage", path: "/users" },
+  { key: "shell.nav.users", capability: "users.manage", path: "/users", group: "admin" },
   // Phase 5 PR 14. `reports.financial` is NONE for reception and **own** for a doctor, who sees
   // their own patients' figures and is told on the screen that is what they are looking at.
-  { key: "shell.nav.reports", capability: "reports.financial", path: "/reports" },
+  { key: "shell.nav.reports", capability: "reports.financial", path: "/reports", group: "admin" },
   // Phase 5 PR 11. `auditLog.read` is the capability of the thing you go there to see — which is
   // the rule two items above, and the only control on the screen is a filter.
-  { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log" },
+  { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log", group: "admin" },
   // The قريبًا badge came off when the screen shipped (PR 7h). It comes off for work that lands,
   // and stays on for work that is deferred — the founder's distinction, ruled 2026-09-03.
   // Step 8 C (ruling D): messages from the system's operator, to the clinic's admins. In-system only, never WhatsApp.
-  { key: "shell.nav.messages", capability: "clinicSettings.manage", path: "/messages" },
-  { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings" },
+  { key: "shell.nav.messages", capability: "clinicSettings.manage", path: "/messages", group: "admin" },
+  { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings", group: "admin" },
   // Q38 removed «بيانات الطبيب المطبوعة» from the sidebar. Its fields are on the doctor's own
   // record in the Doctors screen, where the rest of that record already lives; a doctor edits their
   // own from the account menu, which is where a person's own details belong rather than in a list
@@ -137,6 +139,12 @@ export function visibleNavItems(permissions: Record<string, string>): NavItem[] 
 
 const mayOpenItem = (item: NavItem, permissions: Record<string, string>): boolean =>
   item.capability === undefined || permissions[item.capability] !== "none";
+
+/** HOME-DESIGN §7: an owner or admin holding a doctor record, which `/me` shows as `visits.readContent` (granted only by that record). */
+export const foldsAdminGroup = (role: string, permissions: Record<string, string>): boolean =>
+  (role === "OWNER" || role === "ADMIN") && (permissions["visits.readContent"] ?? "none") !== "none";
+
+export const adminGroupMemoryKey = (userId: string): string => `sidebar-admin-open:${userId}`;
 
 /** Where a screen the caller may not open sends them, and where a fresh login lands. */
 export const HOME_PATH = "/";

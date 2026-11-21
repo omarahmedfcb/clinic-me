@@ -324,6 +324,11 @@ export class AuthController {
     const practisingDoctor =
       claims.supportSessionId === undefined && (claims.role === "ADMIN" || claims.role === "OWNER") ? await practisingDoctorId(claims.sub, claims.membershipId) : null;
     const practising = practisingDoctor !== null;
+    // The «د.» title follows the doctor record whatever the role (founder's note on #310): the practising check above for an owner
+    // or admin, an active doctor record on the membership for a DOCTOR; a support session is never addressed as one.
+    const holdsDoctorRecord = practising || (claims.supportSessionId === undefined && claims.role === "DOCTOR"
+      && (await withTenant(claims.tenantId, actorContext.getOrThrow(), (tx) =>
+        tx.doctor.findFirst({ where: { membershipId: claims.membershipId, isActive: true }, select: { id: true } }))) !== null);
 
     // The clinic's currency, for every screen that renders money.
     //
@@ -368,6 +373,7 @@ export class AuthController {
       permissions: branchContext.tryGet()?.readOnly === true ? withoutBranchWrites(permissionSummary(claims.role, practising)) : permissionSummary(claims.role, practising),
       // Release D: whether this admin or owner also practises here; the same lookup the guard makes.
       practisingDoctorId: practisingDoctor,
+      holdsDoctorRecord,
       // Q9: the selected branch is suspended, so the screens are read-only for this selection.
       branchReadOnly: branchContext.tryGet()?.readOnly === true,
       subscriptionNotice,

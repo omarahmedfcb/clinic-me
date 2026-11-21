@@ -39,6 +39,7 @@ describe("an admin or owner who is also a doctor (release D)", () => {
   let desk: CallerContext;
   let adminDoctorToken = "";
   let plainAdminToken = "";
+  let colleagueToken = "";
   let colleagueDoctorId = "";
   const users: string[] = [];
 
@@ -89,6 +90,7 @@ describe("an admin or owner who is also a doctor (release D)", () => {
     });
 
     const plain = await seat("ADMIN");
+    colleagueToken = await issueAccessToken({ sub: colleague.userId, membershipId: colleague.membershipId, tenantId: clinic.tenantId, role: "DOCTOR" });
     adminDoctorToken = await issueAccessToken({ sub: clinic.userId, membershipId: clinic.membershipId, tenantId: clinic.tenantId, role: "ADMIN" });
     plainAdminToken = await issueAccessToken({ sub: plain.userId, membershipId: plain.membershipId, tenantId: clinic.tenantId, role: "ADMIN" });
 
@@ -139,6 +141,18 @@ describe("an admin or owner who is also a doctor (release D)", () => {
     expect((me.body["permissions"] as Record<string, string>)["users.manage"]).toBe("full");
     const plain = await get("/auth/me", plainAdminToken);
     expect((plain.body["permissions"] as Record<string, string>)["visits.readContent"]).toBe("none");
+  });
+
+  test("/auth/me says whether the membership holds a doctor record, whatever its role, which is what addresses a person as «د.»", async () => {
+    expect((await get("/auth/me", adminDoctorToken)).body["holdsDoctorRecord"]).toBe(true);
+    expect((await get("/auth/me", colleagueToken)).body["holdsDoctorRecord"]).toBe(true);
+    expect((await get("/auth/me", plainAdminToken)).body["holdsDoctorRecord"]).toBe(false);
+    await inClinic((tx) => tx.doctor.update({ where: { id: colleagueDoctorId }, data: { isActive: false } }));
+    try {
+      expect((await get("/auth/me", colleagueToken)).body["holdsDoctorRecord"]).toBe(false);
+    } finally {
+      await inClinic((tx) => tx.doctor.update({ where: { id: colleagueDoctorId }, data: { isActive: true } }));
+    }
   });
 
   test("guard 4: the admin-doctor's admin reads stay clinic-wide; a plain doctor stays pinned to themselves", async () => {

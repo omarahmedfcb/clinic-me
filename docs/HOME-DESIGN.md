@@ -108,13 +108,15 @@ line; each number's link); preview 0.25. Then T (CHARTS-DESIGN §6, §8: 2.5 day
 
 ## 7. The sidebar for a practising owner or admin (founder's ruling, 2026-11-21)
 
-An owner or admin who is also a doctor (a membership with a doctor record, `practising` in `/me`) works the doctor's day
+An owner or admin who is also a doctor (a membership with a doctor record; `/me` shows it as `visits.readContent`, which
+only the doctor record grants an owner or admin) works the doctor's day
 first. Their sidebar keeps the doctor's daily entries at the top. Every admin-only entry folds into one compact group,
 «إدارة العيادة», whose header carries an arrow that shows and hides it.
 
-- **At the top, always open:** «اليوم», «قائمة الانتظار», «الكشوف», «مرضاي» (`shell.nav.today`, `queue`, `visits`, `myPatients`).
-- **In the group:** staff, doctors, schedules, services, payments, the patient book, reports, the audit log, messages,
-  settings, and the new attendance, inventory and expenses sections. Each keeps its own capability rule, so the group
+- **At the top, always open:** «اليوم», «قائمة الانتظار», «الكشوف», «مرضاي» (`shell.nav.today`, `queue`, `visits`, `myPatients`),
+  and «المدفوعات».
+- **In the group:** staff, doctors, schedules, services, the patient book, reports, the audit log, messages, settings, and
+  the new attendance, inventory and expenses sections. Each keeps its own capability rule, so the group
   shows only what that person may open.
 - **Membership is a list in `navigation.ts`** (`group: "admin"` on each item), not derived from the capability matrix.
   A doctor holds `doctorSchedules.manage` and `reports.financial` as OWN, so a rule like "what a plain doctor lacks"
@@ -130,3 +132,8 @@ first. Their sidebar keeps the doctor's daily entries at the top. Every admin-on
 - **Estimate:** 1.5 days (the group, the list, the memory, specs for each role, and the hidden-current case), plus 0.5 for
   the preview.
 - **Ruled on PR #309:** payments and the patient book stay inside the folded group.
+- **Reversed on the #310 preview (2026-11-21), for payments only:** payments comes out of the group and stays at the top with
+  the four daily entries, because doctors use the payments list in their ordinary day. The patient book stays in the group.
+- **The «د.» title (founder's note on the #310 preview):** the home greeting addresses as «د.» any membership holding an
+  active doctor record, whatever its role. `/me` returns `holdsDoctorRecord` beside the user's name; before this the
+  greeting keyed on the DOCTOR role, which missed a practising owner or admin.

@@ -37,7 +37,7 @@ import { ClinicSettingsPage } from "../settings/ClinicSettingsPage.tsx";
 import { MyDetailsPage } from "../settings/MyDetailsPage.tsx";
 import { SectionTemplatesPage } from "../section-templates/SectionTemplatesPage.tsx";
 import { useSession } from "../auth/session.tsx";
-import { activeNavKey, canOpen, HOME_PATH, visibleNavItems } from "./navigation.ts";
+import { activeNavKey, canOpen, foldsAdminGroup, HOME_PATH, visibleNavItems } from "./navigation.ts";
 import { roleLabel } from "../memberships/role-label.ts";
 import { SidebarFoot, SidebarNav } from "./SidebarNav.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
@@ -138,6 +138,7 @@ export function AppShell() {
   }, []);
 
   const items = visibleNavItems(me.permissions);
+  const foldAdmin = foldsAdminGroup(me.role, me.permissions);
   // **Which section is current, not which link was clicked.** Comparing `path === item.path` left
   // the sidebar blank on every nested route — a patient, a visit, the desk — which is exactly when
   // a reader most needs it to say where they are.
@@ -215,6 +216,8 @@ export function AppShell() {
           currentKey={currentKey}
           onNavigate={navigate}
           className="flex-1 overflow-y-auto p-3"
+          foldAdmin={foldAdmin}
+          userId={me.user.id}
         />
         <SidebarFoot onNavigate={navigate} />
       </aside>
@@ -241,6 +244,8 @@ export function AppShell() {
             items={items}
             currentKey={currentKey}
             onNavigate={navigate}
+            foldAdmin={foldAdmin}
+            userId={me.user.id}
           />
           <SidebarFoot onNavigate={navigate} />
         </Drawer>

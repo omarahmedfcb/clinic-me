@@ -73,7 +73,7 @@ afterEach(() => { cleanup(); requested.length = 0; api.mockClear(); });
 
 describe("the home screen", () => {
   test("a doctor: greeted by name, today's states, the longest-waiting patient next, open drafts, and no revenue read", async () => {
-    me = person("DOCTOR", { "visits.write": "full", "reports.financial": "own", "payments.read": "own" });
+    me = person("DOCTOR", { "visits.write": "full", "reports.financial": "own", "payments.read": "own" }, { holdsDoctorRecord: true });
     routes = { "/api/schedule/day/bookings": () => json({ bookings: BOOKINGS.slice(0, 4) }), "/api/queue/today": () => json(QUEUE), "/api/visits/open": () => json([{}, {}]) };
     const onNavigate = renderHome();
     expect(screen.getByTestId("home-greeting").textContent).toMatch(/^(صباح|مساء) الخير، د\. منى$/);
@@ -207,6 +207,21 @@ describe("the home screen", () => {
     renderHome();
     await value("home-desk-bookings");
     expect(screen.queryByTestId("home-timeline")).toBeNull();
+  });
+
+  // Founder's note on the #310 preview (2026-11-21): «د.» belongs to any membership holding a doctor record, whatever its role,
+  // as `/me` reports it; never to a role by itself.
+  test.each([
+    ["a practising owner", "OWNER", true, "د\\. منى"],
+    ["a practising admin", "ADMIN", true, "د\\. منى"],
+    ["a doctor", "DOCTOR", true, "د\\. منى"],
+    ["an owner who does not practise", "OWNER", false, "منى"],
+    ["a DOCTOR membership with no doctor record", "DOCTOR", false, "منى"],
+  ])("%s is addressed by the doctor record, not the role", (_label, role, holdsDoctorRecord, name) => {
+    me = person(role, {}, { holdsDoctorRecord });
+    routes = {};
+    renderHome();
+    expect(screen.getByTestId("home-greeting").textContent).toMatch(new RegExp(`^(صباح|مساء) الخير، ${name}$`));
   });
 
   test("a receptionist is greeted by first name alone, under today's full date in the clinic's calendar", async () => {
