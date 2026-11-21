@@ -1,0 +1,381 @@
+# Release runbook — the pm2 server, native PostgreSQL
+
+Omar executes this, top to bottom, with the clinics closed. Every step says what to run and what it must print; a
+different answer **stops the release** and goes back to Amir with the output. It is the pm2 form of
+`docs/SERVER-SETUP.md` §11 and §11b. Those are written for Docker Compose; where the two differ for this server, this
+document wins.
+
+**The server as Omar described it (2026-11):** pm2 runs two fork-mode processes, `nomed-os-api` and
+`clinic-os-outbound`; `start.sh` builds the API when it starts; `entrypoint.sh` sources `/etc/nomed-os/api.env`;
+PostgreSQL 16.15 runs natively on Ubuntu 22.04 at `127.0.0.1:5432`, database `nomed_os`, superuser `postgres`, cluster
+`timezone` `Asia/Shanghai`; the deployed commit is `60dbd01` on `origin/production-main`. `60dbd01` is not lost by
+releasing `develop`: #273 carried it in, and its migration is byte-identical.
+
+**What the release changes in the database, measured on the dump of 2026-11-08.** Production has applied 73 migrations,
+and every one matches `develop` byte for byte; none are applied there that `develop` lacks. The release applies the rest.
+At `develop` `20e10a9` (#311) that is **61 migrations, 134 in all**. The newest is `20261121123000_idempotent_requests`,
+the one-day replay cache that keeps a write resent after a dropped connection from applying twice. The rehearsal prints
+the exact number for the release commit. 35 of them sort *before* production's
+newest applied migration, because `production-main` applied two November migrations ahead of them. `migrate deploy`
+applies them in name order anyway. The rehearsal is what proves they apply cleanly in that order.
+
+---
+
+## 0. What Omar must supply or decide before the rehearsal
+
+Nothing below is guessed in the steps; each placeholder in `<angle brackets>` is one of these.
+
+| # | Supply or decide | Why it is needed |
+|---|---|---|
+| S1 | The current `start.sh`, `entrypoint.sh` and the pm2 config or `pm2 save` dump (`pm2 jlist`, with values redacted) | §3 changes what they do. They are not in the repository; the runbook must match what is really there |
+| S2 | `<BASE>`: where releases live (proposed `/opt/nomed-os`), and the Linux user pm2 runs as | Paths and file ownership in every step |
+| S3 | How the web app is served: the web server, its config file, and the directory it serves | `production-main` holds only a Caddyfile for Docker. The new web build has to land where that server reads |
+| S4 | Whether `NODE_ENV=production` is set today, and where (pm2 config, `start.sh`, or nowhere) | It is not in `api.env`. Every production-only refusal keys off it: without it the API boots with no `DEPLOYED_COMMIT` and no team store, and operator TOTP can be switched off |
+| S5 | Whether a reverse proxy fronts the API, how many hops, and its config | `TRUST_PROXY`. Without it, audit rows and the login throttle see the proxy's address, not the clinic's. The proxy must also pass the `Idempotency-Key` request header through, and serve `/api/health` without caching: the web app resends a write after a dropped connection under that header, and probes `/api/health` to learn the line is back (#311) |
+| S6 | `node -v` and `npm -v` on the server | `develop` requires Node ≥ 24 and npm ≥ 11.19 < 12. `npm ci` refuses otherwise |
+| S7 | How an alert reaches Amir's phone from this host: an SMN topic, or something else, as a command `<ALERT> "message"` | The cron jobs in §9 alert on failure. Without one, a failed backup or drill is only a log line nobody reads |
+| S8 | The off-site backup bucket (in Egypt), its endpoint and keys, and the age key pair: the public half for this host, the private half held by Amir | `scripts/backup/backup.mjs` encrypts to age and uploads off-machine. Until these exist, §9's backup and drill crons cannot start, and the release relies on the local dump from §2 only |
+| D1 | **Database password rotation, recommended as part of this release.** `api.env` was copied off the server for the rehearsal (`C:\dev\prod-rehearsal\api.env`), so its `postgres` and `clinic_os_app` passwords have left the machine. `docs/DEPLOY.md` §8: a value that has left is burned. §5 rotates both during the downtime | |
+| D2 | The other secrets in that file, one by one: `JWT_SECRET` (rotating ends every session, which costs nothing during a release), `SLOT_TOKEN_SECRET` (short-lived booking tokens only), `OPENAI_API_KEY` and `WHATSAPP_ACCESS_TOKEN` (rotated at the provider), `BOT_CREDENTIAL_SECRET` (the bot side must change too). **Never `WHATSAPP_ENCRYPTION_KEY` in this release**: it decrypts the stored WhatsApp connection tokens, and changing it without a re-encryption step makes every clinic's connection unreadable | |
+| D3 | The WhatsApp template names. Each held message stays unsent, waiting rather than failing, until its variable names the template Meta approved. Leave every one **unset** at this release unless Meta has approved it: `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE`, and `WHATSAPP_OPT_OUT_TEMPLATES=approved` only once the opt-out versions are approved | The names Meta approves may differ from the proposed ones |
+| D4 | Split `DATABASE_URL` out of `api.env` (recommended). Today the API process sources a file that holds the superuser URL, so the long-running process carries a connection string that bypasses every RLS policy. The code never reads it, but `DEPLOY.md` §8 forbids the process holding it. Proposed: `/etc/nomed-os/migrate.env` (root, 600) holds `DATABASE_URL` and is read only by §6 and §7 | |
+| D5 | The `nomed_os` role. It can log in, owns nothing in the dump (806 objects are owned by `postgres`, 63 by `clinic_os_definer`), and nothing in `develop` uses it. Proposed: `ALTER ROLE nomed_os NOLOGIN` after confirming nothing on the server connects as it | |
+| D6 | Release directories (recommended) or build in place. Proposed: each release is a fresh checkout in `<BASE>/releases/<short sha>`, built **before** the downtime, with `<BASE>/current` a symlink pm2 runs from. Downtime is then the database work only, and rolling back the code is moving the symlink back | |
+
+**The founder's decisions, 2026-11-21.** The steps below are written to them.
+
+- **D1 — yes.** Both database passwords, `postgres` and `clinic_os_app`, are rotated during the downtime (§5).
+- **D2:**
+  - `JWT_SECRET` is rotated (§5). Every session ends, which costs nothing during a release.
+  - `BOT_CREDENTIAL_SECRET` stays as it is.
+  - The provider tokens (`OPENAI_API_KEY`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`) are
+    the founder's call, outside this release.
+  - `WHATSAPP_ENCRYPTION_KEY` is never rotated.
+- **D3:** every WhatsApp template variable stays **unset** until Meta approves it.
+- **D4 — yes.** `DATABASE_URL` moves to `/etc/nomed-os/migrate.env` (root, 600), read only by §6 and §7. `api.env` no
+  longer holds it.
+- **D5 — yes.** `nomed_os` becomes `NOLOGIN`, after confirming nothing connects as it (§5).
+- **D6 — yes.** Release directories under `<BASE>/releases/`, built before the downtime, with `<BASE>/current` the
+  symlink pm2 runs from.
+
+---
+
+## 1. Before the downtime: prepare the release (clinics still open)
+
+```bash
+REL_SHA=<the full 40-character release commit, from Amir>
+REL=<BASE>/releases/${REL_SHA:0:7}
+git clone --no-checkout <repository URL> "$REL" && cd "$REL" && git checkout --detach "$REL_SHA"
+git rev-parse HEAD                     # must print REL_SHA exactly
+git rev-parse HEAD > "$REL/DEPLOYED_COMMIT"
+
+# The build is a deploy step, never a start step: a process that compiles on start runs whatever the
+# checkout holds at that moment, and the commit it reports is not the one it built (docs/DEPLOY.md §1).
+cd "$REL/apps/api" && npm ci && npx prisma generate && npm run build
+cd "$REL/apps/web" && npm ci && VITE_BUILD_COMMIT="$REL_SHA" VITE_BUILD_BRANCH=develop VITE_BUILD_TIME="$(date -u +%FT%TZ)" npm run build
+ls -l "$REL/apps/api/dist/main.js" "$REL/apps/web/dist/index.html"   # both must exist
+```
+
+Create the team-messages store (`TEAM_MESSAGES_STORAGE_ROOT`): its own directory, never inside the attachments root, and
+never under anything the web server serves.
+
+```bash
+install -d -m 700 -o <pm2 user> /var/lib/nomed-os/team-messages
+```
+
+Read the §11b pre-checks now, while there is time to act on them. Each runs as the superuser, which sees past RLS (as
+`clinic_os_app` it would count nothing). `~root/.pgpass` holds the `postgres` password, so it is never on a command line.
+
+```bash
+PSQL="psql -h 127.0.0.1 -U postgres -d nomed_os -tAX"
+$PSQL -c "SELECT count(*) FROM audit_logs WHERE actor_role = 'SUPPORT';"                     # must print 0
+$PSQL -c "SELECT count(*) FROM doctors d JOIN memberships m ON m.id = d.membership_id WHERE m.role NOT IN ('DOCTOR','ADMIN','OWNER');"   # must print 0
+$PSQL -c "SELECT t.name, f.renewal_on FROM platform_clinic_files f JOIN tenants t ON t.id = f.tenant_id WHERE t.status = 'ACTIVE' AND f.renewal_on < (now() AT TIME ZONE t.timezone)::date;"
+# each row is a clinic the subscription pass will name for suspension: empty is expected
+$PSQL -c "SELECT t.name, f.subscription_starts_on FROM platform_clinic_files f JOIN tenants t ON t.id = f.tenant_id WHERE t.status = 'ACTIVE' AND f.subscription_starts_on > (now() AT TIME ZONE t.timezone)::date;"
+# each row is a clinic whose bot pauses until that day: empty is expected for a live clinic
+```
+
+## 2. Stop both processes, then back up and prove the backup
+
+Downtime starts here. Write the time down.
+
+```bash
+date -u +%FT%TZ
+pm2 stop nomed-os-api clinic-os-outbound
+pm2 list                        # both must show "stopped"
+```
+
+Take the dump, the roles, the attachments and the env file, into a directory only root can read:
+
+```bash
+STAMP=$(date -u +%Y%m%dT%H%M%SZ); B=/var/backups/nomed-os/pre-release-$STAMP
+install -d -m 700 "$B"
+pg_dump -h 127.0.0.1 -U postgres -d nomed_os --format=custom -f "$B/nomed_os.dump"
+pg_dumpall -h 127.0.0.1 -U postgres --roles-only -f "$B/roles.sql"
+tar -czf "$B/attachments.tar.gz" -C /var/lib/nomed-os/attachments .
+cp -p /etc/nomed-os/api.env "$B/api.env"
+ls -l "$B"                     # the dump in megabytes, not kilobytes; the attachments archive above 1000 bytes
+```
+
+**Prove the dump restores.** `pg_dump` exiting 0 proves nothing: restore it into a scratch database and compare every
+table's exact row count with the live one. Nothing is writing, so the two must be identical.
+
+```bash
+createdb -h 127.0.0.1 -U postgres nomed_os_restore_check
+pg_restore -h 127.0.0.1 -U postgres -d nomed_os_restore_check --exit-on-error "$B/nomed_os.dump"; echo "pg_restore exit $?"   # must be 0
+COUNTS="SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM public.%I', table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1"
+psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "$COUNTS" > "$B/counts-live.txt"
+psql -h 127.0.0.1 -U postgres -d nomed_os_restore_check -tAX -c "$COUNTS" > "$B/counts-restored.txt"
+diff "$B/counts-live.txt" "$B/counts-restored.txt" && echo IDENTICAL       # must print IDENTICAL
+wc -l < "$B/counts-live.txt"                                                # the number of tables, for the hand-back
+dropdb -h 127.0.0.1 -U postgres nomed_os_restore_check
+```
+
+## 3. Change how the processes start (once, at this release)
+
+`start.sh` must stop building, and both processes must carry the release's commit. The target shape is below; Omar
+adapts it to the real files from S1, and Amir reads the result before the rehearsal.
+
+```bash
+#!/usr/bin/env bash
+# <BASE>/entrypoint.sh: run a command from the current release with the server's environment.
+set -euo pipefail
+set -a; . /etc/nomed-os/api.env; set +a
+REL=$(readlink -f <BASE>/current)
+export DEPLOYED_COMMIT=$(cat "$REL/DEPLOYED_COMMIT")   # from the release that was built, never from api.env
+cd "$REL/apps/api"
+exec "$@"
+```
+
+- `nomed-os-api` runs `<BASE>/entrypoint.sh node dist/main.js`, with no build.
+- `clinic-os-outbound` runs `<BASE>/entrypoint.sh npm run outbound:messages`, with `OUTBOUND_INTERVAL_MS=30000`. It also
+  runs the subscription pass. It must start from the same entrypoint, so it carries the same `DEPLOYED_COMMIT` as the API;
+  otherwise the post-deploy report in §8 never matches.
+- The cron jobs in §9 call the same entrypoint, so they run the release the API runs.
+
+## 4. The environment file
+
+Edit `/etc/nomed-os/api.env` (root, 600). Add:
+
+| Variable | Value |
+|---|---|
+| `NODE_ENV` | `production`, unless S4 shows it is already set for both processes |
+| `TEAM_MESSAGES_STORAGE_ROOT` | `/var/lib/nomed-os/team-messages` (§1). Required in production: the API refuses to start without it, or with it inside `ATTACHMENTS_STORAGE_ROOT` |
+| `ATTACHMENTS_STORAGE_BACKEND` | `local`. It is what the server does today, by default; written down because the server's required list names it |
+| `OUTBOUND_INTERVAL_MS` | `30000`, if S1 shows it is not already in the pm2 config |
+| `TRUST_PROXY` | the hop count from S5, or absent if nothing fronts the API |
+| `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE` | **absent** until Meta approves each (D3). Absent means held, not failing |
+| `WHATSAPP_OPT_OUT_TEMPLATES` | **absent** until the opt-out versions are approved (D3) |
+
+Move `DATABASE_URL` out of this file (D4): write it alone to `/etc/nomed-os/migrate.env` (root, 600), then delete its line
+from `api.env`:
+
+```bash
+install -m 600 /dev/null /etc/nomed-os/migrate.env
+grep '^DATABASE_URL=' /etc/nomed-os/api.env > /etc/nomed-os/migrate.env
+sed -i '/^DATABASE_URL=/d' /etc/nomed-os/api.env
+grep -c '^DATABASE_URL=' /etc/nomed-os/api.env /etc/nomed-os/migrate.env   # must print api.env:0 and migrate.env:1
+```
+
+Not in this file, on purpose: `DEPLOYED_COMMIT` (§3) and `DATABASE_URL` (D4). No longer read by `develop`, and harmless if left: `SIGNUP_TIMEZONE`, `SIGNUP_CURRENCY`,
+`PLAYWRIGHT_BROWSERS_PATH`. The two PRs that landed after this list was first written, #310 (the folded sidebar group) and
+#311 (connection-loss resilience), add no variable.
+
+## 5. Rotate the database passwords and the JWT secret, and lock `nomed_os` (D1, D2, D5)
+
+Generate each on the server and type it once into `\password`, so it never sits in shell history:
+
+```bash
+openssl rand -base64 36 | tr '+/' '-_' | tr -d '='    # twice: one for postgres, one for clinic_os_app
+psql -h 127.0.0.1 -U postgres -d nomed_os
+#   \password postgres
+#   \password clinic_os_app
+```
+
+Update the two URLs (`APP_DATABASE_URL` in `api.env`; `DATABASE_URL` in `migrate.env`) and `~root/.pgpass`.
+The `tr` matters: `+`, `/` or `@` in a password breaks the URL, and the failure looks like a database fault. Then check
+the app role:
+
+```bash
+psql "<APP_DATABASE_URL>" -tAX -c "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;"   # must print f|f
+```
+
+**`JWT_SECRET` (D2).** Generate a new value with `openssl rand -base64 48 | tr '+/' '-_' | tr -d '='`, and replace the
+line in `api.env` with the editor. Every session ends at start. `BOT_CREDENTIAL_SECRET` and the provider tokens stay as
+they are; `WHATSAPP_ENCRYPTION_KEY` is never changed.
+
+**`nomed_os` (D5).** First confirm nothing connects as it. Both lines must print 0 before the role is locked:
+
+```bash
+psql -h 127.0.0.1 -U postgres -d postgres -tAX -c "SELECT count(*) FROM pg_stat_activity WHERE usename = 'nomed_os';"
+grep -rl 'nomed_os:' /etc/nomed-os /etc/cron* /var/spool/cron 2>/dev/null | wc -l    # no connection string names the role
+psql -h 127.0.0.1 -U postgres -d postgres -c "ALTER ROLE nomed_os NOLOGIN;"
+```
+
+## 6. The timestamp correction: propose, measure, apply
+
+Production's sessions ran at +08, so every timestamp Prisma wrote is stored eight hours early; what SQL stamped is right.
+The correction runs **before** the migration that pins UTC, with both processes stopped. It measures the offset from the
+data, shifts only what Prisma wrote, keeps every receipt's date, refuses on ~0 or an odd offset, and runs once. (Ruled
+2026-11-09; `SERVER-SETUP.md` §11b holds the rulings.)
+
+```bash
+cd "$REL"
+set -a; . /etc/nomed-os/migrate.env; set +a
+export CORRECTION_DATABASE_URL="$DATABASE_URL"
+node scripts/ops/timestamp-correction/propose-rulings.mjs --out /root/rulings-deploy.json; echo "exit $?"
+```
+
+| Exit | Meaning | Do |
+|---|---|---|
+| 0 | every row ruled | go on |
+| 3 | a row outside the known classes, or one that disagrees with the committed file, is left unruled on purpose | **stop**; send `/root/rulings-deploy.json` to Amir |
+| 2 | the offset could not be measured | **stop** |
+
+```bash
+node scripts/ops/timestamp-correction/correct-timestamps.mjs measure --rulings /root/rulings-deploy.json; echo "exit $?"
+```
+
+`measure` changes nothing. It prints `rulingsSha256`: write it down. Exit 0 means it would apply. Exit 3 (a refused
+table, an unexplained value, or a ruling that matches nothing), 2 or 4 means **stop**, and the report goes to Amir.
+
+```bash
+node scripts/ops/timestamp-correction/correct-timestamps.mjs apply --rulings /root/rulings-deploy.json; echo "exit $?"
+```
+
+`apply` must print the same `rulingsSha256` as `measure`. It runs in one transaction, and its record is the
+`timestamp_corrections` table.
+
+## 7. Migrate, which pins the database to UTC
+
+```bash
+cd "$REL/apps/api"
+npx prisma migrate deploy; echo "exit $?"           # must be 0, ending "All migrations have been successfully applied."
+npx prisma migrate status                            # "Database schema is up to date!"
+```
+
+`20261109071500_utc_database_and_clinic_dates` runs `ALTER DATABASE nomed_os SET timezone TO 'UTC'` itself. The
+cluster's `Asia/Shanghai` default stays as it is, and the database setting overrides it for every new session. Verify,
+then finish the correction:
+
+```bash
+psql "<APP_DATABASE_URL>" -tAX -c "SHOW timezone;"                                    # must print UTC
+psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL;"   # must print 0
+cd "$REL" && node scripts/ops/timestamp-correction/correct-timestamps.mjs verify --rulings /root/rulings-deploy.json; echo "exit $?"
+# every audited table's "shifted" band must be 0
+psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'idempotent_requests';"   # must print t|t
+```
+
+`idempotent_requests` (#311) is new and starts empty. The timestamp correction never sees it, because it is created by
+the migration that runs after the correction. It is deliberately unaudited: each write it guards is audited where it lands.
+
+## 8. Start, then verify
+
+```bash
+ln -sfn "$REL" <BASE>/current
+# the web build goes where S3 says the web server reads it; for example:  rsync -a --delete "$REL/apps/web/dist/" <WEB ROOT>/
+pm2 start nomed-os-api clinic-os-outbound      # or pm2 restart, matching how S1's config is written
+pm2 save
+date -u +%FT%TZ                               # downtime ends here; write it down
+```
+
+The checklist. Every line is an output to keep for the hand-back, not a box to tick:
+
+1. `pm2 list`: both processes `online`, with a restart count that does not climb over two minutes.
+2. `curl -fsS http://127.0.0.1:<PORT>/api/health`, then `curl -fsS https://<SITE>/api/health` from outside the server: `{"status":"ok","database":"reachable"}`.
+3. The commit: `cat <BASE>/current/DEPLOYED_COMMIT` equals `REL_SHA`, and the operator console's build line
+   (`GET /platform/build`) shows the same.
+4. `pm2 logs nomed-os-api --lines 50 --nostream`: no `refuses`, no `is required`, no stack trace.
+5. RLS fails closed: `psql "<APP_DATABASE_URL>" -tAX -c "SELECT count(*) FROM patients;"` prints **0**. With no
+   tenant bound, the app role sees no rows. A non-zero count stops everything: roll back (§10).
+6. The superuser URL is not in the API's environment (D4): `cat /proc/$(pm2 pid nomed-os-api)/environ | tr '\0' '\n' | grep -c '^DATABASE_URL='` prints 0.
+7. Timestamps read right: sign in as a known user and open today's queue and a recent visit. Times match what the
+   clinic remembers, not eight hours off. A recent receipt keeps its date and number.
+8. The subscription report (`SERVER-SETUP.md` §11b): it acts on nothing until an operator confirms it. Read it in the
+   console («تقرير الاشتراكات بعد التحديث»), or run `<BASE>/entrypoint.sh npm run subscription:pass -- report <operator phone>`.
+   It must name only what §1's two queries predicted. Fix anything else with Amir, then confirm:
+   «أكِّد التقرير», or `... subscription:pass -- confirm <REL_SHA> <operator phone>`.
+9. `pm2 logs clinic-os-outbound --lines 30 --nostream`: a pass every 30 seconds, with no error.
+10. The web footer or build line shows `REL_SHA`'s first seven characters (the browser cache can hold the old one; check
+    in a private window).
+11. A dropped line is survived (#311). Signed in as a doctor on a visit, switch the browser to offline (developer tools,
+    Network, "Offline"), type a line in the complaint, and see «انقطع الاتصال بالإنترنت…» at the top. Switch back online:
+    the banner clears, and the line is saved once. As the superuser,
+    `SELECT count(*) FROM idempotent_requests WHERE completed_at IS NOT NULL;` is above 0, which shows the proxy passed the
+    `Idempotency-Key` header through (S5).
+
+## 9. Cron entries
+
+Root's crontab. Every job runs through the entrypoint, so it runs the release the API runs. `<ALERT>` is S7's command.
+#310 and #311 add no cron entry. `idempotent_requests` trims itself: each new keyed write deletes that user's rows older
+than a day, so no cleanup job is needed.
+
+```cron
+# Backup: nightly, encrypted to age, off the machine (SERVER-SETUP §8). Needs S8; until then it stays commented out.
+30 2 * * * set -a; . /etc/nomed-os/backup.env; set +a; cd <BASE>/current && node scripts/backup/backup.mjs >> /var/log/nomed-os/backup.log 2>&1 || <ALERT> "backup failed"
+# Restore drill: nightly, into a scratch database, opening a restored attachment and team file (§9). Needs S8's private key, wherever Amir decides it lives.
+30 3 * * * set -a; . /etc/nomed-os/drill.env; set +a; cd <BASE>/current && node scripts/backup/restore-drill.mjs >> /var/log/nomed-os/drill.log 2>&1 || <ALERT> "restore drill failed"
+# Webhook dispatch: every minute, only while a clinic has a bot (§9b). Overlaps are safe: the database owns exactly-once.
+* * * * * <BASE>/entrypoint.sh npm run webhook:dispatch >> /var/log/nomed-os/webhook.log 2>&1
+# Branch limits: daily (§9c). Never deletes; a branch with a future booking is deferred.
+15 3 * * * <BASE>/entrypoint.sh npm run branches:enforce-limits >> /var/log/nomed-os/branch-limits.log 2>&1
+# Break-glass watch: every five minutes, alerting on any BREAK_GLASS_ACCESS row (§10, A09).
+*/5 * * * * /usr/local/bin/nomed-os-break-glass-watch >> /var/log/nomed-os/audit-watch.log 2>&1
+```
+
+`/etc/nomed-os/backup.env` holds `BACKUP_DATABASE_URL` (the superuser URL), `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_ENDPOINT`,
+`BACKUP_S3_BUCKET` and `BACKUP_S3_REGION`, the bucket keys, `ATTACHMENTS_STORAGE_BACKEND=local`,
+`ATTACHMENTS_STORAGE_ROOT` and `TEAM_MESSAGES_STORAGE_ROOT`. `drill.env` holds the same bucket settings, plus
+`DRILL_DATABASE_URL`, `SOURCE_DATABASE_URL`, `DRILL_APP_DATABASE_URL` and `BACKUP_AGE_IDENTITY_FILE`. The host needs
+`age` and the AWS CLI installed.
+
+`/usr/local/bin/nomed-os-break-glass-watch` is `SERVER-SETUP.md` §10's script, with its `psql` line changed to
+`psql -h 127.0.0.1 -U postgres -d nomed_os -qtAX -c ...`, so it reads as the superuser through `~root/.pgpass`.
+
+**Prove each one fails before trusting it** (`SERVER-SETUP.md` §9, §10):
+- a drill pointed at a truncated dump exits non-zero and the alert arrives;
+- one break-glass use on a test clinic arrives as a message;
+- a backup pointed at an empty attachments directory is refused by its size floor.
+
+## 10. Rollback
+
+Which path applies depends on how far the release got. Decide before the clinics open; once they have written data on
+the new release, rolling back loses it.
+
+**R0: stopped before §6 `apply`.** The database is unchanged.
+1. Restore the old `api.env` from `$B/api.env`.
+2. Point pm2 back at the old start command (S1), and run `pm2 start nomed-os-api clinic-os-outbound`.
+3. If §5 already rotated the passwords, keep the new ones in the restored file. The old ones are burned (D1).
+
+**R1: after `apply` or `migrate`, before the clinics open.** The schema is many releases ahead of `60dbd01`, and the old
+code cannot run on it: there is no down-migration path back across 61 migrations. Restore the pre-release dump:
+
+```bash
+pm2 stop nomed-os-api clinic-os-outbound
+psql -h 127.0.0.1 -U postgres -d postgres -c "ALTER DATABASE nomed_os RENAME TO nomed_os_failed_$STAMP;"
+createdb -h 127.0.0.1 -U postgres nomed_os
+pg_restore -h 127.0.0.1 -U postgres -d nomed_os --exit-on-error "$B/nomed_os.dump"; echo "exit $?"   # must be 0
+psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "$COUNTS" | diff - "$B/counts-live.txt" && echo IDENTICAL
+psql "<APP_DATABASE_URL>" -tAX -c "SHOW timezone;"        # must print Asia/Shanghai again, which the old code expects
+```
+
+The roles live in the cluster, so a restore into the same cluster finds them (`docs/DEPLOY.md` §7c covers a fresh
+cluster, where the order matters). A database dump carries no `ALTER DATABASE` setting, so the restored database is back
+on the cluster's `Asia/Shanghai`. Then restore the old `api.env` and the old start command, start both processes, and run
+§8's checks 1, 2, 4, 5 and 7. The renamed `nomed_os_failed_…` database stays for Amir to examine; it is dropped only on
+his word.
+
+**R2: the clinics have already written data on the new release.** Not a runbook action. A restore erases a day of
+clinical records, so call Amir: the answer is almost always a fix forward.
+
+## 11. Hand back this evidence
+
+The outputs themselves, not a note that each step ran:
+1. The two downtime times (§2, §8).
+2. `ls -l $B`, and the `IDENTICAL` line with the table count.
+3. The `exit` lines and `rulingsSha256` from propose, measure, apply and verify, and verify's per-table bands.
+4. The `migrate deploy` tail and `migrate status`.
+5. Checklist items 1–11 from §8.
+6. The deployed commit, and the `deployed/production/<stamp>` tag Amir pushes from his own machine (`SERVER-SETUP.md` §11).
+   The server holds no credential that can write to the repository.

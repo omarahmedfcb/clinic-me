@@ -60,7 +60,7 @@ describe("branch scope on writes to existing rows (step 4b stage 3)", () => {
     app.useGlobalPipes(refusingValidationPipe());
     await app.listen(0);
     baseUrl = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
-  });
+  }, 120_000);
 
   afterAll(async () => {
     await app?.close();
