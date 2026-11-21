@@ -257,6 +257,54 @@ docker compose -f docker-compose.server.yml --env-file /etc/clinic-os.env up -d 
 If `migrate` fails, the API does not start and the previous container keeps serving. That is
 intended: `depends_on: service_completed_successfully` is the gate.
 
+### 6b. Editing a migration that has already run somewhere
+
+**A migration that has run on production is never edited.** Fix it forward with a new one. One that has run only on
+development, review and test databases may be edited, as `20261118101500_consent_source` and
+`20261120170900_search_key_without_lone_article` were. Both bound no actor around a data write, and the second release
+rehearsal found that production's rows made the audit trigger refuse them (RUNBOOK-RELEASE §11).
+
+**What Prisma does when an applied migration's file changes.** Established on a scratch database on 2026-11-21: migrate
+fully, append one line to an applied migration, then run each command.
+
+| Command | What it does |
+|---|---|
+| `migrate deploy` | `No pending migrations to apply.`, exit 0. It never compares checksums, so the edit is silently ignored |
+| `migrate status` | `Database schema is up to date!`, exit 0. It does not notice either |
+| `migrate dev` | `The migration … was modified after it was applied. We need to reset the "public" schema … All data will be lost.` It changes nothing until answered, and without a terminal it exits 130 |
+
+So the edit never runs again where the migration already ran. The database keeps the result of the old text and only its
+stored checksum disagrees, and that matters only to `migrate dev`. The two edits above add an actor binding and nothing
+else, so on these databases (which had no rows to rewrite when the old text ran) the data is already what the new text
+produces.
+
+**The procedure, per database:**
+
+| Database | What to do |
+|---|---|
+| `clinic_os_test` | Nothing. The suite recreates and migrates it; `deploy` ignores the checksum |
+| `clinic_os_review` | Nothing. `npm run preview -- --reseed` drops and rebuilds it from the edited files |
+| `clinic_os_dev` (the founder's) | Nothing for `deploy`. Before anyone runs `migrate dev` against it, record the new checksum so it does not demand a reset of all data. Run it once, by the founder, from `apps/api`; proven on the scratch database, where `migrate dev` then exits 0 |
+
+```bash
+node -e '
+const fs = require("fs"), crypto = require("crypto"); require("dotenv").config({ quiet: true });
+const { Client } = require("pg");
+const names = ["20261118101500_consent_source", "20261120170900_search_key_without_lone_article"];
+(async () => {
+  const db = new Client({ connectionString: process.env.DATABASE_URL }); await db.connect();
+  for (const name of names) {
+    const sum = crypto.createHash("sha256").update(fs.readFileSync(`prisma/migrations/${name}/migration.sql`)).digest("hex");
+    const r = await db.query("UPDATE _prisma_migrations SET checksum = $1 WHERE migration_name = $2", [sum, name]);
+    console.log(name, r.rowCount === 1 ? "checksum recorded" : "not applied here, nothing to do");
+  }
+  await db.end();
+})();'
+```
+
+The file is hashed as git checks it out on this machine. With CRLF in the working tree it differs from the LF hash
+production computes, but production never ran the old text, so only this machine's value matters here.
+
 ---
 
 ## 7. Backups — what, how often, and how a restore is tested
