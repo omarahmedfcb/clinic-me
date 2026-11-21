@@ -282,7 +282,7 @@ function queueStatusFor(
 ): GeneratedAppointment["status"] {
   const onReferenceDay = sameDayAs(scheduledStart, referenceDate);
 
-  if (scheduledEnd < referenceDate) {
+  if (scheduledEnd <= referenceDate) {
     // Earlier today, a few are still sitting in the waiting room and are now overdue.
     return onReferenceDay
       ? rng.weighted([["COMPLETED", 68], ["WAITING", 14], ["CANCELLED", 10], ["NO_SHOW", 8]] as const)

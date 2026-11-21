@@ -11,6 +11,7 @@ import { visitScope } from "../clinical/visit-scope.ts";
 import { getPregnancyRecord } from "../obstetrics/pregnancy-record.ts";
 import { getEyeRecord } from "../ophthalmology/eye-record.ts";
 import { getNutritionRecord } from "../nutrition/nutrition-record.ts";
+import { getHearingRecord } from "../ent/hearing-record.ts";
 import { getVaccinationRecord } from "../vaccinations/vaccinations.ts";
 import { heldTemplateName } from "../whatsapp/held-templates.ts";
 import { hasWhatsAppConsent, whatsAppConnected } from "../whatsapp/outbound-messages.ts";
@@ -42,6 +43,12 @@ async function buildContent(caller: CallerContext, kind: SheetKind, patientId: s
       const read = await getEyeRecord(caller, patientId, appointmentId, now);
       if (!read.ok) return read;
       return isEmptySheet({ kind, rows: read.value.rows }) ? empty() : { ok: true, value: { record: read.value } };
+    }
+    case "HEARING": {
+      const read = await getHearingRecord(caller, patientId, appointmentId, now);
+      if (!read.ok) return read;
+      const row = read.value.rows.find((candidate) => candidate.visitId === visitId) ?? read.value.rows[0] ?? null;
+      return isEmptySheet({ kind, audiogram: row?.current.audiogram ?? null }) ? empty() : { ok: true, value: { row } };
     }
     case "DIET_PLAN": {
       const read = await getNutritionRecord(caller, patientId, appointmentId, now);

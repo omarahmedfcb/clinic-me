@@ -5,6 +5,7 @@ export const RECORDS = [
   { key: "vaccinations", specialty: "PAEDIATRICS" },
   { key: "eyes", specialty: "OPHTHALMOLOGY" },
   { key: "nutrition", specialty: "NUTRITION" },
+  { key: "hearing", specialty: "ENT" },
 ] as const;
 export type RecordKey = (typeof RECORDS)[number]["key"];
 

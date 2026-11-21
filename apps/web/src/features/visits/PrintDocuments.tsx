@@ -18,6 +18,7 @@ import { PRINT_STYLESHEET } from "./print-styles.ts";
 import type { SheetKind } from "./print-sheet-event.ts";
 import type { InvestigationLine, PatientHeader, PrescriptionLine } from "./draft-api.ts";
 import { SectionRows } from "./SectionRows.tsx";
+import type { HearingState } from "../hearing/hearing-api.ts";
 import type { VisitSection } from "./sections-api.ts";
 import { openItems, type PlanItem } from "./dental-plan-api.ts";
 import { TreatmentPlanSheet } from "./TreatmentPlanSheet.tsx";
@@ -39,6 +40,8 @@ export interface PrintableVisit {
   /** F5: the clinic's own print only. The patient's documents link never carries a section (TEMPLATES-DESIGN §7). */
   sections?: VisitSection[];
   dentalPlan?: PlanItem[];
+  /** CHARTS-DESIGN §14.4: this visit's audiogram, printed beside the ENT section's findings. */
+  hearing?: HearingState | null;
 }
 
 interface Props {
@@ -213,7 +216,7 @@ export function PrintSheets({
           {reportLine(EN.complaint, visit.complaint)}
           {reportLine(EN.diagnosis, visit.diagnosis)}
           {/* F5, ruled 2026-11-09: the specialty sections after the diagnosis and before the plan, as written. */}
-          <SectionRows sections={visit.sections ?? []} formatDate={printedDate} />
+          <SectionRows sections={visit.sections ?? []} formatDate={printedDate} hearing={visit.hearing ?? null} />
           {reportLine(EN.plan, visit.treatmentPlan)}
           {visit.followUpDate !== null && (
             <div className="print-line">

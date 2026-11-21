@@ -699,6 +699,14 @@ table `eye_exam_entries` whose CHECKs repeat those rules. The API and the screen
 them; the columns keep `right_*` and `left_*`. IOP per eye joins T. The sheet (`SpectacleSheet.tsx`) prints the latest examination with
 a prescription, its grid at most 120 mm wide, proven by `e2e/spectacle-sheet-one-page.spec.ts`.
 
+**R4, as built (2026-11-19).** `modules/ent/`: `hearing.ts` (the cells' steps and PTA, pure) and one append-only table `hearing_entries`, the
+audiogram one JSON object whose thresholds a CHECK holds to −10…120 in 5 dB steps. The chart (`features/hearing/Audiogram.tsx`) is
+drawn from `audiogram-geometry.ts`, one octave as wide as 20 dB is tall, pinned by a test; the ears' colours are tokens
+(`--color-ear-right`, `--color-ear-left`). The ears stay `right`/`left` (the `rtl-allow-physical` hatch, anatomy not layout), unlike
+the eyes' `od`/`os`, which opticians write. The visit report prints the audiogram inside the ENT section, about 48 mm high at the 47 mm
+width cap; the Arabic sheet prints it 90 mm high, proven with a full grid by `e2e/hearing-sheet-one-page.spec.ts`; the print
+stylesheet's 60 mm cap on charts excepts that sheet. PTA per ear joins T (`hearing`, `ptaRight`, `ptaLeft`); the sheet sends as `HEARING`.
+
 ## 17. Sending a patient sheet on WhatsApp (brief of 2026-11-18)
 
 Every Arabic patient sheet that prints alone gets «إرسال واتساب» beside «طباعة»: the vaccination report, the dental treatment

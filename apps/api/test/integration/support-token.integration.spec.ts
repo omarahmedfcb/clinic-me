@@ -149,7 +149,8 @@ describe("the support token and its three expiry layers (support access PR 3)", 
     const id = await live();
     const timeout = await withTenant(clinic.tenantId, supportActor(id), (tx) => tx.$queryRaw<{ ms: number }[]>`SELECT setting::int AS ms FROM pg_settings WHERE name = 'statement_timeout'`);
     expect(timeout[0]!.ms).toBeGreaterThan(3_500_000);
-    expect(timeout[0]!.ms).toBeLessThanOrEqual(3_600_000);
+    // Ruled 2026-11-20: the timeout is the session's end read by the app's clock against the database's; up to 2 s of drift between them is not a defect.
+    expect(timeout[0]!.ms).toBeLessThanOrEqual(3_602_000);
     await endAll();
     await expect(withTenant(clinic.tenantId, supportActor(id), async () => "ran")).rejects.toBeInstanceOf(SupportSessionEndedError);
   });

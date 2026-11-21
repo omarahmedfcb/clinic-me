@@ -204,6 +204,8 @@ export interface ClinicBlueprint {
   eyeStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
   /** CHARTS-DESIGN §13.5: four monthly rows, 96 → 89 kg toward 80, a food-built plan, and the doctor's shared and private templates. */
   nutritionStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
+  /** CHARTS-DESIGN §14.6: two audiograms a year apart, a sloping high-frequency loss on the left, and a visit waiting today. */
+  hearingStory?: { doctorKey: string; fullName: string; fullNameEn: string; gender: "MALE" | "FEMALE"; ageYears: number; phoneE164: string };
 }
 
 export interface ScheduleExceptionBlueprint {
@@ -383,6 +385,23 @@ const NILE_FAMILY: ClinicBlueprint = {
         break: { startHour: 16, startMinute: 30, endHour: 17, endMinute: 0, label: "استراحة" },
       },
     },
+    // CHARTS-DESIGN §14.6 (2026-11-19): an ENT doctor, last so every doctor above keeps their seeded days.
+    {
+      key: "doctor-ent",
+      fullName: "أيمن فؤاد سليم",
+      phoneE164: "+201005551009",
+      email: "a.selim@nile-family.example",
+      role: "DOCTOR",
+      doctor: {
+        specialty: "أنف وأذن وحنجرة",
+        specialties: ["ENT"],
+        licenseNumber: "EG-EN-27381",
+        printedNameEn: "Dr Ayman Fouad Selim",
+        title: "استشاري",
+        shift: { startHour: 10, startMinute: 0, endHour: 15, endMinute: 0 },
+        break: { startHour: 12, startMinute: 30, endHour: 13, endMinute: 0, label: "استراحة" },
+      },
+    },
   ],
   insurers: [
     {
@@ -416,6 +435,9 @@ const NILE_FAMILY: ClinicBlueprint = {
   },
   eyeStory: {
     doctorKey: "doctor-ophthalmology", fullName: "عمر خالد منصور", fullNameEn: "Omar Khaled Mansour", gender: "MALE", ageYears: 24, phoneE164: "+201115552006",
+  },
+  hearingStory: {
+    doctorKey: "doctor-ent", fullName: "محمود سعيد عبد الله", fullNameEn: "Mahmoud Saeed Abdallah", gender: "MALE", ageYears: 58, phoneE164: "+201115552008",
   },
   nutritionStory: {
     doctorKey: "doctor-nutrition", fullName: "سامية عبد الحميد الشربيني", fullNameEn: "Samia Abdelhamid El-Sherbini", gender: "FEMALE", ageYears: 41, phoneE164: "+201115552007",

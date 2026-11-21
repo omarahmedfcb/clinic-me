@@ -65,6 +65,7 @@ const TENANT_POLICY = {
   ClinicFood: "scoped",
   NutritionEntry: "scoped",
   DietTemplate: "scoped",
+  HearingEntry: "scoped",
   DoctorService: "scoped",
   Prescription: "scoped",
   PrescriptionItem: "scoped",

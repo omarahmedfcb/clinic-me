@@ -7,6 +7,22 @@ import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
 import { filledSections, isChart, loadSections, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { asOdontogram, findingLines, type OdontogramValue } from "./odontogram/odontogram-model.ts";
+import { Audiogram } from "../hearing/Audiogram.tsx";
+import { height as chartHeight, width as chartWidth } from "../hearing/audiogram-geometry.ts";
+import type { HearingState } from "../hearing/hearing-api.ts";
+import { ptaText } from "../hearing/hearing-rules.ts";
+
+// CHARTS-DESIGN §14.4: at most 60 mm high and 47 mm wide on the report, the chart's own aspect, with PTA per ear under it.
+const REPORT_CHART_MM = Math.min(60, (47 * chartHeight) / chartWidth);
+function PrintedAudiogram({ hearing }: { hearing: HearingState }) {
+  return (
+    <div className="mt-1 shrink-0" data-testid="report-audiogram" style={{ width: `${(REPORT_CHART_MM * chartWidth) / chartHeight}mm` }}>
+      <Audiogram value={hearing.audiogram} style={{ width: "100%", height: `${REPORT_CHART_MM}mm` }} testId="report-audiogram-chart" />
+      <p className="mt-1 text-[9px]">{ptaText("R PTA (WHO, 4f)", hearing.ptaRight)}</p>
+      <p className="text-[9px]">{ptaText("L PTA (WHO, 4f)", hearing.ptaLeft)}</p>
+    </div>
+  );
+}
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 const EN = translatorFor("en");
@@ -42,13 +58,17 @@ function Trail({ section }: { section: VisitSection }) {
   );
 }
 
-export function SectionRows({ sections, formatDate, withTrail = false }: { sections: VisitSection[]; formatDate?: (iso: string) => string; withTrail?: boolean }) {
+export function SectionRows({ sections, formatDate, withTrail = false, hearing = null }: {
+  sections: VisitSection[]; formatDate?: (iso: string) => string; withTrail?: boolean; hearing?: HearingState | null;
+}) {
   return (
     <>
       {filledSections(sections).map((section) => (
         <div key={section.id} dir="ltr" lang="en" data-testid={`section-rows-${section.code}`}>
           <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-600">{EN(`specialty.${section.code}` as TranslationKey)}</p>
-          <dl className="mt-1 grid gap-1 text-sm">
+          <div className="flex items-start gap-4 break-inside-avoid">
+          {section.code === "ENT" && hearing !== null && <PrintedAudiogram hearing={hearing} />}
+          <dl className="mt-1 grid min-w-0 flex-1 gap-1 text-sm">
             {section.fields.filter((field) => field.component === "odontogram" && asOdontogram(section.values[field.key]) !== undefined).map((field) => (
               <div key={field.key} data-testid={`section-chart-rows-${field.key}`}>
                 <dt className="font-medium">{`${field.label}:`}</dt>
@@ -65,6 +85,7 @@ export function SectionRows({ sections, formatDate, withTrail = false }: { secti
               </div>
             ))}
           </dl>
+          </div>
           {withTrail && <Trail section={section} />}
         </div>
       ))}

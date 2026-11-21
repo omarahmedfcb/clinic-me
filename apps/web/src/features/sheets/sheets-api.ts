@@ -5,11 +5,12 @@ import type { PregnancyRecord } from "../pregnancy/pregnancy-api.ts";
 import type { VaccinationRecord } from "../vaccinations/vaccinations-api.ts";
 import type { PlanItem } from "../visits/dental-plan-api.ts";
 import type { NutritionRow } from "../nutrition/nutrition-api.ts";
+import type { HearingRow } from "../hearing/hearing-api.ts";
 import type { PublicVisitDocuments } from "../documents/documents-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
-export type SheetKind = "VACCINATIONS" | "TREATMENT_PLAN" | "ANTENATAL" | "SPECTACLES" | "DIET_PLAN";
+export type SheetKind = "VACCINATIONS" | "TREATMENT_PLAN" | "ANTENATAL" | "SPECTACLES" | "DIET_PLAN" | "HEARING";
 export type SendState = "QUEUED" | "HELD_TEMPLATE" | "HELD_NO_CONNECTION";
 export interface SheetSend { id: string; kind: SheetKind; sentAt: string; status: string; state: SendState | "SENT" | "FAILED" | "EXPIRED" }
 
@@ -38,6 +39,7 @@ export type PublicSentSheet = Pick<PublicVisitDocuments, "clinic" | "doctor" | "
   | { kind: "SPECTACLES"; content: { record: EyeRecord; patient: SentPatient; printedOn: string } }
   | { kind: "TREATMENT_PLAN"; content: { items: PlanItem[]; patient: SentPatient; printedOn: string } }
   | { kind: "DIET_PLAN"; content: { row: NutritionRow | null; ageYears: number | null; patient: SentPatient; printedOn: string } }
+  | { kind: "HEARING"; content: { row: HearingRow | null; patient: SentPatient; printedOn: string } }
 );
 
 export async function loadSentSheet(token: string, render: boolean): Promise<PublicSentSheet | null> {

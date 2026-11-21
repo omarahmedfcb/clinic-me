@@ -19,6 +19,7 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 import { recordSickLeavePrinted, type SickLeave } from "./sick-leave-api.ts";
 import { loadSections, type VisitSection } from "./sections-api.ts";
 import { loadPlan, type PlanItem } from "./dental-plan-api.ts";
+import { loadHearing, type HearingState } from "../hearing/hearing-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -59,6 +60,7 @@ export function PrintSection({
   });
   const [sections, setSections] = useState<VisitSection[]>([]);
   const [dentalPlan, setDentalPlan] = useState<PlanItem[]>([]);
+  const [hearing, setHearing] = useState<HearingState | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,7 +97,13 @@ export function PrintSection({
       if (fresh !== null) setInvestigations(fresh);
     }
     if (kind === "sickLeave") await recordSickLeavePrinted(authFetch, appointmentId, visitId);
-    if (kind === "report") setSections(await loadSections(authFetch, appointmentId, visitId));
+    if (kind === "report") {
+      const fresh = await loadSections(authFetch, appointmentId, visitId);
+      setSections(fresh);
+      // CHARTS-DESIGN §14.4: this visit's audiogram prints beside the ENT section's findings, when there is an ENT section.
+      const record = patient !== null && fresh.some((section) => section.code === "ENT") ? await loadHearing(authFetch, patient.patientId, appointmentId) : null;
+      setHearing(record?.rows.find((row) => row.visitId === visitId)?.current ?? null);
+    }
     if (kind === "treatmentPlan") setDentalPlan(await loadPlan(authFetch, appointmentId, visitId));
 
     // Two frames: the sheet re-renders with the fresh data before the dialog snapshots the page.
@@ -141,6 +149,7 @@ export function PrintSection({
           sickLeave,
           sections,
           dentalPlan,
+          hearing,
         }}
       />
     </>

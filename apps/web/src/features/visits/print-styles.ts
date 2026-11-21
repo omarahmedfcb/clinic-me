@@ -16,7 +16,7 @@ import { SHEET_KINDS } from "./print-sheet-event.ts";
  * names it, so a CSS rename that silently stops applying fails a test instead of a print run.
  */
 export const PRINT_MARKERS = ["print-root", "print-sheet", "print-letterhead", "print-signature"] as const;
-const PRINTED_ALONE = [...SHEET_KINDS, "vaccinations", "antenatal", "spectacles", "diet"] as const;
+const PRINTED_ALONE = [...SHEET_KINDS, "vaccinations", "antenatal", "spectacles", "diet", "hearing"] as const;
 
 export const PRINT_STYLESHEET = `
 @media print {
@@ -43,6 +43,7 @@ ${PRINTED_ALONE.map(
   .print-sheet:last-child { page-break-after: auto; break-after: auto; }
   /* The chart is a record beside its findings: never taller than 60 mm. The signature and footer stay with what precedes them. */
   .print-sheet svg[role="img"] { max-height: 60mm; width: auto; max-width: 100%; }
+  .print-sheet[data-sheet="hearing"] svg[role="img"] { max-height: 90mm; }
   .print-signature, .print-footer { page-break-before: avoid; break-before: avoid; }
 
   /* A letterhead that splits across a page break is a sheet with no clinic on it. */

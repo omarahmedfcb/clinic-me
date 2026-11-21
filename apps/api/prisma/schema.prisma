@@ -607,6 +607,7 @@ model Tenant {
   clinicFoods              ClinicFood[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
+  hearingEntries           HearingEntry[]
   chargeableMaterials      ChargeableMaterial[]
   patientCredits           PatientCredit[]
   platformClinicFile       PlatformClinicFile?
@@ -687,6 +688,7 @@ model User {
   clinicFoodsAdded          ClinicFood[]
   nutritionEntriesRecorded  NutritionEntry[] @relation("NutritionEntryRecordedBy")
   dietTemplatesAuthored     DietTemplate[]   @relation("DietTemplateAuthor")
+  hearingEntriesRecorded    HearingEntry[]   @relation("HearingEntryRecordedBy")
   visitsCreated             Visit[]
   appointmentsCreated       Appointment[]                 @relation("AppointmentCreatedBy")
   appointmentsUpdated       Appointment[]                 @relation("AppointmentUpdatedBy")
@@ -1139,6 +1141,7 @@ model Patient {
   eyeExamEntries         EyeExamEntry[]
   sheetSends             PatientSheetSend[]
   nutritionEntries       NutritionEntry[]
+  hearingEntries         HearingEntry[]
   vaccineReminders       OutboundMessageIntent[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
@@ -1442,6 +1445,7 @@ model Visit {
   eyeExamEntries        EyeExamEntry[]
   sheetSends            PatientSheetSend[]
   nutritionEntries      NutritionEntry[]
+  hearingEntries        HearingEntry[]
   prescriptions         Prescription[]
   payments              Payment[]
   treatmentPlanSessions TreatmentPlanSession[]
@@ -3412,6 +3416,26 @@ model AntenatalEntry {
 
   @@index([tenantId, episodeId])
   @@map("antenatal_entries")
+}
+
+/// CHARTS-DESIGN §14 (R4): one audiogram per visit, append-only with a reason on re-save; thresholds checked in SQL (migration 20261120172900).
+model HearingEntry {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  patientId        String   @map("patient_id") @db.Uuid
+  visitId          String   @map("visit_id") @db.Uuid
+  audiogram        Json
+  reason           String?
+  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant         Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  visit          Visit   @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  recordedByUser User    @relation("HearingEntryRecordedBy", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, patientId])
+  @@map("hearing_entries")
 }
 
 /// CHARTS-DESIGN §13.6: the shared, read-only food list, loaded from prisma/data/healthy-foods-eg.csv by migration 20261118105000.

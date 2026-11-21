@@ -6,6 +6,7 @@ import { isPresentWithDoctor, recordSensitiveRead, resolveAccess, type ClinicalR
 import { buildTrendSeries, type TrendField, type TrendSeries } from "./trend-series.ts";
 import { visitScope } from "./visit-scope.ts";
 import { bmi } from "../nutrition/bmi.ts";
+import { pta, type Audiogram } from "../ent/hearing.ts";
 
 type Result<T> = { ok: true; value: T } | { ok: false; refusal: ClinicalRefusal };
 
@@ -53,6 +54,16 @@ export async function getAppointmentTrends(
       where: { visitId: { in: visits.map((visit) => visit.id) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { visitId: true, waistCm: true, bodyFatPct: true },
     });
     const latestNutrition = new Map(nutrition.map((row) => [row.visitId, row]));
+    const hearing = await tx.hearingEntry.findMany({
+      where: { visitId: { in: visits.map((visit) => visit.id) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { visitId: true, audiogram: true },
+    });
+    const latestHearing = new Map(hearing.map((row) => [row.visitId, row.audiogram as unknown as Audiogram]));
+    const hearingOf = (visitId: string) => {
+      const audiogram = latestHearing.get(visitId);
+      if (audiogram === undefined) return [];
+      return ([["ptaRight", pta(audiogram.right).value], ["ptaLeft", pta(audiogram.left).value]] as const)
+        .flatMap(([key, value]) => (value === null ? [] : [{ kind: "hearing", key, unit: "dB HL", value }]));
+    };
     const nutritionOf = (visit: { id: string; vitals: unknown }) => {
       const row = latestNutrition.get(visit.id);
       if (row === undefined) return [];
@@ -77,7 +88,7 @@ export async function getAppointmentTrends(
       appointmentId: visit.appointmentId,
       at: (visit.completedAt ?? visit.createdAt).toISOString(),
       vitals: visit.vitals,
-      records: [...recordsOf(visit.id), ...nutritionOf(visit)],
+      records: [...recordsOf(visit.id), ...nutritionOf(visit), ...hearingOf(visit.id)],
       sections: sections.filter((section) => section.visitId === visit.id).map((section) => ({
         code: section.code,
         fields: section.fieldsAsUsed as unknown as TrendField[],
