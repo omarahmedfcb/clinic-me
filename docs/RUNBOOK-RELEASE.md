@@ -65,6 +65,14 @@ Nothing below is guessed in the steps; each placeholder in `<angle brackets>` is
 ```bash
 REL_SHA=<the full 40-character release commit, from Amir>
 REL=<BASE>/releases/${REL_SHA:0:7}
+# The values every later section uses, kept for a new shell: after an SSH drop, run `. /root/release-session.sh` first.
+install -m 600 /dev/null /root/release-session.sh
+cat >> /root/release-session.sh <<SESSION
+REL_SHA=$REL_SHA
+REL=$REL
+PSQL="psql -h 127.0.0.1 -U postgres -d nomed_os -tAX"
+APP_URL=\$(sed -nE 's/^APP_DATABASE_URL="?([^"?]*).*/\1/p' /etc/nomed-os/api.env)
+SESSION
 git clone --no-checkout <repository URL> "$REL" && cd "$REL" && git checkout --detach "$REL_SHA"
 git rev-parse HEAD                     # must print REL_SHA exactly
 git rev-parse HEAD > "$REL/DEPLOYED_COMMIT"
@@ -75,6 +83,10 @@ cd "$REL/apps/api" && npm ci && npx prisma generate && npm run build
 cd "$REL/apps/web" && npm ci && VITE_BUILD_COMMIT="$REL_SHA" VITE_BUILD_BRANCH=develop VITE_BUILD_TIME="$(date -u +%FT%TZ)" npm run build
 ls -l "$REL/apps/api/dist/main.js" "$REL/apps/web/dist/index.html"   # both must exist
 ```
+
+`npm ci` ends with funding and audit notices, including the suggestion `npm audit fix --force`. Ignore them all, and
+**never run `npm audit fix --force`**: it rewrites pinned versions the release was tested on (`docs/DEPLOY.md` §8). Found in
+the rehearsal.
 
 Create the team-messages store (`TEAM_MESSAGES_STORAGE_ROOT`): its own directory, never inside the attachments root, and
 never under anything the web server serves.
@@ -111,11 +123,16 @@ Take the dump, the roles, the attachments and the env file, into a directory onl
 ```bash
 STAMP=$(date -u +%Y%m%dT%H%M%SZ); B=/var/backups/nomed-os/pre-release-$STAMP
 install -d -m 700 "$B"
+echo "B=$B" >> /root/release-session.sh          # for a new shell, and for the rollback
 pg_dump -h 127.0.0.1 -U postgres -d nomed_os --format=custom -f "$B/nomed_os.dump"
 pg_dumpall -h 127.0.0.1 -U postgres --roles-only -f "$B/roles.sql"
 tar -czf "$B/attachments.tar.gz" -C /var/lib/nomed-os/attachments .
 cp -p /etc/nomed-os/api.env "$B/api.env"
-ls -l "$B"                     # the dump in megabytes, not kilobytes; the attachments archive above 1000 bytes
+ls -l "$B"                     # the dump in megabytes, not kilobytes
+psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT count(*) FROM attachments;"
+# the attachments archive is above 1000 bytes when that count is above 0; with 0 rows it is about 100 bytes, and that is right
+# the old process definitions and start files, which rollback R0 needs to put back:
+pm2 save && cp -p ~/.pm2/dump.pm2 "$B/pm2-dump.pm2" && cp -p <BASE>/entrypoint.sh <BASE>/start.sh "$B/"
 ```
 
 **Prove the dump restores.** `pg_dump` exiting 0 proves nothing: restore it into a scratch database and compare every
@@ -154,6 +171,23 @@ exec "$@"
   otherwise the post-deploy report in §8 never matches.
 - The cron jobs in §9 call the same entrypoint, so they run the release the API runs.
 
+The commands. The old `entrypoint.sh`, `start.sh` and pm2 definitions are already in `$B` (§2). Write the entrypoint
+above to `<BASE>/entrypoint.sh` with the editor, and the processes to an ecosystem file. Then drop the old definitions;
+both processes are stopped, so nothing is interrupted:
+
+```bash
+chmod 755 <BASE>/entrypoint.sh
+cat > <BASE>/ecosystem.config.cjs <<'JS'
+module.exports = { apps: [
+  { name: "nomed-os-api", script: "<BASE>/entrypoint.sh", args: "node dist/main.js", exec_mode: "fork", autorestart: true },
+  { name: "clinic-os-outbound", script: "<BASE>/entrypoint.sh", args: "npm run outbound:messages", exec_mode: "fork", autorestart: true,
+    env: { OUTBOUND_INTERVAL_MS: "30000" } },
+] };
+JS
+pm2 delete nomed-os-api clinic-os-outbound
+pm2 list                        # must list neither
+```
+
 ## 4. The environment file
 
 Edit `/etc/nomed-os/api.env` (root, 600). Add:
@@ -163,7 +197,7 @@ Edit `/etc/nomed-os/api.env` (root, 600). Add:
 | `NODE_ENV` | `production`, unless S4 shows it is already set for both processes |
 | `TEAM_MESSAGES_STORAGE_ROOT` | `/var/lib/nomed-os/team-messages` (§1). Required in production: the API refuses to start without it, or with it inside `ATTACHMENTS_STORAGE_ROOT` |
 | `ATTACHMENTS_STORAGE_BACKEND` | `local`. It is what the server does today, by default; written down because the server's required list names it |
-| `OUTBOUND_INTERVAL_MS` | `30000`, if S1 shows it is not already in the pm2 config |
+| `OUTBOUND_INTERVAL_MS` | not here: §3's ecosystem file sets it for `clinic-os-outbound` alone, the one process that loops on it |
 | `TRUST_PROXY` | the hop count from S5, or absent if nothing fronts the API |
 | `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE` | **absent** until Meta approves each (D3). Absent means held, not failing |
 | `WHATSAPP_OPT_OUT_TEMPLATES` | **absent** until the opt-out versions are approved (D3) |
@@ -175,7 +209,7 @@ from `api.env`:
 install -m 600 /dev/null /etc/nomed-os/migrate.env
 grep '^DATABASE_URL=' /etc/nomed-os/api.env > /etc/nomed-os/migrate.env
 sed -i '/^DATABASE_URL=/d' /etc/nomed-os/api.env
-grep -c '^DATABASE_URL=' /etc/nomed-os/api.env /etc/nomed-os/migrate.env   # must print api.env:0 and migrate.env:1
+grep -c '^DATABASE_URL=' /etc/nomed-os/api.env /etc/nomed-os/migrate.env   # must print /etc/nomed-os/api.env:0 and /etc/nomed-os/migrate.env:1
 ```
 
 Not in this file, on purpose: `DEPLOYED_COMMIT` (§3) and `DATABASE_URL` (D4). No longer read by `develop`, and harmless if left: `SIGNUP_TIMEZONE`, `SIGNUP_CURRENCY`,
@@ -193,12 +227,20 @@ psql -h 127.0.0.1 -U postgres -d nomed_os
 #   \password clinic_os_app
 ```
 
+**Make both changes in that one session.** Once `postgres` has its new password, every *new* connection fails with
+`password authentication failed` until `~root/.pgpass` holds the new value too. If the session drops between the two
+changes, update `.pgpass` first, then reconnect. (Found in the rehearsal.)
+
 Update the two URLs (`APP_DATABASE_URL` in `api.env`; `DATABASE_URL` in `migrate.env`) and `~root/.pgpass`.
-The `tr` matters: `+`, `/` or `@` in a password breaks the URL, and the failure looks like a database fault. Then check
-the app role:
+The `tr` matters: `+`, `/` or `@` in a password breaks the URL, and the failure looks like a database fault.
+
+`psql` refuses the app URL as written in `api.env`: its `?schema=public` is Prisma's, and `psql` stops with
+`invalid URI query parameter: "schema"`. Every check below therefore uses `$APP_URL`, the same URL without that part. Set
+it now, and again in any new shell. Then check the app role:
 
 ```bash
-psql "<APP_DATABASE_URL>" -tAX -c "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;"   # must print f|f
+APP_URL=$(sed -nE 's/^APP_DATABASE_URL="?([^"?]*).*/\1/p' /etc/nomed-os/api.env)
+psql "$APP_URL" -tAX -c "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;"   # must print f|f
 ```
 
 **`JWT_SECRET` (D2).** Generate a new value with `openssl rand -base64 48 | tr '+/' '-_' | tr -d '='`, and replace the
@@ -260,7 +302,7 @@ cluster's `Asia/Shanghai` default stays as it is, and the database setting overr
 then finish the correction:
 
 ```bash
-psql "<APP_DATABASE_URL>" -tAX -c "SHOW timezone;"                                    # must print UTC
+psql "$APP_URL" -tAX -c "SHOW timezone;"                                    # must print UTC
 psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL;"   # must print 0
 cd "$REL" && node scripts/ops/timestamp-correction/correct-timestamps.mjs verify --rulings /root/rulings-deploy.json; echo "exit $?"
 # every audited table's "shifted" band must be 0
@@ -275,7 +317,7 @@ the migration that runs after the correction. It is deliberately unaudited: each
 ```bash
 ln -sfn "$REL" <BASE>/current
 # the web build goes where S3 says the web server reads it; for example:  rsync -a --delete "$REL/apps/web/dist/" <WEB ROOT>/
-pm2 start nomed-os-api clinic-os-outbound      # or pm2 restart, matching how S1's config is written
+pm2 start <BASE>/ecosystem.config.cjs          # the definitions §3 wrote
 pm2 save
 date -u +%FT%TZ                               # downtime ends here; write it down
 ```
@@ -287,7 +329,7 @@ The checklist. Every line is an output to keep for the hand-back, not a box to t
 3. The commit: `cat <BASE>/current/DEPLOYED_COMMIT` equals `REL_SHA`, and the operator console's build line
    (`GET /platform/build`) shows the same.
 4. `pm2 logs nomed-os-api --lines 50 --nostream`: no `refuses`, no `is required`, no stack trace.
-5. RLS fails closed: `psql "<APP_DATABASE_URL>" -tAX -c "SELECT count(*) FROM patients;"` prints **0**. With no
+5. RLS fails closed: `psql "$APP_URL" -tAX -c "SELECT count(*) FROM patients;"` prints **0**. With no
    tenant bound, the app role sees no rows. A non-zero count stops everything: roll back (§10).
 6. The superuser URL is not in the API's environment (D4): `cat /proc/$(pm2 pid nomed-os-api)/environ | tr '\0' '\n' | grep -c '^DATABASE_URL='` prints 0.
 7. Timestamps read right: sign in as a known user and open today's queue and a recent visit. Times match what the
@@ -345,8 +387,20 @@ the new release, rolling back loses it.
 
 **R0: stopped before §6 `apply`.** The database is unchanged.
 1. Restore the old `api.env` from `$B/api.env`.
-2. Point pm2 back at the old start command (S1), and run `pm2 start nomed-os-api clinic-os-outbound`.
-3. If §5 already rotated the passwords, keep the new ones in the restored file. The old ones are burned (D1).
+2. **Before anything starts:** if §5 already rotated the passwords, put the new ones into that restored file's
+   `APP_DATABASE_URL` and `DATABASE_URL`, with the editor. The old ones are burned (D1). The roles live in the cluster, not
+   in the file, so the old file's passwords no longer authenticate; started on them, the old API cannot reach its database.
+3. Put back the old start files and definitions. They were saved in §2 while stopped, so `resurrect` brings them back
+   stopped, and the last command starts them (found in the rehearsal):
+
+   ```bash
+   cp -p "$B/entrypoint.sh" "$B/start.sh" <BASE>/
+   pm2 delete nomed-os-api clinic-os-outbound      # "not found" is fine: §3 may already have deleted them
+   cp -p "$B/pm2-dump.pm2" ~/.pm2/dump.pm2 && pm2 resurrect
+   pm2 start nomed-os-api clinic-os-outbound && pm2 save
+   ```
+4. Check, as before the release: `pm2 list` shows both `online`, and `curl -fsS http://127.0.0.1:<PORT>/health` (the old
+   code's path; the new code's is `/api/health`) answers `{"status":"ok","database":"reachable"}`.
 
 **R1: after `apply` or `migrate`, before the clinics open.** The schema is many releases ahead of `60dbd01`, and the old
 code cannot run on it: there is no down-migration path back across 61 migrations. Restore the pre-release dump:
@@ -357,7 +411,8 @@ psql -h 127.0.0.1 -U postgres -d postgres -c "ALTER DATABASE nomed_os RENAME TO 
 createdb -h 127.0.0.1 -U postgres nomed_os
 pg_restore -h 127.0.0.1 -U postgres -d nomed_os --exit-on-error "$B/nomed_os.dump"; echo "exit $?"   # must be 0
 psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "$COUNTS" | diff - "$B/counts-live.txt" && echo IDENTICAL
-psql "<APP_DATABASE_URL>" -tAX -c "SHOW timezone;"        # must print Asia/Shanghai again, which the old code expects
+APP_URL=$(sed -nE 's/^APP_DATABASE_URL="?([^"?]*).*/\1/p' "$B/api.env")   # the old file's URL, as R1 runs on it
+psql "$APP_URL" -tAX -c "SHOW timezone;"        # must print Asia/Shanghai again, which the old code expects
 ```
 
 The roles live in the cluster, so a restore into the same cluster finds them (`docs/DEPLOY.md` §7c covers a fresh
@@ -369,7 +424,93 @@ his word.
 **R2: the clinics have already written data on the new release.** Not a runbook action. A restore erases a day of
 clinical records, so call Amir: the answer is almost always a fix forward.
 
-## 11. Hand back this evidence
+## 11. Rehearsal of 2026-11-21
+
+Run by Claude in a throwaway Docker container on Amir's machine, local only. The release commit was `404a4c8` (#312).
+Each section was executed as written, as Omar would, with no step skipped or reordered. Every defect was fixed in this
+document and the step rerun from that point; this section is the record. Production's dump holds real patient data:
+nothing from it was committed or copied out of the container, and only counts and timings are reported.
+
+**The container, against Omar's facts**
+
+| | Omar's server | The rehearsal |
+|---|---|---|
+| OS | Ubuntu 22.04 | Ubuntu 22.04.5 |
+| PostgreSQL | 16.15, native | **16.16**, native (PGDG no longer offers 16.15) |
+| Cluster `timezone` | `Asia/Shanghai` | `Asia/Shanghai` |
+| Node, npm, pm2 | Node 24, pm2 in fork mode | Node 24.22.3, npm 11.19.1, pm2 7.1.2, fork mode |
+| Processes | `nomed-os-api`, `clinic-os-outbound` | the same two names |
+| Data | live | `nomed-full.dump` of 2026-11-08 with `clinic-roles.sql`; 60 tables, 0 attachment rows |
+| `api.env` | production's | production's keys, every secret replaced by a rehearsal value |
+| Deployed commit | `60dbd01` | `60dbd01`, running before §2 |
+
+**Rehearsed on assumptions, because Omar's answers are not in yet**
+
+| | Assumed in the rehearsal | Steps that depend on it |
+|---|---|---|
+| S1 | `entrypoint.sh` sources `api.env` and runs its argument; `start.sh` runs `npm run build` then `node dist/main.js`; the outbound worker is `npm run outbound:messages`, restarted by pm2 after each single pass | §2 save, §3, R0 |
+| S2 | `<BASE>` = `/opt/nomed-os`, pm2 runs as root, the old checkout at `/opt/nomed-os/app` | every path |
+| S3 | nginx serves the web build from `/var/www/nomed-os` and proxies `/api/` to the API | §8 |
+| S4 | `NODE_ENV` set nowhere | §4 |
+| S5 | nginx is the one proxy hop, so `TRUST_PROXY=1` | §4, §8 item 11 |
+| S6 | Node 24 | §1 |
+| S7, S8 | no alert channel, no off-site bucket | §9 (not reached) |
+| — | the repository cloned from a git bundle of `origin`, not from GitHub | §1 |
+
+**Discrepancies, each fixed in this document**
+
+1. **§1.** `npm ci` suggests `npm audit fix --force`, which the runbook did not warn against. Now it says never.
+2. **§2.** It promised an attachments archive above 1000 bytes. With no attachment rows the archive is 105 bytes, and
+   correctly so. §2 now compares the archive with `SELECT count(*) FROM attachments`.
+3. **§2, §3 and R0.** §3 gave only the target shape of the start files. It had no commands to replace the pm2
+   definitions, and §8's `pm2 start <names>` would have restarted the *old* definitions. Nothing saved the old ones for
+   rollback either. §2 now saves the old definitions and start files into `$B`; §3 writes an ecosystem file and deletes
+   the old definitions; §8 starts from that file.
+4. **§4.** The `OUTBOUND_INTERVAL_MS` row contradicted §3, which now sets it in the ecosystem file. Corrected. The
+   `grep -c` comment showed short names where `grep` prints full paths.
+5. **§5.** `psql "<APP_DATABASE_URL>"` fails with `invalid URI query parameter: "schema"`, because Prisma's
+   `?schema=public` is not a libpq parameter. This affected §5, §7, §8 item 5 and R1. Every such check now uses `$APP_URL`,
+   the URL without its query part.
+6. **§5.** After `postgres` gets its new password, every new connection fails until `.pgpass` holds it. The runbook's
+   single `psql` session avoids this; a dropped session does not. It now says so. (The rehearsal hit it by opening a second
+   connection itself, which was a deviation, recorded here.)
+7. **§6 onward.** Values set in §1 (`$REL`, `$PSQL`) and later (`$B`, `$APP_URL`) vanish with a dropped SSH session, and
+   `cd "$REL"` then goes silently to the home directory. §1 now writes them to `/root/release-session.sh`; a new shell
+   sources it. Proven in a clean shell.
+8. **§6, the stop.** `propose` exited **3**, with one row unruled. `measure` exited **3** with either file, the committed one
+   or the proposed one, on one `appointments.updated_at` "changed outside the audit trail".
+   - **The cause:** that appointment has two UPDATE audit rows from one transaction, with the identical timestamp. The
+     correction orders same-instant writes by `id`, which here puts the earlier write last. So the stored value (the later
+     write's) looks unexplained.
+   - **This is a defect in the correction's ordering, not in the data.** Writes inside one transaction should follow
+     their chain (each write's previous value is the one before's new value).
+   - #278 recorded "no unexplained values" on this dump; why it did not meet this row is **not explained**.
+   - The runbook behaved as written: exit 3 means stop and bring the report to Amir. The rehearsal stopped here.
+   - Everything else in `measure` was as designed: an 8-hour offset from 9128 samples, and 0 receipts that would change day.
+9. **R0.** It started the old processes before the new passwords were put into the restored `api.env`. And because §2
+   saves the pm2 definitions while they are stopped, `pm2 resurrect` brought both back stopped: nothing served, and port
+   3000 refused connections. R0 now puts the passwords in first and starts both explicitly. Rerun on the fixed text, it
+   restored service: both online, the old API answering `{"status":"ok","database":"reachable"}`.
+
+**Timings**
+
+| Section | Seconds | |
+|---|---|---|
+| §1 (clinics open) | 42 | clone, both builds, pre-checks |
+| §2 | 7, then 3 on the fixed text | stop, dump, restore check: IDENTICAL, 60 tables |
+| §3, §4 | 0 each | |
+| §5 | about 1 | passwords, `JWT_SECRET`, `nomed_os` NOLOGIN |
+| §6 propose and measure | under 1 each | the stop |
+| R0 | 45 (failed), then 46 | service restored |
+
+- **Downtime, wall clock**, from `pm2 stop` at 14:33:54 UTC to service restored by R0 at 14:43:29: **9 min 35 s**. That
+  includes about 4 minutes investigating the stop, and the two failed attempts.
+- **The commands alone, on the fixed text:** about 50 seconds. Omar's typing and editing are not counted.
+
+**Not reached, because the stop in §6 is the founder's to rule on:** §6 `apply`, §7 `migrate deploy`, the §8 checklist
+(item 11 included), §9's cron jobs, and rollback R1. A second rehearsal runs them once the ordering is ruled on.
+
+## 12. Hand back this evidence
 
 The outputs themselves, not a note that each step ran:
 1. The two downtime times (§2, §8).
