@@ -105,3 +105,28 @@ path (the `start` move under compare-and-set, then the record; a refusal goes to
 ≈ 2.5 days, one PR, one preview: the three role blocks and their loaders 1.25; greeting, empty-day lines and strings (ar/en) 0.5;
 tests and the breaks 0.5 (a doctor never sees revenue; reception never fetches the financial report; an empty day shows its
 line; each number's link); preview 0.25. Then T (CHARTS-DESIGN §6, §8: 2.5 days).
+
+## 7. The sidebar for a practising owner or admin (founder's ruling, 2026-11-21)
+
+An owner or admin who is also a doctor (a membership with a doctor record, `practising` in `/me`) works the doctor's day
+first. Their sidebar keeps the doctor's daily entries at the top. Every admin-only entry folds into one compact group,
+«إدارة العيادة», whose header carries an arrow that shows and hides it.
+
+- **At the top, always open:** «اليوم», «قائمة الانتظار», «الكشوف», «مرضاي» (`shell.nav.today`, `queue`, `visits`, `myPatients`).
+- **In the group:** staff, doctors, schedules, services, payments, the patient book, reports, the audit log, messages,
+  settings, and the new attendance, inventory and expenses sections. Each keeps its own capability rule, so the group
+  shows only what that person may open.
+- **Membership is a list in `navigation.ts`** (`group: "admin"` on each item), not derived from the capability matrix.
+  A doctor holds `doctorSchedules.manage` and `reports.financial` as OWN, so a rule like "what a plain doctor lacks"
+  would leave schedules and reports at the top, against the ruling. A spec pins the list.
+- **State:** closed on first use, and remembered per user in `localStorage` under `sidebar-admin-open:<userId>`. Reads and
+  writes are wrapped in `try`/`catch`, exactly as the visit sections' memory (`CollapsibleSection.tsx`); without storage
+  the group starts closed.
+- **The current section is never hidden.** When the open route belongs to a closed group, the group header is marked
+  current, and the group opens without changing the remembered choice. Rejected: forcing it open and saving that, which
+  would undo the person's choice on every visit to settings.
+- **Everyone else's sidebar is unchanged:** a non-practising owner or admin, reception, a doctor. There is nothing to fold
+  when there is no doctor's day to put first.
+- **Estimate:** 1.5 days (the group, the list, the memory, specs for each role, and the hidden-current case), plus 0.5 for
+  the preview.
+- **Ruled on PR #309:** payments and the patient book stay inside the folded group.

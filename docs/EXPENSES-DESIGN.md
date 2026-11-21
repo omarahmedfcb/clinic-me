@@ -1,0 +1,105 @@
+# Expenses and profit and loss — design
+
+Status: approved design, with the founder's rulings on PR #309 recorded in §6. Release 2, first of the three modules.
+
+A small expense ledger. Two modules write into it, and the admin fills it by hand:
+- salaries come from `ATTENDANCE-DESIGN` §5;
+- consumables come from `INVENTORY-DESIGN` §4.
+
+On top of the ledger, a profit-and-loss report per branch and date range. Both are for the owner and the admin only.
+
+---
+
+## 1. An expense
+
+| Field | Rule |
+|---|---|
+| Category | `SALARIES`, `RENT`, `MAINTENANCE`, `CONSUMABLES`, `CLINIC_ASSETS` or `OTHER`, a fixed list as ruled |
+| Amount | positive integer minor units, with the tenant's currency snapshotted on the row, as every ledger row is |
+| Date | the clinic date it belongs to |
+| Branch | required; a clinic with one branch never sees the choice |
+| Note | free text, optional |
+| Attachment | optional; a photo or PDF of the bill, in `office_files` (`INVENTORY-DESIGN` §1), on the attachments' storage and backup layer |
+| Source | `MANUAL`, `SALARY` or `PURCHASE` |
+| Reference | for `SALARY` the salary payment (person and month); for `PURCHASE` the purchase invoice. Never both; empty for `MANUAL` |
+| Entered by, at | the user, and server time |
+
+## 2. Rules
+
+- **Never edited, never deleted.** These are financial records. A wrong expense is **voided** with a reason, and the
+  right one is entered again. The ledger shows voided rows struck through, with the reason and who voided them, and the
+  report leaves them out.
+- **A row written by a module is voided only through that module.**
+  - A salary row goes when its payment is reversed (`ATTENDANCE-DESIGN` §9 Q5).
+  - A purchase row goes when its invoice is voided (`INVENTORY-DESIGN` §4).
+  - Voiding the expense alone is refused, so the ledger and the module can never disagree.
+- **The salary row's date is the day it was paid** (the report is cash-basis), and the row names the month it pays for.
+- **The purchase row's date is the purchase date** on the invoice.
+- **Cash basis throughout:**
+  - income is money received in the range;
+  - expenses are money spent in the range;
+  - nothing is accrued.
+  The report says so in a line under its title.
+
+## 3. The profit-and-loss report
+
+- **Filters:** a branch or all, and a date range in clinic dates.
+- **Income:**
+  - The **same figure the payments report shows as collected** for the same branch and range: payments by receipt date.
+    It reuses that query, so the two can never disagree, and a test pins their equality.
+  - **Refunds to patients are their own line, subtracted.** A patient credit returned to the patient (`REFUNDED` in
+    `patient-credit.ts`) leaves the till, and the payments report does not subtract it (§6 Q1).
+- **Expenses** by category, each with its amount and its share of total expenses.
+- **Net:** income − refunds − expenses.
+- **The breakdown:** one table, each category with its amount, its share and its count of entries. A row opens the
+  ledger filtered to that category and range.
+- Printable A4. No charts in this release; CHARTS-DESIGN's rules apply when one is added.
+
+## 4. Tables, permissions, screens
+
+| Table | Columns (beyond id, tenant_id, created_at) | Constraints |
+|---|---|---|
+| `expenses` | branch_id, category, amount_minor, currency, expense_date, note, office_file_id, source, salary_payment_id, purchase_invoice_id, entered_by_user_id | amount > 0; source matches the references (CHECK); insert only |
+| `expense_voids` | expense_id (unique), reason, voided_by_user_id | insert only; refused for a module's row except from that module's own void |
+| `office_files` | shared with inventory (`INVENTORY-DESIGN` §7), counted here | |
+
+All are tenant-scoped with RLS, branch-stamped, audited, and added to the registries.
+
+| Capability | OWNER | ADMIN | DOCTOR | RECEPTIONIST | AI_AGENT |
+|---|---|---|---|---|---|
+| `expenses.read`: the ledger and the profit-and-loss report | FULL | FULL | NONE | NONE | NONE |
+| `expenses.record`: manual entries and voids | FULL | FULL | NONE | NONE | NONE |
+
+- A branch-scoped admin sees their own branches only, through the existing enforcement.
+- A practising owner's doctor grants add nothing here.
+- The payments report's `reports.financial` is unchanged: a doctor's own view of it never reaches the ledger.
+
+**Screens:**
+1. **Expenses** (`/expenses`): the ledger, filtered by month or range, branch, category and source. Each row opens to its
+   attachment and reference.
+2. **Add expense** drawer, including the attachment; and **void** with a reason.
+3. **Profit and loss**, a tab of the same page, with the A4 print.
+4. **Sidebar:** «المصروفات», inside the admin group (`HOME-DESIGN` §7).
+
+## 5. Estimate
+
+Working days at this project's pace, with the gate, breaks and one preview round. The founder's review time is not
+included.
+
+| Part | Days |
+|---|---|
+| Migration: expenses, voids, `office_files` with storage and backup coverage; registries and coverage specs | 1.5 |
+| Manual entry and void; the module-only void rule; the two module writers' hooks, tested from each side | 1.5 |
+| The report: income through the payments report's own query, refunds, categories, net; the equality test | 2 |
+| Endpoints and integration tests: permissions, branch scope, 404 across tenants, voided rows excluded | 1.5 |
+| Screens 1–4, specs, A4 | 3 |
+| Preview, review round, fixes | 1.5 |
+| **Total** | **11 working days** |
+
+It comes **first** of the three, because salaries and purchases write into it.
+
+## 6. The founder's rulings on PR #309 (2026-11-21)
+
+1. **Refunds to patients are subtracted from income** in the profit-and-loss report, as their own line.
+2. **A salary row carries the payment date and references the month** it pays for.
+3. **The six fixed categories, and no clinic-defined categories.**
