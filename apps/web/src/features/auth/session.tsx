@@ -10,6 +10,7 @@ import {
 } from "react";
 import { clearCachedLocale } from "../../i18n/locale-store.ts";
 import { refreshAccessToken } from "./refresh-session.ts";
+import { sendResiliently, WRITE_METHODS, withIdempotencyKey } from "../../lib/connection.ts";
 
 /**
  * The signed-in session: the access token, who it belongs to, and the one fetch wrapper everything
@@ -211,7 +212,9 @@ export function SessionProvider({
   }, []);
 
   const authFetch = useCallback(
-    async (path: string, init: RequestInit = {}): Promise<Response> => {
+    async (path: string, requested: RequestInit = {}): Promise<Response> => {
+      const isWrite = WRITE_METHODS.has((requested.method ?? "GET").toUpperCase());
+      const init = isWrite ? withIdempotencyKey(requested) : requested;
       const send = (): Promise<Response> =>
         fetch(path, {
           ...init,
@@ -223,14 +226,16 @@ export function SessionProvider({
           },
         });
 
-      const first = await send();
-      if (first.status !== 401) return first;
+      return sendResiliently(async () => {
+        const first = await send();
+        if (first.status !== 401) return first;
 
-      if (!(await refresh())) {
-        endSession(true);
-        return first;
-      }
-      return send();
+        if (!(await refresh())) {
+          endSession(true);
+          return first;
+        }
+        return send();
+      }, isWrite);
     },
     [refresh, endSession],
   );

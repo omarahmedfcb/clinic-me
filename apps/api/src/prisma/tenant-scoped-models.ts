@@ -68,6 +68,7 @@ const TENANT_POLICY = {
   HearingEntry: "scoped",
   DoctorService: "scoped",
   ClinicDrug: "scoped",
+  IdempotentRequest: "scoped",
   Prescription: "scoped",
   PrescriptionItem: "scoped",
   Payment: "scoped",

@@ -42,6 +42,7 @@ class Saver {
 
   private pending: DraftPatch = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private inFlight: Promise<void> | null = null;
 
   constructor(
     readonly visitId: string,
@@ -73,11 +74,22 @@ class Saver {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    // One save at a time: a second one sent while the first waits for the line would carry the old revision and come back stale.
+    while (this.inFlight !== null) await this.inFlight;
     const patch = this.pending;
     if (Object.keys(patch).length === 0) return;
     this.pending = {};
     this.announce({ kind: "saving" });
+    const run = this.send(patch);
+    this.inFlight = run;
+    try {
+      await run;
+    } finally {
+      if (this.inFlight === run) this.inFlight = null;
+    }
+  }
 
+  private async send(patch: DraftPatch): Promise<void> {
     const result = await saveDraft(
       this.context.authFetch,
       this.context.appointmentId,

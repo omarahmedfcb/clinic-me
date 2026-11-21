@@ -1079,6 +1079,11 @@ medication, strength, form, dosage & instructions, duration, quantity), follow-u
 and stamp, footer. `SCHEMA-DECISIONS.md` D45. *Guard: the interface catalogue is Arabic and the same
 words are English on the sheet, with the Arabic ones absent.*
 
+**The one exception to Q45: reception's day list is Arabic** (founder's ruling on the #311 preview, 2026-11-21). It is an
+internal sheet that never leaves the clinic, printed from the queue so the desk can work on paper if the line drops
+(OFFLINE-ASSESSMENT §6). Its labels are fixed Arabic, read with `translatorFor("ar")`, so the paper still does not follow
+the screen; its times are the shared clock's, in the clinic's zone. Every sheet a patient carries stays English.
+
 **Q45a. New fields: clinic name and address in English, and the doctor's printed name in English.**
 All three nullable, and the sheet falls back to the Arabic value rather than refusing to print — a
 settings box cannot become a precondition for handing a patient a prescription.

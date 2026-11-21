@@ -7,10 +7,12 @@ import { ToastProvider } from "../../design-system/Toast.tsx";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { DEFAULT_LOCALE } from "../../i18n/locale.ts";
 import { formatTime } from "../../i18n/time.ts";
-import { t, type TranslationKey } from "../../i18n/strings.ts";
+import { t, translatorFor, type TranslationKey } from "../../i18n/strings.ts";
 import { QUEUE_POLL_MS } from "../../lib/polling.ts";
 import { openVisit } from "../visits/open-visit.ts";
 import { QueuePage } from "./QueuePage.tsx";
+
+const AR = translatorFor("ar");
 
 vi.mock("../visits/open-visit.ts", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../visits/open-visit.ts");
@@ -199,6 +201,32 @@ describe("the queue board, characterised before the split", () => {
     const titles = screen.getAllByRole("heading").map((heading) => heading.textContent);
     expect(titles).toEqual(expect.arrayContaining(["Dr. Amal Hassan", "Dr. Omar Said", label("queue.noDoctor")]));
     expect(screen.getByRole("button", { name: label("booking.action") })).toBeTruthy();
+  });
+
+  test("the day list prints every patient in time order, in the clinic's clock, with nothing clinical (OFFLINE-ASSESSMENT §6)", async () => {
+    entries = [...ENTRIES, entry("e0", "d2", "Early Bird", "BOOKED", { scheduledStart: "2026-10-26T05:30:00Z", scheduledEnd: "2026-10-26T06:00:00Z" })];
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { callback(0); return 0; });
+    renderPage();
+    await screen.findByRole("button", { name: "Sara Ali" });
+    fireEvent.click(screen.getByTestId("queue-print-day"));
+    const sheet = await screen.findByTestId("day-list-sheet");
+    const rows = within(sheet).getAllByTestId("day-list-row");
+    expect(rows).toHaveLength(8);
+    expect(rows[0]?.textContent).toContain("Early Bird");
+    // Arabic, the one exception to Q45 (founder's ruling on #311): fixed Arabic labels whatever the screen, and the clinic's clock.
+    expect(sheet.getAttribute("lang")).toBe("ar");
+    expect(rows[0]?.textContent).toContain(formatTime("2026-10-26T05:30:00Z", "ar", "Africa/Cairo"));
+    expect(rows[0]?.textContent).not.toContain(formatTime("2026-10-26T05:30:00Z", "ar", "UTC"));
+    expect(rows[0]?.textContent).toContain(AR("appointment.status.BOOKED"));
+    const headers = within(sheet).getAllByRole("columnheader").map((cell) => cell.textContent);
+    expect(headers).toEqual(["#", AR("dayList.time"), AR("dayList.patient"), AR("dayList.doctor"), AR("dayList.status")]);
+    expect(within(sheet).getByTestId("day-list-heading").textContent).toContain(AR("dayList.allDoctors"));
+    expect(within(sheet).getByTestId("day-list-count").textContent).toBe(AR("dayList.count").replace("{count}", "8"));
+    for (const forbidden of ["DAY LIST", "Time", "Patient", "Status", "DRAFT", "COMPLETED", "MedRight", "Nile Care", "complaint", "diagnosis"]) {
+      expect(sheet.textContent).not.toContain(forbidden);
+    }
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
   });
 
   test("the month book opens from the queue (founder's review of #290)", async () => {

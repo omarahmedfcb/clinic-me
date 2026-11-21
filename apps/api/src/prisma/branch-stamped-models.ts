@@ -46,6 +46,7 @@ const BRANCH_POLICY = {
   HearingEntry: "clinic-level",
   DoctorService: "clinic-level",
   ClinicDrug: "clinic-level",
+  IdempotentRequest: "clinic-level",
   TeamThread: "clinic-level",
   TeamThreadMessage: "clinic-level",
   TeamThreadClosure: "clinic-level",

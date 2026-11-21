@@ -18,6 +18,7 @@ import { formatTime } from "../../i18n/time.ts";
 import { MOVE_LABEL, nextMove } from "./queue-moves.ts";
 import { CoverageBadge, VisitStatusBadge } from "./QueueBadges.tsx";
 import { PendingBadge } from "../appointments/PendingBadge.tsx";
+import { DayListSheet } from "./DayListSheet.tsx";
 import { NoShowCard } from "./NoShowCard.tsx";
 import { TransferRejections } from "./TransferRejections.tsx";
 import { useQueue } from "./use-queue.ts";
@@ -59,6 +60,7 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
   } = useQueue();
   // Ruled 2026-11-19: everyone but a plain doctor filters by doctor; a practising owner or admin starts on their own doctor record.
   const [filter, setFilter] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
   const showFilter = !isDoctorRole(me) && doctors.length > 1;
   const shownDoctor = showFilter ? (filter ?? practisingDoctorId ?? "") : "";
   const queueActionsFull = me.permissions["appointments.queueActions"] === "full";
@@ -121,8 +123,11 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
             <Button variant="secondary" data-testid="queue-open-month" onClick={onOpenMonth}>{t("home.openMonth")}</Button>
           )}
           {canBook && <Button data-testid="queue-book" onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
+          <Button variant="secondary" data-testid="queue-print-day" onClick={() => setPrinting(true)}>{t("queue.printDay")}</Button>
         </div>
       </header>
+      {printing && <DayListSheet authFetch={authFetch} entries={rows} doctorName={doctorName} now={now}
+        doctorLabel={shownDoctor === "" ? null : doctorName(shownDoctor)} onDone={() => setPrinting(false)} />}
 
       {showFilter && (
         <div className="max-w-xs">

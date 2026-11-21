@@ -446,6 +446,11 @@ export const REFUSAL_CODES = [
   "INVALID_AMOUNT",
   // A clinic already has a client file. It is edited, not created twice.
   "CLIENT_FILE_EXISTS",
+  // OFFLINE-ASSESSMENT §6: a resent write whose first attempt is still running; the client waits and resends. Developer-facing.
+  "IDEMPOTENT_IN_PROGRESS",
+  // The same Idempotency-Key on a different request, or a key that is not a UUID: a client bug. Developer-facing.
+  "IDEMPOTENCY_KEY_REUSED",
+  "IDEMPOTENCY_KEY_INVALID",
 ] as const;
 
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
@@ -479,4 +484,7 @@ export const DEVELOPER_FACING: readonly RefusalCode[] = [
   "MISSING_CONTEXT",
   "ILLEGAL_TRANSITION",
   "TERMINAL_STATUS",
+  "IDEMPOTENT_IN_PROGRESS",
+  "IDEMPOTENCY_KEY_REUSED",
+  "IDEMPOTENCY_KEY_INVALID",
 ];

@@ -74,7 +74,9 @@ const STATUS_KEY: Record<string, TranslationKey> = {
  * *"MARK_NO_SHOW needs now, scheduledStart and noShowGraceMinutes"* in Arabic would dress a bug up
  * as a decision somebody could act on, and the person who needs those words is not at the desk.
  */
-const DEVELOPER_FACING = new Set(["MISSING_CONTEXT", "ILLEGAL_TRANSITION", "TERMINAL_STATUS"]);
+const DEVELOPER_FACING = new Set([
+  "MISSING_CONTEXT", "ILLEGAL_TRANSITION", "TERMINAL_STATUS", "IDEMPOTENT_IN_PROGRESS", "IDEMPOTENCY_KEY_REUSED", "IDEMPOTENCY_KEY_INVALID",
+]);
 
 /**
  * The Arabic sentence for a refusal.

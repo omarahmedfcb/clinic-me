@@ -253,6 +253,20 @@ failure from the software onto the patient at the desk.
 That is not an offline mode. It is the honest form of "nothing is lost when the line drops for five minutes". If outages
 then prove frequent, T1 follows with that evidence.
 
+**As built (2026-11-21), and why it took more than the 2 days above.** "No duplicate writes" cannot be met by the client
+alone: a request that fails at the network level may or may not have reached the server, and resending a POST (a
+payment, a booking) would apply it twice. So the resilience PR carries the idempotency half of T2's server work:
+- `idempotent_requests`, with the global `IdempotencyInterceptor`: a write resent with the key of an attempt that already
+  ran is answered with that attempt's response. Keys live a day; an attempt unfinished after a minute may run again.
+- `authFetch` gives every write one key, and on a network failure keeps it waiting in memory, in order, resent when
+  `/api/health` answers.
+- The visit autosaver sends one save at a time, so a save made during the outage never carries a stale revision.
+- A refresh that fails for want of a line no longer ends the session.
+- The banner is `NetworkBanner`, and the day list is `DayListSheet`.
+
+Estimated at 4 days when the PR started. Nothing is written to disk by this work. The visit draft store's existing local
+copy (Q17) is unchanged.
+
 **Should inventory be built on an offline layer first? No.** Inventory moves stock inside visit completion, which stays
 online at every tier, and its counts are only right if every movement passes the server exactly once. Building it online
 loses nothing later: its movements are already exactly-once by a database key per visit and item, which is the property

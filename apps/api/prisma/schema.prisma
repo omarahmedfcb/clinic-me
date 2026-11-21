@@ -606,6 +606,7 @@ model Tenant {
   patientSheetSends        PatientSheetSend[]
   clinicFoods              ClinicFood[]
   clinicDrugs              ClinicDrug[]
+  idempotentRequests       IdempotentRequest[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
   hearingEntries           HearingEntry[]
@@ -688,6 +689,7 @@ model User {
   sheetsSent                PatientSheetSend[]
   clinicFoodsAdded          ClinicFood[]
   clinicDrugsAdded          ClinicDrug[]
+  idempotentRequests        IdempotentRequest[]
   nutritionEntriesRecorded  NutritionEntry[] @relation("NutritionEntryRecordedBy")
   dietTemplatesAuthored     DietTemplate[]   @relation("DietTemplateAuthor")
   hearingEntriesRecorded    HearingEntry[]   @relation("HearingEntryRecordedBy")
@@ -2321,6 +2323,25 @@ model Notification {
  * reception, admin and the doctor may all see one booking — and a single column cannot hold three
  * people's read state.
  */
+/// OFFLINE-ASSESSMENT §6: a resent write is answered from here, not run twice. One day, per user; unaudited, the write itself is.
+model IdempotentRequest {
+  tenantId     String    @map("tenant_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  key          String    @db.Uuid
+  requestHash  String    @map("request_hash")
+  statusCode   Int?      @map("status_code")
+  responseBody Json?     @map("response_body")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, key])
+  @@index([tenantId, createdAt])
+  @@map("idempotent_requests")
+}
+
 model NotificationRead {
   id             String   @id @db.Uuid
   tenantId       String   @map("tenant_id") @db.Uuid

@@ -55,7 +55,8 @@ describe("tenant-scoped-models registry", () => {
     // 99 as of 2026-11-19: DoctorService, scoped (the services a doctor offers).
     // 100 as of 2026-11-20: HearingEntry, scoped (CHARTS-DESIGN §14).
     // 101 as of 2026-11-21: ClinicDrug, scoped (a drug the public list lacks, added inline).
-    expect(allModelNames).toHaveLength(101);
+    // 102 as of 2026-11-21: IdempotentRequest, scoped (OFFLINE-ASSESSMENT §6, a resent write answered once).
+    expect(allModelNames).toHaveLength(102);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -94,7 +95,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 86 scoped, 2 nullable, 9 none and 4 platform models (86 + 2 + 9 + 4 = 101)", () => {
+  test("has exactly 87 scoped, 2 nullable, 9 none and 4 platform models (87 + 2 + 9 + 4 = 102)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -144,6 +145,7 @@ describe("tenant-scoped-models registry", () => {
     // 84 as of 2026-11-19: DoctorService, scoped.
     // 85 as of 2026-11-20: HearingEntry, scoped (CHARTS-DESIGN §14).
     // 86 as of 2026-11-21: ClinicDrug, scoped.
-    expect(counts).toEqual({ scoped: 86, nullable: 2, none: 9, platform: 4 });
+    // 87 as of 2026-11-21: IdempotentRequest, scoped.
+    expect(counts).toEqual({ scoped: 87, nullable: 2, none: 9, platform: 4 });
   });
 });

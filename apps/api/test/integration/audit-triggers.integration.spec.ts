@@ -268,6 +268,9 @@ describe("audit triggers", () => {
         -- timestamp_corrections (2c) is written once, by an operations script running as superuser with triggers off
         -- (session_replication_role = replica); an audit trigger there could never fire. It is its own record.
         AND c.relname <> 'timestamp_corrections'
+        -- idempotent_requests (OFFLINE-ASSESSMENT §6) is a one-day replay cache of a write's answer; the write itself is audited where it
+        -- lands, and auditing the cache would add a second row to the clinic's trail for every save.
+        AND c.relname <> 'idempotent_requests'
         AND NOT EXISTS (
           SELECT 1 FROM pg_trigger t
           WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgname = c.relname || '_audit'

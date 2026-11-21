@@ -193,6 +193,9 @@ the code.
 | `SUBSCRIPTION_GAP` | `field` | A renewal that leaves days uncovered after a subscription still running; start it the day after the current last day (from #204) | 422 |
 | `INVALID_AMOUNT` | `field` | A discount outside 0–100, or an agreed price below zero | 422 |
 | `CLIENT_FILE_EXISTS` | — | A clinic has one client file. It is edited, not created twice | 422 |
+| `IDEMPOTENT_IN_PROGRESS` | — | **Developer-facing.** A write resent after a dropped connection while its first attempt still runs; the client waits and resends (OFFLINE-ASSESSMENT §6) | 409 |
+| `IDEMPOTENCY_KEY_REUSED` | — | **Developer-facing.** One `Idempotency-Key` sent with two different requests | 422 |
+| `IDEMPOTENCY_KEY_INVALID` | — | **Developer-facing.** An `Idempotency-Key` that is not a UUID | 400 |
 | `DUPLICATE_PHONE` | — | That number is already somebody's login. It parses; it is taken | 409 |
 | `DUPLICATE_NATIONAL_ID` | — | Another patient at this clinic already has that national ID. Open that patient rather than registering a second | 409 |
 | `NOT_EDITABLE_HERE` | `name` | The bot's account signs in with its credentials, has no password, and its name and role are not edited on the users screen (G3; a doctor's record was edited elsewhere until then) | 422 |
