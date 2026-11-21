@@ -9,6 +9,9 @@ const W = 320;
 const H = 132;
 const PAD = { axis: 40, end: 44, top: 14, bottom: 26 };
 
+/** Ruled 2026-11-21: a step or two down from the first cut, which read large once the chart stretched to the panel. */
+export const TREND_TYPE = { title: "text-xs", unit: "text-[10px]", latest: "text-xs", axis: "text-[8px]", value: "text-[9px]" } as const;
+
 const number = (value: number) => (Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100));
 
 export function TrendChart({ title, unit, points, currentVisitId, testId }: {
@@ -39,8 +42,8 @@ export function TrendChart({ title, unit, points, currentVisitId, testId }: {
   return (
     <figure className="grid gap-2 rounded-xl border border-border bg-surface p-3" data-testid={testId}>
       <figcaption className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold text-ink">{title}{unit !== null && <span className="ms-1 text-xs font-normal text-ink-muted">({unit})</span>}</span>
-        {last !== undefined && <span className="numeric text-sm font-semibold text-ink" data-testid={`${testId}-latest`}>{withUnit(last.value)}</span>}
+        <span className={`${TREND_TYPE.title} font-semibold text-ink`} data-testid={`${testId}-title`}>{title}{unit !== null && <span className={`ms-1 ${TREND_TYPE.unit} font-normal text-ink-muted`}>({unit})</span>}</span>
+        {last !== undefined && <span className={`numeric ${TREND_TYPE.latest} font-semibold text-ink`} data-testid={`${testId}-latest`}>{withUnit(last.value)}</span>}
       </figcaption>
 
       {points.length < 2 ? (
@@ -52,10 +55,10 @@ export function TrendChart({ title, unit, points, currentVisitId, testId }: {
           <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`${title}: ${points.map((p) => `${day.format(p.at)} ${withUnit(p.value)}`).join(", ")}`}
             onPointerMove={(event) => setActive(nearest(event.clientX, event.currentTarget.getBoundingClientRect()))} onPointerLeave={() => setActive(null)}>
             <line x1={PAD.axis} x2={W - PAD.end} y1={H - PAD.bottom} y2={H - PAD.bottom} className="stroke-border" strokeWidth={1} />
-            <text x={PAD.axis - 6} y={y(high) + 4} textAnchor="end" className="fill-ink-muted text-[10px]">{number(high)}</text>
-            <text x={PAD.axis - 6} y={y(low) + 4} textAnchor="end" className="fill-ink-muted text-[10px]">{number(low)}</text>
-            <text x={x(0)} y={H - 8} textAnchor="start" className="fill-ink-muted text-[10px]">{day.format(points[0]!.at)}</text>
-            <text x={x(points.length - 1)} y={H - 8} textAnchor="end" className="fill-ink-muted text-[10px]">{day.format(last!.at)}</text>
+            <text x={PAD.axis - 6} y={y(high) + 4} textAnchor="end" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{number(high)}</text>
+            <text x={PAD.axis - 6} y={y(low) + 4} textAnchor="end" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{number(low)}</text>
+            <text x={x(0)} y={H - 8} textAnchor="start" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{day.format(points[0]!.at)}</text>
+            <text x={x(points.length - 1)} y={H - 8} textAnchor="end" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{day.format(last!.at)}</text>
             {shown !== null && active !== null && <line x1={x(active)} x2={x(active)} y1={PAD.top} y2={H - PAD.bottom} className="stroke-ink-subtle" strokeWidth={1} strokeDasharray="3 3" />}
             <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} fill="none" className="stroke-primary" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
             {points.map((p, i) => (
@@ -65,7 +68,7 @@ export function TrendChart({ title, unit, points, currentVisitId, testId }: {
                 aria-label={`${day.format(p.at)}: ${withUnit(p.value)}${p.visitId === currentVisitId ? ` (${t("trends.thisVisit")})` : ""}`}
                 onFocus={() => setActive(i)} onBlur={() => setActive(null)} />
             ))}
-            <text x={x(points.length - 1) + 8} y={y(last!.value) + 4} className="fill-ink text-[11px] font-semibold">{number(last!.value)}</text>
+            <text x={x(points.length - 1) + 8} y={y(last!.value) + 4} className={`fill-ink ${TREND_TYPE.value} font-semibold`} data-testid={`${testId}-value`}>{number(last!.value)}</text>
           </svg>
           {shown !== null && active !== null && (
             <div role="status" data-testid={`${testId}-tooltip`}

@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 import { loadServices, type Service } from "../services/services-api.ts";
 import {
   addProcedure,
@@ -73,8 +74,7 @@ export function ProceduresSection({
   }
 
   return (
-    <section className="grid gap-3 rounded-lg border border-border p-3">
-      <h2 className="text-sm font-semibold text-ink">{t("procedures.title")}</h2>
+    <CollapsibleSection id="procedures" title={t("procedures.title")} hasContent={lines.length > 0}>
 
       <ul className="grid gap-2">
         {lines.map((line) => (
@@ -121,6 +121,6 @@ export function ProceduresSection({
           {t("procedures.add")}
         </Button>
       </div>
-    </section>
+    </CollapsibleSection>
   );
 }

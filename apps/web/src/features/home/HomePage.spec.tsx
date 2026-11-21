@@ -215,7 +215,8 @@ describe("the home screen", () => {
     renderHome();
     expect(screen.getByTestId("home-greeting").textContent).toMatch(/^(صباح|مساء) الخير، عبد الرحمن$/);
     const clinicDay = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" }).format(new Date());
-    expect(screen.getByTestId("home-date").textContent).toBe(clinicDay);
+    // In its right-to-left isolate since 2026-11-21, like every Arabic date the shared formatter returns.
+    expect(screen.getByTestId("home-date").textContent).toBe(`⁧${clinicDay}⁩`);
     await value("home-desk-bookings");
   });
 

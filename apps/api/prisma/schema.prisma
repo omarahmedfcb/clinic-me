@@ -605,6 +605,7 @@ model Tenant {
   eyeExamEntries           EyeExamEntry[]
   patientSheetSends        PatientSheetSend[]
   clinicFoods              ClinicFood[]
+  clinicDrugs              ClinicDrug[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
   hearingEntries           HearingEntry[]
@@ -686,6 +687,7 @@ model User {
   eyeExamsRecorded          EyeExamEntry[]
   sheetsSent                PatientSheetSend[]
   clinicFoodsAdded          ClinicFood[]
+  clinicDrugsAdded          ClinicDrug[]
   nutritionEntriesRecorded  NutritionEntry[] @relation("NutritionEntryRecordedBy")
   dietTemplatesAuthored     DietTemplate[]   @relation("DietTemplateAuthor")
   hearingEntriesRecorded    HearingEntry[]   @relation("HearingEntryRecordedBy")
@@ -3159,6 +3161,8 @@ model SpecialtyTemplate {
   version      Int
   fields       Json
   removalNotes Json     @default("{}") @map("removal_notes")
+  /// Ruled 2026-11-21: whether a visit under this version shows vitals; never false for OBGYN, NUTRITION or PAEDIATRICS (CHECK).
+  showVitals   Boolean  @default(true) @map("show_vitals")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   copies        DoctorSectionTemplate[]
@@ -3481,6 +3485,23 @@ model ClinicFood {
 
   @@index([tenantId])
   @@map("clinic_foods")
+}
+
+/// Ruled 2026-11-21: a drug the database lacks, added inline by a doctor; searched beside the public list as clinic-added (migration 20261121064500).
+/// Unique per clinic on the folded name and strength, an expression index Prisma does not model.
+model ClinicDrug {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  name            String
+  strength        String?
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant        Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  createdByUser User   @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("clinic_drugs")
 }
 
 /// CHARTS-DESIGN §13 (R3): one nutrition entry per visit, append-only with a reason on re-save; the plan is food lines with snapshots.

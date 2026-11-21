@@ -26,6 +26,7 @@ import { appointmentMiss, getAppointmentDetail } from "../appointments/appointme
 import type { CallerContext } from "../appointments/appointments.service.ts";
 import { getClinicalHistory, getClinicalSummary } from "./clinical.service.ts";
 import { searchDrugs } from "./drug-catalogue.ts";
+import { searchClinicDrugs } from "./clinic-drugs.ts";
 import { getAppointmentVisit } from "./visit-detail.ts";
 import { openDraft, saveDraft, type DraftRefusal } from "./visit-draft.ts";
 import { addClinicalProfileEntry, getClinicalProfile } from "./clinical-profile.ts";
@@ -520,8 +521,9 @@ export class ClinicalController {
    */
   @Get("drugs")
   @RequirePermission("visits.readContent")
-  drugs(@Param("id", ParseUUIDPipe) _appointmentId: string, @Query() query: MedicationQueryDto) {
-    return searchDrugs(query.q);
+  async drugs(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) _appointmentId: string, @Query() query: MedicationQueryDto) {
+    // Ruled 2026-11-21: the clinic's own drugs first, marked clinic-added, then the public list.
+    return [...(await searchClinicDrugs(this.caller(request), query.q)), ...searchDrugs(query.q)];
   }
 }
 

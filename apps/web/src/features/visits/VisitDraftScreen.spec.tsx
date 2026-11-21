@@ -5,6 +5,7 @@ import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { VisitDraftScreen } from "./VisitDraftScreen.tsx";
 import { resetSavers } from "./draft-autosave.ts";
 import { recall } from "./draft-store.ts";
+import { openSection } from "./open-section.ts";
 
 /**
  * The indicator never claims "saved" when it has not saved — Q4.
@@ -122,6 +123,7 @@ describe("the autosave indicator", () => {
     });
 
     renderScreen(authFetch);
+    await openSection("notes");
     await screen.findByLabelText(/Diagnosis|التشخيص/);
 
     // Typed key by key, which is what the debounce actually sees. A single change event would not
@@ -149,6 +151,7 @@ describe("the autosave indicator", () => {
     });
 
     renderScreen(authFetch);
+    await openSection("notes");
     await screen.findByLabelText(/Diagnosis|التشخيص/);
     await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "sinusitis");
 
@@ -166,6 +169,7 @@ describe("the autosave indicator", () => {
     });
 
     renderScreen(authFetch);
+    await openSection("notes");
     await screen.findByLabelText(/Diagnosis|التشخيص/);
     await userEvent.type(screen.getByLabelText(/Diagnosis|التشخيص/), "x");
 

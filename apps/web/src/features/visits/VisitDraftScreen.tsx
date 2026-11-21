@@ -2,7 +2,6 @@
 // Q1, Q3, Q4, Q5, Q7, Q17, restructured by Q21-Q27.
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { Textarea } from "../../design-system/fields.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatDateTime, formatTime } from "../../i18n/time.ts";
@@ -31,6 +30,9 @@ import { VisitTotalSection } from "./VisitTotalSection.tsx";
 import { PrintSection } from "./PrintSection.tsx";
 import { PrintSheetButton } from "./PrintSheetButton.tsx";
 import { withoutBlanks, type Vitals } from "../../domain/vitals.ts";
+import { SectionMemory } from "./CollapsibleSection.tsx";
+import { DraftNotes } from "./DraftNotes.tsx";
+import { sectionsShowVitals, vitalsShown } from "./vitals-visibility.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -84,6 +86,8 @@ export function VisitDraftScreen({
   const [followUpDate, setFollowUpDate] = useState<string | null>(null);
   // Lifted so the print sheets carry the certificate without fetching it a second time (Q46).
   const [sickLeave, setSickLeave] = useState<SickLeave>(NO_SICK_LEAVE);
+  // Shown until the specialty sections say otherwise, so vitals never flash away and back.
+  const [showVitals, setShowVitals] = useState(true);
 
   /**
    * The saver, not a timer of our own. It lives in `draft-autosave.ts` and outlives this component,
@@ -166,6 +170,7 @@ export function VisitDraftScreen({
   };
 
   return (
+    <SectionMemory.Provider value={draft.doctorId}>
     <main className="mx-auto max-w-3xl p-6">
       <OpenVisitTabs authFetch={authFetch} currentAppointmentId={appointmentId} />
       <PatientHeader authFetch={authFetch} appointmentId={appointmentId} vitals={vitals} onVitals={(next) => changeVitals(withoutBlanks({ ...vitals, ...next }))} />
@@ -201,31 +206,22 @@ export function VisitDraftScreen({
 
       <div className="mb-4 grid gap-4">
         <ClinicalProfileSection authFetch={authFetch} appointmentId={appointmentId} />
-        <VitalsSection
-          vitals={vitals}
-          previous={(draft.previousVitals ?? {}) as Vitals}
-          patientDateOfBirth={draft.patientDateOfBirth ?? null}
-          onChange={changeVitals}
-        />
+        {/* Ruled 2026-11-21: hidden only when every specialty section's template version hides it and nothing was measured. */}
+        {vitalsShown(showVitals, vitals) && (
+          <VitalsSection
+            vitals={vitals}
+            previous={(draft.previousVitals ?? {}) as Vitals}
+            patientDateOfBirth={draft.patientDateOfBirth ?? null}
+            onChange={changeVitals}
+          />
+        )}
       </div>
 
-      <form className="grid gap-4" onSubmit={(event) => event.preventDefault()}>
-        {DRAFT_FIELDS.map((field) => (
-          <Textarea
-            key={field}
-            label={t(`draft.field.${field}` as TranslationKey)}
-            value={text[field] ?? ""}
-            rows={field === "doctorNotes" || field === "treatmentPlan" ? 5 : 3}
-            // A finished visit is corrected through an amendment with a reason (Q6), never by
-            // typing into it — so the fields close rather than autosaving into a refusal.
-            disabled={completed}
-            onChange={(event) => edit(field, event.target.value)}
-          />
-        ))}
-      </form>
+      <DraftNotes text={text} completed={completed} unsaved={!completed && ["unsaved", "saving", "failed", "stale"].includes(state.kind)} onEdit={edit} />
 
       <div className="mt-4">
-        <SpecialtySections authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} completed={completed} currency={currency} />
+        <SpecialtySections authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} completed={completed} currency={currency}
+          onSections={(rows) => setShowVitals(sectionsShowVitals(rows))} />
       </div>
 
       {/* The medical report prints the complaint, diagnosis and plan typed above. */}
@@ -298,5 +294,6 @@ export function VisitDraftScreen({
         sickLeave={sickLeave}
       />
     </main>
+    </SectionMemory.Provider>
   );
 }

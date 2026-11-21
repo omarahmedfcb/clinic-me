@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { AttachmentsSection } from "./AttachmentsSection.tsx";
+import { openSection } from "./open-section.ts";
 
 /**
  * Attachments on the live visit screen — PR 9's client half, the backend having existed since Q10
@@ -76,6 +77,7 @@ describe("attachments on the visit screen", () => {
       if (init?.method === "POST") return json({ ...ATTACHMENT, id: "new" }, 201);
       return json([]);
     });
+    await openSection("attachments");
     await screen.findByTestId("attachment-file-input");
 
     const input = screen.getByTestId("attachment-file-input") as HTMLInputElement;
@@ -97,8 +99,9 @@ describe("attachments on the visit screen", () => {
     });
   });
 
-  test("the camera input asks for the camera, which is how a lab slip actually arrives", () => {
+  test("the camera input asks for the camera, which is how a lab slip actually arrives", async () => {
     renderSection(async () => json([]));
+    await openSection("attachments");
     const camera = screen.getByTestId("attachment-camera-input");
     // `capture` is what makes a phone open the camera rather than the file browser. Without it this
     // is a second file picker, which is the whole feature on a phone quietly not happening.
@@ -111,6 +114,7 @@ describe("attachments on the visit screen", () => {
       if (init?.method === "POST") return json({ code: "TOO_LARGE", params: {} }, 413);
       return json([]);
     });
+    await openSection("attachments");
     await screen.findByTestId("attachment-file-input");
 
     const input = screen.getByTestId("attachment-file-input") as HTMLInputElement;

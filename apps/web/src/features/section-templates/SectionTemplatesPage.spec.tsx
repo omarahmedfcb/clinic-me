@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
+import { t } from "../../i18n/strings.ts";
 import { SectionTemplatesPage } from "./SectionTemplatesPage.tsx";
 import type { CopyField, SpecialtyTemplateView } from "./section-templates-api.ts";
 
@@ -11,7 +12,9 @@ const DEFAULTS = [
   { key: "itch", label: "Itch", type: "yesno" as const },
 ];
 const COPY_FIELDS: CopyField[] = DEFAULTS.map((field) => ({ ...field, source: "default", hidden: false }));
-const view = (copy: SpecialtyTemplateView["copy"]): SpecialtyTemplateView => ({ code: "DERMATOLOGY", position: 1, latestVersion: 1, defaults: DEFAULTS, copy, removalNotes: {} });
+type Copy = Omit<NonNullable<SpecialtyTemplateView["copy"]>, "showVitals"> & { showVitals?: boolean };
+const view = (copy: Copy | null, latestShowVitals = true): SpecialtyTemplateView =>
+  ({ code: "DERMATOLOGY", position: 1, latestVersion: 1, latestShowVitals, defaults: DEFAULTS, copy: copy === null ? null : { showVitals: true, ...copy }, removalNotes: {} });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 function renderPage(handler: (path: string, init?: RequestInit) => Promise<Response>) {
@@ -102,7 +105,17 @@ describe("a newer default version (CHARTS-DESIGN §3)", () => {
   ];
   const V2_COPY: CopyField[] = [{ ...V2_DEFAULTS[0]!, source: "default", hidden: false }, V1[1]!, V1[2]!];
   const NOTE = { en: "now read from the visit's vitals", ar: "تُقرأ الآن من العلامات الحيوية للزيارة" };
-  const paeds = (copy: SpecialtyTemplateView["copy"]): SpecialtyTemplateView => ({ code: "PAEDIATRICS", position: 1, latestVersion: 2, defaults: V2_DEFAULTS, copy, removalNotes: { weight: NOTE } });
+  const paeds = (copy: Copy | null, latestShowVitals = true): SpecialtyTemplateView =>
+    ({ code: "PAEDIATRICS", position: 1, latestVersion: 2, latestShowVitals, defaults: V2_DEFAULTS, copy: copy === null ? null : { showVitals: true, ...copy }, removalNotes: { weight: NOTE } });
+
+  test("ruled 2026-11-21: a version that hides the vitals section says so in its offer, and one that changes nothing there says nothing", async () => {
+    renderPage(async () => json([paeds({ id: "c1", basedOnVersion: 1, fields: V1 }, false)]));
+    expect((await screen.findByTestId("adoption-vitals-PAEDIATRICS")).textContent).toBe(t("sectionTemplates.vitalsHidden"));
+    cleanup();
+    renderPage(async () => json([paeds({ id: "c1", basedOnVersion: 1, fields: V1 })]));
+    await screen.findByTestId("adoption-PAEDIATRICS");
+    expect(screen.queryByTestId("adoption-vitals-PAEDIATRICS")).toBeNull();
+  });
 
   test("is offered naming what it adds and what it removes, and adopting asks for this copy only", async () => {
     let adopted = false;

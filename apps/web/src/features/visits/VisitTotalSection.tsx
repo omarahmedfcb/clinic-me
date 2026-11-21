@@ -7,6 +7,7 @@ import { TextInput } from "../../design-system/fields.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadVisitPricing, saveVisitAdjustment, NO_PRICING, type VisitPricing } from "./pricing-api.ts";
 import { useProceduresChanged } from "./dental-plan-api.ts";
@@ -80,8 +81,7 @@ export function VisitTotalSection({
   const valid = amount !== null && amount !== 0;
 
   return (
-    <section className="grid gap-3 rounded-lg border border-border p-3" data-testid="visit-total">
-      <h2 className="text-sm font-semibold text-ink">{t("visitTotal.title")}</h2>
+    <CollapsibleSection id="visit-total" title={t("visitTotal.title")} hasContent={pricing.subtotalMinor !== 0} testId="visit-total">
 
       <dl className="grid gap-1 text-sm">
         <Row label={t("visitTotal.subtotal")} value={money(pricing.subtotalMinor)} />
@@ -151,7 +151,7 @@ export function VisitTotalSection({
           {say(failure.code, failure.params)}
         </p>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }
 

@@ -23,6 +23,8 @@ export interface VisitSectionView {
   id: string;
   code: string;
   basedOnVersion: number;
+  /** Ruled 2026-11-21: whether this section's template version shows the vitals section. */
+  showVitals: boolean;
   /** The snapshot's visible fields, in the doctor's order. Hidden fields are not offered. */
   fields: CopyField[];
   values: Record<string, SectionValue>;
@@ -37,13 +39,17 @@ export async function listVisitSections(tx: TransactionClient, visitId: string):
   const rows = await tx.visitSpecialtySection.findMany({
     where: { visitId },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    include: { revisions: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, previousValues: true, reason: true, actorUserId: true, createdAt: true } } },
+    include: {
+      revisions: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, previousValues: true, reason: true, actorUserId: true, createdAt: true } },
+      template: { select: { showVitals: true } },
+    },
   });
   return rows.map((row) => ({
     revisions: row.revisions.map((revision) => ({ ...revision, previousValues: revision.previousValues as Record<string, SectionValue> })),
     id: row.id,
     code: row.code,
     basedOnVersion: row.basedOnVersion,
+    showVitals: row.template.showVitals,
     fields: (row.fieldsAsUsed as unknown as CopyField[]).filter((field) => !field.hidden),
     values: row.fieldValues as Record<string, SectionValue>,
     revision: row.revision,

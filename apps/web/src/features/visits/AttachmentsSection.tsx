@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
@@ -110,8 +111,7 @@ export function AttachmentsSection({
   }
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-4" data-testid="attachments">
-      <h3 className="mb-3 text-sm font-semibold text-ink">{t("attachments.title")}</h3>
+    <CollapsibleSection id="attachments" title={t("attachments.title")} hasContent={attachments.length > 0} testId="attachments">
 
       {/* The API sends `{ code, params }` and the client owns the wording; every code these routes
           can return is worded, which `attachment-refusals-are-worded.spec.ts` enforces. */}
@@ -222,6 +222,6 @@ export function AttachmentsSection({
           ))}
         </ul>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }

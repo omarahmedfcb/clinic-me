@@ -4,6 +4,7 @@
 import { TextInput } from "../../design-system/fields.tsx";
 import { ageInYears } from "../../domain/age.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
   delta,
@@ -46,8 +47,7 @@ export function VitalsSection({ vitals, previous, patientDateOfBirth, onChange }
   };
 
   return (
-    <section className="grid gap-3">
-      <h2 className="text-sm font-semibold text-ink">{t("vitals.title")}</h2>
+    <CollapsibleSection id="vitals" title={t("vitals.title")} hasContent={Object.keys(vitals).length > 0}>
       <div className="grid gap-3 sm:grid-cols-3">
         {keys.map((key) => {
           const current = vitals[key];
@@ -75,6 +75,6 @@ export function VitalsSection({ vitals, previous, patientDateOfBirth, onChange }
           );
         })}
       </div>
-    </section>
+    </CollapsibleSection>
   );
 }

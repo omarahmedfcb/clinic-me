@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { Select, Textarea } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatDateTime } from "../../i18n/time.ts";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import {
   addProfileEntry,
@@ -26,7 +27,6 @@ export function ClinicalProfileSection({
 }) {
   const { t, locale } = useLocale();
   const [profile, setProfile] = useState<ClinicalProfileView | null>(null);
-  const [open, setOpen] = useState(false);
   const [field, setField] = useState<ProfileField>("PAST_MEDICAL");
   const [content, setContent] = useState("");
   const [saving, setSaving] = useState(false);
@@ -36,8 +36,6 @@ export function ClinicalProfileSection({
     void loadClinicalProfile(authFetch, appointmentId).then((value) => {
       if (cancelled || value === null) return;
       setProfile(value);
-      // Expanded on a first visit, because that is when there is a profile to build (Q22).
-      setOpen(value.firstVisit);
     });
     return () => {
       cancelled = true;
@@ -57,14 +55,7 @@ export function ClinicalProfileSection({
   const entries = profile?.entries ?? [];
 
   return (
-    <section className="grid gap-3 rounded-lg border border-border p-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-ink">{t("profile.title")}</h2>
-        <Button size="sm" variant="ghost" onClick={() => setOpen((previous) => !previous)}>
-          {open ? t("profile.hide") : t("profile.show")}
-        </Button>
-      </div>
-
+    <CollapsibleSection id="profile" title={t("profile.title")} hasContent={entries.length > 0 || profile?.heightCm != null || profile?.firstVisit === true}>
       <p className="text-xs text-ink-subtle">
         {profile?.lastUpdatedAt === null || profile === null
           ? t("profile.empty")
@@ -73,7 +64,7 @@ export function ClinicalProfileSection({
               .replace("{at}", formatDateTime(profile.lastUpdatedAt, locale))}
       </p>
 
-      {open && (
+      {(
         <>
           <p className="text-xs text-ink-subtle">{t("profile.allergiesNote")}</p>
           <p className="text-xs text-ink-subtle">{t("profile.appendOnly")}</p>
@@ -119,6 +110,6 @@ export function ClinicalProfileSection({
           </div>
         </>
       )}
-    </section>
+    </CollapsibleSection>
   );
 }

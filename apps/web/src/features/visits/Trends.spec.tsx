@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { TrendsPanel } from "./TrendsPanel.tsx";
+import { TREND_TYPE } from "./TrendChart.tsx";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const point = (n: number, value: number) => ({ visitId: `v${n}`, appointmentId: `a${n}`, at: new Date(Date.UTC(2026, 0, n, 9)).toISOString(), value });
@@ -31,6 +32,21 @@ describe("the trends panel (T)", () => {
     const marked = screen.getAllByTestId("trend-vitals:weightKg-point").filter((dot) => dot.getAttribute("data-current") === "true");
     expect(marked).toHaveLength(1);
     expect(marked[0]!.getAttribute("aria-label")).toContain("هذه الزيارة");
+  });
+
+  test("ruled 2026-11-21: a record series shows its title, never records.series.<key>; the type is a step down; the axis date reads in order", async () => {
+    renderPanel(() => json({ series: [
+      { id: "record:hearing:ptaRight", source: "RECORD", code: "hearing", key: "ptaRight", unit: "dB HL", label: null, points: [point(1, 20), point(2, 25)] },
+    ] }));
+    const chart = await screen.findByTestId("trend-record:hearing:ptaRight");
+    const title = screen.getByTestId("trend-record:hearing:ptaRight-title");
+    expect(title.textContent).toContain("متوسط السمع، الأذن اليمنى");
+    expect(chart.textContent).not.toContain("records.series");
+    expect(title.className).toContain(TREND_TYPE.title);
+    expect(screen.getAllByTestId("trend-record:hearing:ptaRight-axis").every((label) => label.getAttribute("class")?.includes(TREND_TYPE.axis))).toBe(true);
+    expect(screen.getByTestId("trend-record:hearing:ptaRight-value").getAttribute("class")).toContain(TREND_TYPE.value);
+    const dates = screen.getAllByTestId("trend-record:hearing:ptaRight-axis").slice(2).map((label) => label.textContent ?? "");
+    expect(dates.every((text) => text.startsWith("⁧") && text.endsWith("⁩"))).toBe(true);
   });
 
   test("the last 12 visits by default, every visit on request", async () => {

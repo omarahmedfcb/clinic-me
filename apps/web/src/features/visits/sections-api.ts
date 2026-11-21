@@ -31,6 +31,8 @@ export interface VisitSection {
   id: string;
   code: string;
   basedOnVersion: number;
+  /** Ruled 2026-11-21: false when this section's template version hides the vitals section; absent reads as shown. */
+  showVitals?: boolean;
   fields: SectionField[];
   values: Record<string, SectionValue>;
   revision: number;

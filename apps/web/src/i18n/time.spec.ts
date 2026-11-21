@@ -43,6 +43,12 @@ describe("the shared time formatter", () => {
     expect(dateTimeFormatter("en", { timeZone: "Africa/Cairo" }).format(at)).toBe("Nov 17, 2026, 9:10 AM");
   });
 
+  test("an Arabic date sits in its own isolate, so «20 أكتوبر 25» never reads «20 25 أكتوبر» in a left-to-right chart (2026-11-21)", () => {
+    const day = dateFormatter("ar", { date: { day: "numeric", month: "short", year: "2-digit" } });
+    expect(day.format("2025-10-20")).toBe("⁧20 أكتوبر 25⁩");
+    expect(dateFormatter("en", { date: { day: "numeric", month: "short", year: "2-digit" } }).format("2025-10-20")).toBe("Oct 20, 25");
+  });
+
   test("a date: an instant in the clinic's zone, a calendar date exactly as written", () => {
     const en = dateFormatter("en", { date: { year: "numeric", month: "2-digit", day: "2-digit" } });
     expect(en.format("2026-11-14T23:00:00.000Z")).toBe(en.format("2026-11-15"));

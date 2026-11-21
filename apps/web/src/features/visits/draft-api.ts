@@ -315,6 +315,15 @@ export interface DrugHit {
   name: string;
   arabic: string;
   scientific: string | null;
+  /** Ruled 2026-11-21: present on a drug this clinic added itself, listed first. */
+  clinicAdded?: true;
+  strength?: string | null;
+}
+
+/** Ruled 2026-11-21: a drug the database lacks, added to the clinic's own list; an existing one comes back instead of a copy. null on refusal. */
+export async function addClinicDrug(authFetch: AuthFetch, appointmentId: string, input: { name: string; strength: string | null }): Promise<DrugHit | null> {
+  const response = await authFetch(`/api/appointments/${appointmentId}/drugs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
+  return response.ok ? ((await response.json()) as DrugHit) : null;
 }
 
 /** The public Egyptian drug list: English or Arabic commercial name, or the scientific name. */

@@ -99,4 +99,11 @@ describe("the grid", () => {
     // belonging to no month.
     expect(screen.getAllByRole("button")).toHaveLength(31);
   });
+
+  test("ruled 2026-11-21: alternate days are shaded through the day-alt token, so side and vertical neighbours read apart", () => {
+    render(<LocaleProvider><MonthGrid month="2027-03" days={[]} selected={null} onSelect={() => {}} /></LocaleProvider>);
+    const shaded = (date: string) => screen.getByTestId(`day-${date}`).className.includes("bg-day-alt");
+    expect([shaded("2027-03-01"), shaded("2027-03-02"), shaded("2027-03-03")]).toEqual([false, true, false]);
+    expect(shaded("2027-03-02")).not.toBe(shaded("2027-03-09"));
+  });
 });

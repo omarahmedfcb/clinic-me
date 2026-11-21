@@ -48,6 +48,9 @@ export function AdoptionOffer({ authFetch, view, onAdopted }: { authFetch: AuthF
           </ul>
         </div>
       )}
+      {changes.vitals !== null && (
+        <p data-testid={`adoption-vitals-${view.code}`}>{t(changes.vitals === "hides" ? "sectionTemplates.vitalsHidden" : "sectionTemplates.vitalsShown")}</p>
+      )}
       <p className="text-xs text-ink-muted">{t("sectionTemplates.adoptKeeps")}</p>
       {error !== null && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div>

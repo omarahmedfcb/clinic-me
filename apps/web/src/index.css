@@ -66,6 +66,8 @@
   --color-surface: #ffffff;
   --color-surface-sunken: #f7faf9;
   --color-surface-raised: #ffffff;
+  /* Ruled 2026-11-21: every other day in the month view, a shade off the surface so neighbours read apart; a dark theme redefines it. */
+  --color-day-alt: #eef5f4;
   /* Teal-tinted rather than neutral grey, so a 1px rule belongs to the palette. */
   --color-border: #dbe7e6;
   --color-border-strong: #b9cfce;

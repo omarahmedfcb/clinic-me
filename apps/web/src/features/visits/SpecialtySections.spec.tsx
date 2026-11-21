@@ -5,6 +5,7 @@ import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { SectionRows } from "./SectionRows.tsx";
 import type { VisitSection } from "./sections-api.ts";
 import { SpecialtySections } from "./SpecialtySections.tsx";
+import { openSection } from "./open-section.ts";
 
 const PAEDS: VisitSection = {
   id: "s1", code: "PAEDIATRICS", basedOnVersion: 1, revision: 0, values: {},
@@ -39,6 +40,7 @@ describe("the specialty sections on the visit screen (F3)", () => {
   test("a draft opens its sections, charted in English, left to right, and saves what was typed after a pause", async () => {
     const fetchMock = renderSections(async (_path, init) => (init?.method === "PUT" ? json({ ...PAEDS, values: { weight: 12.5, vaccination_up_to_date: true } }) : json([PAEDS])));
     const section = await screen.findByTestId("specialty-section-PAEDIATRICS");
+    await openSection("specialty-PAEDIATRICS");
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/appointments/a1/visit/v1/sections/open");
     expect(section.getAttribute("dir")).toBe("ltr");
     expect(section.textContent).toContain("Paediatrics");
@@ -53,6 +55,7 @@ describe("the specialty sections on the visit screen (F3)", () => {
 
   test("a refused value is a sentence naming the field, never its code", async () => {
     renderSections(async (_path, init) => (init?.method === "PUT" ? json({ code: "SECTION_VALUE_INVALID", params: { name: "weight" } }, 422) : json([PAEDS])));
+    await openSection("specialty-PAEDIATRICS");
     fireEvent.change(await screen.findByTestId("section-field-weight"), { target: { value: "900" } });
     await waitFor(() => expect(screen.getByTestId("specialty-section-state-PAEDIATRICS").textContent).toContain("weight"), { timeout: 3000 });
     expect(screen.getByTestId("specialty-section-state-PAEDIATRICS").textContent).not.toContain("SECTION_VALUE_INVALID");

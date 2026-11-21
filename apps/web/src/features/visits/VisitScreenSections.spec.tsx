@@ -5,6 +5,7 @@ import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { translate } from "../../i18n/strings.ts";
 import { VisitDraftScreen } from "./VisitDraftScreen.tsx";
 import { resetSavers } from "./draft-autosave.ts";
+import { openSection } from "./open-section.ts";
 
 /**
  * The sections Q21–Q27 added, driven through the real screen.
@@ -117,6 +118,7 @@ describe("the visit screen after Q21-Q27", () => {
     renderScreen(fetcher(() => jsonResponse({}, 500)));
     // Past history lives in the profile now; this field must not read as "medical history" or it
     // gets retyped from scratch every visit, which is the defect Q23 names.
+    await openSection("notes");
     await screen.findByLabelText("تاريخ الشكوى الحالية");
     expect(screen.queryByLabelText("التاريخ المرضي")).toBeNull();
     // Asserted in both languages, and separately. The rendered label is Arabic, so an English
@@ -207,6 +209,7 @@ describe("the visit screen after Q21-Q27", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     renderScreen(authFetch);
 
+    await openSection("prescription");
     await userEvent.click(await screen.findByTestId("print-prescription"));
 
     // Recorded first, because the dialog is modal and its outcome is not observable: a browser

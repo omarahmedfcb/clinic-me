@@ -8,6 +8,7 @@ import { PROCEDURES_CHANGED_EVENT, type PlanItem } from "./dental-plan-api.ts";
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { PrintSheets, type PrintableVisit } from "./PrintDocuments.tsx";
 import { ProceduresSection } from "./ProceduresSection.tsx";
+import { openSection } from "./open-section.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const item = (id: string, tooth: string, status: PlanItem["status"], priceMinor: number, extra: Partial<PlanItem> = {}): PlanItem => ({
@@ -105,6 +106,7 @@ describe("charts D2: the treatment plan on the visit screen", () => {
       { id: "consult", nameAr: "كشف جديد", nameEn: "New consultation", type: "NEW", priceMinor: 30_000, isActive: true },
     ];
     render(<LocaleProvider><ProceduresSection authFetch={async (path) => json(path.includes("/services") ? services : [])} appointmentId="a1" visitId="v1" currency="EGP" /></LocaleProvider>);
+    await openSection("procedures");
     await screen.findByRole("option", { name: "علاج عصب" });
     expect(screen.queryByRole("option", { name: "كشف جديد" })).toBeNull();
   });

@@ -2,6 +2,7 @@
 // snapshot never changes; values are checked against the snapshot alone; reception is refused at the route.
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
+import { Client } from "pg";
 import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -10,7 +11,7 @@ import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { ClinicalController } from "../../src/modules/clinical/clinical.controller.ts";
 import { VisitSectionsController } from "../../src/modules/clinical/visit-sections.controller.ts";
-import { createOwnSectionTemplate, updateOwnSectionTemplate } from "../../src/modules/section-templates/section-templates.service.ts";
+import { adoptLatestSectionTemplate, createOwnSectionTemplate, updateOwnSectionTemplate } from "../../src/modules/section-templates/section-templates.service.ts";
 import { prisma } from "../../src/prisma/client.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { withTenant } from "../../src/prisma/with-tenant.ts";
@@ -229,7 +230,8 @@ describe("release F3: specialty sections on a visit", () => {
     await setSpecialties(["DENTISTRY", "PAEDIATRICS"]);
     const { visitId, base } = await draft();
     const sections = (await call("POST", `${base}/open`, doctorToken)).body as SectionBody[];
-    expect(sections.map((s) => [s.code, s.basedOnVersion, s.fields[0]?.key])).toEqual([["DENTISTRY", 2, "dental_chart"], ["PAEDIATRICS", 3, "feeding"]]);
+    // DENTISTRY 3 since 2026-11-21: version 2's fields, with the vitals section hidden.
+    expect(sections.map((s) => [s.code, s.basedOnVersion, s.fields[0]?.key])).toEqual([["DENTISTRY", 3, "dental_chart"], ["PAEDIATRICS", 3, "feeding"]]);
     const chart = { dentition: "MIXED", teeth: { "55": { tooth: ["RETAINED_ROOT"] }, "16": { surfaces: { O: ["CARIES"] } } } };
     expect((await call("PUT", `${base}/DENTISTRY`, doctorToken, { values: { dental_chart: chart } })).status).toBe(200);
     const row = await inClinic((tx) => tx.visitSpecialtySection.findFirstOrThrow({ where: { visitId, code: "DENTISTRY" } }));
@@ -238,5 +240,44 @@ describe("release F3: specialty sections on a visit", () => {
       .toMatchObject({ status: 422, body: { code: "UNKNOWN_SECTION_FIELD", params: { name: "growth_chart" } } });
     expect(await call("PUT", `${base}/PAEDIATRICS`, doctorToken, { values: { weight: 10 } }))
       .toMatchObject({ status: 422, body: { code: "UNKNOWN_SECTION_FIELD", params: { name: "weight" } } });
+  });
+
+  describe("ruled 2026-11-21: the vitals section is part of the template version", () => {
+    const showVitals = (body: unknown) => Object.fromEntries((body as Array<SectionBody & { showVitals: boolean }>).map((s) => [s.code, s.showVitals]));
+    // The application role may not delete a doctor's copy; the test clears it as the superuser.
+    const clearCopies = async () => {
+      const client = new Client({ connectionString: process.env["TEST_DATABASE_URL"] });
+      await client.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.current_actor_id', $1, true), set_config('app.current_tenant_id', $2, true)", [clinic.userId, clinic.tenantId]);
+        await client.query("DELETE FROM doctor_section_templates WHERE doctor_id = $1", [clinic.doctorId]);
+        await client.query("COMMIT");
+      } finally { await client.end(); }
+    };
+
+    test("a section opened on the newest default version: DENTISTRY and ENT hide vitals, the others show them", async () => {
+      await clearCopies();
+      await setSpecialties(["DENTISTRY", "ENT", "INTERNAL_MEDICINE"]);
+      const { base } = await draft();
+      expect(showVitals((await call("POST", `${base}/open`, doctorToken)).body)).toEqual({ DENTISTRY: false, ENT: false, INTERNAL_MEDICINE: true });
+    });
+
+    test("a doctor's copy on the earlier version keeps vitals until they adopt the new one", async () => {
+      await clearCopies();
+      await setSpecialties(["DENTISTRY"]);
+      const copyId = randomUUID();
+      await inClinic(async (tx) => {
+        const v2 = await tx.specialtyTemplate.findUniqueOrThrow({ where: { code_version: { code: "DENTISTRY", version: 2 } } });
+        const fields = (v2.fields as object[]).map((field) => ({ ...field, source: "default", hidden: false }));
+        await tx.doctorSectionTemplate.create({ data: injected({ id: copyId, doctorId: clinic.doctorId, code: "DENTISTRY", basedOnVersion: 2, fields: fields as never }) });
+      });
+      const before = await draft();
+      expect(showVitals((await call("POST", `${before.base}/open`, doctorToken)).body)).toEqual({ DENTISTRY: true });
+      const adopted = await adoptLatestSectionTemplate(sectionCaller(), copyId);
+      expect(adopted.ok).toBe(true);
+      const after = await draft();
+      expect(showVitals((await call("POST", `${after.base}/open`, doctorToken)).body)).toEqual({ DENTISTRY: false });
+    });
   });
 });

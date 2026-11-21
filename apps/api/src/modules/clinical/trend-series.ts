@@ -9,6 +9,10 @@ export const TREND_VITALS = [
   { key: "weightKg", unit: "kg" },
 ] as const;
 
+/** Every specialty-record series key; the web labels each as records.series.<key>, and web-trend-labels.spec reads this list (2026-11-21). */
+export const TREND_RECORD_KEYS = ["fundalHeightCm", "fetalHeartBpm", "iopRight", "iopLeft", "waistCm", "bodyFatPct", "bmi", "ptaRight", "ptaLeft"] as const;
+export type TrendRecordKey = (typeof TREND_RECORD_KEYS)[number];
+
 export interface TrendField { key: string; label: string; type: string; unit?: string; hidden?: boolean }
 
 export interface TrendVisit {
@@ -17,7 +21,7 @@ export interface TrendVisit {
   at: string;
   vitals: unknown;
   /** A specialty record's numbers at this visit (CHARTS-DESIGN §11.0), one series per kind and key, never merged with a field. */
-  records?: Array<{ kind: string; key: string; unit: string; value: number }>;
+  records?: Array<{ kind: string; key: TrendRecordKey; unit: string; value: number }>;
   sections: Array<{ code: string; fields: TrendField[]; values: Record<string, unknown> }>;
 }
 

@@ -47,7 +47,7 @@ export function dateFormatter(
     format: (value) => {
       const at = new Date(typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
       if (Number.isNaN(at.getTime())) return "";
-      return (typeof value === "string" && CALENDAR_DATE.test(value) ? calendar : instant).format(at);
+      return ISOLATE[locale]((typeof value === "string" && CALENDAR_DATE.test(value) ? calendar : instant).format(at));
     },
   };
 }

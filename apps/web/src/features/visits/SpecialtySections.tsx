@@ -11,6 +11,7 @@ import { asOdontogram, type OdontogramValue } from "./odontogram/odontogram-mode
 import { DentalPlanPanel } from "./DentalPlanPanel.tsx";
 import { VaccinationsButton } from "../vaccinations/VaccinationsButton.tsx";
 import { loadPlan, type PlanItem } from "./dental-plan-api.ts";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Draft = Record<string, string>;
@@ -64,6 +65,7 @@ function SectionBlock({ section, disabled, save, dental, vaccinations }: {
 
   function schedule(nextDraft: Draft, nextCharts: Record<string, SectionValue>): void {
     if (timer.current !== null) clearTimeout(timer.current);
+    setState("unsaved");
     timer.current = setTimeout(() => {
       setState("saving");
       const values = valuesToSave(section.fields, nextCharts, (f) => asValue(f, nextDraft[f.key] ?? ""));
@@ -83,13 +85,11 @@ function SectionBlock({ section, disabled, save, dental, vaccinations }: {
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
   return (
-    <section className="rounded-xl border border-border p-4" dir="ltr" lang="en" data-testid={`specialty-section-${section.code}`}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-ink">{EN(`specialty.${section.code}` as TranslationKey)}</h3>
-        {vaccinations !== undefined && section.code === "PAEDIATRICS" && (
-          <div dir="auto"><VaccinationsButton authFetch={vaccinations.authFetch} appointmentId={vaccinations.appointmentId} canWrite /></div>
-        )}
-      </div>
+    <div dir="ltr" lang="en" data-testid={`specialty-section-${section.code}`}>
+    <CollapsibleSection id={`specialty-${section.code}`} title={EN(`specialty.${section.code}` as TranslationKey)}
+      hasContent={Object.values(section.values).some((value) => value !== null && value !== "")} unsaved={state === "unsaved" || state === "saving"}
+      actions={vaccinations !== undefined && section.code === "PAEDIATRICS"
+        ? <div dir="auto"><VaccinationsButton authFetch={vaccinations.authFetch} appointmentId={vaccinations.appointmentId} canWrite /></div> : undefined}>
       <div className="grid gap-3 sm:grid-cols-2">
         {section.fields.map((field) => field.component === "odontogram" ? (
           <div key={field.key} className="sm:col-span-2">
@@ -108,19 +108,28 @@ function SectionBlock({ section, disabled, save, dental, vaccinations }: {
         </div>
       )}
       <p className="mt-2 text-xs" dir="auto" data-testid={`specialty-section-state-${section.code}`}>
-        {state === "saving" ? t("sections.saving") : state === "saved" ? t("sections.saved") : state === "idle" ? "" : <span className="text-danger">{state}</span>}
+        {state === "saving" ? t("sections.saving") : state === "saved" ? t("sections.saved") : state === "idle" || state === "unsaved" ? "" : <span className="text-danger">{state}</span>}
       </p>
-    </section>
+    </CollapsibleSection>
+    </div>
   );
 }
 
-export function SpecialtySections({ authFetch, appointmentId, visitId, completed, currency }: { authFetch: AuthFetch; appointmentId: string; visitId: string; completed: boolean; currency?: string }) {
+export function SpecialtySections({ authFetch, appointmentId, visitId, completed, currency, onSections }: {
+  authFetch: AuthFetch; appointmentId: string; visitId: string; completed: boolean; currency?: string; onSections?: (sections: VisitSection[]) => void;
+}) {
   const { t } = useLocale();
   const [sections, setSections] = useState<VisitSection[]>([]);
   useEffect(() => {
     let cancelled = false;
-    void (completed ? loadSections : openSections)(authFetch, appointmentId, visitId).then((rows) => { if (!cancelled) setSections(rows); });
+    void (completed ? loadSections : openSections)(authFetch, appointmentId, visitId).then((rows) => {
+      if (cancelled) return;
+      setSections(rows);
+      onSections?.(rows);
+    });
     return () => { cancelled = true; };
+    // `onSections` omitted: a fresh closure each parent render would reopen the sections on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authFetch, appointmentId, visitId, completed]);
 
   if (sections.length === 0) return null;

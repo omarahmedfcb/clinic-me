@@ -16,7 +16,9 @@ export interface SectionTemplateView {
   code: string;
   position: number;
   latestVersion: number;
-  copy: { id: string; basedOnVersion: number; fields: CopyField[] } | null;
+  /** Ruled 2026-11-21: whether the latest version, and the copy's version, show the vitals section. */
+  latestShowVitals: boolean;
+  copy: { id: string; basedOnVersion: number; fields: CopyField[]; showVitals: boolean } | null;
   defaults: FieldDefinition[];
   removalNotes: Record<string, { en: string; ar: string }>;
 }
@@ -37,7 +39,7 @@ export async function listOwnSectionTemplates(caller: SectionCaller): Promise<Se
     const doctorId = await doctorIdForMembership(tx, caller.membershipId);
     if (doctorId === null) return [];
     const specialties = await tx.doctorSpecialty.findMany({ where: { doctorId }, orderBy: { position: "asc" } });
-    const copies = await tx.doctorSectionTemplate.findMany({ where: { doctorId } });
+    const copies = await tx.doctorSectionTemplate.findMany({ where: { doctorId }, include: { template: { select: { showVitals: true } } } });
     const views: SectionTemplateView[] = [];
     for (const specialty of specialties) {
       const latest = await latestTemplate(tx, specialty.code);
@@ -46,9 +48,11 @@ export async function listOwnSectionTemplates(caller: SectionCaller): Promise<Se
         code: specialty.code,
         position: specialty.position,
         latestVersion: latest.version,
+        latestShowVitals: latest.showVitals,
         defaults: latest.fields as unknown as FieldDefinition[],
         removalNotes: latest.removalNotes as unknown as SectionTemplateView["removalNotes"],
-        copy: copy === undefined ? null : { id: copy.id, basedOnVersion: copy.basedOnVersion, fields: copy.fields as unknown as CopyField[] },
+        copy: copy === undefined ? null
+          : { id: copy.id, basedOnVersion: copy.basedOnVersion, fields: copy.fields as unknown as CopyField[], showVitals: copy.template.showVitals },
       });
     }
     return views;

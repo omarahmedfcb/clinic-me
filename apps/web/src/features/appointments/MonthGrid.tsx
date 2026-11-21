@@ -29,6 +29,9 @@ export function monthCells(month: string): (string | null)[] {
   return cells;
 }
 
+/** Ruled 2026-11-21: even days of the month are shaded; across a seven-column grid that parts both side and vertical neighbours. */
+export const isAltDay = (date: string): boolean => Number(date.slice(8, 10)) % 2 === 0;
+
 export function MonthGrid({
   month,
   days,
@@ -73,8 +76,9 @@ export function MonthGrid({
                   ? "border-primary bg-surface-sunken"
                   : byDate.get(date)?.capsFull === true
                     ? "border-warning bg-warning-soft"
-                    : "border-border bg-surface hover:bg-surface-sunken"
+                    : `border-border ${isAltDay(date) ? "bg-day-alt" : "bg-surface"} hover:bg-surface-sunken`
               }`}
+              data-alt={isAltDay(date) ? "true" : undefined}
             >
               <span className="flex items-baseline justify-between gap-1">
                 <span className="numeric text-xs font-medium text-ink">{Number(date.slice(8))}</span>

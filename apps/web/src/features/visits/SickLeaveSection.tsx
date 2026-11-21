@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { TextInput, Textarea } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 import { PrintSheetButton } from "./PrintSheetButton.tsx";
 import { loadSickLeave, saveSickLeave, type SickLeave } from "./sick-leave-api.ts";
 
@@ -65,9 +66,8 @@ export function SickLeaveSection({
   }
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-4" data-testid="sick-leave">
-      <h3 className="mb-1 text-sm font-semibold text-ink">{t("sickLeave.title")}</h3>
-      <p className="mb-3 text-xs text-ink-subtle">{t("sickLeave.hint")}</p>
+    <CollapsibleSection id="sick-leave" title={t("sickLeave.title")} hasContent={days !== ""} testId="sick-leave">
+      <p className="text-xs text-ink-subtle">{t("sickLeave.hint")}</p>
 
       {failed && (
         <p role="alert" className="mb-3 text-xs text-danger">
@@ -139,6 +139,6 @@ export function SickLeaveSection({
           }
         />
       </div>
-    </section>
+    </CollapsibleSection>
   );
 }

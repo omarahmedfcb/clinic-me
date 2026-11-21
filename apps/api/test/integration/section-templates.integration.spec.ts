@@ -231,7 +231,8 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
     test("every chart field in every template names a listed component and version", async () => {
       const rows = await prisma.specialtyTemplate.findMany();
       const charts = rows.flatMap((row) => (row.fields as Array<{ type: string; component?: string; componentVersion?: number }>).filter((field) => field.type === "chart"));
-      expect(charts.map((field) => field.component).sort()).toEqual(["growth", "odontogram"]);
+      // Two odontograms since 2026-11-21: DENTISTRY v3 is v2's fields with vitals hidden.
+      expect(charts.map((field) => field.component).sort()).toEqual(["growth", "odontogram", "odontogram"]);
       for (const field of charts) expect(isChartComponent(field.component, field.componentVersion)).toBe(true);
     });
 
@@ -247,7 +248,8 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
         for (const key of removed) expect([typeof notes[key]?.en, typeof notes[key]?.ar]).toEqual(["string", "string"]);
         found.push(...removed.map((key) => `${row.code}.${key}`));
       }
-      expect(found.sort()).toEqual(["DENTISTRY.teeth_involved",
+      // DENTISTRY.teeth_involved twice since 2026-11-21: v3 carries v2's note forward, as every later version must.
+      expect(found.sort()).toEqual(["DENTISTRY.teeth_involved", "DENTISTRY.teeth_involved",
         "OBGYN.abortions", "OBGYN.edd", "OBGYN.foetal_heart", "OBGYN.fundal_height", "OBGYN.gestational_age", "OBGYN.gravida", "OBGYN.lmp", "OBGYN.para",
         "OPHTHALMOLOGY.iop_left", "OPHTHALMOLOGY.iop_right", "OPHTHALMOLOGY.refraction_left", "OPHTHALMOLOGY.refraction_right",
         "OPHTHALMOLOGY.visual_acuity_left", "OPHTHALMOLOGY.visual_acuity_right",
@@ -267,14 +269,15 @@ describe("release F2: specialty templates and the doctor's own copy", () => {
 
     test("the list shows a v1 copy beside the latest version", async () => {
       const views = (await request("/me/section-templates", doctorToken)).body as Array<{ code: string; latestVersion: number; copy: { basedOnVersion: number } | null }>;
-      expect(views.find((view) => view.code === "DENTISTRY")).toMatchObject({ latestVersion: 2, copy: { basedOnVersion: 1 } });
+      // Latest 3 since 2026-11-21 (vitals hidden), offered with the change named.
+      expect(views.find((view) => view.code === "DENTISTRY")).toMatchObject({ latestVersion: 3, latestShowVitals: false, copy: { basedOnVersion: 1, showVitals: true } });
     });
 
-    test("adopting DENTISTRY v2 adds the chart first and keeps the doctor's hide and own field; adopting again changes nothing", async () => {
+    test("adopting DENTISTRY's latest (v3, v2's fields) adds the chart first and keeps the doctor's hide and own field; adopting again changes nothing", async () => {
       const adopted = await request(`/section-templates/${dental.id}/adopt`, doctorToken, { method: "POST" });
       expect(adopted.status).toBe(201);
       const copy = adopted.body as CopyBody;
-      expect(copy.basedOnVersion).toBe(2);
+      expect(copy.basedOnVersion).toBe(3);
       expect(copy.fields[0]).toMatchObject({ key: "dental_chart", source: "default", hidden: false });
       expect(copy.fields.find((field) => field.key === "radiographs")?.hidden).toBe(true);
       expect(copy.fields.at(-1)).toMatchObject({ key: "own_dentistry", source: "own" });

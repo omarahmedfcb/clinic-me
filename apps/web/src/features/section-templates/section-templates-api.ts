@@ -29,8 +29,9 @@ export interface SpecialtyTemplateView {
   code: string;
   position: number;
   latestVersion: number;
+  latestShowVitals: boolean;
   defaults: TemplateField[];
-  copy: { id: string; basedOnVersion: number; fields: CopyField[] } | null;
+  copy: { id: string; basedOnVersion: number; fields: CopyField[]; showVitals: boolean } | null;
   removalNotes: Record<string, { en: string; ar: string }>;
 }
 
@@ -63,13 +64,14 @@ export async function adoptLatest(authFetch: AuthFetch, id: string): Promise<Cop
   return outcome(await authFetch(`/api/section-templates/${id}/adopt`, { method: "POST" }));
 }
 
-export function versionChanges(view: SpecialtyTemplateView): { added: TemplateField[]; removed: CopyField[] } | null {
+export function versionChanges(view: SpecialtyTemplateView): { added: TemplateField[]; removed: CopyField[]; vitals: "hides" | "shows" | null } | null {
   if (view.copy === null || view.copy.basedOnVersion >= view.latestVersion) return null;
   const latest = new Set(view.defaults.map((field) => field.key));
   const current = new Set(view.copy.fields.map((field) => field.key));
   return {
     added: view.defaults.filter((field) => !current.has(field.key)),
     removed: view.copy.fields.filter((field) => field.source === "default" && !latest.has(field.key)),
+    vitals: view.copy.showVitals === view.latestShowVitals ? null : view.latestShowVitals ? "shows" : "hides",
   };
 }
 
