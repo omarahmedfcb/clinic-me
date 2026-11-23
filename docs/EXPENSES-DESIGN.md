@@ -102,4 +102,31 @@ It comes **first** of the three, because salaries and purchases write into it.
 
 1. **Refunds to patients are subtracted from income** in the profit-and-loss report, as their own line.
 2. **A salary row carries the payment date and references the month** it pays for.
-3. **The six fixed categories, and no clinic-defined categories.**
+3. ~~**The six fixed categories, and no clinic-defined categories.**~~ **Reversed on the #317 preview (2026-11-22):** see §7.7.
+
+## 7. The founder's rulings before the build's preview (2026-11-22)
+
+4. **The module references exist now:** `salary_payment_id` and `purchase_invoice_id`, the full source-to-reference CHECK and one
+   row per reference, written through `writeModuleExpense`. Each module's migration adds its foreign key, and allows the module's
+   own void only when its row is reversed; until then a module row's void is refused at the database and over HTTP.
+5. **One branch's view does not subtract refunds;** it says they belong to no branch. Only the whole clinic's net subtracts them.
+6. **The admin home shows this month's net** (income − refunds − expenses), linking to `/expenses`, under `expenses.read`.
+
+The founder's review of the #317 preview (2026-11-22):
+
+7. **Categories are the clinic's (reversing ruling 3).** The six built-ins stay, seeded for every clinic and never deleted or
+   switched off (a CHECK); the admin adds the clinic's own, by an Arabic name unique in the clinic, from the expenses page, and
+   switches one off rather than deleting it. `expense_categories` holds both; the ledger, its filters, the report's grouping and
+   both module writers read it (a salary row takes `SALARIES`, a purchase row `CONSUMABLES`). A switched-off category takes no new
+   entry and stays in the report while it holds spending in the range. A new clinic's built-ins are written by a trigger on its
+   default branch, inside `create_default_branch()`, the one place a tenant binds itself; existing clinics by the migration.
+   Names match exactly after trimming: «كهرباء» and «الكهرباء» are two categories. Rejected: a trigger on `tenants` (a second
+   place a tenant binds itself, which `tenant-self-binding.spec.ts` forbids), and seeding in the clinic-creation code (the seed
+   and the test fixtures create clinics without it).
+8. **An Excel export on the ledger tab:** one `.xlsx` of the rows under the current filters and range, Arabic headers, right to
+   left, dates as date cells, amounts as numbers in the clinic's currency, named `expenses_<from>_<to>.xlsx`. Built with
+   `write-excel-file` (one dependency, `fflate`), and read back in the test with `read-excel-file`, a dev dependency.
+9. **A small pie of the expenses by category** on the profit-and-loss tab, hand-drawn SVG as the trends are, from the same report,
+   so it follows the range and the branch; colours are eight `--color-chart-*` tokens aliasing brand tokens, repeating after eight.
+10. **The A4 sheet is Arabic,** the second exception to Q45 (`PHASE-4.md`, beside the day list).
+11. **"Voided", per §2,** in `ATTENDANCE-DESIGN` and `INVENTORY-DESIGN`, which had said "a reversing expense row".

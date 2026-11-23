@@ -170,6 +170,10 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   "/payments": "billing",
   // «تقارير المدفوعات» (PR 14). Same feature directory as the payments screen it reports on.
   "/reports": "billing",
+  // EXPENSES-DESIGN: the ledger and its profit and loss, under expenses.read.
+  "/expenses": "expenses",
+  // HOME-DESIGN §8: «لوحة الإدارة», the owner's blocks from the home directory.
+  "/dashboard": "home",
   // «المستخدمون» (PR 10). Admin only, through `users.manage`.
   "/users": "staff",
   // «سجل التدقيق» (PR 11). Read-only; the only control on the screen is a filter.

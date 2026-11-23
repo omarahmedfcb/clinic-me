@@ -126,7 +126,7 @@ For one person and month, for a holder of `salaries.pay`:
 - **The lock:** from then on, a database trigger refuses any session, mark or correction for that person in that
   month.
 - **Reopening a paid month** (ruled): only the owner, by voiding the payment with a reason. One transaction writes the void,
-  a reversing expense row (`EXPENSES-DESIGN` §2), and lifts the lock. The admin then pays the month again.
+  the void of its expense row (`EXPENSES-DESIGN` §2), and lifts the lock. The admin then pays the month again.
 
 ## 6. Tables
 
@@ -139,7 +139,7 @@ audit-trigger count.
 | `attendance_sessions` | staff_member_id, branch_id, clinic_date, checked_in_at (default `now()`), checked_out_at; per end: latitude, longitude, accuracy_m, location_state (`VERIFIED`, `OUTSIDE`, `INACCURATE`, `REFUSED`, `UNAVAILABLE`, `NO_POINT`), mode (`SELF`, `KIOSK`), actor_user_id, ip, user_agent | one open session per staff member; out after in; check-out sets its fields once |
 | `attendance_marks` | staff_member_id (nullable for a branch holiday), branch_id, clinic_date, kind (`HOLIDAY`, `LEAVE`, `REST`, `LATENESS`, `CHECK_IN_SET`, `CHECK_OUT_SET`, `WITHDRAW`), minutes, at (for the set kinds), withdraws_mark_id, session_id, note, marked_by_user_id | insert only; refused in a locked month |
 | `salary_payments` | staff_member_id, branch_id, month (first day), salary_minor, working_days, hourly_rate_minor, overtime_hours, multiplier, overtime_minor, absence_minor, lateness_minor, computed_minor, paid_minor, currency, issued_by_user_id | one unvoided payment per (staff_member_id, month), which is the lock; insert only |
-| `salary_payment_voids` | salary_payment_id (unique), reason (required), voided_by_user_id | OWNER only; insert only; writes the reversing expense row in the same transaction |
+| `salary_payment_voids` | salary_payment_id (unique), reason (required), voided_by_user_id | OWNER only; insert only; voids its expense row in the same transaction |
 | `branches` (existing) | + attendance_latitude, + attendance_longitude, + attendance_radius_m (default 200) | radius 25–5000 |
 
 ## 7. Permissions added to `permissions.ts`
@@ -197,7 +197,7 @@ time is not included.
 | PIN (hash, throttle, lockout, alert) and kiosk mode | 2 |
 | Location recording and verification | 1 |
 | The day and month computation and the calculator, with a table-driven unit spec per rule | 3 |
-| The owner's void of a paid month and its reversing expense row; the 90-day position clearing job | 1.5 |
+| The owner's void of a paid month and the void of its expense row; the 90-day position clearing job | 1.5 |
 | Endpoints and integration tests: self, kiosk, 404 for others, branch scope, marks, lock, payment writing its expense row | 3 |
 | Screens 1–6 and their specs | 7 |
 | Preview, review round, fixes | 2 |
@@ -212,8 +212,8 @@ its unit spec before any screen) and the grid (the largest interactive screen in
 2. **Verified check-in stays as proposed:** within the radius, and accuracy no worse than the radius.
 3. **Leave is paid:** a working day, never deducted.
 4. **Hours worked on a rest day or holiday are all overtime.**
-5. **A paid month is reopened only by the owner voiding the payment with a reason**, which writes a reversing expense row
-   and lifts the lock (§5).
+5. **A paid month is reopened only by the owner voiding the payment with a reason**, which voids its expense row
+   and lifts the lock (§5). "Voided", not "reversed", per `EXPENSES-DESIGN` §2 (ruled on the #317 preview, 2026-11-22).
 6. **The per-membership grants mechanism of §7 is approved as designed.**
 7. **Staff positions are cleared after 90 days;** the verified state is kept. A daily job clears latitude, longitude and
    accuracy on older sessions.

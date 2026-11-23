@@ -38,9 +38,21 @@ export function defaultDiallingCountry(
   return "EG";
 }
 
-/** The E.164 the server is sent: the prefix, then the digits with any leading zero dropped. */
+/**
+ * The E.164 the server is sent: Arabic-Indic digits read as digits, only formatting removed, then the prefix and the number with any
+ * leading zero dropped. Anything else is not a phone and goes as typed, so the server refuses it (the #317 incident, 2026-11-23).
+ */
 export function toE164(prefix: string, typed: string): string {
-  const digits = typed.replace(/\D/g, "").replace(/^0+/, "");
+  const latin = [...typed].map((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return character;
+  }).join("");
+  const stripped = latin.replace(/[\s\-().]/g, "");
+  if (!/^\+?\d+$/.test(stripped)) return typed;
+  if (stripped.startsWith("+") || stripped.startsWith("00")) return stripped;
+  const digits = stripped.replace(/^0+/, "");
   return digits === "" ? "" : `${prefix}${digits}`;
 }
 

@@ -1,4 +1,4 @@
-// HOME-DESIGN §2: the doctor's day, from the day's bookings (own, as the API narrows), the queue, and the open visits. The next patient
+// HOME-DESIGN §2, §8: the doctor's day (the API narrows a DOCTOR; `pinOwn` narrows a practising owner or admin), the queue, the open visits. The next patient
 // is whoever checked in and waited longest, else the next booked; a checked-in one starts as the queue starts it (move, then open).
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
@@ -8,6 +8,8 @@ import { loadDay } from "../appointments/book-api.ts";
 import { loadQueue, moveQueue, type QueueEntry } from "../queue/queue-api.ts";
 import { clinicToday } from "../../lib/clinic-clock.ts";
 import { useSession } from "../auth/session.tsx";
+import { ownDoctorId } from "../auth/own-doctor.ts";
+import { loadDoctors } from "../schedules/schedules-api.ts";
 import { loadOpenVisits } from "../visits/OpenVisitTabs.tsx";
 import { mayOpenVisit, openVisit } from "../visits/open-visit.ts";
 import { doctorDay, settle, type DoctorDay } from "./home-api.ts";
@@ -27,7 +29,7 @@ export function nextPatient(entries: readonly QueueEntry[]): QueueEntry | null {
   return present[0] ?? upcoming[0] ?? null;
 }
 
-export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; onNavigate: (path: string) => void }) {
+export function DoctorHome({ authFetch, onNavigate, pinOwn = false }: { authFetch: AuthFetch; onNavigate: (path: string) => void; pinOwn?: boolean }) {
   const { t, locale } = useLocale();
   const { me } = useSession();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -37,13 +39,16 @@ export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; on
     let cancelled = false;
     void (async () => {
       const date = clinicToday();
+      const own = pinOwn ? await settle(async () => ownDoctorId(me, await loadDoctors(authFetch))) : null;
+      if (pinOwn && own === null) { if (!cancelled) setLoaded({ day: null, next: null, drafts: null }); return; }
       const [bookings, queue, open] = await Promise.all([
-        settle(() => loadDay(authFetch, date)), settle(() => loadQueue(authFetch, date)), settle(() => loadOpenVisits(authFetch)),
+        settle(() => loadDay(authFetch, date, own ?? "")), settle(() => loadQueue(authFetch, date)), settle(() => loadOpenVisits(authFetch)),
       ]);
-      if (!cancelled) setLoaded({ day: bookings === null ? null : doctorDay(bookings), next: nextPatient(queue?.entries ?? []), drafts: open === null ? null : open.length });
+      const entries = (queue?.entries ?? []).filter((entry) => own === null || entry.doctorId === own);
+      if (!cancelled) setLoaded({ day: bookings === null ? null : doctorDay(bookings), next: nextPatient(entries), drafts: open === null ? null : open.length });
     })();
     return () => { cancelled = true; };
-  }, [authFetch]);
+  }, [authFetch, me, pinOwn]);
 
   if (loaded === null) return null;
   const { day, next } = loaded;
@@ -59,7 +64,7 @@ export function DoctorHome({ authFetch, onNavigate }: { authFetch: AuthFetch; on
   };
   return (
     <div className="grid gap-6" data-testid="home-doctor">
-      <PendingApprovals authFetch={authFetch} />
+      <PendingApprovals authFetch={authFetch} pinOwn={pinOwn} />
       <Section title={t("home.doctor.today")} testId="home-doctor-today">
         {day !== null && day.total === 0 ? <EmptyDay /> : (
           <Tiles>

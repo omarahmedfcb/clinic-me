@@ -193,6 +193,17 @@
   --color-info: #2a5fa8;
   --color-info-soft: #eff8ff;
 
+  /* EXPENSES-DESIGN §7.9: the categorical chart palette, each an existing brand token, neighbours kept apart. Lettered, not
+     numbered: web-colour-tokens.spec skips a utility ending in a digit as Tailwind's own palette, so a number would hide it. */
+  --color-chart-a: var(--color-primary);
+  --color-chart-b: var(--color-secondary);
+  --color-chart-c: var(--color-info);
+  --color-chart-d: var(--color-danger);
+  --color-chart-e: var(--color-green-mid);
+  --color-chart-f: var(--color-amber);
+  --color-chart-g: var(--color-primary-light);
+  --color-chart-h: var(--color-active-grey);
+
   --radius-card: 0.75rem;
 }
 

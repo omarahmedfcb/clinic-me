@@ -37,7 +37,7 @@ async function loadDecisions(authFetch: AuthFetch, doctorId: string | null): Pro
   return { queue: inOrder(bookings ?? [], incoming), failed: bookings === null || transfers === null };
 }
 
-export function PendingApprovals({ authFetch }: { authFetch: AuthFetch }) {
+export function PendingApprovals({ authFetch, pinOwn = false }: { authFetch: AuthFetch; pinOwn?: boolean }) {
   const { t, locale } = useLocale();
   const { me } = useSession();
   const [doctorId, setDoctorId] = useState<string | null | undefined>(undefined);
@@ -48,9 +48,9 @@ export function PendingApprovals({ authFetch }: { authFetch: AuthFetch }) {
   const card = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isDoctorRole(me)) { setDoctorId(null); return; }
+    if (!isDoctorRole(me) && !pinOwn) { setDoctorId(null); return; }
     void loadDoctors(authFetch).then((doctors) => setDoctorId(ownDoctorId(me, doctors)), () => setDoctorId(null));
-  }, [authFetch, me]);
+  }, [authFetch, me, pinOwn]);
 
   const load = useCallback(async () => {
     if (doctorId !== undefined) setState(await loadDecisions(authFetch, doctorId));

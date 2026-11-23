@@ -79,6 +79,9 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   "bot.createComplaint": ["none", "none", "none", "none"],
   "complaints.read": ["full", "full", "none", "none"],
   "complaints.manage": ["full", "full", "none", "none"],
+  // EXPENSES-DESIGN (approved on #309): the ledger and the profit-and-loss report, owner and admin only.
+  "expenses.read": ["full", "full", "none", "none"],
+  "expenses.record": ["full", "full", "none", "none"],
 };
 
 describe("permission matrix (ARCHITECTURE.md §8)", () => {
@@ -105,7 +108,8 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
     // prototype's clinic browsing.
     // -> 164 on 2026-09-29 when the complaint flow added bot.createComplaint (AI_AGENT-only) and
     // complaints.read/complaints.manage (OWNER+ADMIN).
-    expect(cases).toHaveLength(164);
+    // -> 172 on 2026-11-21 with expenses.read and expenses.record (OWNER+ADMIN), EXPENSES-DESIGN.
+    expect(cases).toHaveLength(172);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

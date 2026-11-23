@@ -86,7 +86,7 @@ The item list is clinic-wide; the stock is per branch (§3).
   referencing the invoice.
 
 **An invoice is never edited.** A wrong one is **voided** with a reason, while none of its batches has been consumed. The
-void writes reversing movements, and a reversing expense row (`EXPENSES-DESIGN` §2). Once a batch has been drawn from,
+void writes reversing movements, and voids its expense row (`EXPENSES-DESIGN` §2; "voided" ruled on the #317 preview, 2026-11-22). Once a batch has been drawn from,
 only adjustments correct it (§9 Q5).
 
 ## 5. Consumables on the visit

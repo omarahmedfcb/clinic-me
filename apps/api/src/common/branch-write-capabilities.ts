@@ -10,6 +10,7 @@ export const BRANCH_WRITE_CAPABILITIES = [
   "visits.write",
   "prescriptions.write",
   "doctorSchedules.manage",
+  "expenses.record",
 ] as const;
 
 export function withoutBranchWrites<T extends Record<string, string>>(permissions: T): T {

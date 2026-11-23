@@ -92,7 +92,7 @@ describeRoundTrip("data migrations on a database that already holds the rows the
 
   afterAll(async () => {
     await superuser((c) => c.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`), "postgres");
-    rmSync(work, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
   test("migrate deploy applies the rest, the two data migrations included, with the rows present", () => {
@@ -103,6 +103,13 @@ describeRoundTrip("data migrations on a database that already holds the rows the
   test("the consent gains its source, and the patient's key loses its lone article", async () => {
     expect(await superuser(async (c) => (await c.query("SELECT source FROM consents WHERE id = $1", [ids.consent])).rows[0])).toEqual({ source: "WHATSAPP_CHAT" });
     expect(await superuser(async (c) => (await c.query("SELECT name_search_latin FROM patients WHERE id = $1", [ids.patient])).rows[0])).toEqual({ name_search_latin: "mohamed sayed" });
+  });
+
+  test("a clinic that existed before the expenses migration gets its six built-in categories, created as the system actor", async () => {
+    const rows = await superuser(async (c) => (await c.query<{ builtin_key: string; is_system: boolean }>(
+      `SELECT k.builtin_key::text, a.actor_user_id = system_actor_id() AS is_system FROM expense_categories k
+         JOIN audit_logs a ON a.entity_id = k.id AND a.action = 'CREATE' WHERE k.tenant_id = $1 ORDER BY 1`, [ids.tenant])).rows);
+    expect(rows).toEqual(["CLINIC_ASSETS", "CONSUMABLES", "MAINTENANCE", "OTHER", "RENT", "SALARIES"].map((builtin_key) => ({ builtin_key, is_system: true })));
   });
 
   test("both rewrites are audited as the system actor, and the binding does not outlive the migration", async () => {

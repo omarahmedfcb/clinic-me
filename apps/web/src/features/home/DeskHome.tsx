@@ -14,7 +14,7 @@ import { alertTone, EmptyDay, Section, Tile, Tiles } from "./HomeTiles.tsx";
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 interface Loaded { day: DeskDay | null; unpaid: { count: number; minor: number } | null; failed: number | null }
 
-export function DeskHome({ authFetch, onNavigate, now }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date }) {
+export function DeskHome({ authFetch, onNavigate, now, checkIn = true }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date; checkIn?: boolean }) {
   const { t, locale } = useLocale();
   const { me } = useSession();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -68,7 +68,7 @@ export function DeskHome({ authFetch, onNavigate, now }: { authFetch: AuthFetch;
         )}
         <Tile label={t("home.desk.failed")} value={loaded.failed} testId="home-desk-failed" tone={alertTone(loaded.failed, "danger")} />
       </Tiles>
-      <div><Button data-testid="home-check-in" onClick={() => onNavigate("/queue")}>{t("home.desk.checkIn")}</Button></div>
+      {checkIn && <div><Button data-testid="home-check-in" onClick={() => onNavigate("/queue")}>{t("home.desk.checkIn")}</Button></div>}
     </div>
   );
 }

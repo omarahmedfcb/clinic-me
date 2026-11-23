@@ -175,6 +175,9 @@ export const RESOURCE_NAMES = [
   // The clinic's WhatsApp bot credential (2026-09-18). One live one per clinic, so both "already
   // issued" and "not found" need to be able to name it.
   "botCredential",
+  // EXPENSES-DESIGN: one ledger row, named when a void finds nothing to void.
+  "expense",
+  "expenseCategory",
   "branchRequest",
   "doctorLimitRequest",
   "operatorMessage",
@@ -339,6 +342,16 @@ export const REFUSAL_CODES = [
   "SLUG_TAKEN",
   // Suspending a suspended clinic, or reactivating a live one. Nothing to do rather than refused.
   "ALREADY_IN_THAT_STATE",
+  // EXPENSES-DESIGN §2: an expense voided twice. Nothing to do.
+  "EXPENSE_ALREADY_VOIDED",
+  // A salary or purchase row voided from the ledger. Different action: reverse the payment or void the invoice in its module.
+  "EXPENSE_VOIDED_BY_ITS_MODULE",
+  // EXPENSES-DESIGN §7.7: the clinic already has a category of that name. Different action: choose another, or reactivate it.
+  "CATEGORY_NAME_TAKEN",
+  // A built-in category cannot be switched off. Nothing to do.
+  "CATEGORY_BUILT_IN",
+  // An expense recorded into a category switched off. Different action: reactivate it, or choose another.
+  "CATEGORY_INACTIVE",
   // Support access switched on with no current contract naming support as a data processor. Different action: record one.
   "DATA_PROCESSOR_CLAUSE_REQUIRED",
   // ---- branches managed by the clinic admin, step 8 ------------------------------------------------

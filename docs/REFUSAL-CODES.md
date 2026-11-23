@@ -64,7 +64,8 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
-`procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`, `dietTemplate`.
+`procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`, `dietTemplate`,
+`expense`, `expenseCategory`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -143,6 +144,11 @@ the code.
 | `INVALID_PERIOD` | — | A report period that is neither a day nor a month. Ask for a real one | 422 |
 | `SLUG_TAKEN` | `name` | That short name is already a clinic's. Choose another | 400 |
 | `ALREADY_IN_THAT_STATE` | `status` | Suspending a suspended clinic, or reactivating a live one | 422 |
+| `EXPENSE_ALREADY_VOIDED` | — | The expense is already voided (EXPENSES-DESIGN §2). Nothing to do | 409 |
+| `CATEGORY_NAME_TAKEN` | `name` | The clinic already has an expense category of that name (§7.7). Choose another, or reactivate it | 409 |
+| `CATEGORY_BUILT_IN` | — | A built-in expense category cannot be switched off | 409 |
+| `CATEGORY_INACTIVE` | — | An expense recorded into a category switched off. Reactivate it, or choose another | 422 |
+| `EXPENSE_VOIDED_BY_ITS_MODULE` | — | A salary or purchase row is voided only through its module. Different action: reverse the payment, or void the invoice | 409 |
 | `DATA_PROCESSOR_CLAUSE_REQUIRED` | — | Support access switched on with no current contract naming support as a data processor. Different action: record that contract | 422 |
 | `BRANCH_LIMIT_REACHED` | `limit` | A branch past the operator's `max_branches` (step 8). Different action: request a higher limit | 422 |
 | `DOCTOR_LIMIT_REACHED` | `limit` | An active doctor record past the operator's `max_doctors`, admin- and owner-doctors included (G1a). Different action: request a higher limit | 422 |

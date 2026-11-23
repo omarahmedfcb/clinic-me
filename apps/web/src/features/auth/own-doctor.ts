@@ -44,6 +44,11 @@ export function isDoctorRole(me: CurrentUser): boolean {
   return me.role === DOCTOR_ROLE;
 }
 
+/** HOME-DESIGN §8: an owner or admin with an active doctor record, whose home is the doctor's own day. */
+export function practisingOwnerOrAdmin(me: CurrentUser): boolean {
+  return (me.role === "OWNER" || me.role === "ADMIN") && me.holdsDoctorRecord === true;
+}
+
 /**
  * The doctor row belonging to this login, or `null` when there is none.
  *

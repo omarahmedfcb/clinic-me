@@ -38,6 +38,7 @@ The reception block above, plus:
 |---|---|---|
 | Today's revenue | `GET /api/reports/payments?period=DAY` (`reports.financial`) | `/reports` |
 | This month's revenue | `GET /api/reports/payments?period=MONTH` | `/reports` |
+| This month's net (`EXPENSES-DESIGN` §7.6) | `GET /api/reports/profit-and-loss` for the month (`expenses.read`) | `/expenses` |
 | Subscription ending | `me.subscriptionNotice` (#204: last 14 days, ADMIN/OWNER only) | — (the banner's own text) |
 | Unread NOMED team replies | `GET /api/team-threads` (`unread` per thread) and `GET /api/operator-messages/unread` | `/messages` |
 | Doctor-limit requests under review | `GET /api/doctor-limit-requests` (PENDING) | `/doctors` |
@@ -137,3 +138,23 @@ first. Their sidebar keeps the doctor's daily entries at the top. Every admin-on
 - **The «د.» title (founder's note on the #310 preview):** the home greeting addresses as «د.» any membership holding an
   active doctor record, whatever its role. `/me` returns `holdsDoctorRecord` beside the user's name; before this the
   greeting keyed on the DOCTOR role, which missed a practising owner or admin.
+
+## 8. A practising owner or admin's home, and «لوحة الإدارة» (founder's ruling on the #317 preview, 2026-11-22)
+
+- **Why the next-patient card was empty:** the home chose its content by role, so a practising owner or admin got the owner's
+  home, which embeds the desk's block. The desk has no next-patient card, only the «تسجيل الوصول» button, and its "arrived"
+  count is the whole clinic's. The doctor's card was never rendered.
+- **A practising owner or admin gets the doctor's home exactly:** the greeting, today's states, the next patient with their
+  data, open drafts, pending approvals and the timeline. The API reads the whole clinic for an owner or admin, so the home
+  narrows to their own doctor row: the day's bookings by `doctorId`, the queue by its entries' `doctorId`, the timeline pinned.
+- **Every owner block moves to `/dashboard`, «لوحة الإدارة»,** the first entry in the folded admin group: today's and the
+  month's revenue, the month's net, unpaid claims, failed WhatsApp, per-doctor bookings, the subscription notice, unread team
+  messages, limit requests. Each block keeps its own capability. The page is the non-practising owner's home component.
+- **The entry is gated on `clinicSettings.manage`,** the capability its limit-requests block reads, held only by owner and
+  admin, so the gate is one the screen needs. A non-practising owner or admin sees the entry too, and keeps the home as before.
+- **The second preview (2026-11-22), two notes.** «تسجيل الوصول» is the desk's action and is not on «لوحة الإدارة»; the desk's
+  counts stay, and the non-practising owner's home keeps the button. And the approvals card failed for a practising owner:
+  `GET /transfers` needs `patients.transfer.read`, NONE for OWNER, which no doctor-record grant carried, and the transfers service
+  narrowed to the caller's own doctor only for the DOCTOR role. A practising owner now holds `patients.transfer.read` and
+  `patients.transfer` at own; the service narrows by the level held, as desk, credit and queue already do. A practising admin
+  held both at full and was unaffected.

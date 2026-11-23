@@ -5,6 +5,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { formatDate } from "../../i18n/time.ts";
+import { practisingOwnerOrAdmin } from "../auth/own-doctor.ts";
 import { useSession } from "../auth/session.tsx";
 import { DayTimelineSection } from "../day-view/DayTimelineSection.tsx";
 import { DeskHome } from "./DeskHome.tsx";
@@ -22,6 +23,7 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
   const first = firstName(me.user.fullName);
   const addressed = me.holdsDoctorRecord === true ? t("home.doctorName").replace("{name}", first) : first;
   const mayReadAppointments = (me.permissions["appointments.read"] ?? "none") !== "none";
+  const practising = practisingOwnerOrAdmin(me);
   return (
     <div className="mx-auto grid max-w-4xl gap-6" data-testid="home">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -36,11 +38,12 @@ export function HomePage({ onNavigate }: { onNavigate: (path: string) => void })
         )}
       </div>
       {me.role === "DOCTOR" ? <DoctorHome authFetch={authFetch} onNavigate={onNavigate} />
+        : practising ? <DoctorHome authFetch={authFetch} onNavigate={onNavigate} pinOwn />
         : me.role === "OWNER" || me.role === "ADMIN" ? <OwnerHome authFetch={authFetch} onNavigate={onNavigate} now={now} />
         : <DeskHome authFetch={authFetch} onNavigate={onNavigate} now={now} />}
       {mayReadAppointments && (
         <Section title={t("home.timeline")} testId="home-timeline">
-          <DayTimelineSection />
+          <DayTimelineSection pinOwn={practising} />
         </Section>
       )}
     </div>

@@ -1084,6 +1084,10 @@ internal sheet that never leaves the clinic, printed from the queue so the desk 
 (OFFLINE-ASSESSMENT §6). Its labels are fixed Arabic, read with `translatorFor("ar")`, so the paper still does not follow
 the screen; its times are the shared clock's, in the clinic's zone. Every sheet a patient carries stays English.
 
+**The second exception to Q45: the profit-and-loss A4 sheet is Arabic** (founder's ruling on the #317 preview, 2026-11-22).
+Like the day list it is internal, read by the owner and never handed to a patient; its labels are `translatorFor("ar")`, and a
+clinic's own expense categories print by their Arabic name (`EXPENSES-DESIGN` §7.7, §7.10).
+
 **Q45a. New fields: clinic name and address in English, and the doctor's printed name in English.**
 All three nullable, and the sheet falls back to the Arabic value rather than refusing to print — a
 settings box cannot become a precondition for handing a patient a prescription.

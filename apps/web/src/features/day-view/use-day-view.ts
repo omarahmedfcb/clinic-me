@@ -5,8 +5,9 @@ import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
 import { loadDay, type DayDescription } from "./day-view-api.ts";
 import { clinicToday } from "../../lib/clinic-clock.ts";
 
-export function useDayView() {
+export function useDayView(pinOwn = false) {
   const { authFetch, me } = useSession();
+  const pinnedToSelf = isDoctorRole(me) || pinOwn;
 
   const [doctors, setDoctors] = useState<DoctorSummary[] | null>(null);
   const [doctorId, setDoctorId] = useState<string | null>(null);
@@ -32,9 +33,9 @@ export function useDayView() {
         setDoctors(list);
         // A doctor is pinned to themselves; only reception/admin/owner default to "the first
         // doctor in the list". Falling back to list[0] for a doctor is exactly the bug this fixes.
-        const pinned = isDoctorRole(me) ? ownDoctorId(me, list) : null;
+        const pinned = pinnedToSelf ? ownDoctorId(me, list) : null;
         setDoctorId((current) =>
-          isDoctorRole(me) ? pinned : (current ?? list[0]?.id ?? null),
+          pinnedToSelf ? pinned : (current ?? list[0]?.id ?? null),
         );
       } catch {
         if (!cancelled) setFailed(true);

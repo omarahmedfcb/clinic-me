@@ -90,6 +90,9 @@ export const CAPABILITIES = [
   "bot.createComplaint",
   "complaints.read",
   "complaints.manage",
+  // EXPENSES-DESIGN (approved on #309): the ledger and the profit-and-loss report, owner and admin only.
+  "expenses.read",
+  "expenses.record",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -311,6 +314,8 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   // writes back (it holds bot.createComplaint, not this).
   "complaints.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "complaints.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "expenses.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "expenses.record": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
 };
 
 export function permissionLevel(role: MembershipRole, capability: Capability): PermissionLevel {
@@ -363,8 +368,10 @@ const CLINICAL: Partial<Record<Capability, PermissionLevel>> = {
 export const DOCTOR_RECORD_GRANTS: Partial<Record<MembershipRole, Partial<Record<Capability, PermissionLevel>>>> = {
   // Ruled 2026-11-03: an admin who practises records payments at own level, pinned to their own doctor, as the owner does.
   ADMIN: { ...CLINICAL, "payments.record": OWN },
-  // Ruled 2026-11-19: and booking for their own doctor record, narrowed by `appointments/own-booking.ts`.
-  OWNER: { ...CLINICAL, "appointments.queueActions": OWN, "appointments.overrideSlotConflict": OWN, "payments.record": OWN, "appointments.write": OWN },
+  // Ruled 2026-11-19: and booking for their own doctor record, narrowed by `appointments/own-booking.ts`. The #317 preview
+  // (2026-11-22): and the transfers their own record is party to, read and decided, narrowed by `transfers/transfers.service.ts`.
+  OWNER: { ...CLINICAL, "appointments.queueActions": OWN, "appointments.overrideSlotConflict": OWN, "payments.record": OWN, "appointments.write": OWN,
+    "patients.transfer.read": OWN, "patients.transfer": OWN },
 };
 
 const RANK: Record<PermissionLevel, number> = { none: 0, own: 1, full: 2 };

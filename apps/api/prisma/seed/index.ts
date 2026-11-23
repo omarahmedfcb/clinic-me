@@ -23,6 +23,7 @@ import { seedHearingStory } from "./seed-hearing.ts";
 import { seedBranchLimit, seedLimitRequest, seedSecondBranch } from "./seed-second-branch.ts";
 import { seedReviewWhatsApp } from "./seed-review-whatsapp.ts";
 import { seedStaff } from "./seed-staff.ts";
+import { seedExpenses } from "./seed-expenses.ts";
 import { RESEED_INSTRUCTIONS } from "./reseed-instructions.ts";
 
 /**
@@ -140,6 +141,7 @@ async function main(): Promise<void> {
     await seedLimitRequest(clinic, staff, actor, referenceDate);
     const reviewWhatsApp = await seedReviewWhatsApp(clinic, staff.tenantId, actor, referenceDate);
     await recordOneUserEdit(staff.tenantId, staff.receptionUserId, actor);
+    const expenses = await seedExpenses(staff, actor, referenceDate, secondBranchId);
     phoneBase += 1_000_000;
 
     const seconds = ((Date.now() - clinicStartedAt) / 1000).toFixed(1);
@@ -154,6 +156,7 @@ async function main(): Promise<void> {
     console.log(summarise("appointments", totals.appointments));
     console.log(summarise("visits", totals.visits));
     console.log(summarise("payments", totals.payments));
+    console.log(summarise("expenses", `${expenses} in ${referenceDate.toISOString().slice(0, 7)}`));
     if (secondBranchId !== null) console.log(summarise("second branch", `${clinic.secondBranch?.nameEn} (${secondBranchId})`));
     if (reviewWhatsApp !== null) console.log(summarise("whatsapp (SEED DATA)", reviewWhatsApp));
     console.log(summarise("took", `${seconds}s`));

@@ -12,8 +12,8 @@ describe("what a doctor record adds (release D)", () => {
   });
 
   // 2026-11-19: booking joins the own-level grants, for the owner's own doctor record only (appointments/own-booking.ts).
-  test("an OWNER gains the five, plus queue actions, slot override, payments and booking at own, never patients.write", () => {
-    const own = ["appointments.queueActions", "appointments.overrideSlotConflict", "payments.record", "appointments.write"];
+  test("an OWNER gains the five, plus queue actions, slot override, payments, booking and their own transfers at own, never patients.write", () => {
+    const own = ["appointments.queueActions", "appointments.overrideSlotConflict", "payments.record", "appointments.write", "patients.transfer.read", "patients.transfer"];
     for (const capability of CAPABILITIES) {
       const expected = (CLINICAL as readonly string[]).includes(capability) ? "full" : own.includes(capability) ? "own" : permissionLevel("OWNER", capability);
       expect([capability, practisingLevel("OWNER", capability)]).toEqual([capability, expected]);

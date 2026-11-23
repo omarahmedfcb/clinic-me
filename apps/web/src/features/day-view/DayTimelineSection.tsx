@@ -16,9 +16,9 @@ import { DayKpis } from "./DayKpis.tsx";
 import { summariseDay } from "./day-kpis.ts";
 import { useDayView } from "./use-day-view.ts";
 
-export function DayTimelineSection({ withKpis = false }: { withKpis?: boolean }) {
+export function DayTimelineSection({ withKpis = false, pinOwn = false }: { withKpis?: boolean; pinOwn?: boolean }) {
   const { t, locale } = useLocale();
-  const { me, doctors, doctorId, setDoctorId, date, setDate, day, loading, failed, openId, setOpenId, ownDoctorLabel, refresh } = useDayView();
+  const { me, doctors, doctorId, setDoctorId, date, setDate, day, loading, failed, openId, setOpenId, ownDoctorLabel, refresh } = useDayView(pinOwn);
   const timeZone = DISPLAY_TIME_ZONE;
   const clock = timeFormatter(locale, { timeZone });
   const calendarDay: TimeFormatter = { format: (at) => clinicDate(at, timeZone) };
@@ -39,7 +39,7 @@ export function DayTimelineSection({ withKpis = false }: { withKpis?: boolean })
     <div className="flex flex-col gap-6" data-testid="day-timeline-section">
       <div className="flex flex-wrap items-end gap-3 print:hidden">
         <div className="w-72">
-          {isDoctorRole(me) ? (
+          {isDoctorRole(me) || pinOwn ? (
             <div data-testid="day-own-doctor">
               <span className="block text-sm font-medium text-ink-muted">{t("day.doctor")}</span>
               <p className="mt-1 text-sm">{ownDoctorLabel ?? "—"}</p>

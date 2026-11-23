@@ -92,7 +92,8 @@ describe("audit scope", () => {
       const b = randomUUID();
       const ids = { template: randomUUID(), brk: randomUUID(), appt: randomUUID(), event: randomUUID(), visit: randomUUID(),
         revision: randomUUID(), procedure: randomUUID(), charge: randomUUID(), line: randomUUID(), payment: randomUUID(), adjustment: randomUUID(),
-        investigation: randomUUID(), section: randomUUID(), sectionRevision: randomUUID(), planItem: randomUUID(), planEvent: randomUUID() };
+        investigation: randomUUID(), section: randomUUID(), sectionRevision: randomUUID(), planItem: randomUUID(), planEvent: randomUUID(),
+        expense: randomUUID(), expenseVoid: randomUUID() };
       const t = clinic.tenantId;
       const u = clinic.userId;
       await client.query(
@@ -146,9 +147,14 @@ describe("audit scope", () => {
       await client.query(
         `INSERT INTO dental_plan_item_events (id, tenant_id, item_id, visit_id, event_type, to_status, price_minor_after, actor_user_id)
          VALUES ($1, $2, $3, $4, 'PLANNED', 'PLANNED', 10000, $5)`, [ids.planEvent, t, ids.planItem, ids.visit, u]);
+      await client.query(
+        `INSERT INTO expenses (id, tenant_id, branch_id, category_id, amount_minor, expense_date, entered_by_user_id)
+         VALUES ($1, $2, $3, (SELECT id FROM expense_categories WHERE tenant_id = $2 AND builtin_key = 'RENT'), 100, '2031-01-06', $4)`, [ids.expense, t, b, u]);
+      await client.query(
+        `INSERT INTO expense_voids (id, tenant_id, expense_id, reason, voided_by_user_id) VALUES ($1, $2, $3, 'test', $4)`, [ids.expenseVoid, t, ids.expense, u]);
       const rows = await client.query<{ entity_type: string; scope: string; branch_id: string | null }>(
         `SELECT entity_type, scope::text AS scope, branch_id FROM audit_logs WHERE action = 'CREATE' AND entity_id = ANY($1)`,
-        [[ids.brk, ids.event, ids.revision, ids.procedure, ids.line, ids.adjustment, ids.investigation, ids.section, ids.sectionRevision, ids.planItem, ids.planEvent]]);
+        [[ids.brk, ids.event, ids.revision, ids.procedure, ids.line, ids.adjustment, ids.investigation, ids.section, ids.sectionRevision, ids.planItem, ids.planEvent, ids.expenseVoid]]);
       return { b, rows: rows.rows };
     });
     expect(reaches.rows.map((r) => r.entity_type).sort()).toEqual(await auditedDerivedTables());

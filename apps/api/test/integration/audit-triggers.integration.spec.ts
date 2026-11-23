@@ -347,7 +347,9 @@ describe("audit triggers", () => {
     // 90 as of 2026-11-19: doctor_services (the services a doctor offers).
     // 91 as of 2026-11-20: hearing_entries (CHARTS-DESIGN §14).
     // 92 as of 2026-11-21: clinic_drugs (a drug the public list lacks, added inline).
-    expect(Number(counted[0]?.n)).toBe(92);
+    // 95 as of 2026-11-21: office_files, expenses and expense_voids (EXPENSES-DESIGN).
+    // 96 as of 2026-11-22: expense_categories (EXPENSES-DESIGN §7.7).
+    expect(Number(counted[0]?.n)).toBe(96);
   });
 
   /**

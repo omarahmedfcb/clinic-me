@@ -2,7 +2,8 @@
 // reversing it under the suite's own clinic_os_test would pull columns from beneath every later spec.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "pg";
 import { runDownMigration } from "../../scripts/down-migration.ts";
@@ -19,13 +20,16 @@ const GRACE = "20261031192500_branch_limit_grace";
 const EXCEPTION_REVIEW = "20261101063500_branch_exception_review";
 const CONSOLE_LIMIT_READS = "20261102110500_platform_branch_limit_reads";
 const SCHEDULE_CAPS = "20261116080000_schedule_caps_and_day_off";
+const EXPENSES = "20261121170600_expenses";
 // Reversed newest first, as a real rollback must; the branches down then runs as the next one due. The receipt index and
 // the branch limit stay applied: reversing the limit re-runs its backfill over seeded clinics, whose UNSCOPED audit rows
-// the audit-scope down then refuses by design (D14a).
+// the audit-scope down then refuses by design (D14a). For the same reason the seeded clinics are only ever deployed through
+// SCHEDULE_CAPS: EXPENSES seeds each clinic's categories, clinic-level and so UNSCOPED; it is reversed on the empty database.
 const reverseAboveBranches = async (): Promise<void> => {
   for (const name of [SCHEDULE_CAPS, CONSOLE_LIMIT_READS, EXCEPTION_REVIEW, GRACE, REQUESTS, STAGE_5, ORPHAN_READ, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
 };
 const reverseToBeforeBranches = async (): Promise<void> => {
+  await runDownMigration(url, MIGRATIONS, EXPENSES);
   await reverseAboveBranches();
   await runDownMigration(url, MIGRATIONS, NAME);
 };
@@ -66,11 +70,24 @@ async function runScript(sql: string): Promise<string> {
   }
 }
 
-function deploy(): string {
+const copies: string[] = [];
+/** Every migration, or only those through `last`, from a copy of the directory holding no later ones. */
+function deploy(last?: string): string {
+  let cwd = API_ROOT;
+  if (last !== undefined) {
+    cwd = mkdtempSync(path.join(tmpdir(), "branches-through-"));
+    copies.push(cwd);
+    for (const name of readdirSync(MIGRATIONS).filter((entry) => entry <= last || entry === "migration_lock.toml")) {
+      cpSync(path.join(MIGRATIONS, name), path.join(cwd, "migrations", name), { recursive: true });
+    }
+    cpSync(path.join(API_ROOT, "prisma", "schema.prisma"), path.join(cwd, "schema.prisma"));
+    writeFileSync(path.join(cwd, "prisma.config.ts"),
+      `import { defineConfig } from "prisma/config";\nexport default defineConfig({ schema: "schema.prisma", migrations: { path: "migrations" }, datasource: { url: process.env["DATABASE_URL"] } });\n`);
+  }
   try {
     execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy"], {
-      cwd: API_ROOT,
-      env: { ...process.env, DATABASE_URL: url },
+      cwd,
+      env: { ...process.env, DATABASE_URL: url, NODE_PATH: path.join(API_ROOT, "node_modules") },
       stdio: "pipe",
     });
     return "applied";
@@ -170,6 +187,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
 
   afterAll(async () => {
     await query(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`, [], serverUrl);
+    for (const copy of copies) rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
   test("each in-migration assertion refuses a broken backfill, and a refusal leaves nothing behind", async () => {
@@ -192,7 +210,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
   test("a real deploy that fails an assertion rolls back whole, and records itself as failed", async () => {
     // Clinic B owns an append-only credit; in a second currency, one column default cannot be true for both.
     await query("UPDATE tenants SET currency = 'SAR' WHERE id = $1", [seeded.b]);
-    expect(deploy()).toContain("append-only money rows belong to clinics in 2 currencies");
+    expect(deploy(SCHEDULE_CAPS)).toContain("append-only money rows belong to clinics in 2 currencies");
     expect(await branchesExist()).toBe(false);
     await query("UPDATE tenants SET currency = 'EGP' WHERE id = $1", [seeded.b]);
     execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "resolve", "--rolled-back", NAME], {
@@ -204,7 +222,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
 
   test("up: every row is stamped with the default branch, and the next receipt is the one that would have come next", async () => {
     const before = await query<{ id: string; next_receipt_number: number }>("SELECT id, next_receipt_number FROM tenants ORDER BY id");
-    expect(deploy()).toBe("applied");
+    expect(deploy(SCHEDULE_CAPS)).toBe("applied");
 
     const branches = await query<{ tenant_id: string; id: string; next_receipt_number: number; next_invoice_number: number }>(
       "SELECT tenant_id, id, next_receipt_number, next_invoice_number FROM branches WHERE is_default ORDER BY tenant_id",
@@ -273,7 +291,7 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
     expect(await branchesExist()).toBe(false);
     expect(await one("SELECT next_receipt_number FROM tenants WHERE id = $1", [seeded.a])).toEqual(counter);
 
-    expect(deploy()).toBe("applied");
+    expect(deploy(SCHEDULE_CAPS)).toBe("applied");
     const next = await one<{ receipt_number: number }>(
       `INSERT INTO payments (id, tenant_id, patient_id, amount_minor, method, status, updated_at, branch_id)
        VALUES ($1, $2, $3, 100, 'CASH', 'PAID', now(), (SELECT id FROM branches WHERE tenant_id = $2 AND is_default)) RETURNING receipt_number`,

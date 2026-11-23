@@ -39,6 +39,7 @@ import { VisitDocumentsModule } from "./modules/visit-documents/visit-documents.
 import { PatientSheetsModule } from "./modules/patient-sheets/patient-sheets.module.ts";
 import { NutritionModule } from "./modules/nutrition/nutrition.module.ts";
 import { EntModule } from "./modules/ent/ent.module.ts";
+import { ExpensesModule } from "./modules/expenses/expenses.module.ts";
 import { WebchatModule } from "./modules/webchat/webchat.module.ts";
 import { WhatsAppModule } from "./modules/whatsapp/whatsapp.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
@@ -90,6 +91,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     PatientSheetsModule,
     NutritionModule,
     EntModule,
+    ExpensesModule,
     WhatsAppModule,
   ],
   providers: [

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { TransferStatus } from "../../generated/prisma/enums.ts";
+import type { MembershipRole, TransferStatus } from "../../generated/prisma/enums.ts";
 import { resolveReadableDoctorId } from "../../common/doctor-scope.ts";
+import { pinnedToOwnDoctor, type Capability } from "../../common/permissions.ts";
 import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
@@ -112,9 +113,13 @@ const INCLUDE = {
  * that enum rather than inventing a value. It is derived from the validated JWT role, never from
  * the request -- the same rule as everything else that says who did something.
  */
-function sourceFor(role: string): "RECEPTION" | "DOCTOR" {
-  return role === "DOCTOR" ? "DOCTOR" : "RECEPTION";
+function sourceFor(caller: CallerContext): "RECEPTION" | "DOCTOR" {
+  return narrowsToOwnDoctor(caller, "patients.transfer") ? "DOCTOR" : "RECEPTION";
 }
+
+// HOME-DESIGN §8: a DOCTOR, or an owner holding the capability at own through their doctor record, acts as their own doctor row only.
+const narrowsToOwnDoctor = (caller: CallerContext, capability: Capability) =>
+  caller.role === "DOCTOR" || pinnedToOwnDoctor(caller.role as MembershipRole, capability);
 
 /** The doctor row belonging to this caller, or null when the caller is not a doctor here. */
 async function callerDoctorId(tx: TransactionClient, membershipId: string): Promise<string | null> {
@@ -165,7 +170,8 @@ export async function requestTransfer(
     // 404 with the *same sentence* as a missing appointment, never 403: a 403 would confirm the
     // appointment exists and tell a doctor which of a colleague's patients are in the building.
     const permittedDoctorId = await resolveReadableDoctorId(tx, caller, appointment.doctorId);
-    if (permittedDoctorId === null) {
+    const ownOnly = narrowsToOwnDoctor(caller, "patients.transfer") ? await callerDoctorId(tx, caller.membershipId) : appointment.doctorId;
+    if (permittedDoctorId === null || ownOnly !== appointment.doctorId) {
       return {
         ok: false as const,
         code: "NOT_FOUND" as const,
@@ -222,7 +228,7 @@ export async function requestTransfer(
       kind: "TRANSFER_REQUESTED",
       appointmentId: appointment.id,
       patientId: appointment.patientId,
-      source: sourceFor(caller.role),
+      source: sourceFor(caller),
       occurredAt: new Date(),
       payload: { transferId: id, toDoctorId: input.toDoctorId },
     });
@@ -310,7 +316,7 @@ export async function decideTransfer(
       kind: event === "ACCEPT" ? "TRANSFER_ACCEPTED" : "TRANSFER_REJECTED",
       appointmentId: existing.appointmentId,
       patientId: existing.patientId,
-      source: sourceFor(caller.role),
+      source: sourceFor(caller),
       occurredAt: input.now,
       payload: { transferId, decision: step.next, decisionNote: note.length === 0 ? null : note },
     });
@@ -375,10 +381,11 @@ export async function listTransfers(
   input: { openOnly: boolean },
 ): Promise<TransferView[]> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const mine = caller.role === "DOCTOR" ? await callerDoctorId(tx, caller.membershipId) : null;
+    const narrowed = narrowsToOwnDoctor(caller, "patients.transfer.read");
+    const mine = narrowed ? await callerDoctorId(tx, caller.membershipId) : null;
 
-    // A DOCTOR with no doctors row sees nothing, rather than falling through to "everything".
-    if (caller.role === "DOCTOR" && mine === null) return [];
+    // A narrowed caller with no doctors row sees nothing, rather than falling through to "everything".
+    if (narrowed && mine === null) return [];
 
     const rows = await tx.patientTransfer.findMany({
       where: {

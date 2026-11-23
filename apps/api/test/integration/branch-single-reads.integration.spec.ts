@@ -1,12 +1,16 @@
 // Branches step 5c: a single-row read outside the caller's branches is the handler's 404, and records nothing
 // (ruled 2026-10-30). The set is derived from the registry; a suspended branch's past row reads normally.
 import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "../../src/app.module.ts";
 import { BRANCH_ENFORCEMENT } from "../../src/common/branch-enforcement.ts";
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
+import { officeKeyFor } from "../../src/modules/attachments/domain/office-key.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { appointment, as, visitOn, worldFor, type Actor, type World } from "./branch-existing-rows.fixtures.ts";
@@ -19,7 +23,23 @@ async function chargeIn(w: World, branchId: string, dayOffset: number): Promise<
   return as(w.clinic, async (tx) => ({ charge: (await tx.visitCharge.create({ data: injected({ id: randomUUID(), visitId, patientId: w.clinic.patientId }) })).id }));
 }
 
+const STORAGE_ROOT = mkdtempSync(join(tmpdir(), "single-reads-"));
+async function billIn(w: World, branchId: string): Promise<string> {
+  const id = randomUUID();
+  const storageKey = officeKeyFor({ tenantId: w.clinic.tenantId, fileId: id, extension: "pdf" });
+  mkdirSync(dirname(join(STORAGE_ROOT, storageKey)), { recursive: true });
+  writeFileSync(join(STORAGE_ROOT, storageKey), "%PDF-1.4\n");
+  await as(w.clinic, async (tx) => {
+    await tx.officeFile.create({ data: injected({ id, storageKey, fileName: "bill.pdf", mimeType: "application/pdf", sizeBytes: 9, uploadedByUserId: w.clinic.userId }) });
+    const categoryId = (await tx.expenseCategory.findFirstOrThrow({ where: { builtinKey: "RENT" } })).id;
+    await tx.expense.create({ data: injected({ id: randomUUID(), branchId, categoryId, amountMinor: 100, expenseDate: new Date(`${w.today}T00:00:00Z`),
+      officeFileId: id, enteredByUserId: w.clinic.userId }) });
+  });
+  return id;
+}
+
 const READS: Record<string, Read> = {
+  "GET /expenses/files/:id/content": { actor: "admin", path: async (w, b) => `/expenses/files/${await billIn(w, b)}/content` },
   "GET /appointments/:id/detail": { actor: "reception", path: async (w, b, d) => `/appointments/${await appointment(w, b, "BOOKED", d)}/detail` },
   "GET /bot/appointments/:id": { actor: "bot", path: async (w, b, d) => `/bot/appointments/${await appointment(w, b, "BOOKED", d)}` },
   "GET /charges/:chargeId": { actor: "reception", path: async (w, b, d) => `/charges/${(await chargeIn(w, b, d)).charge}` },
@@ -54,7 +74,7 @@ describe("branch scope on single-row reads (step 5c)", () => {
     as(clinic, (tx) => tx.auditLog.count({ where: { action: "BRANCH_SCOPE_REFUSED" } }));
 
   beforeAll(async () => {
-    process.env["ATTACHMENTS_STORAGE_ROOT"] ??= process.cwd();
+    process.env["ATTACHMENTS_STORAGE_ROOT"] = STORAGE_ROOT;
     clinic = await seedClinic();
     branchB = randomUUID();
     suspended = randomUUID();
@@ -79,6 +99,7 @@ describe("branch scope on single-row reads (step 5c)", () => {
     await app?.close();
     await teardownClinic(clinic);
     for (const userId of [...scoped.users, adminUser]) await deleteTestUser(userId);
+    rmSync(STORAGE_ROOT, { recursive: true, force: true });
   });
 
   test("the set is every scoped single-row read in the registry", () => {

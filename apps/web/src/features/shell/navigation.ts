@@ -93,6 +93,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // to SEE, never by the capability of an action offered once you arrive.** The actions inside the
   // screen gate themselves.
   { key: "shell.nav.queue", capability: "appointments.read", path: "/queue", owns: ["/appointments"] },
+  // HOME-DESIGN §8: the owner's blocks, first in the group; gated on what its limit-requests block reads, owner and admin only.
+  { key: "shell.nav.dashboard", capability: "clinicSettings.manage", path: "/dashboard", group: "admin" },
   { key: "shell.nav.patients", capability: "patients.browse", path: "/patients", group: "admin" },
   // The doctor's section: reading clinical content, which reception must never see (CLAUDE.md).
   // The قريبًا badge came off when the screen shipped — for work that lands, never for work that
@@ -118,6 +120,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // Phase 5 PR 14. `reports.financial` is NONE for reception and **own** for a doctor, who sees
   // their own patients' figures and is told on the screen that is what they are looking at.
   { key: "shell.nav.reports", capability: "reports.financial", path: "/reports", group: "admin" },
+  { key: "shell.nav.expenses", capability: "expenses.read", path: "/expenses", group: "admin" },
   // Phase 5 PR 11. `auditLog.read` is the capability of the thing you go there to see — which is
   // the rule two items above, and the only control on the screen is a filter.
   { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log", group: "admin" },

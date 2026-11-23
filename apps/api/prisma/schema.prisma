@@ -607,6 +607,10 @@ model Tenant {
   clinicFoods              ClinicFood[]
   clinicDrugs              ClinicDrug[]
   idempotentRequests       IdempotentRequest[]
+  officeFiles              OfficeFile[]
+  expenses                 Expense[]
+  expenseVoids             ExpenseVoid[]
+  expenseCategories        ExpenseCategory[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
   hearingEntries           HearingEntry[]
@@ -690,6 +694,9 @@ model User {
   clinicFoodsAdded          ClinicFood[]
   clinicDrugsAdded          ClinicDrug[]
   idempotentRequests        IdempotentRequest[]
+  officeFilesUploaded       OfficeFile[]
+  expensesEntered           Expense[]           @relation("ExpenseEnteredBy")
+  expensesVoided            ExpenseVoid[]       @relation("ExpenseVoidedBy")
   nutritionEntriesRecorded  NutritionEntry[] @relation("NutritionEntryRecordedBy")
   dietTemplatesAuthored     DietTemplate[]   @relation("DietTemplateAuthor")
   hearingEntriesRecorded    HearingEntry[]   @relation("HearingEntryRecordedBy")
@@ -2779,6 +2786,7 @@ model Branch {
   payments           Payment[]
   graceChoices       BranchGraceChoice[]
   exceptionReviews   BranchExceptionReview[]
+  expenses           Expense[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -3510,6 +3518,103 @@ model ClinicFood {
 
 /// Ruled 2026-11-21: a drug the database lacks, added inline by a doctor; searched beside the public list as clinic-added (migration 20261121064500).
 /// Unique per clinic on the folded name and strength, an expression index Prisma does not model.
+enum ExpenseCategoryKey {
+  SALARIES
+  RENT
+  MAINTENANCE
+  CONSUMABLES
+  CLINIC_ASSETS
+  OTHER
+}
+
+/// EXPENSES-DESIGN §7.7 (2026-11-22): the six built-ins, seeded per clinic with the default branch and never deactivated, and the
+/// clinic's own, deactivated rather than deleted; one name per clinic.
+model ExpenseCategory {
+  id         String              @id @db.Uuid
+  tenantId   String              @map("tenant_id") @db.Uuid
+  builtinKey ExpenseCategoryKey? @map("builtin_key")
+  nameAr     String              @map("name_ar")
+  isActive   Boolean             @default(true) @map("is_active")
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  expenses Expense[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, builtinKey])
+  @@unique([tenantId, nameAr])
+  @@map("expense_categories")
+}
+
+enum ExpenseSource {
+  MANUAL
+  SALARY
+  PURCHASE
+}
+
+/// EXPENSES-DESIGN: a bill's photo or PDF, on the attachments' storage but not a patient's file. Insert-only.
+model OfficeFile {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  storageKey       String   @unique @map("storage_key")
+  fileName         String   @map("file_name")
+  mimeType         String   @map("mime_type")
+  sizeBytes        Int      @map("size_bytes")
+  uploadedByUserId String   @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  uploadedBy User      @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  expenses   Expense[]
+
+  @@unique([tenantId, id])
+  @@map("office_files")
+}
+
+/// EXPENSES-DESIGN: one expense, insert-only; a wrong one is voided with a reason and entered again.
+model Expense {
+  id              String          @id @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  branchId        String          @map("branch_id") @db.Uuid
+  categoryId      String          @map("category_id") @db.Uuid
+  amountMinor     Int             @map("amount_minor")
+  currency        String          @default(dbgenerated()) @db.Char(3)
+  expenseDate     DateTime        @map("expense_date") @db.Date
+  note            String?
+  officeFileId    String?         @map("office_file_id") @db.Uuid
+  source          ExpenseSource   @default(MANUAL)
+  /// Attendance's salary payment and inventory's purchase invoice; each module's migration adds its foreign key.
+  salaryPaymentId   String?       @unique @map("salary_payment_id") @db.Uuid
+  purchaseInvoiceId String?       @unique @map("purchase_invoice_id") @db.Uuid
+  enteredByUserId String          @map("entered_by_user_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch     Branch       @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  category   ExpenseCategory @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict)
+  officeFile OfficeFile?  @relation(fields: [tenantId, officeFileId], references: [tenantId, id], onDelete: Restrict)
+  enteredBy  User         @relation("ExpenseEnteredBy", fields: [enteredByUserId], references: [id], onDelete: Restrict)
+  void       ExpenseVoid?
+
+  @@index([tenantId, branchId, expenseDate])
+  @@map("expenses")
+}
+
+model ExpenseVoid {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  expenseId       String   @unique @map("expense_id") @db.Uuid
+  reason          String
+  voidedByUserId  String   @map("voided_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  expense  Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  voidedBy User    @relation("ExpenseVoidedBy", fields: [voidedByUserId], references: [id], onDelete: Restrict)
+
+  @@map("expense_voids")
+}
+
 model ClinicDrug {
   id              String   @id @db.Uuid
   tenantId        String   @map("tenant_id") @db.Uuid

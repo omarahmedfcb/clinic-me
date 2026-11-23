@@ -27,6 +27,7 @@ import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { MyPatientRecord } from "../visits/MyPatientRecord.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
 import { ReportsPage } from "../billing/ReportsPage.tsx";
+import { ExpensesPage } from "../expenses/ExpensesPage.tsx";
 import { StaffPage } from "../staff/StaffPage.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
@@ -44,6 +45,7 @@ import { Drawer } from "../../design-system/overlays.tsx";
 import { Menu } from "lucide-react";
 import { ConnectionBanner } from "./ConnectionBanner.tsx";
 import { HomePage } from "../home/HomePage.tsx";
+import { DashboardPage } from "../home/DashboardPage.tsx";
 
 /**
  * The authenticated shell: sidebar, header, tenant switcher, logout.
@@ -350,6 +352,10 @@ export function AppShell() {
             <OperatorInboxPage authFetch={authFetch} onChanged={() => setMessagesRead((n) => n + 1)} />
           ) : path === "/audit-log" ? (
             <AuditLogPage authFetch={authFetch} />
+          ) : path === "/dashboard" ? (
+            <DashboardPage onNavigate={navigate} />
+          ) : path === "/expenses" ? (
+            <ExpensesPage authFetch={authFetch} currency={me.currency} canRecord={me.permissions["expenses.record"] === "full"} />
           ) : path === "/reports" ? (
             <ReportsPage authFetch={authFetch} currency={me.currency} />
           ) : path === "/settings" ? (

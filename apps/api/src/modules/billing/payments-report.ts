@@ -91,6 +91,13 @@ function boundsOf(period: ReportPeriod, on: string): { from: string; to: string 
   return { from: `${on}-01`, to: `${on}-${String(last).padStart(2, "0")}` };
 }
 
+/** The receipts a period collected: one filter, read by this report and by the profit-and-loss report, so the two cannot disagree. */
+export const collectedWhere = (from: string, to: string, doctorId: string | null) => ({
+  receiptDate: { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) },
+  ...(doctorId === null ? {} : { visit: { doctorId } }),
+  ...readBranchWhere("receiptDate"),
+});
+
 /** Balances come from the view, never from arithmetic here (D7 as amended). */
 async function balancesFor(
   tx: TransactionClient,
@@ -144,11 +151,7 @@ export async function getPaymentsReport(
       instantsForLocal(bounds.to, 24 * 60, tenant.timezone)[0] ?? new Date(`${bounds.to}T23:59:59Z`);
 
     const receipts = await tx.payment.findMany({
-      where: {
-        receiptDate: { gte: new Date(`${bounds.from}T00:00:00.000Z`), lte: new Date(`${bounds.to}T00:00:00.000Z`) },
-        ...(doctorId === null ? {} : { visit: { doctorId } }),
-        ...readBranchWhere("receiptDate"),
-      },
+      where: collectedWhere(bounds.from, bounds.to, doctorId),
       select: {
         amountMinor: true,
         method: true,

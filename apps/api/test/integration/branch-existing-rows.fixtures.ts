@@ -31,7 +31,7 @@ export interface Built {
 export interface Case {
   actor: Actor;
   /** The handler's own not-found resource: out of scope reads exactly as missing. */
-  resource: "appointment" | "visit" | "charge" | "exception";
+  resource: "appointment" | "visit" | "charge" | "exception" | "expense";
   /** `caller` mints anything signed for the caller's own clinic; it differs from `world` only cross-tenant. */
   build: (world: World, branchId: string, caller?: World) => Promise<Built>;
 }
@@ -176,6 +176,16 @@ export const CASES: Record<string, Case> = {
   "PUT /charges/:chargeId/discount/authorised": onCharge("/discount/authorised", { discountMinor: 0, reason: "test" }, "admin", "visit"),
   "PUT /charges/:chargeId/split": onCharge("/split", { payerShareMinor: 0 }, "reception", "visit"),
   "POST /charges/:chargeId/credit": onCharge("/credit", { amountMinor: 1 }, "reception", "charge"),
+  "POST /expenses/:id/void": {
+    actor: "admin",
+    resource: "expense",
+    build: async (w, b) => {
+      const id = randomUUID();
+      await as(w.clinic, async (tx) => tx.expense.create({ data: injected({ id, branchId: b, amountMinor: 100, expenseDate: new Date(`${w.today}T00:00:00Z`),
+        categoryId: (await tx.expenseCategory.findFirstOrThrow({ where: { builtinKey: "RENT" } })).id, source: "MANUAL", enteredByUserId: w.clinic.userId }) }));
+      return { path: `/expenses/${id}/void`, body: { reason: "entered twice" }, entityId: id };
+    },
+  },
   "POST /payments": {
     actor: "reception",
     resource: "visit",

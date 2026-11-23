@@ -119,6 +119,70 @@ describe("the home screen", () => {
     fireEvent.click(screen.getByTestId("home-owner-limit-requests"));
     fireEvent.click(screen.getByTestId("home-owner-revenue-month"));
     expect(onNavigate.mock.calls.map(([path]) => path)).toEqual(["/messages", "/doctors", "/reports"]);
+    expect(screen.getByTestId("home-check-in").textContent).toBe("تسجيل الوصول");
+  });
+
+  test("a practising owner gets the doctor's own day: their next patient with their data, their counts, no owner blocks", async () => {
+    me = person("OWNER", { "appointments.read": "full", "visits.write": "full", "visits.readContent": "full", "reports.financial": "full",
+      "payments.read": "full", "expenses.read": "full", "clinicSettings.manage": "full" }, { holdsDoctorRecord: true });
+    routes = {
+      ...DAY_ROUTES,
+      "/api/schedule/day/bookings": () => json({ bookings: BOOKINGS.slice(0, 2) }),
+      "/api/queue/today": () => json({ date: "x", entries: [
+        { appointmentId: "c1", doctorId: "d2", patientName: "Colleague Patient", status: "WAITING", scheduledStart: "2026-11-15T07:00:00Z", waitingStartedAt: "2026-11-15T07:00:00Z" },
+        { appointmentId: "o1", doctorId: "d1", patientName: "Own Patient", status: "ARRIVED", scheduledStart: "2026-11-15T09:00:00Z", arrivedAt: "2026-11-15T08:50:00Z" },
+      ] }),
+      "/api/visits/open": () => json([]),
+    };
+    renderHome();
+    expect((await screen.findByTestId("home-doctor-next-name")).textContent).toBe("Own Patient");
+    expect(screen.getByTestId("home-doctor-start-visit")).toBeTruthy();
+    expect(await value("home-doctor-arrived")).toBe("1");
+    expect(screen.getByTestId("home-greeting").textContent).toContain("د. منى");
+    expect(screen.queryByTestId("home-owner")).toBeNull();
+    expect(screen.queryByTestId("home-desk")).toBeNull();
+    expect(requested.some((path) => path.startsWith("/api/schedule/day/bookings?") && path.endsWith("&doctorId=d1"))).toBe(true);
+    expect(requested.some((path) => path.startsWith("/api/reports/") || path.startsWith("/api/payments/"))).toBe(false);
+    expect(await screen.findByTestId("day-own-doctor")).toBeTruthy();
+    expect(screen.queryByTestId("day-doctor-select")).toBeNull();
+  });
+
+  test.each(["OWNER", "ADMIN"])("a practising %s's pending approvals load: their own booking and the transfer to their own record, not a colleague's", async (role) => {
+    me = person(role, { "appointments.read": "full", "visits.write": "full", "visits.readContent": "full", "patients.transfer.read": role === "OWNER" ? "own" : "full" },
+      { holdsDoctorRecord: true });
+    const transfer = (id: string, toDoctorId: string) => ({ id, patientId: "p", patientName: `T ${id}`, fromDoctorId: "dx", fromDoctorName: "د. عمر", toDoctorId,
+      toDoctorName: "x", appointmentId: "a", status: "PENDING", reason: null, decisionNote: null, requestedAt: "2026-11-15T07:00:00Z", decidedAt: null, initiatedByName: "منى" });
+    routes = {
+      ...DAY_ROUTES,
+      "/api/schedule/day/bookings": () => json({ bookings: [] }),
+      "/api/queue/today": () => json({ date: "x", entries: [] }),
+      "/api/visits/open": () => json([]),
+      "/api/appointments-pending-approval": () => json({ bookings: [{ appointmentId: "b1", patientName: "Own Booking", serviceNameAr: "كشف", serviceNameEn: "Visit",
+        scheduledStart: "2026-11-15T09:00:00Z", status: "BOOKED", pendingSince: "2026-11-15T06:00:00Z", requestedByName: null }] }),
+      "/api/transfers": () => json({ transfers: [transfer("t-own", "d1"), transfer("t-colleague", "d2")] }),
+    };
+    renderHome();
+    expect((await screen.findByTestId("decision-position")).textContent).toBe("1 من 2");
+    expect(screen.queryByText("تعذّر تحميل ما ينتظر موافقتك")).toBeNull();
+    expect(requested.some((path) => path.startsWith("/api/transfers"))).toBe(true);
+  });
+
+  test("this month's net opens the expenses, and is neither fetched nor shown without expenses.read", async () => {
+    me = person("ADMIN", { "payments.read": "full", "reports.financial": "full", "expenses.read": "full" });
+    routes = { ...DESK_ROUTES, "/api/reports/profit-and-loss": () => json({ netMinor: 2_500_000, currency: "EGP" }) };
+    const onNavigate = renderHome();
+    expect(await value("home-owner-net-month")).toContain("25,000");
+    fireEvent.click(screen.getByTestId("home-owner-net-month"));
+    expect(onNavigate.mock.calls.map(([path]) => path)).toEqual(["/expenses"]);
+    cleanup();
+    requested.length = 0;
+
+    me = person("ADMIN", { "payments.read": "full", "reports.financial": "full" });
+    routes = { ...DESK_ROUTES, "/api/reports/payments?period=MONTH": () => json({ collectedMinor: 1, byDoctor: [] }) };
+    renderHome();
+    await value("home-owner-revenue-month");
+    expect(screen.queryByTestId("home-owner-net-month")).toBeNull();
+    expect(requested.some((path) => path.startsWith("/api/reports/profit-and-loss"))).toBe(false);
   });
 
   test("an empty day says so in one friendly line, for the doctor and for the desk", async () => {
