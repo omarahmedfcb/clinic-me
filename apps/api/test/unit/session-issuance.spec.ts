@@ -33,7 +33,7 @@ describe("sessions are issued only after a verified password", () => {
   });
 
   test("each verifies the submitted password before it issues, with no other way through", () => {
-    const verified = { login: /await verifyCredentials\(identifier, body\.password\);\s*if \(!user\) throw/, changePassword: /if \(!\(await verifyPasswordHash\(user\.passwordHash, body\.currentPassword\)\)\)/ };
+    const verified = { login: /const user = await verifyCredentials\(identifier, body\.password\);\s*if \(!user\) \{[^}]*throw new UnauthorizedException\(INVALID_CREDENTIALS\);\s*\}/, changePassword: /if \(!\(await verifyPasswordHash\(user\.passwordHash, body\.currentPassword\)\)\)/ };
     for (const site of sites) expect([site.name, verified[site.name as keyof typeof verified].test(site.body)]).toEqual([site.name, true]);
   });
 

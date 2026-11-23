@@ -31,7 +31,7 @@ export class AuditQueryDto {
 @UseGuards(AuthGuard, TenantGuard, PermissionGuard)
 export class AuditController {
   private caller(request: AuthenticatedRequest) {
-    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow() };
+    return { tenantId: request.authClaims.tenantId, actor: actorContext.getOrThrow(), role: request.authClaims.role };
   }
 
   /** Declared before nothing parameterised, but kept first for the same reason `/recent` is. */

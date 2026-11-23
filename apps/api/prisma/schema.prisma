@@ -611,6 +611,7 @@ model Tenant {
   expenses                 Expense[]
   expenseVoids             ExpenseVoid[]
   expenseCategories        ExpenseCategory[]
+  signInRefusals           SignInRefusal[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
   hearingEntries           HearingEntry[]
@@ -729,8 +730,37 @@ model User {
   clientFilesOwned          PlatformClinicFile[]          @relation("ClientFileSalesOwner")
   contractsUploaded         PlatformClinicContract[]
   recoveryCodes             OperatorRecoveryCode[]
+  signInRefusals            SignInRefusal[]
 
   @@map("users")
+}
+
+enum SignInRefusalReason {
+  WRONG_PASSWORD
+  UNKNOWN_ACCOUNT
+  ACCOUNT_INACTIVE
+  NO_ACTIVE_MEMBERSHIP
+  SUBSCRIPTION_EXPIRED
+  THROTTLED
+}
+
+/// A refused sign-in, never its password (the #317 incident, 2026-11-23). One row per clinic the typed account belongs to, none when it
+/// matches nobody; written only by record_sign_in_refusal(), read by the clinic's owner through the audit log.
+model SignInRefusal {
+  id         String              @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  tenantId   String?             @map("tenant_id") @db.Uuid
+  userId     String?             @map("user_id") @db.Uuid
+  identifier  String
+  reasonClass SignInRefusalReason @map("reason_class")
+  ipAddress   String              @map("ip_address")
+  userAgent  String              @map("user_agent")
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@map("sign_in_refusals")
 }
 
 /// One unused recovery code for one operator. Single-use: consuming it deletes the row, so the

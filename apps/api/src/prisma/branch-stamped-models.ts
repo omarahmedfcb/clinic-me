@@ -51,6 +51,7 @@ const BRANCH_POLICY = {
   Expense: "stamped",
   ExpenseVoid: { derivedFrom: "Expense" },
   ExpenseCategory: "clinic-level",
+  SignInRefusal: "clinic-level",
   TeamThread: "clinic-level",
   TeamThreadMessage: "clinic-level",
   TeamThreadClosure: "clinic-level",

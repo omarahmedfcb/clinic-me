@@ -10,7 +10,12 @@ import { eventReach, type EventReach } from "./event-reach.ts";
 export interface AuditCaller {
   tenantId: string;
   actor: ActorContext;
+  /** From the validated JWT: a refused sign-in is the OWNER's to read, and nobody else's; absent, it is hidden (fail closed). */
+  role?: string;
 }
+
+const SIGN_IN_REFUSALS = "sign_in_refusals";
+const refusalsShown = (caller: AuditCaller) => Prisma.sql`(${caller.role === "OWNER"} OR a.entity_type <> ${SIGN_IN_REFUSALS})`;
 
 export interface AuditEntry {
   id: string;
@@ -33,6 +38,8 @@ export interface AuditEntry {
   changedFields: string[];
   ipAddress: string;
   scope: "ONE_BRANCH" | "UNSCOPED" | "BEFORE_BRANCHES";
+  /** A refused sign-in's own facts, for the owner: the identifier as normalised, the reason class, the address and the agent. */
+  security: { identifier: string; reason: string; ipAddress: string; userAgent: string } | null;
 }
 
 /** One transaction: rows sharing an actor and an instant. Its entries carry no order among themselves. */
@@ -105,7 +112,8 @@ export async function listAuditLog(
       WITH matching AS (
         SELECT a.*
           FROM audit_logs a
-         WHERE (${actorUserId}::uuid IS NULL OR a.actor_user_id = ${actorUserId}::uuid)
+         WHERE ${refusalsShown(caller)}
+           AND (${actorUserId}::uuid IS NULL OR a.actor_user_id = ${actorUserId}::uuid)
            AND (${entityType}::text IS NULL OR a.entity_type = ${entityType}::text)
            AND (${from}::date IS NULL OR a.created_at >= ${from}::date)
            -- The "to" day is inclusive: a reader asking for "up to the 9th" means the whole of it.
@@ -139,6 +147,9 @@ export async function listAuditLog(
                   ORDER BY key
                )
              END              AS "changedFields",
+             CASE WHEN a.entity_type = ${SIGN_IN_REFUSALS} THEN jsonb_build_object(
+               'identifier', a.new_state ->> 'identifier', 'reason', a.new_state ->> 'reason_class',
+               'ipAddress', a.new_state ->> 'ip_address', 'userAgent', a.new_state ->> 'user_agent') END AS security,
              a.scope::text    AS scope,
              e.event,
              e.total,
@@ -172,7 +183,7 @@ export async function listAuditLog(
 
 export async function auditFilterOptions(caller: AuditCaller): Promise<AuditFilterOptions> {
   const visible = eventVisible();
-  const where = visible === null ? Prisma.empty : Prisma.sql`WHERE ${visible}`;
+  const where = visible === null ? Prisma.sql`WHERE ${refusalsShown(caller)}` : Prisma.sql`WHERE ${visible} AND ${refusalsShown(caller)}`;
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const [actors, types] = await Promise.all([
       tx.$queryRaw<{ userId: string; fullName: string; role: string }[]>`

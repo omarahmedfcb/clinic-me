@@ -47,7 +47,15 @@ export function AuditEventRow({ event, stamp }: { event: AuditEvent; stamp: Time
               <span className="text-ink">{t(`audit.action.${entry.action}` as TranslationKey)}</span>
               <span className="text-ink-muted">{entry.entityType}</span>
               <span className="numeric text-xs text-ink-subtle">{entry.entityId.slice(0, 8)}</span>
-              {entry.changedFields.length === 0 ? null : (
+              {entry.security ? (
+                <span className="flex flex-wrap items-baseline gap-x-3 text-xs" data-testid="audit-security">
+                  <span className="rounded bg-danger-soft px-2 py-0.5 font-semibold text-danger">{t("audit.security.title")}</span>
+                  <bdi className="numeric text-ink" dir="ltr" data-testid="audit-security-identifier">{entry.security.identifier}</bdi>
+                  <span className="text-ink">{t(`audit.security.reason.${entry.security.reason}` as TranslationKey)}</span>
+                  <bdi className="numeric text-ink-muted" dir="ltr">{entry.security.ipAddress}</bdi>
+                  <bdi className="text-ink-subtle" dir="ltr">{entry.security.userAgent}</bdi>
+                </span>
+              ) : entry.changedFields.length === 0 ? null : (
                 <span className="text-xs text-ink-muted">{entry.changedFields.join("، ")}</span>
               )}
             </li>

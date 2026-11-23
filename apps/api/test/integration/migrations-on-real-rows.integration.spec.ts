@@ -92,7 +92,11 @@ describeRoundTrip("data migrations on a database that already holds the rows the
 
   afterAll(async () => {
     await superuser((c) => c.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`), "postgres");
-    rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    try {
+      rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    } catch (error) {
+      console.warn(`real-rows: the temporary directory ${work} stays behind (${(error as Error).message}); nothing under test depends on it`);
+    }
   });
 
   test("migrate deploy applies the rest, the two data migrations included, with the rows present", () => {

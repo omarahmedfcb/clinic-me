@@ -15,6 +15,8 @@ export interface AuditEntry {
   /** Which columns changed. Names only — the value is what the §8 boundary withholds. */
   changedFields: string[];
   ipAddress: string;
+  /** A refused sign-in's own facts, sent to the clinic's owner only; never a password. */
+  security?: { identifier: string; reason: string; ipAddress: string; userAgent: string } | null;
 }
 
 /** One transaction. Its entries happened at one instant: they carry no order, and none is shown. */

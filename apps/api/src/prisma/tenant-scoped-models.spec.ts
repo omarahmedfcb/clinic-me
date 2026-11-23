@@ -58,7 +58,8 @@ describe("tenant-scoped-models registry", () => {
     // 102 as of 2026-11-21: IdempotentRequest, scoped (OFFLINE-ASSESSMENT §6, a resent write answered once).
     // 105 as of 2026-11-21: OfficeFile, Expense and ExpenseVoid, scoped (EXPENSES-DESIGN).
     // 106 as of 2026-11-22: ExpenseCategory, scoped (EXPENSES-DESIGN §7.7).
-    expect(allModelNames).toHaveLength(106);
+    // 107 as of 2026-11-23: SignInRefusal, nullable (a refusal matching no account belongs to no clinic).
+    expect(allModelNames).toHaveLength(107);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -97,7 +98,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 91 scoped, 2 nullable, 9 none and 4 platform models (91 + 2 + 9 + 4 = 106)", () => {
+  test("has exactly 91 scoped, 3 nullable, 9 none and 4 platform models (91 + 3 + 9 + 4 = 107)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -150,6 +151,6 @@ describe("tenant-scoped-models registry", () => {
     // 87 as of 2026-11-21: IdempotentRequest, scoped.
     // 90 as of 2026-11-21: OfficeFile, Expense and ExpenseVoid, scoped.
     // 91 as of 2026-11-22: ExpenseCategory, scoped.
-    expect(counts).toEqual({ scoped: 91, nullable: 2, none: 9, platform: 4 });
+    expect(counts).toEqual({ scoped: 91, nullable: 3, none: 9, platform: 4 });
   });
 });

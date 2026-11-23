@@ -16,7 +16,8 @@ import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
 import { IDENTIFIER_THROTTLER, IP_THROTTLER, PASSWORD_THROTTLER } from "./auth-throttle.ts";
 import { ChangePasswordDto, LoginDto, SwitchTenantDto } from "./auth.dto.ts";
 import { hashPassword, verifyPasswordHash } from "./password.ts";
-import { loginCountry, normalisePhone } from "./phone.ts";
+import type { SignInRefusalReason } from "../../generated/prisma/enums.ts";
+import { loginIdentifier, recordSignInRefusal, refusalFor, SignInThrottlerGuard } from "./sign-in-refusals.ts";
 import {
   MembershipNotActiveError,
   RefreshTokenExpiredError,
@@ -142,7 +143,7 @@ function sessionEnded(): UnauthorizedException {
 export class AuthController {
   @Post("login")
   @HttpCode(200)
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(SignInThrottlerGuard)
   @SkipThrottle(skipAllExcept(IDENTIFIER_THROTTLER, IP_THROTTLER))
   async login(
     @Body() body: LoginDto,
@@ -151,10 +152,16 @@ export class AuthController {
   ): Promise<{ accessToken: string; memberships: unknown[]; mustChangePassword: boolean }> {
     // No early return. See the note on this class: falling through with the raw string keeps one
     // code path, so an unparseable identifier costs the same Argon2 verify as a real one.
-    const identifier = normalisePhone(body.identifier, loginCountry()) ?? body.identifier;
+    const identifier = loginIdentifier(body.identifier);
+    const record = (userId: string | null, reason: SignInRefusalReason) =>
+      recordSignInRefusal({ userId, identifier, reason, ...clientFacts(request) });
 
     const user = await verifyCredentials(identifier, body.password);
-    if (!user) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    if (!user) {
+      const refused = await refusalFor(identifier);
+      await record(refused.userId, refused.reason);
+      throw new UnauthorizedException(INVALID_CREDENTIALS);
+    }
 
     const memberships = await listActiveMemberships(user.id);
     const first = memberships[0];
@@ -162,7 +169,9 @@ export class AuthController {
     // account exists but is unattached is not something an unauthenticated caller should learn.
     if (!first) {
       // From #204, approved 2026-11-03: the password was right, so naming an expiry tells only its owner why. Authentication is unchanged.
-      if (await hasExpiredSubscription(user.id)) throw new ForbiddenException(refusal("SUBSCRIPTION_EXPIRED", {}));
+      const expired = await hasExpiredSubscription(user.id);
+      await record(user.id, expired ? "SUBSCRIPTION_EXPIRED" : "NO_ACTIVE_MEMBERSHIP");
+      if (expired) throw new ForbiddenException(refusal("SUBSCRIPTION_EXPIRED", {}));
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
 

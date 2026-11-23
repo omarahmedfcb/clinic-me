@@ -97,6 +97,21 @@ describe("the audit log viewer", () => {
     for (const row of rows) expect(row.textContent).not.toMatch(/^\s*\d+[.)]/);
   });
 
+  test("a refused sign-in reads as a security event: the identifier, the reason, the address and the agent, nothing else", async () => {
+    const refusal = { ...entry("s1", "CREATE", "sign_in_refusals", ["identifier", "ip_address", "reason"]),
+      security: { identifier: "+201115552001", reason: "WRONG_PASSWORD", ipAddress: "198.19.0.9", userAgent: "Mozilla/5.0" } };
+    renderPage(async (path) => json(path.includes("/filters") ? FILTERS : { ...PAGE, events: [{ ...PAGE.events[0]!, entryCount: 1, entries: [refusal] }] }));
+    const [event] = await screen.findAllByTestId("audit-event");
+    fireEvent.click(within(event!).getByRole("button"));
+    const shown = within(event!).getByTestId("audit-security");
+    expect(shown.textContent).toContain("حدث أمني: محاولة دخول مرفوضة");
+    expect(within(shown).getByTestId("audit-security-identifier").textContent).toBe("+201115552001");
+    expect(shown.textContent).toContain("كلمة مرور خاطئة");
+    expect(shown.textContent).toContain("198.19.0.9");
+    expect(shown.textContent).toContain("Mozilla/5.0");
+    expect(within(event!).getByTestId("audit-entry").textContent).not.toContain("ip_address");
+  });
+
   test("a large event counts all its changes, lists the first fifty, and says how many more there are", async () => {
     const fifty = Array.from({ length: 50 }, (_, i) => entry(`c${String(i).padStart(2, "0")}`, "UPDATE", "appointments", ["branch_id"]));
     renderPage(async (path) =>

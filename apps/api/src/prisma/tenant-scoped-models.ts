@@ -34,6 +34,7 @@ const TENANT_POLICY = {
 
   AuditLog: "nullable",
   MessageTemplate: "nullable",
+  SignInRefusal: "nullable",
 
   Membership: "scoped",
   Doctor: "scoped",
