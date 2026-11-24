@@ -8,6 +8,7 @@ import { mintSlotToken } from "../../src/modules/appointments/slot-token.ts";
 import { injected } from "../../src/prisma/injected.ts";
 import { type TransactionClient, withTenant } from "../../src/prisma/with-tenant.ts";
 import { actorFor, createTestUser, type ClinicFixture } from "./fixtures.ts";
+import { paymentRow, staffRow } from "./attendance-fixtures.ts";
 
 export type Actor = "reception" | "admin" | "doctor" | "bot";
 export type Tokens = Record<Actor, string>;
@@ -31,7 +32,7 @@ export interface Built {
 export interface Case {
   actor: Actor;
   /** The handler's own not-found resource: out of scope reads exactly as missing. */
-  resource: "appointment" | "visit" | "charge" | "exception" | "expense";
+  resource: "appointment" | "visit" | "charge" | "exception" | "expense" | "staffMember" | "salaryPayment" | "branch" | "attendanceRequest";
   /** `caller` mints anything signed for the caller's own clinic; it differs from `world` only cross-tenant. */
   build: (world: World, branchId: string, caller?: World) => Promise<Built>;
 }
@@ -205,7 +206,62 @@ export const CASES: Record<string, Case> = {
       return { path: `/doctors/${w.clinic.doctorId}/schedule/exceptions/${id}`, entityId: id };
     },
   },
+  "PATCH /attendance/staff/:id": {
+    actor: "admin", resource: "staffMember",
+    build: async (w, b) => { const id = await staffIn(w, b); return { path: `/attendance/staff/${id}`, body: { shiftStart: "08:30" }, entityId: id }; },
+  },
+  "POST /attendance/staff/:id/link": {
+    actor: "admin", resource: "staffMember",
+    build: async (w, b) => { const id = await staffIn(w, b); return { path: `/attendance/staff/${id}/link`, entityId: id }; },
+  },
+  "POST /attendance/staff/:id/link/whatsapp": {
+    actor: "admin", resource: "staffMember",
+    build: async (w, b) => { const id = await staffIn(w, b); return { path: `/attendance/staff/${id}/link/whatsapp`, entityId: id }; },
+  },
+  "POST /attendance/staff/:id/face/clear": {
+    actor: "admin", resource: "staffMember",
+    build: async (w, b) => { const id = await staffIn(w, b); return { path: `/attendance/staff/${id}/face/clear`, entityId: id }; },
+  },
+  "POST /attendance/sessions": {
+    actor: "admin", resource: "staffMember",
+    build: async (w, b) => { const id = await staffIn(w, b); return { path: "/attendance/sessions", body: { staffMemberId: id, clinicDate: shiftDay(w.today, -3), checkIn: "09:00", checkOut: "17:00" }, entityId: id }; },
+  },
+  "POST /attendance/requests/:id/decision": {
+    actor: "admin", resource: "attendanceRequest",
+    build: async (w, b) => {
+      const staffMemberId = await staffIn(w, b);
+      const id = randomUUID();
+      await as(w.clinic, (tx) => tx.attendanceRequest.create({ data: injected({ id, staffMemberId, branchId: b, kind: "LEAVE", clinicDate: new Date(`${shiftDay(w.today, 5)}T00:00:00Z`) }) }));
+      return { path: `/attendance/requests/${id}/decision`, body: { decision: "APPROVED" }, entityId: id };
+    },
+  },
+  "PUT /attendance/branches/:branchId/point": {
+    actor: "admin", resource: "branch",
+    build: async (_w, b) => ({ path: `/attendance/branches/${b}/point`, body: { latitude: 30.04, longitude: 31.23, radiusM: 150, weekDays: 6, closedWeekdays: [5] }, entityId: b }),
+  },
+  "POST /attendance/salary/pay": {
+    actor: "admin", resource: "staffMember",
+    build: async (w, b) => {
+      const id = await staffIn(w, b);
+      return { path: "/attendance/salary/pay", body: { staffMemberId: id, month: w.today.slice(0, 7), salaryMinor: 100_000, multiplier: 1, paidMinor: 100_000 }, entityId: id };
+    },
+  },
+  "POST /attendance/salary/:id/void": {
+    actor: "admin", resource: "salaryPayment",
+    build: async (w, b) => {
+      const staffMemberId = await staffIn(w, b);
+      const payment = paymentRow({ staffMemberId, branchId: b, month: w.today.slice(0, 7), issuedByUserId: w.clinic.userId });
+      await as(w.clinic, (tx) => tx.salaryPayment.create({ data: injected(payment) }));
+      return { path: `/attendance/salary/${payment.id}/void`, body: { reason: "wrong month" }, entityId: payment.id };
+    },
+  },
 };
+
+async function staffIn(w: World, branchId: string): Promise<string> {
+  const row = staffRow(branchId);
+  await as(w.clinic, (tx) => tx.staffMember.create({ data: injected(row) }));
+  return row.id;
+}
 
 /** Builds the four callers, each scoped as narrowly as its role allows, to `onlyBranch` when given. */
 export async function worldFor(clinic: ClinicFixture, onlyBranch?: string): Promise<World> {

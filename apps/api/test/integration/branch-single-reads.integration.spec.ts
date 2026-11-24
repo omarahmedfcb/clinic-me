@@ -10,6 +10,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "../../src/app.module.ts";
 import { BRANCH_ENFORCEMENT } from "../../src/common/branch-enforcement.ts";
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
+import { attendanceKeyFor } from "../../src/modules/attachments/domain/attendance-key.ts";
 import { officeKeyFor } from "../../src/modules/attachments/domain/office-key.ts";
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { injected } from "../../src/prisma/injected.ts";
@@ -38,7 +39,25 @@ async function billIn(w: World, branchId: string): Promise<string> {
   return id;
 }
 
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]);
+async function photoIn(w: World, branchId: string, kind: "face" | "selfie"): Promise<{ staff: string; session: string }> {
+  const staff = randomUUID();
+  const session = randomUUID();
+  const key = attendanceKeyFor({ tenantId: w.clinic.tenantId, staffMemberId: staff, kind, id: randomUUID() });
+  mkdirSync(dirname(join(STORAGE_ROOT, key)), { recursive: true });
+  writeFileSync(join(STORAGE_ROOT, key), JPEG);
+  await as(w.clinic, async (tx) => {
+    await tx.staffMember.create({ data: injected({ id: staff, branchId, fullName: "Photo Nurse", whatsappE164: "+201000000099", shiftStart: new Date("1970-01-01T09:00:00Z"),
+      shiftEnd: new Date("1970-01-01T17:00:00Z"), restWeekday: 5, ...(kind === "face" ? { faceDescriptor: Array(128).fill(0.1), facePhotoKey: key, enrolledAt: new Date() } : {}) }) });
+    if (kind === "selfie") await tx.attendanceSession.create({ data: injected({ id: session, staffMemberId: staff, branchId, clinicDate: new Date(`${w.today}T00:00:00Z`),
+      inMode: "ADMIN", inActorUserId: w.clinic.userId, inIp: "x", inUserAgent: "x", inSelfieKey: key }) });
+  });
+  return { staff, session };
+}
+
 const READS: Record<string, Read> = {
+  "GET /attendance/staff/:id/face": { actor: "admin", path: async (w, b) => `/attendance/staff/${(await photoIn(w, b, "face")).staff}/face` },
+  "GET /attendance/sessions/:id/selfie/:end": { actor: "admin", path: async (w, b) => `/attendance/sessions/${(await photoIn(w, b, "selfie")).session}/selfie/in` },
   "GET /expenses/files/:id/content": { actor: "admin", path: async (w, b) => `/expenses/files/${await billIn(w, b)}/content` },
   "GET /appointments/:id/detail": { actor: "reception", path: async (w, b, d) => `/appointments/${await appointment(w, b, "BOOKED", d)}/detail` },
   "GET /bot/appointments/:id": { actor: "bot", path: async (w, b, d) => `/bot/appointments/${await appointment(w, b, "BOOKED", d)}` },

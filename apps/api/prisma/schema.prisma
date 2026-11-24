@@ -612,6 +612,17 @@ model Tenant {
   expenseVoids             ExpenseVoid[]
   expenseCategories        ExpenseCategory[]
   signInRefusals           SignInRefusal[]
+  capabilityGrants         MembershipCapabilityGrant[]
+  staffMembers             StaffMember[]
+  staffLinks               StaffLink[]
+  staffConsents            StaffConsent[]
+  staffLinkRefusals        StaffLinkRefusal[]
+  attendanceSessions       AttendanceSession[]
+  attendanceRequests       AttendanceRequest[]
+  attendanceDecisions      AttendanceRequestDecision[]
+  attendanceMarks          AttendanceMark[]
+  salaryPayments           SalaryPayment[]
+  salaryPaymentVoids       SalaryPaymentVoid[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
   hearingEntries           HearingEntry[]
@@ -731,6 +742,12 @@ model User {
   contractsUploaded         PlatformClinicContract[]
   recoveryCodes             OperatorRecoveryCode[]
   signInRefusals            SignInRefusal[]
+  capabilityGrantsSet       MembershipCapabilityGrant[]   @relation("CapabilityGrantSetBy")
+  attendanceMarksMade       AttendanceMark[]              @relation("AttendanceMarkedBy")
+  attendanceDecisionsMade   AttendanceRequestDecision[]   @relation("AttendanceDecidedBy")
+  staffLinksIssued          StaffLink[]                   @relation("StaffLinkIssuedBy")
+  salaryPaymentsIssued      SalaryPayment[]               @relation("SalaryIssuedBy")
+  salaryPaymentsVoided      SalaryPaymentVoid[]           @relation("SalaryVoidedBy")
 
   @@map("users")
 }
@@ -884,9 +901,358 @@ model Membership {
   /// the role that actually acted. `doctors.membershipId` stays unique, which is what keeps "which
   /// doctor is this caller" answerable by construction.
   botCredentials BotCredential[]
+  capabilityGrants MembershipCapabilityGrant[]
 
   @@index([tenantId])
   @@map("memberships")
+}
+
+enum CapabilityGrantEffect {
+  GRANT
+  REVOKE
+}
+
+/// ATTENDANCE-DESIGN §7 (approved, §9 Q6): one whitelisted override per row, insert-only; the latest row per capability decides,
+/// and a withdrawal is a new row. Read by the guard and /me through membership_capability_overrides().
+model MembershipCapabilityGrant {
+  id           String                @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  tenantId     String                @map("tenant_id") @db.Uuid
+  membershipId String                @map("membership_id") @db.Uuid
+  capability   String
+  effect       CapabilityGrantEffect
+  withdrawn    Boolean               @default(false)
+  setByUserId  String                @map("set_by_user_id") @db.Uuid
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  setBy      User       @relation("CapabilityGrantSetBy", fields: [setByUserId], references: [id], onDelete: Restrict)
+
+  @@index([membershipId, capability, createdAt])
+  @@map("membership_capability_grants")
+}
+
+enum AttendanceMode {
+  LINK
+  ADMIN
+}
+
+enum AttendanceFaceMatch {
+  MATCHED
+  MISMATCH
+}
+
+enum AttendanceDayState {
+  PRESENT
+  ABSENT
+  LATE
+  REST
+  HOLIDAY
+  LEAVE
+}
+
+enum AttendanceMarkKind {
+  STATE
+  HOLIDAY
+  CHECK_IN_SET
+  CHECK_OUT_SET
+  EXCUSE_LATENESS
+  WITHDRAW
+}
+
+enum AttendanceRequestKind {
+  LEAVE
+  LATE
+}
+
+enum AttendanceDecisionKind {
+  APPROVED
+  REJECTED
+
+  @@map("AttendanceRequestDecision")
+}
+
+enum StaffLinkRefusalReason {
+  UNKNOWN_TOKEN
+  REVOKED
+  OTHER_DEVICE
+  THROTTLED
+  INACTIVE
+  NO_CONSENT
+  NOT_ENROLLED
+  LOCATION_REFUSED
+  LOCATION_UNAVAILABLE
+  LOCATION_INACCURATE
+  OUTSIDE_RADIUS
+  NO_POINT
+  CAMERA_REFUSED
+  NO_FACE
+}
+
+/// ATTENDANCE-DESIGN v2 §1: a person who works in one branch, with no login; the shift sets lateness and overtime.
+model StaffMember {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  fullName       String    @map("full_name")
+  whatsappE164   String    @map("whatsapp_e164")
+  shiftStart     DateTime  @map("shift_start") @db.Time(0)
+  shiftEnd       DateTime  @map("shift_end") @db.Time(0)
+  restWeekday    Int       @map("rest_weekday") @db.SmallInt
+  active         Boolean   @default(true)
+  faceDescriptor Float[]   @map("face_descriptor") @db.Real
+  facePhotoKey   String?   @map("face_photo_key")
+  enrolledAt     DateTime? @map("enrolled_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch         Branch              @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  links          StaffLink[]
+  consents       StaffConsent[]
+  sessions       AttendanceSession[]
+  marks          AttendanceMark[]
+  requests       AttendanceRequest[]
+  refusals       StaffLinkRefusal[]
+  salaryPayments SalaryPayment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId])
+  @@map("staff_members")
+}
+
+/// ATTENDANCE-DESIGN v2 §2: one personal link; only the token's hash is stored, bound once to the first device's key, revoked once.
+model StaffLink {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  staffMemberId  String    @map("staff_member_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  deviceHash     String?   @map("device_hash")
+  boundAt        DateTime? @map("bound_at") @db.Timestamptz(6)
+  issuedByUserId String    @map("issued_by_user_id") @db.Uuid
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  staffMember StaffMember         @relation(fields: [tenantId, staffMemberId], references: [tenantId, id], onDelete: Restrict)
+  issuedBy    User                @relation("StaffLinkIssuedBy", fields: [issuedByUserId], references: [id], onDelete: Restrict)
+  consents    StaffConsent[]
+  inSessions  AttendanceSession[] @relation("SessionInLink")
+  outSessions AttendanceSession[] @relation("SessionOutLink")
+
+  @@unique([tenantId, id])
+  @@map("staff_links")
+}
+
+/// ATTENDANCE-DESIGN v2 §3: the staff member's consent to the photo and the location, with the time, the address and the device.
+model StaffConsent {
+  id            String   @id @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  staffMemberId String   @map("staff_member_id") @db.Uuid
+  linkId        String   @map("link_id") @db.Uuid
+  textVersion   String   @map("text_version")
+  ipAddress     String   @map("ip_address")
+  userAgent     String   @map("user_agent")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  staffMember StaffMember @relation(fields: [tenantId, staffMemberId], references: [tenantId, id], onDelete: Restrict)
+  link        StaffLink   @relation(fields: [tenantId, linkId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, staffMemberId])
+  @@map("staff_consents")
+}
+
+/// ATTENDANCE-DESIGN v2 §3, §5: a check-in and, once, its check-out, from the link with its selfie, position and face flag, or by the admin.
+model AttendanceSession {
+  id              String               @id @db.Uuid
+  tenantId        String               @map("tenant_id") @db.Uuid
+  staffMemberId   String               @map("staff_member_id") @db.Uuid
+  branchId        String               @map("branch_id") @db.Uuid
+  clinicDate      DateTime             @map("clinic_date") @db.Date
+  checkedInAt     DateTime             @default(now()) @map("checked_in_at") @db.Timestamptz(6)
+  checkedOutAt    DateTime?            @map("checked_out_at") @db.Timestamptz(6)
+  inMode          AttendanceMode       @map("in_mode")
+  inActorUserId   String               @map("in_actor_user_id") @db.Uuid
+  inLinkId        String?              @map("in_link_id") @db.Uuid
+  inLatitude      Decimal?             @map("in_latitude") @db.Decimal(9, 6)
+  inLongitude     Decimal?             @map("in_longitude") @db.Decimal(9, 6)
+  inAccuracyM     Int?                 @map("in_accuracy_m")
+  inDistanceM     Int?                 @map("in_distance_m")
+  inSelfieKey     String?              @map("in_selfie_key")
+  inFaceMatch     AttendanceFaceMatch? @map("in_face_match")
+  inFaceDistance  Decimal?             @map("in_face_distance") @db.Decimal(5, 4)
+  inIp            String               @map("in_ip")
+  inUserAgent     String               @map("in_user_agent")
+  outMode         AttendanceMode?      @map("out_mode")
+  outActorUserId  String?              @map("out_actor_user_id") @db.Uuid
+  outLinkId       String?              @map("out_link_id") @db.Uuid
+  outLatitude     Decimal?             @map("out_latitude") @db.Decimal(9, 6)
+  outLongitude    Decimal?             @map("out_longitude") @db.Decimal(9, 6)
+  outAccuracyM    Int?                 @map("out_accuracy_m")
+  outDistanceM    Int?                 @map("out_distance_m")
+  outSelfieKey    String?              @map("out_selfie_key")
+  outFaceMatch    AttendanceFaceMatch? @map("out_face_match")
+  outFaceDistance Decimal?             @map("out_face_distance") @db.Decimal(5, 4)
+  outIp           String?              @map("out_ip")
+  outUserAgent    String?              @map("out_user_agent")
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  staffMember StaffMember      @relation(fields: [tenantId, staffMemberId], references: [tenantId, id], onDelete: Restrict)
+  branch      Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  inLink      StaffLink?       @relation("SessionInLink", fields: [tenantId, inLinkId], references: [tenantId, id], onDelete: Restrict)
+  outLink     StaffLink?       @relation("SessionOutLink", fields: [tenantId, outLinkId], references: [tenantId, id], onDelete: Restrict)
+  marks       AttendanceMark[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, clinicDate])
+  @@index([checkedInAt])
+  @@map("attendance_sessions")
+}
+
+/// ATTENDANCE-DESIGN v2 §4: a leave day or an expected late arrival, asked from the link; decided once by the admin or the owner.
+model AttendanceRequest {
+  id            String                @id @db.Uuid
+  tenantId      String                @map("tenant_id") @db.Uuid
+  staffMemberId String                @map("staff_member_id") @db.Uuid
+  branchId      String                @map("branch_id") @db.Uuid
+  kind          AttendanceRequestKind
+  clinicDate    DateTime              @map("clinic_date") @db.Date
+  expectedTime  DateTime?             @map("expected_time") @db.Time(0)
+  note          String?
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  staffMember StaffMember                 @relation(fields: [tenantId, staffMemberId], references: [tenantId, id], onDelete: Restrict)
+  branch      Branch                      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  decision    AttendanceRequestDecision?
+  marks       AttendanceMark[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId])
+  @@map("attendance_requests")
+}
+
+/// ATTENDANCE-DESIGN v2 §4: the decision on a request; an approval names the mark it wrote, a rejection carries its note.
+model AttendanceRequestDecision {
+  id              String                    @id @db.Uuid
+  tenantId        String                    @map("tenant_id") @db.Uuid
+  requestId       String                    @unique @map("request_id") @db.Uuid
+  decision        AttendanceDecisionKind
+  note            String?
+  markId          String?                   @map("mark_id") @db.Uuid
+  decidedByUserId String                    @map("decided_by_user_id") @db.Uuid
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  request   AttendanceRequest @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Restrict)
+  mark      AttendanceMark?   @relation(fields: [tenantId, markId], references: [tenantId, id], onDelete: Restrict)
+  decidedBy User              @relation("AttendanceDecidedBy", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, requestId])
+  @@map("attendance_request_decisions")
+}
+
+/// ATTENDANCE-DESIGN v2 §5: every change in the grid is a new row; a withdrawal names the row it withdraws. Refused in a paid month.
+model AttendanceMark {
+  id              String              @id @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  staffMemberId   String?             @map("staff_member_id") @db.Uuid
+  branchId        String              @map("branch_id") @db.Uuid
+  clinicDate      DateTime            @map("clinic_date") @db.Date
+  kind            AttendanceMarkKind
+  dayState        AttendanceDayState? @map("state")
+  at              DateTime?           @db.Timestamptz(6)
+  withdrawsMarkId String?             @map("withdraws_mark_id") @db.Uuid
+  sessionId       String?             @map("session_id") @db.Uuid
+  requestId       String?             @map("request_id") @db.Uuid
+  note            String?
+  markedByUserId  String              @map("marked_by_user_id") @db.Uuid
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  staffMember StaffMember?                   @relation(fields: [tenantId, staffMemberId], references: [tenantId, id], onDelete: Restrict)
+  branch      Branch                         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  withdraws   AttendanceMark?                @relation("MarkWithdraws", fields: [tenantId, withdrawsMarkId], references: [tenantId, id], onDelete: Restrict)
+  withdrawnBy AttendanceMark[]               @relation("MarkWithdraws")
+  session     AttendanceSession?             @relation(fields: [tenantId, sessionId], references: [tenantId, id], onDelete: Restrict)
+  request     AttendanceRequest?             @relation(fields: [tenantId, requestId], references: [tenantId, id], onDelete: Restrict)
+  decisions   AttendanceRequestDecision[]
+  markedBy    User                           @relation("AttendanceMarkedBy", fields: [markedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, clinicDate])
+  @@map("attendance_marks")
+}
+
+/// ATTENDANCE-DESIGN v2 §2: a refused link request or press, written only by record_staff_link_refusal(); never read by the app role.
+model StaffLinkRefusal {
+  id            String                 @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  tenantId      String?                @map("tenant_id") @db.Uuid
+  staffMemberId String?                @map("staff_member_id") @db.Uuid
+  reasonClass   StaffLinkRefusalReason @map("reason_class")
+  ipAddress     String                 @map("ip_address")
+  userAgent     String                 @map("user_agent")
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  staffMember StaffMember? @relation(fields: [tenantId, staffMemberId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@map("staff_link_refusals")
+}
+
+/// ATTENDANCE-DESIGN v2 §6: a month paid, every figure as it was shown; while unvoided it locks that person's month.
+model SalaryPayment {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  staffMemberId   String   @map("staff_member_id") @db.Uuid
+  branchId        String   @map("branch_id") @db.Uuid
+  month           DateTime @db.Date
+  salaryMinor     Int      @map("salary_minor")
+  workingDays     Int      @map("working_days")
+  dayWageMinor    Int      @map("day_wage_minor")
+  hourlyRateMinor Int      @map("hourly_rate_minor")
+  lateMinutes     Int      @map("late_minutes")
+  absentDays      Int      @map("absent_days")
+  overtimeMinutes Int      @map("overtime_minutes")
+  multiplier      Decimal  @db.Decimal(4, 2)
+  overtimeMinor   Int      @map("overtime_minor")
+  absenceMinor    Int      @map("absence_minor")
+  latenessMinor   Int      @map("lateness_minor")
+  computedMinor   Int      @map("computed_minor")
+  paidMinor       Int      @map("paid_minor")
+  currency        String   @default(dbgenerated()) @db.Char(3)
+  issuedByUserId  String   @map("issued_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  staffMember StaffMember       @relation(fields: [tenantId, staffMemberId], references: [tenantId, id], onDelete: Restrict)
+  branch      Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  issuedBy    User              @relation("SalaryIssuedBy", fields: [issuedByUserId], references: [id], onDelete: Restrict)
+  void        SalaryPaymentVoid?
+
+  @@unique([tenantId, id])
+  @@index([tenantId, staffMemberId, month])
+  @@map("salary_payments")
+}
+
+/// ATTENDANCE-DESIGN v2 §6: the owner reopening a paid month, with a reason; its expense row is voided in the same transaction.
+model SalaryPaymentVoid {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  salaryPaymentId String   @unique @map("salary_payment_id") @db.Uuid
+  reason          String
+  voidedByUserId  String   @map("voided_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  payment  SalaryPayment @relation(fields: [tenantId, salaryPaymentId], references: [tenantId, id], onDelete: Restrict)
+  voidedBy User          @relation("SalaryVoidedBy", fields: [voidedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, salaryPaymentId])
+  @@map("salary_payment_voids")
 }
 
 // ============================================================================
@@ -2791,6 +3157,12 @@ model Branch {
   secondaryPhone      String?      @map("secondary_phone")
   latitude            Decimal?     @db.Decimal(9, 6)
   longitude           Decimal?     @db.Decimal(9, 6)
+  /// ATTENDANCE-DESIGN §2: the point check-ins are measured from; null reads the map coordinates above.
+  attendanceLatitude  Decimal?     @map("attendance_latitude") @db.Decimal(9, 6)
+  attendanceLongitude Decimal?     @map("attendance_longitude") @db.Decimal(9, 6)
+  attendanceRadiusM   Int          @default(200) @map("attendance_radius_m")
+  attendanceWeekDays  Int          @default(6) @map("attendance_week_days") @db.SmallInt
+  attendanceClosedWeekdays Int[]   @default([5]) @map("attendance_closed_weekdays") @db.SmallInt
   printedWorkingHours String?      @map("printed_working_hours")
   /// Null prints the bare number. At most one branch per clinic is unprefixed, per sequence.
   receiptPrefix       String?      @map("receipt_prefix")
@@ -2817,6 +3189,11 @@ model Branch {
   graceChoices       BranchGraceChoice[]
   exceptionReviews   BranchExceptionReview[]
   expenses           Expense[]
+  staffMembers       StaffMember[]
+  attendanceSessions AttendanceSession[]
+  attendanceRequests AttendanceRequest[]
+  attendanceMarks    AttendanceMark[]
+  salaryPayments     SalaryPayment[]
 
   @@unique([tenantId, id])
   @@map("branches")

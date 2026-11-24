@@ -78,6 +78,7 @@ export const SERVER_ENV: readonly { name: string; use: VariableUse }[] = [
   v("WHATSAPP_BOOKING_CONFIRMED_TEMPLATE", "optional"),
   v("WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE", "optional"),
   v("WHATSAPP_PATIENT_SHEET_TEMPLATE", "optional"),
+  v("WHATSAPP_STAFF_LINK_TEMPLATE", "optional"),
   v("WHATSAPP_OPT_OUT_TEMPLATES", "optional"),
   v("BOT_CREDENTIAL_ID", "optional"),
   v("BOT_CREDENTIAL_SECRET", "optional"),

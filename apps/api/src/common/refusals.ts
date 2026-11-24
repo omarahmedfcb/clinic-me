@@ -111,6 +111,9 @@ export const FIELD_NAMES = [
   "operatorRole",
   "fullName",
   "totpCode",
+  "expectedTime",
+  "shiftEnd",
+  "closedWeekdays",
   // Patient intake, 2026-09-16: the first non-console surface here, because a phone that does not
   // parse is now refused rather than stored as typed.
   "phoneE164",
@@ -178,6 +181,11 @@ export const RESOURCE_NAMES = [
   // EXPENSES-DESIGN: one ledger row, named when a void finds nothing to void.
   "expense",
   "expenseCategory",
+  "staffMember",
+  "attendanceSession",
+  "attendanceMark",
+  "attendanceRequest",
+  "salaryPayment",
   "branchRequest",
   "doctorLimitRequest",
   "operatorMessage",
@@ -346,6 +354,26 @@ export const REFUSAL_CODES = [
   "EXPENSE_ALREADY_VOIDED",
   // A salary or purchase row voided from the ledger. Different action: reverse the payment or void the invoice in its module.
   "EXPENSE_VOIDED_BY_ITS_MODULE",
+  // ATTENDANCE-DESIGN §5: the person's month is paid and locked. Different action: the owner voids the payment.
+  "MONTH_LOCKED",
+  // ATTENDANCE-DESIGN v2 §2: the staff link is unknown or was re-issued. Different action: ask the admin for the new link.
+  "STAFF_LINK_INVALID",
+  // §2: the link is bound to another device. Different action: ask the admin to re-issue it.
+  "STAFF_LINK_OTHER_DEVICE",
+  // §3: the consent screen comes first. Different action: agree to it.
+  "CONSENT_REQUIRED",
+  // §3: the face photo comes before the first press. Different action: take it.
+  "ENROLMENT_REQUIRED",
+  // §3, each a refused press with its exact reason. `actual` on PRESS_OUTSIDE_RADIUS is the distance in metres.
+  "PRESS_LOCATION_REFUSED",
+  "PRESS_LOCATION_UNAVAILABLE",
+  "PRESS_LOCATION_INACCURATE",
+  "PRESS_OUTSIDE_RADIUS",
+  "PRESS_NO_POINT",
+  "PRESS_CAMERA_REFUSED",
+  "PRESS_NO_FACE",
+  // §5, §9 Q5: only the owner reopens a paid month.
+  "OWNER_ONLY",
   // EXPENSES-DESIGN §7.7: the clinic already has a category of that name. Different action: choose another, or reactivate it.
   "CATEGORY_NAME_TAKEN",
   // A built-in category cannot be switched off. Nothing to do.

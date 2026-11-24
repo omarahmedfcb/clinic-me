@@ -4,7 +4,8 @@ import { skipAllExcept } from "../../common/throttlers.ts";
 import type { Request, Response } from "express";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
-import { permissionSummary } from "../../common/permissions.ts";
+import { CAPABILITIES, permissionSummary } from "../../common/permissions.ts";
+import { overridesFor, withOverride } from "../../common/capability-grants.ts";
 import { practisingDoctorId } from "../../common/practising-doctor.ts";
 import { withoutBranchWrites } from "../../common/branch-write-capabilities.ts";
 import { refusal } from "../../common/refusals.ts";
@@ -338,6 +339,10 @@ export class AuthController {
     const holdsDoctorRecord = practising || (claims.supportSessionId === undefined && claims.role === "DOCTOR"
       && (await withTenant(claims.tenantId, actorContext.getOrThrow(), (tx) =>
         tx.doctor.findFirst({ where: { membershipId: claims.membershipId, isActive: true }, select: { id: true } }))) !== null);
+    // ATTENDANCE-DESIGN §7: the same per-membership overrides the guard applies, so the screens show what will be enforced.
+    const overrides = await overridesFor(claims.sub, claims.membershipId);
+    const summary = permissionSummary(claims.role, practising);
+    for (const capability of CAPABILITIES) summary[capability] = withOverride(summary[capability], overrides.get(capability));
 
     // The clinic's currency, for every screen that renders money.
     //
@@ -379,7 +384,7 @@ export class AuthController {
       // request against the role in the validated token. A caller that branches on this for
       // anything but rendering is a bug -- test/unit/permission-summary-is-display-only.spec.ts
       // enumerates who may even import it.
-      permissions: branchContext.tryGet()?.readOnly === true ? withoutBranchWrites(permissionSummary(claims.role, practising)) : permissionSummary(claims.role, practising),
+      permissions: branchContext.tryGet()?.readOnly === true ? withoutBranchWrites(summary) : summary,
       // Release D: whether this admin or owner also practises here; the same lookup the guard makes.
       practisingDoctorId: practisingDoctor,
       holdsDoctorRecord,

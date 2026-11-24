@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { isSafeAttendanceKey } from "../domain/attendance-key.ts";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { isSafeBrandingKey } from "../domain/branding-key.ts";
 import { isSafeOfficeKey } from "../domain/office-key.ts";
@@ -61,7 +62,8 @@ export class LocalFilesystemStorageProvider implements StorageProvider {
     // Four validators rather than one widened regex, so no read path's guard can be loosened by
     // another's requirements — each read checks its own, and this is the last-resort path check
     // underneath all of them.
-    if (!isSafeStorageKey(key) && !isSafeBrandingKey(key) && !isSafePhotoKey(key) && !isSafeContractKey(key) && !isSafeTeamKey(key) && !isSafeOfficeKey(key)) {
+    if (!isSafeStorageKey(key) && !isSafeBrandingKey(key) && !isSafePhotoKey(key) && !isSafeContractKey(key) && !isSafeTeamKey(key) && !isSafeOfficeKey(key)
+      && !isSafeAttendanceKey(key)) {
       throw new ObjectNotFound(key);
     }
     const path = resolve(join(this.root, key));
@@ -96,6 +98,14 @@ export class LocalFilesystemStorageProvider implements StorageProvider {
         throw new ObjectNotFound(key);
       }
       throw error;
+    }
+  }
+
+  async remove(key: string): Promise<void> {
+    try {
+      await unlink(this.resolvePath(key));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }
 

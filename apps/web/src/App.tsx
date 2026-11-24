@@ -13,6 +13,8 @@ import { AppShell } from "./features/shell/AppShell.tsx";
 import { WebchatPage } from "./features/webchat/WebchatPage.tsx";
 import { isDocumentsPath, VisitDocumentsPage } from "./features/documents/VisitDocumentsPage.tsx";
 import { isSentSheetPath, SentSheetPage } from "./features/sheets/SentSheetPage.tsx";
+import { StaffLinkPage } from "./features/attendance/staff-page/StaffLinkPage.tsx";
+import { isStaffLinkPath, tokenFromPath } from "./features/attendance/staff-page/staff-link-api.ts";
 import { refreshAccessToken } from "./features/auth/refresh-session.ts";
 import { HOME_PATH } from "./features/shell/navigation.ts";
 
@@ -118,6 +120,8 @@ export function App() {
   if (isDocumentsPath()) return <VisitDocumentsPage />;
   /** `/s/<token>`: one sheet a doctor sent on WhatsApp (CHARTS-DESIGN §17). Same terms as `/d/`. */
   if (isSentSheetPath()) return <SentSheetPage />;
+  /** `/w/<token>`: a staff member's attendance page (ATTENDANCE-DESIGN v2 §2). No account: the token and this device are the key. */
+  if (isStaffLinkPath()) return <StaffLinkPage token={tokenFromPath() ?? "invalid"} />;
 
   /**
    * **The operator's console, outside the clinic application entirely** — pilot-readiness 0b–0f.

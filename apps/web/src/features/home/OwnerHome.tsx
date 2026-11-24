@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
+import { loadPendingCount } from "../attendance/attendance-api.ts";
 import { loadPaymentsReport } from "../billing/reports-api.ts";
 import { loadProfitAndLoss, thisMonth } from "../expenses/expenses-api.ts";
 import { loadUnread } from "../operator-messages/operator-messages-api.ts";
@@ -13,7 +14,9 @@ import { loadPendingLimitRequests, settle } from "./home-api.ts";
 import { Section, Tile, Tiles } from "./HomeTiles.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
-interface Loaded { todayMinor: number | null; monthMinor: number | null; netMinor: number | null; unread: number | null; limitRequests: number | null }
+interface Loaded {
+  todayMinor: number | null; monthMinor: number | null; netMinor: number | null; unread: number | null; limitRequests: number | null; attendanceRequests: number | null;
+}
 
 export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date; checkIn?: boolean }) {
   const { t, locale } = useLocale();
@@ -21,25 +24,28 @@ export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { auth
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const mayReadRevenue = me.permissions["reports.financial"] === "full";
   const mayReadExpenses = me.permissions["expenses.read"] === "full";
+  const mayManageAttendance = me.permissions["attendance.manage"] === "full";
   const { from, to } = thisMonth(now);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [day, month, pnl, notices, threads, limits] = await Promise.all([
+      const [day, month, pnl, notices, threads, limits, attendance] = await Promise.all([
         mayReadRevenue ? settle(() => loadPaymentsReport(authFetch, { period: "DAY" })) : Promise.resolve(null),
         mayReadRevenue ? settle(() => loadPaymentsReport(authFetch, { period: "MONTH" })) : Promise.resolve(null),
         mayReadExpenses ? settle(() => loadProfitAndLoss(authFetch, { from, to })) : Promise.resolve(null),
         settle(() => loadUnread(authFetch)), settle(() => loadThreads(authFetch)), settle(() => loadPendingLimitRequests(authFetch)),
+        mayManageAttendance ? settle(() => loadPendingCount(authFetch)) : Promise.resolve(null),
       ]);
       const threadUnread = typeof threads?.unread === "number" ? threads.unread : null;
       if (!cancelled) setLoaded({
         todayMinor: day?.collectedMinor ?? null, monthMinor: month?.collectedMinor ?? null, netMinor: pnl?.netMinor ?? null,
         unread: notices === null && threadUnread === null ? null : (notices ?? 0) + (threadUnread ?? 0), limitRequests: limits,
+        attendanceRequests: attendance?.pending ?? null,
       });
     })();
     return () => { cancelled = true; };
-  }, [authFetch, mayReadRevenue, mayReadExpenses, from, to]);
+  }, [authFetch, mayReadRevenue, mayReadExpenses, mayManageAttendance, from, to]);
 
   const money = (minor: number | null) => (minor === null ? null : formatMinor(minor, me.currency, locale));
   const notice = me.subscriptionNotice ?? null;
@@ -65,6 +71,7 @@ export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { auth
           <Tiles>
             <Tile label={t("home.owner.unread")} value={loaded.unread} onOpen={() => onNavigate("/messages")} testId="home-owner-unread" />
             <Tile label={t("home.owner.limitRequests")} value={loaded.limitRequests} onOpen={() => onNavigate("/doctors")} testId="home-owner-limit-requests" />
+            {mayManageAttendance && <Tile label={t("home.owner.attendanceRequests")} value={loaded.attendanceRequests} onOpen={() => onNavigate("/timesheet")} testId="home-owner-attendance-requests" />}
           </Tiles>
         </Section>
       )}

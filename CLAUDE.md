@@ -72,6 +72,12 @@ editor.** Ruled 2026-09-07, after a `sed` rewriting `fireEvent` calls in a spec 
 Arabic produced `فireEvent`, three times, silently. This codebase is Arabic-first: a one-liner is
 written against how a bidirectional line *looks*, which is not how its bytes are ordered.
 
+**No shell command of any kind writes to a file that contains Arabic — `sed`, a heredoc, `node -e`,
+a script, or anything else. The editor only.** Ruled 2026-11-24, after a session edited three such
+files with `node -e` string replacement: its patterns were ASCII and the bytes survived, which is
+why it felt safe. The rule above named tools; this one names the file. Check for Arabic before
+any scripted write, and when it is there, open the editor.
+
 **Comments: at most two lines per file, saying what and why.** No rejected alternatives in source —
 those go in `docs/`, three lines max per decision. Guards, and the recorded contrast from breaking
 one, are exempt and unchanged.

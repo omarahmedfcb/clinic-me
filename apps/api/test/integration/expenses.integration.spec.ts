@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Client } from "pg";
+import { paymentRow, staffRow } from "./attendance-fixtures.ts";
 import { AppModule } from "../../src/app.module.ts";
 import { refusingValidationPipe } from "../../src/common/validation-pipe.ts";
 import type { MembershipRole } from "../../src/generated/prisma/enums.ts";
@@ -203,6 +204,11 @@ describe("the expense ledger and its profit and loss (EXPENSES-DESIGN)", () => {
 
   test("a module writes its row with its reference and category, once per reference, and the ledger cannot void it", async () => {
     const salaryPaymentId = randomUUID();
+    await as(async (tx) => {
+      const staffMemberId = randomUUID();
+      await tx.staffMember.create({ data: injected(staffRow(branchA, { id: staffMemberId, fullName: "Paid Nurse" })) });
+      await tx.salaryPayment.create({ data: injected(paymentRow({ id: salaryPaymentId, staffMemberId, branchId: branchA, month: "2026-08", paidMinor: 600_000, issuedByUserId: clinic.userId })) });
+    });
     const purchaseInvoiceId = randomUUID();
     const salary = await as((tx) => writeModuleExpense(tx, { source: "SALARY", salaryPaymentId, branchId: branchA, amountMinor: 600_000, expenseDate: "2026-08-28", enteredByUserId: clinic.userId }));
     await as((tx) => writeModuleExpense(tx, { source: "PURCHASE", purchaseInvoiceId, branchId: branchB, amountMinor: 12_000, expenseDate: "2026-08-03", enteredByUserId: clinic.userId }));

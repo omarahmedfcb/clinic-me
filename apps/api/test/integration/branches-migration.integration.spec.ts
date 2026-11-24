@@ -21,6 +21,7 @@ const EXCEPTION_REVIEW = "20261101063500_branch_exception_review";
 const CONSOLE_LIMIT_READS = "20261102110500_platform_branch_limit_reads";
 const SCHEDULE_CAPS = "20261116080000_schedule_caps_and_day_off";
 const EXPENSES = "20261121170600_expenses";
+const ATTENDANCE = "20261123154000_attendance";
 // Reversed newest first, as a real rollback must; the branches down then runs as the next one due. The receipt index and
 // the branch limit stay applied: reversing the limit re-runs its backfill over seeded clinics, whose UNSCOPED audit rows
 // the audit-scope down then refuses by design (D14a). For the same reason the seeded clinics are only ever deployed through
@@ -29,6 +30,7 @@ const reverseAboveBranches = async (): Promise<void> => {
   for (const name of [SCHEDULE_CAPS, CONSOLE_LIMIT_READS, EXCEPTION_REVIEW, GRACE, REQUESTS, STAGE_5, ORPHAN_READ, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
 };
 const reverseToBeforeBranches = async (): Promise<void> => {
+  await runDownMigration(url, MIGRATIONS, ATTENDANCE);
   await runDownMigration(url, MIGRATIONS, EXPENSES);
   await reverseAboveBranches();
   await runDownMigration(url, MIGRATIONS, NAME);
@@ -187,7 +189,13 @@ describeRoundTrip("the branches migration, up, down and up again", () => {
 
   afterAll(async () => {
     await query(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`, [], serverUrl);
-    for (const copy of copies) rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    for (const copy of copies) {
+      try {
+        rmSync(copy, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+      } catch (error) {
+        console.warn(`branches-migration: the temporary directory ${copy} stays behind (${(error as Error).message}); nothing under test depends on it`);
+      }
+    }
   });
 
   test("each in-migration assertion refuses a broken backfill, and a refusal leaves nothing behind", async () => {

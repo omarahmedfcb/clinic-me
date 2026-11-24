@@ -39,7 +39,7 @@ describe("the folded admin group (HOME-DESIGN §7)", () => {
   test("the group's own list, in order, «لوحة الإدارة» first (HOME-DESIGN §8, 2026-11-22)", () => {
     expect(NAV_ITEMS.filter((item) => item.group === "admin").map((item) => item.key)).toEqual([
       "shell.nav.dashboard", "shell.nav.patients", "shell.nav.schedules", "shell.nav.services", "shell.nav.doctors", "shell.nav.users",
-      "shell.nav.reports", "shell.nav.expenses", "shell.nav.audit", "shell.nav.messages", "shell.nav.settings",
+      "shell.nav.reports", "shell.nav.expenses", "shell.nav.timesheet", "shell.nav.audit", "shell.nav.messages", "shell.nav.settings",
     ]);
   });
 

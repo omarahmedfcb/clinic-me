@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import { grantableFor, overridesFor } from "./capability-grants.ts";
 import { permissionLevel, practisingLevel } from "./permissions.ts";
 import { practisingDoctorId } from "./practising-doctor.ts";
 import { PERMISSION_METADATA_KEY, type RequiredPermission } from "./require-permission.decorator.ts";
@@ -29,6 +30,13 @@ export class PermissionGuard implements CanActivate {
     const refuse = () => new ForbiddenException(`Missing permission: ${required.capability} (${required.level})`);
     // "full" satisfies a route asking for "own"; "own" does not satisfy one asking for "full".
     const satisfies = (granted: string) => granted === "full" || (granted === "own" && required.level === "own");
+
+    // ATTENDANCE-DESIGN §7: a whitelisted per-membership override decides first, read fresh, so a revocation holds from the next request.
+    if (grantableFor(claims.role, required.capability) !== undefined) {
+      const effect = (await overridesFor(claims.sub, claims.membershipId)).get(required.capability);
+      if (effect === "REVOKE") throw refuse();
+      if (effect === "GRANT") return true;
+    }
 
     // Derived here, per request, from the role in the token -- never read from a claim.
     if (satisfies(permissionLevel(claims.role, required.capability))) return true;

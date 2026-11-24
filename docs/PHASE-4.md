@@ -1088,6 +1088,15 @@ the screen; its times are the shared clock's, in the clinic's zone. Every sheet 
 Like the day list it is internal, read by the owner and never handed to a patient; its labels are `translatorFor("ar")`, and a
 clinic's own expense categories print by their Arabic name (`EXPENSES-DESIGN` §7.7, §7.10).
 
+**The third exception to Q45: the month's attendance sheet is Arabic** (founder's ruling on the #319 v2 preview, 2026-11-24).
+One A4 landscape sheet of the month's full grid (staff rows, a letter per day, overtime beside it) with each staff member's
+salary summary under it, for a holder of `salaries.pay` only. It is internal like the two above, its labels `translatorFor("ar")`,
+and it prints from the same rows the timesheet shows (`ATTENDANCE-DESIGN` v2). Staff never receive it.
+
+**The fourth exception to Q45: the payslip is Arabic** (founder's ruling on the #319 preview, 2026-11-24). Unlike the three
+above it does leave the clinic: it is handed to the staff member, who is Egyptian staff, not a patient, so it is not a patient
+document and Q45's reason does not reach it. Its labels are `translatorFor("ar")`, from the calculator's own figures.
+
 **Q45a. New fields: clinic name and address in English, and the doctor's printed name in English.**
 All three nullable, and the sheet falls back to the Arabic value rather than refusing to print — a
 settings box cannot become a precondition for handing a patient a prescription.

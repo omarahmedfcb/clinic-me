@@ -52,6 +52,9 @@ export interface StorageProvider {
   /** The bytes at `key`. Throws `ObjectNotFound` if there are none. */
   get(key: string): Promise<Buffer>;
 
+  /** Removes an object; a key with nothing stored is already removed. Used only for attendance selfies past their 90 days. */
+  remove(key: string): Promise<void>;
+
   /**
    * Throws unless this backend is reachable and writable, called once at boot.
    *

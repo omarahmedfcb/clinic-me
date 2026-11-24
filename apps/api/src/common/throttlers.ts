@@ -8,6 +8,7 @@ import {
   type ThrottlerLimitDetail,
   type ThrottlerOptions,
 } from "@nestjs/throttler";
+import { STAFF_LINK_THROTTLERS } from "../modules/attendance/staff-link-throttle.ts";
 import { AUTH_THROTTLERS } from "../modules/auth/auth-throttle.ts";
 import { BOT_THROTTLERS } from "../modules/bot/bot-throttle.ts";
 import { VISIT_DOCUMENTS_THROTTLERS } from "../modules/visit-documents/visit-documents-throttle.ts";
@@ -33,6 +34,7 @@ export const ALL_THROTTLERS: ThrottlerOptions[] = [
   ...WRITE_THROTTLERS,
   ...WEBCHAT_THROTTLERS,
   ...VISIT_DOCUMENTS_THROTTLERS,
+  ...STAFF_LINK_THROTTLERS,
 ];
 
 /**

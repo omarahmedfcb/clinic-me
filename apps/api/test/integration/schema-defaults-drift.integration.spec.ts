@@ -27,6 +27,8 @@ function schemaLiteral(raw: string, where: string): string | null {
   if (quoted) return quoted[1]!.replace(/\\(.)/g, "$1");
   if (/^-?\d+(\.\d+)?$/.test(raw) || raw === "true" || raw === "false") return raw;
   if (raw === "[]") return "{}";
+  const integers = raw.match(/^\[(-?\d+(?:,\s*-?\d+)*)\]$/);
+  if (integers) return `{${integers[1]!.split(",").map((n) => n.trim()).join(",")}}`;
   if (/^[A-Z][A-Z0-9_]*$/.test(raw)) return raw;
   throw new Error(`${where} has @default(${raw}), a shape this spec cannot compare. Teach it, do not skip it.`);
 }

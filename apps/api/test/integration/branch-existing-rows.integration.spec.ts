@@ -18,6 +18,8 @@ const NAMES_ITS_BRANCH = [
   "PUT /doctors/:doctorId/schedule/templates",
   "PUT /doctors/:doctorId/schedule/caps",
   "POST /expenses",
+  "POST /attendance/staff",
+  "POST /attendance/marks",
 ];
 
 describe("branch scope on writes to existing rows (step 4b stage 3)", () => {

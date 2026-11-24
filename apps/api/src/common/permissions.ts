@@ -93,6 +93,9 @@ export const CAPABILITIES = [
   // EXPENSES-DESIGN (approved on #309): the ledger and the profit-and-loss report, owner and admin only.
   "expenses.read",
   "expenses.record",
+  // ATTENDANCE-DESIGN v2 §7: the timesheet and paying salaries. Staff hold no capability; their link is their only key.
+  "attendance.manage",
+  "salaries.pay",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -316,6 +319,10 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "complaints.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "expenses.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "expenses.record": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  // OWN is a membership linked to a staff record, scoped at the lookup. A doctor has no attendance, as ruled.
+  "attendance.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  // FULL for an ADMIN by default, revocable by the owner through membership_capability_grants (§7).
+  "salaries.pay": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
 };
 
 export function permissionLevel(role: MembershipRole, capability: Capability): PermissionLevel {

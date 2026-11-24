@@ -32,7 +32,8 @@ export type TemplateKey =
   | "patientSheet"
   | "vaccineDue"
   | "bookingConfirmed"
-  | "doctorDayOff";
+  | "doctorDayOff"
+  | "staffAttendanceLink";
 
 /** Every template's last line (ruled 2026-11-18); the inbound «إيقاف» withdraws consent (whatsapp-stop.ts). */
 export const OPT_OUT_LINE = "للإيقاف أرسل: إيقاف";
@@ -47,7 +48,7 @@ interface TemplateDefinition {
   /** Quick-reply button labels (max 20 characters each), in order. */
   quickReplies?: string[];
   /** A URL button: its label, and the address the dynamic part is appended to. */
-  urlButton?: { label: string; path?: "d" | "s" };
+  urlButton?: { label: string; path?: "d" | "s" | "w" };
 }
 
 export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
@@ -130,6 +131,14 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
     name: "doctor_day_off_v1",
     body: "مرحبًا {{1}}، نعتذر عن إلغاء موعدك في {{2}} مع {{3}} يوم {{4}} لظرف طارئ. للحجز في موعد آخر، رُدّ على هذه الرسالة وسنتواصل معك.",
     examples: ["أحمد", "عيادة النور", "د. محمد علي", "الأحد 18 أكتوبر الساعة 10:30 ص"],
+  },
+  // ATTENDANCE-DESIGN v2 §2: {{1}} first name, {{2}} clinic. The staff member's personal attendance link, /w/<token>; sent only under
+  // the name in WHATSAPP_STAFF_LINK_TEMPLATE once approved.
+  staffAttendanceLink: {
+    name: "staff_attendance_link_v1",
+    body: "مرحبًا {{1}}، هذا رابط الحضور الخاص بك في {{2}}. افتحه من هاتفك الشخصي فقط، فهو يعمل على جهاز واحد.",
+    examples: ["منى", "عيادة النور"],
+    urlButton: { label: "فتح رابط الحضور", path: "w" },
   },
 };
 

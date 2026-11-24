@@ -121,6 +121,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // their own patients' figures and is told on the screen that is what they are looking at.
   { key: "shell.nav.reports", capability: "reports.financial", path: "/reports", group: "admin" },
   { key: "shell.nav.expenses", capability: "expenses.read", path: "/expenses", group: "admin" },
+  { key: "shell.nav.timesheet", capability: "attendance.manage", path: "/timesheet", group: "admin" },
   // Phase 5 PR 11. `auditLog.read` is the capability of the thing you go there to see — which is
   // the rule two items above, and the only control on the screen is a filter.
   { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log", group: "admin" },

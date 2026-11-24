@@ -3,3 +3,5 @@
 .nvmrc text eol=lf
 # The correction's rulings are compared by sha256 between the rehearsal and the deploy (SERVER-SETUP 11b).
 scripts/ops/timestamp-correction/*.json text eol=lf
+# ATTENDANCE-DESIGN v2: the face models are binary weights, never line-ending converted.
+apps/web/public/face-models/*.bin binary

@@ -152,9 +152,27 @@ describe("audit scope", () => {
          VALUES ($1, $2, $3, (SELECT id FROM expense_categories WHERE tenant_id = $2 AND builtin_key = 'RENT'), 100, '2031-01-06', $4)`, [ids.expense, t, b, u]);
       await client.query(
         `INSERT INTO expense_voids (id, tenant_id, expense_id, reason, voided_by_user_id) VALUES ($1, $2, $3, 'test', $4)`, [ids.expenseVoid, t, ids.expense, u]);
+      const staff = randomUUID();
+      const payment = randomUUID();
+      const paymentVoid = randomUUID();
+      const [link, consent, request, decision] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+      await client.query(`INSERT INTO staff_members (id, tenant_id, branch_id, full_name, whatsapp_e164, shift_start, shift_end, rest_weekday, updated_at)
+        VALUES ($1, $2, $3, 'Scope Nurse', '+201000000099', '09:00', '17:00', 5, now())`, [staff, t, b]);
+      await client.query(
+        `INSERT INTO salary_payments (id, tenant_id, staff_member_id, branch_id, month, salary_minor, working_days, day_wage_minor, hourly_rate_minor, late_minutes, absent_days,
+           overtime_minutes, multiplier, overtime_minor, absence_minor, lateness_minor, computed_minor, paid_minor, issued_by_user_id)
+         VALUES ($1, $2, $3, $4, '2031-01-01', 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, $5)`, [payment, t, staff, b, u]);
+      await client.query(`INSERT INTO salary_payment_voids (id, tenant_id, salary_payment_id, reason, voided_by_user_id) VALUES ($1, $2, $3, 'test', $4)`, [paymentVoid, t, payment, u]);
+      await client.query(`INSERT INTO staff_links (id, tenant_id, staff_member_id, token_hash, issued_by_user_id) VALUES ($1, $2, $3, repeat('a', 64), $4)`, [link, t, staff, u]);
+      await client.query(`INSERT INTO staff_consents (id, tenant_id, staff_member_id, link_id, text_version, ip_address, user_agent) VALUES ($1, $2, $3, $4, 'v', 'x', 'x')`, [consent, t, staff, link]);
+      await client.query(`INSERT INTO attendance_requests (id, tenant_id, staff_member_id, branch_id, kind, clinic_date) VALUES ($1, $2, $3, $4, 'LEAVE', '2031-01-06')`, [request, t, staff, b]);
+      await client.query(`INSERT INTO attendance_request_decisions (id, tenant_id, request_id, decision, note, decided_by_user_id) VALUES ($1, $2, $3, 'REJECTED', 'no', $4)`, [decision, t, request, u]);
+      const refusal = (await client.query<{ id: string }>(`INSERT INTO staff_link_refusals (tenant_id, staff_member_id, reason_class, ip_address, user_agent)
+        VALUES ($1, $2, 'OTHER_DEVICE', 'x', 'x') RETURNING id`, [t, staff])).rows[0]!.id;
       const rows = await client.query<{ entity_type: string; scope: string; branch_id: string | null }>(
         `SELECT entity_type, scope::text AS scope, branch_id FROM audit_logs WHERE action = 'CREATE' AND entity_id = ANY($1)`,
-        [[ids.brk, ids.event, ids.revision, ids.procedure, ids.line, ids.adjustment, ids.investigation, ids.section, ids.sectionRevision, ids.planItem, ids.planEvent, ids.expenseVoid]]);
+        [[ids.brk, ids.event, ids.revision, ids.procedure, ids.line, ids.adjustment, ids.investigation, ids.section, ids.sectionRevision, ids.planItem, ids.planEvent, ids.expenseVoid,
+          paymentVoid, link, consent, decision, refusal]]);
       return { b, rows: rows.rows };
     });
     expect(reaches.rows.map((r) => r.entity_type).sort()).toEqual(await auditedDerivedTables());

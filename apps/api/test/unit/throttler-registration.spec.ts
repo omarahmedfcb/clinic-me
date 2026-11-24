@@ -21,6 +21,7 @@ import {
   DOCUMENTS_PDF_THROTTLER,
   DOCUMENTS_READ_THROTTLER,
 } from "../../src/modules/visit-documents/visit-documents-throttle.ts";
+import { STAFF_LINK_THROTTLER } from "../../src/modules/attendance/staff-link-throttle.ts";
 import { sourceFiles, stripComments } from "../../scripts/route-capabilities.ts";
 
 /**
@@ -79,6 +80,7 @@ const CONSTANTS: Record<string, string> = {
   WEBCHAT_MESSAGE_THROTTLER,
   DOCUMENTS_READ_THROTTLER,
   DOCUMENTS_PDF_THROTTLER,
+  STAFF_LINK_THROTTLER,
 };
 
 describe("every throttler a route names is actually registered", () => {

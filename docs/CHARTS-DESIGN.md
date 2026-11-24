@@ -434,6 +434,9 @@ Work the founder has named for after the rollout. Not scheduled; each needs its 
 
 - **A printed sheet or record that implies a billable service adds it to the visit's charges automatically, priced from
   the price list.** Today the doctor adds the procedure from the picker, which prices it (CHARTS-DESIGN D2, Q6).
+- **A contracted map tile source for the attendance point's map** (ruled on the #319 preview, 2026-11-24). This release
+  uses OpenStreetMap's public tiles, under their fair-use policy (`ATTENDANCE-DESIGN` v2 §12); `PointMap.tsx` names the
+  tile URL in one constant.
 
 ## 11–14. Four specialty records (brief of 2026-11-17)
 

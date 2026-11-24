@@ -65,7 +65,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
 `procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`, `dietTemplate`,
-`expense`, `expenseCategory`.
+`expense`, `expenseCategory`, `staffMember`, `attendanceSession`, `attendanceMark`, `attendanceRequest`, `salaryPayment`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -145,6 +145,19 @@ the code.
 | `SLUG_TAKEN` | `name` | That short name is already a clinic's. Choose another | 400 |
 | `ALREADY_IN_THAT_STATE` | `status` | Suspending a suspended clinic, or reactivating a live one | 422 |
 | `EXPENSE_ALREADY_VOIDED` | — | The expense is already voided (EXPENSES-DESIGN §2). Nothing to do | 409 |
+| `MONTH_LOCKED` | — | The person's month is paid and locked (ATTENDANCE-DESIGN §5). The owner voids the payment to reopen it | 409 |
+| `STAFF_LINK_INVALID` | — | The staff link is unknown or was re-issued (ATTENDANCE-DESIGN v2 §2). Ask the admin for the new link | 404 |
+| `STAFF_LINK_OTHER_DEVICE` | — | The link is bound to another device (§2). Ask the admin to re-issue it | 403 |
+| `CONSENT_REQUIRED` | — | The consent screen comes before anything else (§3) | 409 |
+| `ENROLMENT_REQUIRED` | — | The face photo comes before the first press (§3) | 409 |
+| `PRESS_LOCATION_REFUSED` | — | A press with location permission refused (§3). Allow the location and retry | 422 |
+| `PRESS_LOCATION_UNAVAILABLE` | — | A press with no position from the device (§3) | 422 |
+| `PRESS_LOCATION_INACCURATE` | — | A press whose position is less accurate than the radius (§10.5) | 422 |
+| `PRESS_OUTSIDE_RADIUS` | `actual` | A press outside the branch's radius; `actual` is the distance in metres (§3) | 422 |
+| `PRESS_NO_POINT` | — | The branch has no attendance point (§10.5). The admin sets one | 422 |
+| `PRESS_CAMERA_REFUSED` | — | A press with camera permission refused (§3) | 422 |
+| `PRESS_NO_FACE` | — | A press whose selfie shows no face (§3) | 422 |
+| `OWNER_ONLY` | — | Only the owner does this: reopening a paid month (§9 Q5), revoking an admin's salary payment (§7) | 403 |
 | `CATEGORY_NAME_TAKEN` | `name` | The clinic already has an expense category of that name (§7.7). Choose another, or reactivate it | 409 |
 | `CATEGORY_BUILT_IN` | — | A built-in expense category cannot be switched off | 409 |
 | `CATEGORY_INACTIVE` | — | An expense recorded into a category switched off. Reactivate it, or choose another | 422 |

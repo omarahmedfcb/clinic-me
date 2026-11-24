@@ -172,6 +172,8 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   "/reports": "billing",
   // EXPENSES-DESIGN: the ledger and its profit and loss, under expenses.read.
   "/expenses": "expenses",
+  // ATTENDANCE-DESIGN v2: the timesheet with its requests, calculator, staff, links and branch settings.
+  "/timesheet": "attendance",
   // HOME-DESIGN §8: «لوحة الإدارة», the owner's blocks from the home directory.
   "/dashboard": "home",
   // «المستخدمون» (PR 10). Admin only, through `users.manage`.
@@ -303,6 +305,8 @@ describe("the manifest itself is legible", () => {
       // CHARTS-DESIGN §17: a sent sheet's link, by the same token as the visit papers', refused on the other's route.
       "GET /public/patient-sheets/:token",
       "GET /public/patient-sheets/:token/pdf",
+      // ATTENDANCE-DESIGN v2 §2: a staff member's link, by its token and the device key it is bound to; staff hold no capability.
+      "GET /public/staff-link/:token",
       "GET /public/visit-documents/:token",
       "GET /public/visit-documents/:token/pdf/:kind",
       "GET /public/whatsapp-signup/config",
@@ -360,6 +364,10 @@ describe("the manifest itself is legible", () => {
       "POST /platform/totp/replace",
       "POST /platform/totp/replace/confirm",
       "POST /platform/totp/verify",
+      "POST /public/staff-link/:token/consent",
+      "POST /public/staff-link/:token/enrol",
+      "POST /public/staff-link/:token/press",
+      "POST /public/staff-link/:token/requests",
       "POST /public/webchat/message",
       "POST /webhooks/whatsapp",
     ]);

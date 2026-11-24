@@ -463,6 +463,22 @@ Five seconds is not a useful prediction for production — 200 patients on a lap
 
 ---
 
+## 7d. The daily clearing of staff positions and selfies (ATTENDANCE-DESIGN v2 §9)
+
+Staff check-in positions and selfies are kept 90 days, then cleared: the database forgets each
+selfie's key, and the job then removes the file from the attachments storage. The face flag and the
+enrolled face photo stay. It needs the same storage settings as the API. Run it from cron once a day,
+from `apps/api`, with the application's `APP_DATABASE_URL` — never `DATABASE_URL`:
+
+```
+15 3 * * *  cd /srv/clinic-os/apps/api && npm run attendance:positions >> /var/log/clinic-os/attendance-positions.log 2>&1
+```
+
+It prints how many sessions it cleared and how many selfies it removed. A selfie it could not remove
+is named on stderr and the run exits 1: its key is already gone, so that file is removed by hand.
+`-- --before <ISO instant>` reruns a given cutoff. Nothing schedules it until a server does: until then,
+nothing older than 90 days is cleared.
+
 ## 7c. Recovering into a fresh cluster — the order matters, and the obvious order is wrong
 
 The drill above restores into a scratch database **in the same cluster**, so the `clinic_os_app`

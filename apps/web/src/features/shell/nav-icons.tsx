@@ -3,6 +3,7 @@
 import {
   Banknote,
   BriefcaseMedical,
+  CalendarCheck,
   CalendarDays,
   ClipboardList,
   Receipt,
@@ -45,6 +46,7 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "shell.nav.users": UsersRound,
   "shell.nav.reports": Banknote,
   "shell.nav.expenses": Receipt,
+  "shell.nav.timesheet": CalendarCheck,
   "shell.nav.dashboard": Gauge,
   "shell.nav.audit": FileClock,
   "shell.nav.messages": Mail,

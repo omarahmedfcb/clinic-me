@@ -5,38 +5,17 @@ import { BranchPicker } from "./BranchPicker.tsx";
 import { HandoffBanner } from "./HandoffBanner.tsx";
 import { ClinicBadge } from "./ClinicBadge.tsx";
 import { useClinicLogo } from "./use-clinic-logo.ts";
-import { HelpPage } from "./HelpPage.tsx";
 import { SubscriptionNotice } from "./SubscriptionNotice.tsx";
 import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
-import { DayViewPage } from "../day-view/DayViewPage.tsx";
-import { AppointmentBookPage } from "../appointments/AppointmentBookPage.tsx";
 import { NotificationBell } from "../notifications/NotificationBell.tsx";
-import { OperatorInboxPage } from "../operator-messages/OperatorInboxPage.tsx";
 import { OperatorNoticeBar } from "../operator-messages/OperatorNoticeBar.tsx";
 import { useUserPhoto } from "../staff/use-user-photo.ts";
 import { SupportLink } from "./SupportLink.tsx";
-import { QueuePage } from "../queue/QueuePage.tsx";
-import { PatientDetailPage } from "../patients/PatientDetailPage.tsx";
-import { PatientsPage } from "../patients/PatientsPage.tsx";
-import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
-import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
-import { MyPatientRecord } from "../visits/MyPatientRecord.tsx";
-import { PaymentsPage } from "../billing/PaymentsPage.tsx";
-import { ReportsPage } from "../billing/ReportsPage.tsx";
-import { ExpensesPage } from "../expenses/ExpensesPage.tsx";
-import { StaffPage } from "../staff/StaffPage.tsx";
-import { DeskPage } from "../billing/DeskPage.tsx";
-import { SchedulesPage } from "../schedules/SchedulesPage.tsx";
-import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
-import { ServicesPage } from "../services/ServicesPage.tsx";
-import { AuditLogPage } from "../audit/AuditLogPage.tsx";
-import { ClinicSettingsPage } from "../settings/ClinicSettingsPage.tsx";
-import { MyDetailsPage } from "../settings/MyDetailsPage.tsx";
-import { SectionTemplatesPage } from "../section-templates/SectionTemplatesPage.tsx";
+import { ShellRoutes } from "./ShellRoutes.tsx";
 import { useSession } from "../auth/session.tsx";
 import { activeNavKey, canOpen, foldsAdminGroup, HOME_PATH, visibleNavItems } from "./navigation.ts";
 import { roleLabel } from "../memberships/role-label.ts";
@@ -44,8 +23,6 @@ import { SidebarFoot, SidebarNav } from "./SidebarNav.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { Menu } from "lucide-react";
 import { ConnectionBanner } from "./ConnectionBanner.tsx";
-import { HomePage } from "../home/HomePage.tsx";
-import { DashboardPage } from "../home/DashboardPage.tsx";
 
 /**
  * The authenticated shell: sidebar, header, tenant switcher, logout.
@@ -88,37 +65,13 @@ function useCurrentPath(): [string, (path: string) => void] {
 export function AppShell() {
   const { t } = useLocale();
   const [requested, navigate] = useCurrentPath();
-  const { me, logout, switchTenant, authFetch, selectedBranchId, reload } = useSession();
+  const { me, logout, switchTenant, authFetch, selectedBranchId } = useSession();
   // The route guard: a screen whose section the caller may not see is never rendered; home is, and the URL says so.
   const path = canOpen(requested, me.permissions) ? requested : HOME_PATH;
   useEffect(() => {
     if (path !== requested) window.history.replaceState(null, "", path);
   }, [path, requested]);
 
-  /**
-   * The first route with a parameter, which is what the note above anticipated: *"when a second and
-   * third screen land and this starts wanting nested routes or params, that is the moment to weigh
-   * `react-router`, and it is a dependency decision to bring to the founder rather than take here."*
-   *
-   * One parameter, matched with one expression, is not yet that moment — adding a routing library
-   * for a single `/patients/:id` would be a dependency taken to avoid four lines. It is raised for
-   * the founder rather than settled here, and the second parameterised route is when it should be
-   * asked again rather than absorbed again.
-   */
-  const patientId = /^\/patients\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
-  // The visit screen is appointment-scoped, like every other clinical route.
-  const visitAppointmentId =
-    /^\/visits\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
-  // The desk is charge-scoped: it is reached from a row on the payments screen or from the
-  // appointment panel once the visit has completed, never browsed to.
-  const deskChargeId =
-    /^\/charges\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
-  const openDoctorId =
-    /^\/doctors\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
-  // «مرضاي» — R-B. Declared before the `/visits/:appointmentId` match is consulted below, so the
-  // literal segment cannot be read as a malformed id.
-  const myPatientId =
-    /^\/visits\/patients\/([0-9a-fA-F-]{36})$/.exec(path)?.[1] ?? null;
   const myPhoto = useUserPhoto(me.membershipId);
   // Re-fetched when the clinic switches, which is what makes the switcher change the mark too.
   const clinicLogo = useClinicLogo(me.tenantId);
@@ -323,90 +276,7 @@ export function AppShell() {
 
         {/* Keyed by branch: switching remounts the screen, so each one reads again under the new X-Branch-Id. */}
         <main key={selectedBranchId ?? "single"} className="flex-1 p-4 md:p-6">
-          {path === "/appointments" ? (
-            <AppointmentBookPage />
-          ) : path === "/day" ? (
-            <DayViewPage />
-          ) : path === "/queue" ? (
-            <QueuePage onOpenMonth={() => navigate("/appointments")} />
-          ) : path === "/schedules" ? (
-            <SchedulesPage />
-          ) : path === "/services" ? (
-            <ServicesPage />
-          ) : path === "/doctors" ? (
-            <DoctorsPage />
-          ) : openDoctorId !== null ? (
-            // A link to one doctor: the Doctors tab with that person's drawer open.
-            <DoctorsPage openDoctorId={openDoctorId} />
-          ) : path === "/help" ? (
-            <HelpPage />
-          ) : path === "/me" ? (
-            <MyDetailsPage
-              authFetch={authFetch}
-              membershipId={me.membershipId}
-              onOpenSectionTemplates={() => navigate("/me/section-templates")}
-            />
-          ) : path === "/me/section-templates" ? (
-            <SectionTemplatesPage authFetch={authFetch} />
-          ) : path === "/messages" ? (
-            <OperatorInboxPage authFetch={authFetch} onChanged={() => setMessagesRead((n) => n + 1)} />
-          ) : path === "/audit-log" ? (
-            <AuditLogPage authFetch={authFetch} />
-          ) : path === "/dashboard" ? (
-            <DashboardPage onNavigate={navigate} />
-          ) : path === "/expenses" ? (
-            <ExpensesPage authFetch={authFetch} currency={me.currency} canRecord={me.permissions["expenses.record"] === "full"} />
-          ) : path === "/reports" ? (
-            <ReportsPage authFetch={authFetch} currency={me.currency} />
-          ) : path === "/settings" ? (
-            <ClinicSettingsPage authFetch={authFetch} onBecameMultiBranch={() => void reload()} />
-          ) : path === "/patients" ? (
-            <PatientsPage onOpen={(id) => navigate(`/patients/${id}`)} />
-          ) : path === "/users" ? (
-            <StaffPage />
-          ) : path === "/payments" ? (
-            <PaymentsPage
-              authFetch={authFetch}
-              currency={me.currency}
-              onOpenCharge={(chargeId) => navigate(`/charges/${chargeId}`)}
-            />
-          ) : deskChargeId !== null ? (
-            <DeskPage
-              authFetch={authFetch}
-              chargeId={deskChargeId}
-              currency={me.currency}
-              readOnly={me.branchReadOnly === true}
-            />
-          ) : myPatientId !== null ? (
-            <MyPatientRecord
-              authFetch={authFetch}
-              patientId={myPatientId}
-              onBack={() => navigate("/visits/patients")}
-            />
-          ) : path === "/visits" || path === "/visits/patients" ? (
-            <ConsultationsPage
-              authFetch={authFetch}
-              onGoToQueue={() => navigate("/queue")}
-              tab={path === "/visits/patients" ? "MINE" : "OPEN"}
-              onSelectTab={(next) =>
-                navigate(next === "MINE" ? "/visits/patients" : "/visits")
-              }
-              onOpenPatient={(id) => navigate(`/visits/patients/${id}`)}
-            />
-          ) : visitAppointmentId !== null ? (
-            <VisitDraftScreen
-              authFetch={authFetch}
-              appointmentId={visitAppointmentId}
-              currency={me.currency}
-            />
-          ) : patientId !== null ? (
-            <PatientDetailPage
-              patientId={patientId}
-              onBack={() => navigate("/patients")}
-            />
-          ) : (
-            <HomePage onNavigate={navigate} />
-          )}
+          <ShellRoutes path={path} navigate={navigate} onMessagesRead={() => setMessagesRead((n) => n + 1)} />
         </main>
       </div>
     </div>

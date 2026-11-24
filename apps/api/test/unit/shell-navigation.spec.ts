@@ -217,8 +217,9 @@ describe("logout clears the cached locale through the shared helper", () => {
 });
 
 describe("the sidebar says which section you are in, on every route", () => {
+  // The routes moved from AppShell.tsx to ShellRoutes.tsx for the 300-line limit; this reads the file that holds them.
   const shell = readFileSync(
-    path.join(WEB_ROOT, "src", "features", "shell", "AppShell.tsx"),
+    path.join(WEB_ROOT, "src", "features", "shell", "ShellRoutes.tsx"),
     "utf8",
   );
 

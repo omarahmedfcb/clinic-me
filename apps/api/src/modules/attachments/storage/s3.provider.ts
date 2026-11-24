@@ -50,7 +50,7 @@ export class S3StorageProvider implements StorageProvider {
     return canonicalPath(this.settings.bucket, prefix, key);
   }
 
-  private send(method: "GET" | "PUT" | "HEAD", path: string, body: Buffer, extra: Record<string, string> = {}): Promise<Response> {
+  private send(method: "GET" | "PUT" | "HEAD" | "DELETE", path: string, body: Buffer, extra: Record<string, string> = {}): Promise<Response> {
     const host = this.url.host;
     const headers = signRequest(
       { method, path, host, headers: { ...extra, "content-length": String(body.byteLength) }, body, now: new Date() },
@@ -102,6 +102,13 @@ export class S3StorageProvider implements StorageProvider {
       throw new Error(`Reading ${key} failed: the object store answered ${response.status}.`);
     }
     return response.body;
+  }
+
+  async remove(key: string): Promise<void> {
+    const response = await this.send("DELETE", this.pathFor(key), Buffer.alloc(0));
+    if (response.status !== 204 && response.status !== 200 && response.status !== 404) {
+      throw new Error(`Removing ${key} failed: the object store answered ${response.status}.`);
+    }
   }
 
   /**

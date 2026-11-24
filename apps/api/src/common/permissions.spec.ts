@@ -82,6 +82,9 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   // EXPENSES-DESIGN (approved on #309): the ledger and the profit-and-loss report, owner and admin only.
   "expenses.read": ["full", "full", "none", "none"],
   "expenses.record": ["full", "full", "none", "none"],
+  // ATTENDANCE-DESIGN §7's table, transcribed.
+  "attendance.manage": ["full", "full", "none", "none"],
+  "salaries.pay": ["full", "full", "none", "none"],
 };
 
 describe("permission matrix (ARCHITECTURE.md §8)", () => {
@@ -109,7 +112,9 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
     // -> 164 on 2026-09-29 when the complaint flow added bot.createComplaint (AI_AGENT-only) and
     // complaints.read/complaints.manage (OWNER+ADMIN).
     // -> 172 on 2026-11-21 with expenses.read and expenses.record (OWNER+ADMIN), EXPENSES-DESIGN.
-    expect(cases).toHaveLength(172);
+    // -> 188 on 2026-11-23: attendance.self, attendance.kiosk, attendance.manage and salaries.pay (ATTENDANCE-DESIGN §7).
+    // -> 180 on 2026-11-24: attendance.self and attendance.kiosk removed with the kiosk and the PIN (ATTENDANCE-DESIGN v2).
+    expect(cases).toHaveLength(180);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

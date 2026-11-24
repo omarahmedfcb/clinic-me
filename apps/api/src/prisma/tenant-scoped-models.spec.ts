@@ -59,7 +59,9 @@ describe("tenant-scoped-models registry", () => {
     // 105 as of 2026-11-21: OfficeFile, Expense and ExpenseVoid, scoped (EXPENSES-DESIGN).
     // 106 as of 2026-11-22: ExpenseCategory, scoped (EXPENSES-DESIGN §7.7).
     // 107 as of 2026-11-23: SignInRefusal, nullable (a refusal matching no account belongs to no clinic).
-    expect(allModelNames).toHaveLength(107);
+    // 113 as of 2026-11-23: MembershipCapabilityGrant and the five attendance models, scoped (ATTENDANCE-DESIGN §6-7).
+    // 118 as of 2026-11-24: StaffLink, StaffConsent, AttendanceRequest and its decision scoped; StaffLinkRefusal nullable (ATTENDANCE-DESIGN v2).
+    expect(allModelNames).toHaveLength(118);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -98,7 +100,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 91 scoped, 3 nullable, 9 none and 4 platform models (91 + 3 + 9 + 4 = 107)", () => {
+  test("has exactly 101 scoped, 4 nullable, 9 none and 4 platform models (101 + 4 + 9 + 4 = 118)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -151,6 +153,8 @@ describe("tenant-scoped-models registry", () => {
     // 87 as of 2026-11-21: IdempotentRequest, scoped.
     // 90 as of 2026-11-21: OfficeFile, Expense and ExpenseVoid, scoped.
     // 91 as of 2026-11-22: ExpenseCategory, scoped.
-    expect(counts).toEqual({ scoped: 91, nullable: 3, none: 9, platform: 4 });
+    // 97 as of 2026-11-23: the grant and the five attendance models.
+    // 101 scoped and 4 nullable as of 2026-11-24: links, consents, requests, decisions; the link refusals nullable (ATTENDANCE-DESIGN v2).
+    expect(counts).toEqual({ scoped: 101, nullable: 4, none: 9, platform: 4 });
   });
 });
