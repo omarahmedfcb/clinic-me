@@ -10,6 +10,7 @@ import { ReportsPage } from "../billing/ReportsPage.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
 import { ExpensesPage } from "../expenses/ExpensesPage.tsx";
+import { InventoryPage, PurchasesPage } from "../inventory/InventoryPage.tsx";
 import { DashboardPage } from "../home/DashboardPage.tsx";
 import { HomePage } from "../home/HomePage.tsx";
 import { OperatorInboxPage } from "../operator-messages/OperatorInboxPage.tsx";
@@ -65,6 +66,10 @@ export function ShellRoutes({ path, navigate, onMessagesRead }: { path: string; 
     <DashboardPage onNavigate={navigate} />
   ) : path === "/expenses" ? (
     <ExpensesPage authFetch={authFetch} currency={me.currency} canRecord={me.permissions["expenses.record"] === "full"} />
+  ) : path === "/inventory" ? (
+    <InventoryPage authFetch={authFetch} currency={me.currency} canManage={me.permissions["inventory.manage"] === "full"} canPurchase={me.permissions["inventory.purchase"] === "full"} />
+  ) : path === "/purchases" ? (
+    <PurchasesPage authFetch={authFetch} currency={me.currency} canManage={me.permissions["inventory.manage"] === "full"} />
   ) : path === "/timesheet" ? (
     <TimesheetPage authFetch={authFetch} currency={me.currency} canPay={me.permissions["salaries.pay"] === "full"} isOwner={me.role === "OWNER"} readOnly={me.branchReadOnly === true} />
   ) : path === "/reports" ? (

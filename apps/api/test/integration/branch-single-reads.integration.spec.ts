@@ -59,6 +59,7 @@ const READS: Record<string, Read> = {
   "GET /attendance/staff/:id/face": { actor: "admin", path: async (w, b) => `/attendance/staff/${(await photoIn(w, b, "face")).staff}/face` },
   "GET /attendance/sessions/:id/selfie/:end": { actor: "admin", path: async (w, b) => `/attendance/sessions/${(await photoIn(w, b, "selfie")).session}/selfie/in` },
   "GET /expenses/files/:id/content": { actor: "admin", path: async (w, b) => `/expenses/files/${await billIn(w, b)}/content` },
+  "GET /inventory/files/:id/content": { actor: "admin", path: async (w, b) => `/inventory/files/${await billIn(w, b)}/content` },
   "GET /appointments/:id/detail": { actor: "reception", path: async (w, b, d) => `/appointments/${await appointment(w, b, "BOOKED", d)}/detail` },
   "GET /bot/appointments/:id": { actor: "bot", path: async (w, b, d) => `/bot/appointments/${await appointment(w, b, "BOOKED", d)}` },
   "GET /charges/:chargeId": { actor: "reception", path: async (w, b, d) => `/charges/${(await chargeIn(w, b, d)).charge}` },
@@ -75,7 +76,7 @@ const READS: Record<string, Read> = {
 // Scoped, but by ruling it shows every branch, labelled and marked editable (BRANCHES-DESIGN §5).
 const EVERY_BRANCH_BY_RULING = ["GET /doctors/:doctorId/schedule"];
 // A doctor's list, filtered to the caller's branches rather than refused; branch-reads proves the filter.
-const FILTERED_LIST = ["GET /doctors/:doctorId/schedule/caps"];
+const FILTERED_LIST = ["GET /doctors/:doctorId/schedule/caps", "GET /inventory/items/:id/history"];
 
 describe("branch scope on single-row reads (step 5c)", () => {
   let app: NestExpressApplication;

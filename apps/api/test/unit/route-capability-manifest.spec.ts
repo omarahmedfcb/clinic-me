@@ -174,6 +174,9 @@ const SCREEN_DIRECTORY: Record<string, string> = {
   "/expenses": "expenses",
   // ATTENDANCE-DESIGN v2: the timesheet with its requests, calculator, staff, links and branch settings.
   "/timesheet": "attendance",
+  // INVENTORY-DESIGN §8: items and reports under inventory.read; purchase invoices under inventory.purchase.
+  "/inventory": "inventory",
+  "/purchases": "inventory",
   // HOME-DESIGN §8: «لوحة الإدارة», the owner's blocks from the home directory.
   "/dashboard": "home",
   // «المستخدمون» (PR 10). Admin only, through `users.manage`.

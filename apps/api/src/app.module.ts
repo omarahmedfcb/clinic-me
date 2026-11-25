@@ -41,6 +41,7 @@ import { NutritionModule } from "./modules/nutrition/nutrition.module.ts";
 import { EntModule } from "./modules/ent/ent.module.ts";
 import { ExpensesModule } from "./modules/expenses/expenses.module.ts";
 import { AttendanceModule } from "./modules/attendance/attendance.module.ts";
+import { InventoryModule } from "./modules/inventory/inventory.module.ts";
 import { WebchatModule } from "./modules/webchat/webchat.module.ts";
 import { WhatsAppModule } from "./modules/whatsapp/whatsapp.module.ts";
 import { PrismaModule } from "./prisma/prisma.module.ts";
@@ -94,6 +95,7 @@ import { PrismaModule } from "./prisma/prisma.module.ts";
     EntModule,
     ExpensesModule,
     AttendanceModule,
+    InventoryModule,
     WhatsAppModule,
   ],
   providers: [

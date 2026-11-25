@@ -97,7 +97,7 @@ export async function seedReceptionLine(
 }
 
 /** The caller's own draft for this appointment, with the access checks every clinical write shares. */
-async function claimDraft(
+export async function claimDraft(
   tx: TransactionClient,
   caller: CallerContext,
   appointmentId: string,

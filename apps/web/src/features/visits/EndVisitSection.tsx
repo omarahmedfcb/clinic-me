@@ -169,17 +169,6 @@ export function EndVisitSection({
         >
           {t(paused ? "visit.resume" : "visit.pause")}
         </Button>
-
-        {/* Q27, a deliberate exception to the no-dead-buttons rule: a visible gap is information,
-            where a missing one is indistinguishable from a bug. Disabled, and no handler. */}
-        <Button
-          data-testid="stock-button"
-          variant="secondary"
-          disabled
-          title={t("visit.stockTooltip")}
-        >
-          {t("visit.stock")} — {t("visit.stockSoon")}
-        </Button>
       </div>
 
       {message !== null && (

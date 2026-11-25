@@ -167,12 +167,18 @@ describe("audit scope", () => {
       await client.query(`INSERT INTO staff_consents (id, tenant_id, staff_member_id, link_id, text_version, ip_address, user_agent) VALUES ($1, $2, $3, $4, 'v', 'x', 'x')`, [consent, t, staff, link]);
       await client.query(`INSERT INTO attendance_requests (id, tenant_id, staff_member_id, branch_id, kind, clinic_date) VALUES ($1, $2, $3, $4, 'LEAVE', '2031-01-06')`, [request, t, staff, b]);
       await client.query(`INSERT INTO attendance_request_decisions (id, tenant_id, request_id, decision, note, decided_by_user_id) VALUES ($1, $2, $3, 'REJECTED', 'no', $4)`, [decision, t, request, u]);
+      const [item, invoice, invoiceVoid, consumable] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+      await client.query(`INSERT INTO inventory_items (id, tenant_id, name, unit, updated_at) VALUES ($1, $2, 'Scope Gloves', 'box', now())`, [item, t]);
+      await client.query(`INSERT INTO purchase_invoices (id, tenant_id, branch_id, supplier_name, supplier_invoice_number, purchased_on, total_minor, entered_by_user_id)
+        VALUES ($1, $2, $3, 'Supplier', 'F-1', '2031-01-06', 0, $4)`, [invoice, t, b, u]);
+      await client.query(`INSERT INTO purchase_invoice_voids (id, tenant_id, invoice_id, reason, voided_by_user_id) VALUES ($1, $2, $3, 'test', $4)`, [invoiceVoid, t, invoice, u]);
+      await client.query(`INSERT INTO visit_consumables (id, tenant_id, visit_id, item_id, quantity) VALUES ($1, $2, $3, $4, 1)`, [consumable, t, ids.visit, item]);
       const refusal = (await client.query<{ id: string }>(`INSERT INTO staff_link_refusals (tenant_id, staff_member_id, reason_class, ip_address, user_agent)
         VALUES ($1, $2, 'OTHER_DEVICE', 'x', 'x') RETURNING id`, [t, staff])).rows[0]!.id;
       const rows = await client.query<{ entity_type: string; scope: string; branch_id: string | null }>(
         `SELECT entity_type, scope::text AS scope, branch_id FROM audit_logs WHERE action = 'CREATE' AND entity_id = ANY($1)`,
         [[ids.brk, ids.event, ids.revision, ids.procedure, ids.line, ids.adjustment, ids.investigation, ids.section, ids.sectionRevision, ids.planItem, ids.planEvent, ids.expenseVoid,
-          paymentVoid, link, consent, decision, refusal]]);
+          paymentVoid, link, consent, decision, refusal, invoiceVoid, consumable]]);
       return { b, rows: rows.rows };
     });
     expect(reaches.rows.map((r) => r.entity_type).sort()).toEqual(await auditedDerivedTables());

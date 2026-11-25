@@ -6,7 +6,10 @@ import type { Capability, PermissionLevel } from "./permissions.ts";
 export type GrantEffect = "GRANT" | "REVOKE";
 export interface Grantable { role: MembershipRole; capability: Capability; effect: GrantEffect; setBy: readonly MembershipRole[] }
 
-export const GRANTABLE: readonly Grantable[] = [{ role: "ADMIN", capability: "salaries.pay", effect: "REVOKE", setBy: ["OWNER"] }];
+export const GRANTABLE: readonly Grantable[] = [
+  { role: "ADMIN", capability: "salaries.pay", effect: "REVOKE", setBy: ["OWNER"] },
+  { role: "RECEPTIONIST", capability: "inventory.purchase", effect: "GRANT", setBy: ["OWNER", "ADMIN"] },
+];
 
 export const grantableFor = (role: MembershipRole, capability: Capability): Grantable | undefined =>
   GRANTABLE.find((entry) => entry.role === role && entry.capability === capability);

@@ -944,6 +944,9 @@ screen where the work actually finished.*
 `aria-disabled` "coming soon" nav items for the same reason — a visible gap is information, where a
 missing one is indistinguishable from a bug. It is an exception because it is a button rather than a
 nav item, and a guard asserts it stays disabled.*
+**Retired on the #320 preview (2026-11-25):** the «المستلزمات» section of INVENTORY-DESIGN §5 does what
+the button stood for, so the placeholder and its strings are gone, and a test pins that the visit
+screen shows the section and no «قريبًا» for it.
 
 **Q28. Clinic identity and doctor print fields are pulled forward from Phase 5** — clinic name, logo,
 address, phones; and per doctor a printed name and title, syndicate number, signature image and stamp
@@ -1096,6 +1099,10 @@ and it prints from the same rows the timesheet shows (`ATTENDANCE-DESIGN` v2). S
 **The fourth exception to Q45: the payslip is Arabic** (founder's ruling on the #319 preview, 2026-11-24). Unlike the three
 above it does leave the clinic: it is handed to the staff member, who is Egyptian staff, not a patient, so it is not a patient
 document and Q45's reason does not reach it. Its labels are `translatorFor("ar")`, from the calculator's own figures.
+
+**The fifth exception to Q45: the two inventory A4 reports are Arabic** (founder's ruling on the #320 preview, 2026-11-24). The
+stock report and the monthly movement report are internal like the day list and the P&L sheet, read by the owner and admin and
+never handed to a patient; their labels are `translatorFor("ar")`, item names print as typed (`INVENTORY-DESIGN` §10).
 
 **Q45a. New fields: clinic name and address in English, and the doctor's printed name in English.**
 All three nullable, and the sheet falls back to the Arabic value rather than refusing to print — a

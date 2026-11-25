@@ -25,6 +25,7 @@ import { seedReviewWhatsApp } from "./seed-review-whatsapp.ts";
 import { seedStaff } from "./seed-staff.ts";
 import { seedAttendance } from "./seed-attendance.ts";
 import { seedExpenses } from "./seed-expenses.ts";
+import { seedInventory } from "./seed-inventory.ts";
 import { RESEED_INSTRUCTIONS } from "./reseed-instructions.ts";
 
 /**
@@ -144,6 +145,7 @@ async function main(): Promise<void> {
     await recordOneUserEdit(staff.tenantId, staff.receptionUserId, actor);
     const expenses = await seedExpenses(staff, actor, referenceDate, secondBranchId);
     const attendance = await seedAttendance(clinic, staff, actor, referenceDate);
+    const inventory = await seedInventory(staff, actor, referenceDate, secondBranchId);
     phoneBase += 1_000_000;
 
     const seconds = ((Date.now() - clinicStartedAt) / 1000).toFixed(1);
@@ -160,6 +162,7 @@ async function main(): Promise<void> {
     console.log(summarise("payments", totals.payments));
     console.log(summarise("expenses", `${expenses} in ${referenceDate.toISOString().slice(0, 7)}`));
     console.log(summarise("attendance", `${attendance.staff} staff, ${attendance.sessions} sessions, ${attendance.requests} requests`));
+    console.log(summarise("inventory", `${inventory.items} items, ${inventory.invoices} invoices, ${inventory.movements} visit and adjustment movements`));
     if (secondBranchId !== null) console.log(summarise("second branch", `${clinic.secondBranch?.nameEn} (${secondBranchId})`));
     if (reviewWhatsApp !== null) console.log(summarise("whatsapp (SEED DATA)", reviewWhatsApp));
     console.log(summarise("took", `${seconds}s`));

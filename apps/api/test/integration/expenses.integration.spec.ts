@@ -210,6 +210,8 @@ describe("the expense ledger and its profit and loss (EXPENSES-DESIGN)", () => {
       await tx.salaryPayment.create({ data: injected(paymentRow({ id: salaryPaymentId, staffMemberId, branchId: branchA, month: "2026-08", paidMinor: 600_000, issuedByUserId: clinic.userId })) });
     });
     const purchaseInvoiceId = randomUUID();
+    await as((tx) => tx.purchaseInvoice.create({ data: injected({ id: purchaseInvoiceId, branchId: branchB, supplierName: "Supplier", supplierInvoiceNumber: "F-1", purchasedOn: new Date("2026-08-03T00:00:00Z"),
+      totalMinor: 12_000, enteredByUserId: clinic.userId }) }));
     const salary = await as((tx) => writeModuleExpense(tx, { source: "SALARY", salaryPaymentId, branchId: branchA, amountMinor: 600_000, expenseDate: "2026-08-28", enteredByUserId: clinic.userId }));
     await as((tx) => writeModuleExpense(tx, { source: "PURCHASE", purchaseInvoiceId, branchId: branchB, amountMinor: 12_000, expenseDate: "2026-08-03", enteredByUserId: clinic.userId }));
     await expect(as((tx) => writeModuleExpense(tx, { source: "SALARY", salaryPaymentId, branchId: branchA, amountMinor: 1, expenseDate: "2026-08-28", enteredByUserId: clinic.userId })))

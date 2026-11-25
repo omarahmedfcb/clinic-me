@@ -61,7 +61,8 @@ describe("tenant-scoped-models registry", () => {
     // 107 as of 2026-11-23: SignInRefusal, nullable (a refusal matching no account belongs to no clinic).
     // 113 as of 2026-11-23: MembershipCapabilityGrant and the five attendance models, scoped (ATTENDANCE-DESIGN §6-7).
     // 118 as of 2026-11-24: StaffLink, StaffConsent, AttendanceRequest and its decision scoped; StaffLinkRefusal nullable (ATTENDANCE-DESIGN v2).
-    expect(allModelNames).toHaveLength(118);
+    // 124 as of 2026-11-24: the six inventory models, scoped (INVENTORY-DESIGN §7).
+    expect(allModelNames).toHaveLength(124);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -100,7 +101,7 @@ describe("tenant-scoped-models registry", () => {
     }
   });
 
-  test("has exactly 101 scoped, 4 nullable, 9 none and 4 platform models (101 + 4 + 9 + 4 = 118)", () => {
+  test("has exactly 107 scoped, 4 nullable, 9 none and 4 platform models (107 + 4 + 9 + 4 = 124)", () => {
     const counts = { scoped: 0, nullable: 0, none: 0, platform: 0 };
     for (const name of allModelNames) {
       counts[tenantPolicyOf(name)] += 1;
@@ -155,6 +156,7 @@ describe("tenant-scoped-models registry", () => {
     // 91 as of 2026-11-22: ExpenseCategory, scoped.
     // 97 as of 2026-11-23: the grant and the five attendance models.
     // 101 scoped and 4 nullable as of 2026-11-24: links, consents, requests, decisions; the link refusals nullable (ATTENDANCE-DESIGN v2).
-    expect(counts).toEqual({ scoped: 101, nullable: 4, none: 9, platform: 4 });
+    // 107 scoped as of 2026-11-24: items, invoices, their voids, batches, movements and visit consumables (INVENTORY-DESIGN §7).
+    expect(counts).toEqual({ scoped: 107, nullable: 4, none: 9, platform: 4 });
   });
 });

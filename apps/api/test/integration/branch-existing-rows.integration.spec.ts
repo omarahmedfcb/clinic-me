@@ -20,6 +20,7 @@ const NAMES_ITS_BRANCH = [
   "POST /expenses",
   "POST /attendance/staff",
   "POST /attendance/marks",
+  "POST /inventory/invoices",
 ];
 
 describe("branch scope on writes to existing rows (step 4b stage 3)", () => {

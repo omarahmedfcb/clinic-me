@@ -96,6 +96,10 @@ export const CAPABILITIES = [
   // ATTENDANCE-DESIGN v2 §7: the timesheet and paying salaries. Staff hold no capability; their link is their only key.
   "attendance.manage",
   "salaries.pay",
+  // INVENTORY-DESIGN §7: purchase invoices, items and adjustments, and the warnings and reports.
+  "inventory.purchase",
+  "inventory.manage",
+  "inventory.read",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -319,10 +323,14 @@ const MATRIX: Record<Capability, Record<MembershipRole, PermissionLevel>> = {
   "complaints.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "expenses.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   "expenses.record": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
-  // OWN is a membership linked to a staff record, scoped at the lookup. A doctor has no attendance, as ruled.
+  // ATTENDANCE-DESIGN v2 §7: the admin's screens; staff hold no capability, their link is their only key.
   "attendance.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
   // FULL for an ADMIN by default, revocable by the owner through membership_capability_grants (§7).
   "salaries.pay": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  // INVENTORY-DESIGN §7: the owner and the admin buy the supplies; a receptionist is GRANTed it per membership.
+  "inventory.purchase": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "inventory.manage": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
+  "inventory.read": { OWNER: FULL, ADMIN: FULL, DOCTOR: NONE, RECEPTIONIST: NONE, AI_AGENT: NONE },
 };
 
 export function permissionLevel(role: MembershipRole, capability: Capability): PermissionLevel {

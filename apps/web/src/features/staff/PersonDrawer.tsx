@@ -8,6 +8,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import { useSession } from "../auth/session.tsx";
 import { SalaryRevocation } from "../attendance/SalaryRevocation.tsx";
+import { PurchaseGrant } from "../inventory/PurchaseGrant.tsx";
 import { DoctorFields, useDoctorForm } from "../doctors/DoctorFields.tsx";
 import { DoctorLimitRequest } from "../doctors/DoctorLimitRequest.tsx";
 import { DoctorServicesFields, useDoctorServices } from "../schedules/DoctorServicesSection.tsx";
@@ -156,6 +157,7 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
               </>
             )}
             {me.role === "OWNER" && member.role === "ADMIN" && member.status === "ACTIVE" ? <SalaryRevocation authFetch={authFetch} membershipId={member.membershipId} /> : null}
+            {(me.role === "OWNER" || me.role === "ADMIN") && member.role === "RECEPTIONIST" && member.status === "ACTIVE" ? <PurchaseGrant authFetch={authFetch} membershipId={member.membershipId} /> : null}
             <ImageField label={t("staff.photo")} testId="person-photo" present={member.hasPhoto} load={() => loadUserPhoto(authFetch, member.membershipId)} upload={(file) => uploadUserPhoto(authFetch, member.membershipId, file)} remove={() => removeUserPhoto(authFetch, member.membershipId)} onChanged={() => void load()} />
           </>
         )}

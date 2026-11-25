@@ -32,7 +32,7 @@ export interface Built {
 export interface Case {
   actor: Actor;
   /** The handler's own not-found resource: out of scope reads exactly as missing. */
-  resource: "appointment" | "visit" | "charge" | "exception" | "expense" | "staffMember" | "salaryPayment" | "branch" | "attendanceRequest";
+  resource: "appointment" | "visit" | "charge" | "exception" | "expense" | "staffMember" | "salaryPayment" | "branch" | "attendanceRequest" | "purchaseInvoice" | "stockBatch";
   /** `caller` mints anything signed for the caller's own clinic; it differs from `world` only cross-tenant. */
   build: (world: World, branchId: string, caller?: World) => Promise<Built>;
 }
@@ -187,6 +187,17 @@ export const CASES: Record<string, Case> = {
       return { path: `/expenses/${id}/void`, body: { reason: "entered twice" }, entityId: id };
     },
   },
+  "POST /inventory/invoices/:id/void": {
+    actor: "admin", resource: "purchaseInvoice",
+    build: async (w, b) => { const { invoiceId } = await stockIn(w, b); return { path: `/inventory/invoices/${invoiceId}/void`, body: { reason: "entered twice" }, entityId: invoiceId }; },
+  },
+  "POST /inventory/adjustments": {
+    actor: "admin", resource: "stockBatch",
+    build: async (w, b) => {
+      const { itemId, batchId } = await stockIn(w, b);
+      return { path: "/inventory/adjustments", body: { itemId, branchId: b, batchId, quantity: 1, reason: "count" }, entityId: batchId };
+    },
+  },
   "POST /payments": {
     actor: "reception",
     resource: "visit",
@@ -261,6 +272,18 @@ async function staffIn(w: World, branchId: string): Promise<string> {
   const row = staffRow(branchId);
   await as(w.clinic, (tx) => tx.staffMember.create({ data: injected(row) }));
   return row.id;
+}
+
+async function stockIn(w: World, branchId: string): Promise<{ itemId: string; invoiceId: string; batchId: string }> {
+  const [itemId, invoiceId, batchId] = [randomUUID(), randomUUID(), randomUUID()];
+  await as(w.clinic, async (tx) => {
+    await tx.inventoryItem.create({ data: injected({ id: itemId, name: `Item ${itemId.slice(0, 8)}`, unit: "piece" }) });
+    await tx.purchaseInvoice.create({ data: injected({ id: invoiceId, branchId, supplierName: "Supplier", supplierInvoiceNumber: "F-1", purchasedOn: new Date(`${w.today}T00:00:00Z`), totalMinor: 100,
+      enteredByUserId: w.clinic.userId }) });
+    await tx.stockBatch.create({ data: injected({ id: batchId, invoiceId, itemId, branchId, quantity: 1, unitPriceMinor: 100 }) });
+    await tx.stockMovement.create({ data: injected({ id: randomUUID(), batchId, itemId, branchId, kind: "PURCHASE", quantity: 1, invoiceId, createdByUserId: w.clinic.userId }) });
+  });
+  return { itemId, invoiceId, batchId };
 }
 
 /** Builds the four callers, each scoped as narrowly as its role allows, to `onlyBranch` when given. */

@@ -19,6 +19,8 @@ import {
 } from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
 import { writeChargeForVisit } from "../billing/charge-from-visit.ts";
+import { todayInClinic } from "../../common/clinic-time.ts";
+import { consumeForVisit } from "../inventory/consumption.ts";
 
 export type CompletionRefusal =
   | ClinicalRefusal
@@ -160,6 +162,9 @@ export async function completeVisit(
       // COMPLETED always has one. Writing it afterwards would leave a window in which a completed
       // visit has nothing to bill, and that window is exactly when reception asks for the money.
       await writeChargeForVisit(tx, visitId, appointment.patientId, appointmentId, caller);
+      // INVENTORY-DESIGN §5: the consumables draw from stock in this same transaction, never refusing the completion.
+      const { timezone } = await tx.tenant.findFirstOrThrow({ select: { timezone: true } });
+      await consumeForVisit(tx, { visitId, branchId: appointment.branchId, userId: caller.actor.userId, today: todayInClinic(timezone, now) });
 
       const booked =
         followUp === null

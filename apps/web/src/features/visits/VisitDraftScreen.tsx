@@ -21,6 +21,7 @@ import { PatientHeader } from "./PatientHeader.tsx";
 import { InvestigationsSection, PrescriptionSection } from "./OrdersSection.tsx";
 import { DietButton } from "../nutrition/DietButton.tsx";
 import { ProceduresSection } from "./ProceduresSection.tsx";
+import { ConsumablesSection } from "../inventory/ConsumablesSection.tsx";
 import { AttachmentsSection } from "./AttachmentsSection.tsx";
 import { SickLeaveSection } from "./SickLeaveSection.tsx";
 import { SpecialtySections } from "./SpecialtySections.tsx";
@@ -247,6 +248,7 @@ export function VisitDraftScreen({
           visitId={draft.id}
           currency={currency}
         />
+        <ConsumablesSection authFetch={authFetch} appointmentId={appointmentId} visitId={draft.id} />
         {/* Q46: recorded on the visit, printed as its own page in the prescription's print job. */}
         <SickLeaveSection
           authFetch={authFetch}

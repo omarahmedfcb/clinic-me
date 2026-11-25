@@ -85,6 +85,10 @@ const EXPECTED: Record<Capability, ["full" | "own" | "none", "full" | "own" | "n
   // ATTENDANCE-DESIGN §7's table, transcribed.
   "attendance.manage": ["full", "full", "none", "none"],
   "salaries.pay": ["full", "full", "none", "none"],
+  // Ruled on the #320 preview (INVENTORY-DESIGN §7): the owner buys the supplies in a small clinic, like the admin.
+  "inventory.purchase": ["full", "full", "none", "none"],
+  "inventory.manage": ["full", "full", "none", "none"],
+  "inventory.read": ["full", "full", "none", "none"],
 };
 
 describe("permission matrix (ARCHITECTURE.md §8)", () => {
@@ -114,7 +118,8 @@ describe("permission matrix (ARCHITECTURE.md §8)", () => {
     // -> 172 on 2026-11-21 with expenses.read and expenses.record (OWNER+ADMIN), EXPENSES-DESIGN.
     // -> 188 on 2026-11-23: attendance.self, attendance.kiosk, attendance.manage and salaries.pay (ATTENDANCE-DESIGN §7).
     // -> 180 on 2026-11-24: attendance.self and attendance.kiosk removed with the kiosk and the PIN (ATTENDANCE-DESIGN v2).
-    expect(cases).toHaveLength(180);
+    // -> 192 on 2026-11-24: inventory.purchase, inventory.manage and inventory.read (INVENTORY-DESIGN §7).
+    expect(cases).toHaveLength(192);
   });
 
   test.each(cases)("%s x %s -> %s", (capability, role, expectedLevel) => {

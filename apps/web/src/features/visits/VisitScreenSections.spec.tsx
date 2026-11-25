@@ -10,8 +10,8 @@ import { openSection } from "./open-section.ts";
 /**
  * The sections Q21–Q27 added, driven through the real screen.
  *
- * The three assertions that carry this file: the stock button stays disabled and inert (Q27, a
- * deliberate exception to the no-dead-buttons rule); ending the visit reports **whether the
+ * The assertions that carry this file: the consumables section replaced Q27's disabled stock
+ * placeholder; ending the visit reports **whether the
  * follow-up was actually booked** rather than assuming it was (Q24, Q26); and the per-visit history
  * field is labelled as the history of *present illness* (Q23), because one field was carrying two
  * different questions.
@@ -76,6 +76,7 @@ function fetcher(complete: () => Response) {
     if (path.includes("/procedures")) return jsonResponse([]);
     if (path.includes("/api/services")) return jsonResponse([]);
     if (path.includes("/medications")) return jsonResponse([]);
+    if (path.includes("/consumables")) return jsonResponse({ status: "DRAFT", lines: [], items: [] });
     return jsonResponse(DRAFT);
   });
 }
@@ -126,20 +127,14 @@ describe("the visit screen after Q21-Q27", () => {
     expect(translate("en", "draft.field.medicalHistory")).toBe("History of present illness");
   });
 
-  test("the stock button is present, disabled, labelled coming soon, and does nothing (Q27)", async () => {
+  test("the visit screen carries the «المستلزمات» section, and no «قريبًا» placeholder for dispensing from stock (Q27, retired)", async () => {
     const authFetch = fetcher(() => jsonResponse({}, 500));
     renderScreen(authFetch);
 
-    const stock = await screen.findByTestId("stock-button");
-    expect(stock.hasAttribute("disabled")).toBe(true);
-    expect(stock.textContent).toContain("قريبًا");
-
-    await userEvent.click(stock, { pointerEventsCheck: 0 });
-    // No handler, so nothing is requested on its behalf — a visible gap is information; a gap that
-    // acts is a bug. Asserted against the paths rather than a call count: the other panels on this
-    // screen fetch on their own schedule, and a count would fail for their reasons rather than this
-    // button's.
-    expect(authFetch.mock.calls.filter(([path]) => path.includes("stock"))).toEqual([]);
+    expect(await screen.findByText("المستلزمات")).toBeDefined();
+    expect(screen.queryByTestId("stock-button")).toBeNull();
+    expect(screen.queryByText(/صرف من المخزون/)).toBeNull();
+    expect(screen.queryByText(/قريبًا/)).toBeNull();
   });
 
   test("ending the visit says the follow-up was booked, and names the day", async () => {

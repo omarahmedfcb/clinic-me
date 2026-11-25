@@ -114,6 +114,7 @@ export const FIELD_NAMES = [
   "expectedTime",
   "shiftEnd",
   "closedWeekdays",
+  "quantity",
   // Patient intake, 2026-09-16: the first non-console surface here, because a phone that does not
   // parse is now refused rather than stored as typed.
   "phoneE164",
@@ -186,6 +187,9 @@ export const RESOURCE_NAMES = [
   "attendanceMark",
   "attendanceRequest",
   "salaryPayment",
+  "inventoryItem",
+  "purchaseInvoice",
+  "stockBatch",
   "branchRequest",
   "doctorLimitRequest",
   "operatorMessage",
@@ -374,6 +378,12 @@ export const REFUSAL_CODES = [
   "PRESS_NO_FACE",
   // §5, §9 Q5: only the owner reopens a paid month.
   "OWNER_ONLY",
+  // INVENTORY-DESIGN §2: the barcode is already another item's in this clinic. Different action: open that item.
+  "BARCODE_TAKEN",
+  // §4, §9 Q5: a batch of this invoice has been used, so it is not voided. Different action: correct it by adjustments.
+  "INVOICE_ALREADY_USED",
+  // §6: an adjustment would take a batch below zero. Different action: a smaller quantity, or another batch.
+  "ADJUSTMENT_EXCEEDS_BATCH",
   // EXPENSES-DESIGN §7.7: the clinic already has a category of that name. Different action: choose another, or reactivate it.
   "CATEGORY_NAME_TAKEN",
   // A built-in category cannot be switched off. Nothing to do.

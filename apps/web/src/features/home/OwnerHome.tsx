@@ -7,6 +7,7 @@ import { useSession } from "../auth/session.tsx";
 import { loadPendingCount } from "../attendance/attendance-api.ts";
 import { loadPaymentsReport } from "../billing/reports-api.ts";
 import { loadProfitAndLoss, thisMonth } from "../expenses/expenses-api.ts";
+import { loadWarnings } from "../inventory/inventory-api.ts";
 import { loadUnread } from "../operator-messages/operator-messages-api.ts";
 import { loadThreads } from "../operator-messages/team-threads-api.ts";
 import { DeskHome } from "./DeskHome.tsx";
@@ -16,6 +17,7 @@ import { Section, Tile, Tiles } from "./HomeTiles.tsx";
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 interface Loaded {
   todayMinor: number | null; monthMinor: number | null; netMinor: number | null; unread: number | null; limitRequests: number | null; attendanceRequests: number | null;
+  stock: { low: number; expiring: number; expired: number } | null;
 }
 
 export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date; checkIn?: boolean }) {
@@ -25,27 +27,31 @@ export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { auth
   const mayReadRevenue = me.permissions["reports.financial"] === "full";
   const mayReadExpenses = me.permissions["expenses.read"] === "full";
   const mayManageAttendance = me.permissions["attendance.manage"] === "full";
+  const mayReadStock = me.permissions["inventory.read"] === "full";
   const { from, to } = thisMonth(now);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [day, month, pnl, notices, threads, limits, attendance] = await Promise.all([
+      const [day, month, pnl, notices, threads, limits, attendance, stock] = await Promise.all([
         mayReadRevenue ? settle(() => loadPaymentsReport(authFetch, { period: "DAY" })) : Promise.resolve(null),
         mayReadRevenue ? settle(() => loadPaymentsReport(authFetch, { period: "MONTH" })) : Promise.resolve(null),
         mayReadExpenses ? settle(() => loadProfitAndLoss(authFetch, { from, to })) : Promise.resolve(null),
         settle(() => loadUnread(authFetch)), settle(() => loadThreads(authFetch)), settle(() => loadPendingLimitRequests(authFetch)),
         mayManageAttendance ? settle(() => loadPendingCount(authFetch)) : Promise.resolve(null),
+        mayReadStock ? settle(() => loadWarnings(authFetch)) : Promise.resolve(null),
       ]);
       const threadUnread = typeof threads?.unread === "number" ? threads.unread : null;
       if (!cancelled) setLoaded({
         todayMinor: day?.collectedMinor ?? null, monthMinor: month?.collectedMinor ?? null, netMinor: pnl?.netMinor ?? null,
         unread: notices === null && threadUnread === null ? null : (notices ?? 0) + (threadUnread ?? 0), limitRequests: limits,
         attendanceRequests: attendance?.pending ?? null,
+        stock: Array.isArray(stock?.low) && Array.isArray(stock.expiring) && Array.isArray(stock.expired)
+          ? { low: stock.low.length, expiring: stock.expiring.length, expired: stock.expired.length } : null,
       });
     })();
     return () => { cancelled = true; };
-  }, [authFetch, mayReadRevenue, mayReadExpenses, mayManageAttendance, from, to]);
+  }, [authFetch, mayReadRevenue, mayReadExpenses, mayManageAttendance, mayReadStock, from, to]);
 
   const money = (minor: number | null) => (minor === null ? null : formatMinor(minor, me.currency, locale));
   const notice = me.subscriptionNotice ?? null;
@@ -72,6 +78,9 @@ export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { auth
             <Tile label={t("home.owner.unread")} value={loaded.unread} onOpen={() => onNavigate("/messages")} testId="home-owner-unread" />
             <Tile label={t("home.owner.limitRequests")} value={loaded.limitRequests} onOpen={() => onNavigate("/doctors")} testId="home-owner-limit-requests" />
             {mayManageAttendance && <Tile label={t("home.owner.attendanceRequests")} value={loaded.attendanceRequests} onOpen={() => onNavigate("/timesheet")} testId="home-owner-attendance-requests" />}
+            {mayReadStock && <Tile label={t("home.owner.stockLow")} value={loaded.stock?.low ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-low" />}
+            {mayReadStock && <Tile label={t("home.owner.stockExpiring")} value={loaded.stock?.expiring ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-expiring" />}
+            {mayReadStock && <Tile label={t("home.owner.stockExpired")} value={loaded.stock?.expired ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-expired" />}
           </Tiles>
         </Section>
       )}

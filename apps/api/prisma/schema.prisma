@@ -623,6 +623,12 @@ model Tenant {
   attendanceMarks          AttendanceMark[]
   salaryPayments           SalaryPayment[]
   salaryPaymentVoids       SalaryPaymentVoid[]
+  inventoryItems           InventoryItem[]
+  purchaseInvoices         PurchaseInvoice[]
+  purchaseInvoiceVoids     PurchaseInvoiceVoid[]
+  stockBatches             StockBatch[]
+  stockMovements           StockMovement[]
+  visitConsumables         VisitConsumable[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
   hearingEntries           HearingEntry[]
@@ -748,6 +754,9 @@ model User {
   staffLinksIssued          StaffLink[]                   @relation("StaffLinkIssuedBy")
   salaryPaymentsIssued      SalaryPayment[]               @relation("SalaryIssuedBy")
   salaryPaymentsVoided      SalaryPaymentVoid[]           @relation("SalaryVoidedBy")
+  purchaseInvoicesEntered   PurchaseInvoice[]             @relation("PurchaseEnteredBy")
+  purchaseInvoicesVoided    PurchaseInvoiceVoid[]         @relation("PurchaseVoidedBy")
+  stockMovementsMade        StockMovement[]               @relation("StockMovedBy")
 
   @@map("users")
 }
@@ -1253,6 +1262,153 @@ model SalaryPaymentVoid {
 
   @@unique([tenantId, salaryPaymentId])
   @@map("salary_payment_voids")
+}
+
+enum StockMovementKind {
+  PURCHASE
+  CONSUMPTION
+  SHORTFALL
+  ADJUSTMENT
+  VOID
+}
+
+/// INVENTORY-DESIGN §2: a clinic-wide consumable; stock is per branch, in its batches. Never linked to drugs, never charged.
+model InventoryItem {
+  id                String   @id @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  name              String
+  unit              String
+  brand             String?
+  barcode           String?
+  reorderLevel      Int?     @map("reorder_level")
+  expiryWarningDays Int      @default(60) @map("expiry_warning_days")
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  batches     StockBatch[]
+  movements   StockMovement[]
+  consumables VisitConsumable[]
+
+  @@unique([tenantId, barcode])
+  @@unique([tenantId, id])
+  @@map("inventory_items")
+}
+
+/// INVENTORY-DESIGN §4: a purchase invoice, never edited; saving it writes its batches, their movements and one consumables expense.
+model PurchaseInvoice {
+  id              String   @id @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  branchId        String   @map("branch_id") @db.Uuid
+  supplierName    String   @map("supplier_name")
+  /// The number printed on the supplier's own invoice; required, and written into the expense row's note.
+  supplierInvoiceNumber String @map("supplier_invoice_number")
+  purchasedOn     DateTime @map("purchased_on") @db.Date
+  officeFileId    String?  @map("office_file_id") @db.Uuid
+  totalMinor      Int      @map("total_minor")
+  currency        String   @default(dbgenerated()) @db.Char(3)
+  enteredByUserId String   @map("entered_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch     Branch               @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  officeFile OfficeFile?          @relation(fields: [officeFileId], references: [id], onDelete: Restrict)
+  enteredBy  User                 @relation("PurchaseEnteredBy", fields: [enteredByUserId], references: [id], onDelete: Restrict)
+  void       PurchaseInvoiceVoid?
+  batches    StockBatch[]
+  movements  StockMovement[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, purchasedOn])
+  @@map("purchase_invoices")
+}
+
+/// INVENTORY-DESIGN §4, §9 Q5: an invoice voided with a reason, refused by trigger once any of its batches has been used.
+model PurchaseInvoiceVoid {
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  invoiceId      String   @unique @map("invoice_id") @db.Uuid
+  reason         String
+  voidedByUserId String   @map("voided_by_user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoice  PurchaseInvoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  voidedBy User            @relation("PurchaseVoidedBy", fields: [voidedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, invoiceId])
+  @@map("purchase_invoice_voids")
+}
+
+/// INVENTORY-DESIGN §3: a batch in one branch; its remaining quantity is written only by the movement trigger.
+model StockBatch {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  invoiceId      String?   @map("invoice_id") @db.Uuid
+  itemId         String    @map("item_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  quantity       Int
+  unitPriceMinor Int       @map("unit_price_minor")
+  currency       String    @default(dbgenerated()) @db.Char(3)
+  expiryDate     DateTime? @map("expiry_date") @db.Date
+  remaining      Int       @default(0)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoice   PurchaseInvoice? @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  item      InventoryItem    @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  branch    Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  movements StockMovement[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, itemId])
+  @@map("stock_batches")
+}
+
+/// INVENTORY-DESIGN §3, §6: every change to stock, insert-only and signed by kind; a shortfall has no batch.
+model StockMovement {
+  id              String            @id @db.Uuid
+  tenantId        String            @map("tenant_id") @db.Uuid
+  batchId         String?           @map("batch_id") @db.Uuid
+  itemId          String            @map("item_id") @db.Uuid
+  branchId        String            @map("branch_id") @db.Uuid
+  kind            StockMovementKind
+  quantity        Int
+  reason          String?
+  visitId         String?           @map("visit_id") @db.Uuid
+  invoiceId       String?           @map("invoice_id") @db.Uuid
+  createdByUserId String            @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  batch     StockBatch?      @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  item      InventoryItem    @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  branch    Branch           @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  visit     Visit?           @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  invoice   PurchaseInvoice? @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  createdBy User             @relation("StockMovedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, itemId, createdAt])
+  @@map("stock_movements")
+}
+
+/// INVENTORY-DESIGN §5: a visit's consumables, rewritten freely while it is a draft and frozen by trigger at completion.
+model VisitConsumable {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  visitId   String   @map("visit_id") @db.Uuid
+  itemId    String   @map("item_id") @db.Uuid
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  visit  Visit         @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  item   InventoryItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([visitId, itemId])
+  @@map("visit_consumables")
 }
 
 // ============================================================================
@@ -1848,6 +2004,8 @@ model Visit {
   createdByUser         User                   @relation(fields: [createdBy], references: [id])
   priceAdjustedBy       User?                  @relation("VisitPriceAdjustedBy", fields: [priceAdjustedByUserId], references: [id])
   revisions             VisitRevision[]
+  stockMovements        StockMovement[]
+  consumables           VisitConsumable[]
   antenatalEntries      AntenatalEntry[]
   eyeExamEntries        EyeExamEntry[]
   sheetSends            PatientSheetSend[]
@@ -3194,6 +3352,9 @@ model Branch {
   attendanceRequests AttendanceRequest[]
   attendanceMarks    AttendanceMark[]
   salaryPayments     SalaryPayment[]
+  purchaseInvoices   PurchaseInvoice[]
+  stockBatches       StockBatch[]
+  stockMovements     StockMovement[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -3973,6 +4134,7 @@ model OfficeFile {
   tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   uploadedBy User      @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
   expenses   Expense[]
+  purchaseInvoices PurchaseInvoice[]
 
   @@unique([tenantId, id])
   @@map("office_files")

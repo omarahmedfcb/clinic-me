@@ -12,7 +12,9 @@ import {
   FolderOpen,
   LayoutGrid,
   Mail,
+  Package,
   Settings,
+  ShoppingCart,
   Stethoscope,
   Users,
   UsersRound,
@@ -26,7 +28,7 @@ import type { TranslationKey } from "../../i18n/strings.ts";
  *
  * The brief was explicit that the sidebar's sections stay as they are, so this is a lookup keyed by
  * the existing `NAV_ITEMS` keys rather than a second list of sections. `shell-navigation.spec.ts`
- * already fails when a route belongs to no item; `brand.spec.ts` fails when an item has no icon,
+ * already fails when a route belongs to no item; `nav-icons.spec.tsx` fails when an item has no icon,
  * so the two lists cannot drift apart in either direction.
  *
  * All 20px at stroke 1.75 — lucide's default is 2, which reads heavy beside 14px Arabic text at
@@ -47,6 +49,8 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   "shell.nav.reports": Banknote,
   "shell.nav.expenses": Receipt,
   "shell.nav.timesheet": CalendarCheck,
+  "shell.nav.inventory": Package,
+  "shell.nav.purchases": ShoppingCart,
   "shell.nav.dashboard": Gauge,
   "shell.nav.audit": FileClock,
   "shell.nav.messages": Mail,

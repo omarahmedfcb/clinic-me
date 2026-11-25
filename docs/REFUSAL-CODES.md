@@ -65,7 +65,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
 `procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`, `dietTemplate`,
-`expense`, `expenseCategory`, `staffMember`, `attendanceSession`, `attendanceMark`, `attendanceRequest`, `salaryPayment`.
+`expense`, `expenseCategory`, `staffMember`, `attendanceSession`, `attendanceMark`, `attendanceRequest`, `salaryPayment`, `inventoryItem`, `purchaseInvoice`, `stockBatch`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -157,6 +157,9 @@ the code.
 | `PRESS_NO_POINT` | — | The branch has no attendance point (§10.5). The admin sets one | 422 |
 | `PRESS_CAMERA_REFUSED` | — | A press with camera permission refused (§3) | 422 |
 | `PRESS_NO_FACE` | — | A press whose selfie shows no face (§3) | 422 |
+| `BARCODE_TAKEN` | — | The barcode is already another item's in this clinic (INVENTORY-DESIGN §2). Open that item instead | 409 |
+| `INVOICE_ALREADY_USED` | — | A batch of this invoice has been used, so it is not voided (§4, §9 Q5). Correct it by adjustments | 409 |
+| `ADJUSTMENT_EXCEEDS_BATCH` | — | The adjustment would take the batch below zero (§6). A smaller quantity, or another batch | 422 |
 | `OWNER_ONLY` | — | Only the owner does this: reopening a paid month (§9 Q5), revoking an admin's salary payment (§7) | 403 |
 | `CATEGORY_NAME_TAKEN` | `name` | The clinic already has an expense category of that name (§7.7). Choose another, or reactivate it | 409 |
 | `CATEGORY_BUILT_IN` | — | A built-in expense category cannot be switched off | 409 |

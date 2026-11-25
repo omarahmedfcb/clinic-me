@@ -352,7 +352,8 @@ describe("audit triggers", () => {
     // 97 as of 2026-11-23: sign_in_refusals (the #317 incident).
     // 103 as of 2026-11-23: membership_capability_grants and the five attendance tables (ATTENDANCE-DESIGN §6-7).
     // 108 as of 2026-11-24: staff links, consents, link refusals, requests and their decisions (ATTENDANCE-DESIGN v2).
-    expect(Number(counted[0]?.n)).toBe(108);
+    // 114 as of 2026-11-24: the six inventory tables (INVENTORY-DESIGN §7).
+    expect(Number(counted[0]?.n)).toBe(114);
   });
 
   /**

@@ -144,7 +144,7 @@ visit consumables.
 
 | Capability | OWNER | ADMIN | DOCTOR | RECEPTIONIST | AI_AGENT |
 |---|---|---|---|---|---|
-| `inventory.purchase`: enter and void purchase invoices | NONE | FULL | NONE | NONE, **grantable** from the staff drawer | NONE |
+| `inventory.purchase`: enter and void purchase invoices | FULL | FULL | NONE | NONE, **grantable** from the staff drawer | NONE |
 | `inventory.manage`: items and adjustments | FULL | FULL | NONE | NONE | NONE |
 | `inventory.read`: warnings, stock report, movement report | FULL | FULL | NONE | NONE | NONE |
 
@@ -152,8 +152,9 @@ visit consumables.
   today**; that section explains why it is new.
 - The doctor's consumables section and its item picker (name, unit, and whether the branch has stock) are under
   `visits.write`, so they add no capability.
-- OWNER is NONE for purchase entry, as desk work, under "the owner administers, does not run the desk". It keeps manage
-  and read.
+- **OWNER is FULL for purchase entry, like the admin** (founder's ruling on the #320 preview, 2026-11-25): in a small
+  clinic the owner often buys the supplies. The receptionist keeps it by grant only. This replaces the first design's
+  NONE, which had treated purchase entry as desk work.
 
 ## 8. Screens, and the estimate
 
@@ -196,3 +197,34 @@ completion: it is the busiest transaction in the system, and every completion sp
 4. **A move between branches is two adjustments with a reason.** No transfer screen.
 5. **An invoice is voided only before any of its batches is used;** afterwards, adjustments only.
 6. **The receptionist's purchase grant uses the approved grants mechanism** (`ATTENDANCE-DESIGN` §7, §9.6).
+
+## 10. As built, and what is open
+
+**As built (2026-11-24):**
+- **Screens.** «المخزون» holds items and the two reports, for the owner and admin. «فواتير الشراء» is its own page, under
+  `inventory.purchase`: the owner's and the admin's, and a receptionist's once granted. So no one sees two invoice lists.
+- **Quantities are whole units** of the item's own unit. A half box is not representable; the unit is chosen to avoid one.
+- **"Expired" means after the expiry date,** in the clinic's dates. A batch expiring today is still drawn, and is shown as
+  expiring.
+- **Concurrency.** Two completions drawing the same item in the same branch serialise on a transaction-scoped advisory
+  lock. Without it, the second read a stale count and hit the `remaining >= 0` CHECK; the spec watched that happen.
+- **A new batch from an adjustment** is valued at the item's last purchase price, in any branch, and at 0 if never
+  bought.
+- **Supplier autocomplete** folds Arabic as the clinic-name search does, and Latin case too.
+- **«شراء»** on the items tab and on «فواتير الشراء» opens a new purchase invoice, for a holder of `inventory.purchase`.
+  Each line is an item picked or scanned, or a new item created inline and saved in the invoice's own transaction, for
+  `inventory.manage` only; a barcode already taken refuses the whole invoice.
+- **The supplier's invoice number is required,** trimmed, shown on the invoice list, and written into the expense row's
+  note as `<supplier> #<number>`. Invoices saved before the column existed read `UNRECORDED`.
+- **Item names print as typed** on both reports.
+
+**The founder's rulings on the #320 preview (2026-11-24):**
+1. **The two inventory A4 reports are Arabic,** the fifth exception to Q45 (`PHASE-4.md`): internal paper, labels
+   `translatorFor("ar")`, digits Latin.
+2. **A receptionist holding the purchase grant never creates an item,** inline or from an unknown barcode. Item creation
+   stays with `inventory.manage`; at the desk an unknown barcode keeps telling the receptionist to ask an administrator.
+3. **Purchase invoices stay on their own page,** «فواتير الشراء», not a tab of «المخزون».
+
+**The founder's ruling on approving the #320 preview (2026-11-25):**
+4. **The owner holds `inventory.purchase` at FULL,** like the admin (§7), so «شراء» and «فواتير الشراء» show to the owner;
+   the receptionist holds it by grant only. Q27's disabled «قريبًا» stock button on the visit screen is removed.
