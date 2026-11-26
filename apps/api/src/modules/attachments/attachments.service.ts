@@ -7,8 +7,9 @@ import { withTenant, type ActorContext } from "../../prisma/with-tenant.ts";
 import { doctorIdForMembership, isPresentWithDoctor } from "../clinical/clinical.access.ts";
 import { hasActiveTransferGrant } from "../transfers/transfer-access.ts";
 import { visitScope } from "../clinical/visit-scope.ts";
+import { withRemovable } from "./attachment-removal.ts";
 import { declaredTypeConflict } from "./domain/declared-type.ts";
-import { sniff } from "./domain/sniff.ts";
+import { sniffAttachment } from "./domain/sniff.ts";
 import { storageKeyFor } from "./domain/storage-key.ts";
 import { MAX_ATTACHMENT_BYTES } from "./storage/storage.config.ts";
 import { ObjectNotFound, type StorageProvider } from "./storage/storage-provider.ts";
@@ -203,7 +204,7 @@ export async function uploadAttachment(
     };
   }
 
-  const sniffed = sniff(input.bytes);
+  const sniffed = sniffAttachment(input.bytes);
   if (!sniffed.ok) {
     switch (sniffed.reason) {
       case "EMPTY":
@@ -371,15 +372,15 @@ export async function listPatientAttachments(
 
     const rows = await tx.attachment.findMany({
       where: permitted
-        ? { patientId }
+        ? { patientId, removedAt: null }
         : // Not permitted at patient level: they still see what they filed themselves, which is the
           // unconditional half of the rule above.
-          { patientId, uploadedByUserId: caller.actor.userId },
+          { patientId, removedAt: null, uploadedByUserId: caller.actor.userId },
       select: VIEW_COLUMNS,
       orderBy: { createdAt: "desc" },
     });
 
-    return { ok: true as const, value: rows };
+    return { ok: true as const, value: await withRemovable(tx, rows, caller.actor.userId) };
   });
 }
 
@@ -456,68 +457,6 @@ export async function readAttachmentContent(
 }
 
 /**
- * Archives an attachment. **Nothing is destroyed** — the row keeps every column it had and the
- * stored object is not touched (CLAUDE.md: medical records are never hard-deleted, and
- * `StorageProvider` has no `delete` for this reason).
- *
- * Idempotent: archiving an already-archived attachment leaves the original `archived_at` alone
- * rather than moving it, so the timestamp keeps meaning "when this was archived".
- */
-export async function archiveAttachment(
-  caller: AttachmentCaller,
-  attachmentId: string,
-  now: Date,
-): Promise<AttachmentResult<AttachmentView>> {
-  return withTenant(caller.tenantId, caller.actor, async (tx) => {
-    const doctorId = await doctorIdForMembership(tx, caller.membershipId);
-    if (doctorId === null) {
-      return {
-        ok: false as const,
-        code: "NOT_A_DOCTOR" as const,
-        params: {},
-      };
-    }
-
-    const attachment = await tx.attachment.findFirst({
-      where: { id: attachmentId },
-      select: { id: true, patientId: true, uploadedByUserId: true, archivedAt: true },
-    });
-    if (attachment === null) {
-      return {
-        ok: false as const,
-        code: "NOT_FOUND" as const,
-        params: { resource: "attachment" } as const,
-      };
-    }
-
-    const mine = attachment.uploadedByUserId === caller.actor.userId;
-    if (!mine && !(await hasCareRelationship(tx, attachment.patientId, doctorId, now, caller.actor.userId))) {
-      return {
-        ok: false as const,
-        code: "NOT_PERMITTED" as const,
-        params: {},
-      };
-    }
-
-    if (attachment.archivedAt !== null) {
-      const unchanged = await tx.attachment.findFirstOrThrow({
-        where: { id: attachmentId },
-        select: VIEW_COLUMNS,
-      });
-      return { ok: true as const, value: unchanged };
-    }
-
-    const archived = await tx.attachment.update({
-      where: { id: attachmentId },
-      data: { archivedAt: now },
-      select: VIEW_COLUMNS,
-    });
-
-    return { ok: true as const, value: archived };
-  });
-}
-
-/**
  * The attachments filed against one visit, newest first, **including archived ones**.
  *
  * Takes a transaction rather than a caller: it is called from inside `visits.service.ts`, which has
@@ -534,7 +473,7 @@ export async function attachmentsForVisit(
   visitId: string,
 ): Promise<AttachmentView[]> {
   return tx.attachment.findMany({
-    where: { visitId },
+    where: { visitId, removedAt: null },
     select: VIEW_COLUMNS,
     orderBy: { createdAt: "desc" },
   });
@@ -605,7 +544,7 @@ export async function summariseAttachmentsForReception(
     }
 
     const items = await tx.attachment.findMany({
-      where: { patientId, archivedAt: null },
+      where: { patientId, archivedAt: null, removedAt: null },
       // The whole of what reception receives, listed explicitly. Not `AttachmentView` minus fields.
       select: { category: true, sizeBytes: true, createdAt: true },
       orderBy: { createdAt: "desc" },

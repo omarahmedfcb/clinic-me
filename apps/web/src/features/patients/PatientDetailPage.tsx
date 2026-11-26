@@ -13,6 +13,7 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { CreditPanel } from "../billing/CreditPanel.tsx";
+import { ArchiveSummaryLine } from "../archive/ArchiveSummaryLine.tsx";
 import {
   loadAppointmentHistory,
   loadHousehold,
@@ -359,6 +360,8 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
           empty={<EmptyState title={t("patients.detail.noAppointments")} message="" />}
         />
       </Card>
+
+      <ArchiveSummaryLine authFetch={authFetch} patientId={patientId} />
 
       <Card title={t("patients.detail.visits")} subtitle={t("patients.detail.visitsNote")} padded={false}>
         <DataTable

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -63,6 +63,8 @@ const PNG_BYTES = Buffer.from([
 const PDF_BYTES = Buffer.from("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n");
 /** A Windows PE header — the Definition of Done's "executable renamed `.pdf`". */
 const EXE_BYTES = Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00]);
+/** A zip's local file header: a small DICOM study, zipped, as LOCAL-ARCHIVE-DESIGN §12 asks. */
+const ZIP_BYTES = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0x44, 0x49, 0x43, 0x4d]);
 
 describe("attachments", () => {
   let app: NestExpressApplication;
@@ -255,6 +257,20 @@ describe("attachments", () => {
       // The internal address is not part of the contract and must not leak into a response.
       expect(result.body).not.toHaveProperty("storageKey");
       expect(result.text).not.toContain(storageRoot);
+    });
+
+    test("a small zip within the cap uploads to the cloud by its bytes, and comes back byte for byte", async () => {
+      const result = await upload(doctorToken, { bytes: ZIP_BYTES, fileName: "dicom-study.zip", declaredType: "application/x-zip-compressed" }, { category: "IMAGING" });
+      expect(result.status).toBe(201);
+      expect(result.body).toMatchObject({ fileName: "dicom-study.zip", mimeType: "application/zip", sizeBytes: ZIP_BYTES.byteLength });
+      const content = await get(`/attachments/${result.body.id}/content`, doctorToken);
+      expect(content.headers.get("content-type")).toBe("application/zip");
+      expect(Buffer.from(await content.arrayBuffer())).toEqual(ZIP_BYTES);
+    });
+
+    test("zip bytes named as something else are refused", async () => {
+      const result = await upload(doctorToken, { bytes: ZIP_BYTES, fileName: "letter.docx", declaredType: "application/octet-stream" });
+      expect(result.status).toBe(415);
     });
 
     test("it can be filed against one of that patient's visits", async () => {
@@ -614,7 +630,6 @@ describe("attachments", () => {
       const routes: { method: string; path: string }[] = [
         { method: "GET", path: `/patients/${clinic.patientId}/attachments` },
         { method: "GET", path: `/attachments/${attachmentId}/content` },
-        { method: "POST", path: `/attachments/${attachmentId}/archive` },
       ];
 
       for (const route of routes) {
@@ -728,79 +743,29 @@ describe("attachments", () => {
     });
   });
 
-  describe("archiving", () => {
-    /** DoD: *"Archiving sets `archived_at`; no row and no stored object is destroyed."* */
-    test("sets archived_at, and leaves both the row and the bytes in place", async () => {
-      const created = await upload(doctorToken, {
-        bytes: PNG_BYTES,
-        fileName: "mistake.png",
-        declaredType: "image/png",
-      });
+  describe("the archive route is retired (#322 ruling): removal before completion replaces it", () => {
+    test("POST /attachments/:id/archive no longer exists, and the row and its bytes are untouched", async () => {
+      const created = await upload(doctorToken, { bytes: PNG_BYTES, fileName: "mistake.png", declaredType: "image/png" });
       const attachmentId = created.body.id;
-
-      const before = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
-        tx.attachment.findFirstOrThrow({
-          where: { id: attachmentId },
-          select: { storageKey: true, sizeBytes: true },
-        }),
-      );
-      const sizeOnDiskBefore = (await stat(join(storageRoot, before.storageKey))).size;
-
       const response = await fetch(`${baseUrl}/attachments/${attachmentId}/archive`, {
         method: "POST",
         headers: { authorization: `Bearer ${doctorToken}` },
       });
-      expect(response.status).toBe(201);
-      expect(((await response.json()) as { archivedAt: string | null }).archivedAt).not.toBeNull();
-
-      // The row survives, with every column it had.
+      expect(response.status).toBe(404);
       const after = await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
-        tx.attachment.findFirstOrThrow({
-          where: { id: attachmentId },
-          select: { storageKey: true, sizeBytes: true, archivedAt: true, fileName: true },
-        }),
+        tx.attachment.findFirstOrThrow({ where: { id: attachmentId }, select: { archivedAt: true, storageKey: true } }),
       );
-      expect(after.archivedAt).not.toBeNull();
-      expect(after.storageKey).toBe(before.storageKey);
-      expect(after.fileName).toBe("mistake.png");
-
-      // And so does the stored object, byte for byte.
-      expect((await stat(join(storageRoot, before.storageKey))).size).toBe(sizeOnDiskBefore);
-      expect(await readFile(join(storageRoot, before.storageKey))).toEqual(PNG_BYTES);
-
-      // Still downloadable — archived is not deleted.
-      const content = await get(`/attachments/${attachmentId}/content`, doctorToken);
-      expect(content.status).toBe(200);
+      expect(after.archivedAt).toBeNull();
+      expect(await readFile(join(storageRoot, after.storageKey))).toEqual(PNG_BYTES);
     });
 
-    test("archiving twice does not move the timestamp", async () => {
-      const created = await upload(doctorToken, {
-        bytes: PNG_BYTES,
-        fileName: "twice.png",
-        declaredType: "image/png",
-      });
-      const attachmentId = created.body.id;
-
-      const first = await fetch(`${baseUrl}/attachments/${attachmentId}/archive`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${doctorToken}` },
-      });
-      const firstAt = ((await first.json()) as { archivedAt: string }).archivedAt;
-
-      const second = await fetch(`${baseUrl}/attachments/${attachmentId}/archive`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${doctorToken}` },
-      });
-      expect(((await second.json()) as { archivedAt: string }).archivedAt).toBe(firstAt);
-    });
-
-    test("an archived attachment is still listed, marked rather than hidden", async () => {
-      const list = await get(`/patients/${clinic.patientId}/attachments`, doctorToken);
-      const rows = (await list.json()) as { fileName: string; archivedAt: string | null }[];
-
-      const archived = rows.find((row) => row.fileName === "mistake.png");
-      expect(archived).toBeDefined();
-      expect(archived?.archivedAt).not.toBeNull();
+    test("a row archived before the route was retired is still listed, marked rather than hidden", async () => {
+      const created = await upload(doctorToken, { bytes: PNG_BYTES, fileName: "archived-before.png", declaredType: "image/png" });
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+        tx.attachment.update({ where: { id: created.body.id }, data: { archivedAt: new Date() } }),
+      );
+      const rows = (await (await get(`/patients/${clinic.patientId}/attachments`, doctorToken)).json()) as { fileName: string; archivedAt: string | null }[];
+      expect(rows.find((row) => row.fileName === "archived-before.png")?.archivedAt).not.toBeNull();
     });
   });
 
@@ -908,10 +873,9 @@ describe("attachments", () => {
       ).json()) as { total: number };
       expect(afterUpload.total).toBe(before.total + 1);
 
-      await fetch(`${baseUrl}/attachments/${created.body.id}/archive`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${doctorToken}` },
-      });
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) =>
+        tx.attachment.update({ where: { id: created.body.id }, data: { archivedAt: new Date() } }),
+      );
 
       const afterArchive = (await (
         await get(`/patients/${clinic.patientId}/attachment-summary`, receptionToken)

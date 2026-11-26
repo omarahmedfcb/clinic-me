@@ -4,6 +4,7 @@ import { ThrottlerModule } from "@nestjs/throttler";
 import { WRITE_THROTTLERS } from "../../common/write-throttle.ts";
 import { AttachmentsController } from "./attachments.controller.ts";
 import { AttachmentsSummaryController } from "./attachments-summary.controller.ts";
+import { AttachmentRemovalController } from "./attachment-removal.controller.ts";
 import { STORAGE_PROVIDER, type StorageProvider } from "./storage/storage-provider.ts";
 import { createStorageProvider } from "./storage/storage.factory.ts";
 import { ThrottlingModule } from "../../common/throttling.module.ts";
@@ -21,7 +22,7 @@ import { ThrottlingModule } from "../../common/throttling.module.ts";
  */
 @Module({
   imports: [ThrottlingModule],
-  controllers: [AttachmentsController, AttachmentsSummaryController],
+  controllers: [AttachmentsController, AttachmentsSummaryController, AttachmentRemovalController],
   providers: [
     {
       provide: STORAGE_PROVIDER,

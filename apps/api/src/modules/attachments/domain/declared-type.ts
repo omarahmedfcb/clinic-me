@@ -1,4 +1,4 @@
-import { ACCEPTED, type AcceptedMimeType } from "./sniff.ts";
+import { ATTACHMENT_ACCEPTED, type AttachmentMimeType as AcceptedMimeType } from "./sniff.ts";
 
 /**
  * Does what the caller *said* the file is contradict what it turned out to be?
@@ -46,14 +46,16 @@ const EXTENSION_CLAIMS: Record<string, AcceptedMimeType> = {
   webp: "image/webp",
   gif: "image/gif",
   pdf: "application/pdf",
+  zip: "application/zip",
 };
 
 /** Declared media types we understand well enough to treat as a claim. Anything else is silence. */
 const MIME_CLAIMS: Record<string, AcceptedMimeType> = {
-  ...Object.fromEntries(Object.keys(ACCEPTED).map((mime) => [mime, mime as AcceptedMimeType])),
+  ...Object.fromEntries(Object.keys(ATTACHMENT_ACCEPTED).map((mime) => [mime, mime as AcceptedMimeType])),
   // Not registered, but emitted by enough cameras and scanners to be worth understanding rather
   // than treating as an unrecognised type.
   "image/jpg": "image/jpeg",
+  "application/x-zip-compressed": "application/zip",
 };
 
 /** The last dot-segment of a filename, lowercased. `""` when there is nothing that looks like one. */
@@ -94,8 +96,9 @@ export function declaredTypeConflict(
 ): DeclaredTypeConflict | null {
   const extension = extensionOf(fileName);
   const byExtension = EXTENSION_CLAIMS[extension];
-  if (byExtension !== undefined && byExtension !== actual) {
-    return { claimed: `.${extension}`, actual, source: "extension" };
+  // A docx, an apk and a jar are zips too, so zip bytes are admitted only under the name .zip.
+  if ((byExtension !== undefined && byExtension !== actual) || (actual === "application/zip" && extension !== "zip")) {
+    return { claimed: extension === "" ? fileName : `.${extension}`, actual, source: "extension" };
   }
 
   const declared = normaliseMime(declaredMimeType);

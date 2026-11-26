@@ -115,6 +115,8 @@ const TENANT_POLICY = {
   Message: "scoped",
   FollowupTask: "scoped",
   Attachment: "scoped",
+  ArchiveEntry: "scoped",
+  ArchiveDevice: "scoped",
   Notification: "scoped",
   NotificationRead: "scoped",
   // Tenant-scoped like every other clinical table: an allergy belongs to one clinic's patient.

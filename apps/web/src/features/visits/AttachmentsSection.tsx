@@ -1,227 +1,119 @@
-// Attachments on the live visit screen — PR 9, pulled forward 2026-09-09. Upload from a file or the
-// camera, list with type and date, open, archive. Clinical content: the doctor's screen only.
-
-import { useEffect, useRef, useState } from "react";
+// Attachments on the live visit screen: one «إرفاق ملف», a file above the clinic's size kept on this computer after one question
+// (LOCAL-ARCHIVE-DESIGN §12), one list of cloud and device attachments with «استعراض», and removal by the uploader before completion.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
+import { ConfirmDialog } from "../../design-system/overlays.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import { CollapsibleSection } from "./CollapsibleSection.tsx";
-import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
-import {
-  ATTACHMENT_CATEGORIES,
-  archiveAttachment,
-  listAttachments,
-  uploadAttachment,
-  type AttachmentCategory,
-} from "./attachments-api.ts";
+import { refusalText } from "../platform/refusal-text.ts";
+import { keptRoot } from "../archive/archive-disk.ts";
+import { removeCloudAttachment, removeEntry } from "../archive/archive-api.ts";
+import { reconnectFromViewer, reconnectHere } from "../archive/reconnect.ts";
+import { AttachmentViewer, type Viewing } from "../archive/AttachmentViewer.tsx";
+import type { FileSystemAccess } from "../archive/file-system.ts";
+import { LargeFileFlow } from "../archive/LargeFileFlow.tsx";
+import { useArchive, type Clinic } from "../archive/useArchive.ts";
+import { AttachmentList, mergeAttachments, type CloudItem, type Item } from "./AttachmentList.tsx";
+import { ATTACHMENT_CATEGORIES, listAttachments, uploadAttachment, type AttachmentCategory } from "./attachments-api.ts";
+import { CollapsibleSection } from "./CollapsibleSection.tsx";
 import { loadPatientHeader } from "./draft-api.ts";
-import { downloadAttachment, type VisitAttachment } from "./visit-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
-/** Rounded to one decimal above a megabyte — the same rule `VisitDetailView` uses. */
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export function AttachmentsSection({
-  authFetch,
-  appointmentId,
-  visitId,
-}: {
-  authFetch: AuthFetch;
-  appointmentId: string;
-  visitId: string | null;
+export function AttachmentsSection({ authFetch, appointmentId, visitId, fs, clinic }: {
+  authFetch: AuthFetch; appointmentId: string; visitId: string | null; fs?: FileSystemAccess; clinic?: Clinic;
 }) {
-  const { t, locale } = useLocale();
-  // Resolved here rather than drilled down, which is what `PrintSection` does with the same header:
-  // the attachment routes are patient-scoped and every other route on this screen is appointment-scoped.
+  const { t } = useLocale();
   const [patientId, setPatientId] = useState<string | null>(null);
-  const [attachments, setAttachments] = useState<VisitAttachment[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void loadPatientHeader(authFetch, appointmentId).then((header) => {
-      if (!cancelled) setPatientId(header?.patientId ?? null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authFetch, appointmentId]);
+  const [attachments, setAttachments] = useState<CloudItem[]>([]);
   const [category, setCategory] = useState<AttachmentCategory>("LAB");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [large, setLarge] = useState<File | null>(null);
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const [removing, setRemoving] = useState<Item | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
-
-  const refresh = async (): Promise<void> => {
-    if (patientId === null) return;
-    setAttachments(await listAttachments(authFetch, patientId));
-  };
+  const archive = useArchive(authFetch, patientId, fs, clinic);
 
   useEffect(() => {
-    if (patientId === null) return;
     let cancelled = false;
-    void listAttachments(authFetch, patientId).then((value) => {
-      if (!cancelled) setAttachments(value);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [authFetch, patientId]);
+    void loadPatientHeader(authFetch, appointmentId).then((header) => { if (!cancelled) setPatientId(header?.patientId ?? null); });
+    return () => { cancelled = true; };
+  }, [authFetch, appointmentId]);
+
+  const refresh = useCallback(async () => {
+    if (patientId === null) return;
+    setAttachments(await listAttachments(authFetch, patientId));
+    await archive.reload();
+  }, [authFetch, patientId, archive.reload]);
+  useEffect(() => { if (patientId !== null) void listAttachments(authFetch, patientId).then(setAttachments); }, [authFetch, patientId]);
 
   async function onFileChosen(input: HTMLInputElement): Promise<void> {
     const file = input.files?.[0];
-    // Cleared immediately so choosing the same file twice still fires a change event — otherwise a
-    // failed upload cannot be retried without picking a different file.
     input.value = "";
     if (file === undefined || patientId === null) return;
-
+    setMessage(null);
+    if (file.size > (archive.view?.thresholdBytes ?? MAX_ATTACHMENT_BYTES)) return setLarge(file);
     setBusy(true);
-    setFailure(null);
-    const result = await uploadAttachment(authFetch, patientId, {
-      file,
-      category,
-      description: description.trim() === "" ? null : description.trim(),
-      visitId,
-    });
+    const result = await uploadAttachment(authFetch, patientId, { file, category, description: description.trim() === "" ? null : description.trim(), visitId });
     setBusy(false);
-
-    if (!result.ok) {
-      setFailure(result.code);
-      return;
-    }
+    if (!result.ok) return setMessage(t(`refusal.${result.code}` as TranslationKey));
     setDescription("");
     await refresh();
   }
 
-  async function onArchive(attachment: VisitAttachment): Promise<void> {
-    setBusy(true);
-    const ok = await archiveAttachment(authFetch, attachment.id);
-    setBusy(false);
-    if (!ok) {
-      setFailure("INTERNAL");
-      return;
-    }
+  async function view(item: Item): Promise<void> {
+    if (item.source === "cloud") return setViewing({ source: "cloud", id: item.row.id, fileName: item.row.fileName, mimeType: item.row.mimeType });
+    const root = item.row.onThisDevice ? await keptRoot(archive.fs, true) : null;
+    setViewing({ source: "device", entry: item.row, root, clinic: archive.clinic });
+  }
+
+  async function remove(item: Item): Promise<void> {
+    const result = item.source === "cloud" ? await removeCloudAttachment(authFetch, item.row.id) : await removeEntry(authFetch, item.row.id);
+    setMessage(result.ok ? t("attachments.removed") : refusalText(t, result.code, result.params));
     await refresh();
   }
 
+  async function reconnect(): Promise<void> {
+    setMessage((await reconnectHere(archive.fs, archive.clinic, authFetch, t)).message);
+    await archive.reload();
+  }
+
+  const items = mergeAttachments(attachments, archive.view?.entries ?? []);
   return (
-    <CollapsibleSection id="attachments" title={t("attachments.title")} hasContent={attachments.length > 0} testId="attachments">
-
-      {/* The API sends `{ code, params }` and the client owns the wording; every code these routes
-          can return is worded, which `attachment-refusals-are-worded.spec.ts` enforces. */}
-      {failure !== null && (
-        <p role="alert" className="mb-3 text-xs text-danger" data-testid="attachment-failure">
-          {t(`refusal.${failure}` as TranslationKey)}
-        </p>
-      )}
-
+    <CollapsibleSection id="attachments" title={t("attachments.title")} hasContent={items.length > 0} testId="attachments">
+      {message === null ? null : <p role="status" className="mb-3 text-xs text-ink-muted" data-testid="attachment-failure">{message}</p>}
+      {archive.unreachable ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warning p-2 text-sm" data-testid="archive-reconnect-banner">
+          <span>{t("archive.reconnectBanner")}</span>
+          <Button size="sm" onClick={() => void reconnect()} data-testid="archive-reconnect">{t("archive.reconnect")}</Button>
+        </div>
+      ) : null}
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <Select
-          label={t("attachments.category")}
-          value={category}
-          options={ATTACHMENT_CATEGORIES.map((value) => ({
-            value,
-            label: t(`attachments.category.${value}` as TranslationKey),
-          }))}
-          onChange={(event) => setCategory(event.target.value as AttachmentCategory)}
-        />
-        <TextInput
-          label={t("attachments.description")}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
+        <Select label={t("attachments.category")} value={category} onChange={(event) => setCategory(event.target.value as AttachmentCategory)}
+          options={ATTACHMENT_CATEGORIES.map((value) => ({ value, label: t(`attachments.category.${value}` as TranslationKey) }))} />
+        <TextInput label={t("attachments.description")} value={description} onChange={(event) => setDescription(event.target.value)} />
       </div>
-
-      {/* Two inputs rather than one, because `capture` is a request for the camera and cannot be
-          toggled per click. On a laptop the second opens a file picker, which is harmless; on a
-          phone it opens the camera, which is how a scan or a lab slip actually arrives. */}
-      <input
-        ref={fileInput}
-        type="file"
-        className="hidden"
-        data-testid="attachment-file-input"
-        accept="image/jpeg,image/png,image/webp,application/pdf"
-        onChange={(event) => void onFileChosen(event.currentTarget)}
-      />
-      <input
-        ref={cameraInput}
-        type="file"
-        className="hidden"
-        data-testid="attachment-camera-input"
-        accept="image/*"
-        capture="environment"
-        onChange={(event) => void onFileChosen(event.currentTarget)}
-      />
-
+      <input ref={fileInput} type="file" className="hidden" data-testid="attachment-file-input" accept="image/jpeg,image/png,image/webp,application/pdf,.zip,.dcm,application/zip,application/dicom"
+        onChange={(event) => void onFileChosen(event.currentTarget)} />
+      <input ref={cameraInput} type="file" className="hidden" data-testid="attachment-camera-input" accept="image/*" capture="environment" onChange={(event) => void onFileChosen(event.currentTarget)} />
       <div className="mb-4 flex gap-2">
-        <Button size="sm" loading={busy} data-testid="attachment-upload" onClick={() => fileInput.current?.click()}>
-          {t("attachments.upload")}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          loading={busy}
-          data-testid="attachment-camera"
-          onClick={() => cameraInput.current?.click()}
-        >
-          {t("attachments.camera")}
-        </Button>
+        <Button size="sm" loading={busy} data-testid="attachment-upload" onClick={() => fileInput.current?.click()}>{t("attachments.upload")}</Button>
+        <Button size="sm" variant="secondary" loading={busy} data-testid="attachment-camera" onClick={() => cameraInput.current?.click()}>{t("attachments.camera")}</Button>
       </div>
-
-      {attachments.length === 0 ? (
-        <p className="text-sm text-ink-subtle">{t("attachments.none")}</p>
-      ) : (
-        <ul className="flex flex-col gap-2" data-testid="attachment-list">
-          {attachments.map((attachment) => (
-            <li
-              key={attachment.id}
-              data-testid={`attachment-${attachment.id}`}
-              className="flex items-center justify-between gap-3 rounded border border-border p-2"
-            >
-              <div className="flex min-w-0 flex-col">
-                {/* `break-all`, not truncate: an Arabic filename cut in the middle is
-                    unidentifiable, and these are how a doctor tells two scans apart. */}
-                <span className="break-all text-sm text-ink">{attachment.fileName}</span>
-                <span className="text-xs text-ink-subtle">
-                  {t(`attachments.category.${attachment.category}` as TranslationKey)}
-                  <span className="numeric ms-2">
-                    {formatDate(attachment.createdAt, locale, NUMERIC_DATE)}
-                  </span>
-                  <span className="numeric ms-2">{formatBytes(attachment.sizeBytes)}</span>
-                  {attachment.archivedAt !== null && (
-                    <span className="ms-2 text-warning">{t("visit.attachments.archived")}</span>
-                  )}
-                </span>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void downloadAttachment(authFetch, attachment.id, attachment.fileName)}
-                >
-                  {t("visit.attachments.download")}
-                </Button>
-                {attachment.archivedAt === null && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    data-testid={`archive-${attachment.id}`}
-                    onClick={() => void onArchive(attachment)}
-                  >
-                    {t("attachments.archive")}
-                  </Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+      <AttachmentList items={items} empty={t("attachments.none")} onView={(item) => void view(item)} onRemove={setRemoving} />
+      {patientId === null ? null : (
+        <LargeFileFlow file={large} category={category} visitId={visitId} patientId={patientId} authFetch={authFetch} archive={archive}
+          onFinished={(text) => { setLarge(null); if (text !== null) setMessage(text); void refresh(); }} />
       )}
+      <AttachmentViewer viewing={viewing} authFetch={authFetch} onClose={() => setViewing(null)}
+        onReconnect={archive.fs.supported ? (entry) => reconnectFromViewer(archive, authFetch, t, entry, setViewing) : undefined} />
+      <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }} title={t("attachments.removeTitle")} message={t("attachments.removeMessage")}
+        confirmLabel={t("attachments.remove")} cancelLabel={t("archive.cancel")} onConfirm={() => { if (removing !== null) void remove(removing); }} />
     </CollapsibleSection>
   );
 }

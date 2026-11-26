@@ -128,20 +128,20 @@ describe("attachments on the visit screen", () => {
     expect((alert.textContent ?? "").length).toBeGreaterThan(10);
   });
 
-  test("archiving asks the archive route, and archiving is all it asks", async () => {
-    // Never a DELETE: medical records are archived, never hard-deleted (CLAUDE.md).
+  test("removal is offered only where the server says the uploader may still remove, asks once, and asks the remove route only", async () => {
+    // Never a DELETE: a removed attachment is kept as removed, with who and when (LOCAL-ARCHIVE-DESIGN §12).
+    const OTHER = { ...ATTACHMENT, id: "44444444-4444-4444-8444-444444444444", fileName: "old.pdf", removable: false };
     const authFetch = renderSection(async (path, init) => {
-      if (init?.method === "POST" && path.includes("/archive")) return json({ ...ATTACHMENT });
-      return json([ATTACHMENT]);
+      if (init?.method === "POST" && path.includes("/remove")) return json({ id: ATTACHMENT.id });
+      return json([{ ...ATTACHMENT, removable: true }, OTHER]);
     });
-    await screen.findByTestId(`archive-${ATTACHMENT.id}`);
-    fireEvent.click(screen.getByTestId(`archive-${ATTACHMENT.id}`));
+    fireEvent.click(await screen.findByTestId(`remove-${ATTACHMENT.id}`));
+    expect(screen.queryByTestId(`remove-${OTHER.id}`)).toBeNull();
+    expect(screen.getByText("إزالة المرفق من الزيارة؟")).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: "إزالة" }).at(-1)!);
 
-    await waitFor(() =>
-      expect(
-        authFetch.mock.calls.some(([path]) => path === `/api/attachments/${ATTACHMENT.id}/archive`),
-      ).toBe(true),
-    );
+    await waitFor(() => expect(authFetch.mock.calls.some(([path]) => path === `/api/attachments/${ATTACHMENT.id}/remove`)).toBe(true));
     expect(authFetch.mock.calls.every(([, init]) => init?.method !== "DELETE")).toBe(true);
+    expect(authFetch.mock.calls.some(([path]) => path.endsWith("/archive"))).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import { BranchesCard } from "./BranchesCard.tsx";
 import { ExternalAccountsSection } from "./ExternalAccountsSection.tsx";
 import { InsuranceCompaniesCard } from "./InsuranceCompaniesCard.tsx";
 import { MessagingSettingsCard } from "./MessagingSettingsCard.tsx";
+import { ArchiveSettingsCard } from "../archive/ArchiveSettingsCard.tsx";
 import { TextInput, Textarea } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
@@ -182,6 +183,7 @@ export function ClinicSettingsPage({ authFetch, onBecameMultiBranch }: { authFet
         <BranchesCard authFetch={authFetch} {...(onBecameMultiBranch === undefined ? {} : { onBecameMultiBranch })} />
         <InsuranceCompaniesCard authFetch={authFetch} />
         <MessagingSettingsCard authFetch={authFetch} />
+        <ArchiveSettingsCard authFetch={authFetch} />
       </div>
       <ExternalAccountsSection authFetch={authFetch} />
     </main>

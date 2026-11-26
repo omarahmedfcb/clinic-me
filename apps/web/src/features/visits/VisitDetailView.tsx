@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { useToast } from "../../design-system/Toast.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import { TrendsPanel } from "./TrendsPanel.tsx";
@@ -10,12 +9,11 @@ import { SectionRows, useVisitSections } from "./SectionRows.tsx";
 import { VisitPlanRows } from "./DentalPlanPanel.tsx";
 import { VisitCorrection } from "./VisitCorrection.tsx";
 import {
-  downloadAttachment,
   loadVisit,
-  type VisitAttachment,
   type VisitDetail,
   type VisitRevision,
 } from "./visit-api.ts";
+import { VisitAttachmentsPanel } from "./VisitAttachmentsPanel.tsx";
 
 /**
  * One past visit, opened from the history list — `PHASE-4.md` Q18.
@@ -48,7 +46,6 @@ export function VisitDetailView({
 }) {
   const { t, locale } = useLocale();
   const { authFetch } = useSession();
-  const { push } = useToast();
 
   const [visit, setVisit] = useState<VisitDetail | null>(null);
   const [failure, setFailure] = useState<"NOT_PRESENT" | "NOT_FOUND" | "ERROR" | null>(null);
@@ -73,10 +70,6 @@ export function VisitDetailView({
     };
   }, [appointmentId, authFetch, version]);
 
-  const onDownload = async (attachment: VisitAttachment): Promise<void> => {
-    const result = await downloadAttachment(authFetch, attachment.id, attachment.fileName);
-    if (!result.ok) push("error", t("visit.attachments.downloadFailed"));
-  };
 
   return (
     <section className="flex flex-col gap-4">
@@ -129,7 +122,7 @@ export function VisitDetailView({
           )}
 
           <Revisions revisions={visit.revisions} />
-          <Attachments attachments={visit.attachments} onDownload={onDownload} />
+          <VisitAttachmentsPanel authFetch={authFetch} visit={visit} />
         </>
       ) : null}
     </section>
@@ -198,64 +191,4 @@ function Revisions({ revisions }: { revisions: VisitRevision[] }) {
       </ul>
     </div>
   );
-}
-
-/**
- * The files filed against this visit — Q11.
- *
- * Each row is a button rather than a link, because there is no URL to link to: the bytes come from
- * a bearer-authenticated endpoint and a plain `<a href>` would send no token. That is the visible
- * consequence of "never a public URL", and it is deliberate rather than awkward.
- *
- * Archived attachments are listed and marked, not hidden. Archiving is not deletion, and a doctor
- * looking for a scan they archived by mistake has to be able to find it.
- */
-function Attachments({
-  attachments,
-  onDownload,
-}: {
-  attachments: VisitAttachment[];
-  onDownload: (attachment: VisitAttachment) => Promise<void>;
-}) {
-  const { t } = useLocale();
-
-  return (
-    <div className="border-t border-border pt-3">
-      <h5 className="text-xs font-semibold text-ink-muted">{t("visit.attachments")}</h5>
-      {attachments.length === 0 ? (
-        <p className="mt-1 text-sm text-ink-subtle">{t("visit.attachments.none")}</p>
-      ) : (
-        <ul className="mt-2 flex flex-col gap-2">
-          {attachments.map((attachment) => (
-            <li
-              key={attachment.id}
-              className="flex items-center justify-between gap-3 rounded border border-border p-2"
-            >
-              <div className="flex min-w-0 flex-col">
-                {/* `break-all` rather than truncate: an Arabic filename truncated in the middle is
-                    unidentifiable, and these are how a doctor tells two scans apart. */}
-                <span className="break-all text-sm text-ink">{attachment.fileName}</span>
-                <span className="numeric text-xs text-ink-subtle">
-                  {formatBytes(attachment.sizeBytes)}
-                  {attachment.archivedAt !== null && (
-                    <span className="ms-2 text-warning">{t("visit.attachments.archived")}</span>
-                  )}
-                </span>
-              </div>
-              <Button size="sm" variant="secondary" onClick={() => void onDownload(attachment)}>
-                {t("visit.attachments.download")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/** Rounded to one decimal above a megabyte. Enough for a doctor to tell a scan from a note. */
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

@@ -190,6 +190,8 @@ export const RESOURCE_NAMES = [
   "inventoryItem",
   "purchaseInvoice",
   "stockBatch",
+  "archiveDevice",
+  "archiveEntry",
   "branchRequest",
   "doctorLimitRequest",
   "operatorMessage",
@@ -384,6 +386,12 @@ export const REFUSAL_CODES = [
   "INVOICE_ALREADY_USED",
   // §6: an adjustment would take a batch below zero. Different action: a smaller quantity, or another batch.
   "ADJUSTMENT_EXCEEDS_BATCH",
+  // LOCAL-ARCHIVE-DESIGN §4: this patient already has this study, by its SHA-256. Different action: open the one already saved.
+  "ARCHIVE_STUDY_EXISTS",
+  // §3: this browser already holds studies under another device, so it cannot take over an older one. Different action: none here.
+  "ARCHIVE_DEVICE_IN_USE",
+  // §3: the folder's studies were recorded on more than one device. Different action: re-choose each device's own folder.
+  "ARCHIVE_SEVERAL_DEVICES",
   // EXPENSES-DESIGN §7.7: the clinic already has a category of that name. Different action: choose another, or reactivate it.
   "CATEGORY_NAME_TAKEN",
   // A built-in category cannot be switched off. Nothing to do.

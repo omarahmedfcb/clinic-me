@@ -1,4 +1,4 @@
-// Upload, list and archive for the live visit screen — PR 9's client half. The backend has existed
+// Upload and list for the live visit screen — PR 9's client half. The backend has existed
 // since Q10/Q11; `downloadAttachment` already lives in `visit-api.ts` and is reused unchanged.
 
 import type { VisitAttachment } from "./visit-api.ts";
@@ -55,10 +55,4 @@ export async function uploadAttachment(
       ? (body as { code: string }).code
       : "INTERNAL";
   return { ok: false, code };
-}
-
-/** Archival, never destruction: the row and the stored object both survive (D-entries on Q11). */
-export async function archiveAttachment(authFetch: AuthFetch, attachmentId: string): Promise<boolean> {
-  const response = await authFetch(`/api/attachments/${attachmentId}/archive`, { method: "POST" });
-  return response.ok;
 }

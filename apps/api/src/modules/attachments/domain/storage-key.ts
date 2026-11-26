@@ -1,4 +1,4 @@
-import { ACCEPTED } from "./sniff.ts";
+import { ATTACHMENT_ACCEPTED as ACCEPTED } from "./sniff.ts";
 
 /**
  * How a stored object is addressed. `PHASE-4.md` Q11.

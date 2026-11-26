@@ -9,26 +9,8 @@ export interface StaffHome {
   history: { id: string; kind: string; state: string | null; clinicDate: string; at: string | null; withdrawsMarkId: string | null; note: string | null; by: string; createdAt: string }[];
 }
 
-const DEVICE_KEY = "nomed.attendance-device";
-let ephemeral: string | null = null;
-
-const randomKey = (): string => {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
-
-export function deviceKey(): string {
-  try {
-    const stored = window.localStorage.getItem(DEVICE_KEY);
-    if (stored !== null && /^[A-Za-z0-9_-]{43}$/.test(stored)) return stored;
-    const made = randomKey();
-    window.localStorage.setItem(DEVICE_KEY, made);
-    return made;
-  } catch {
-    ephemeral ??= randomKey();
-    return ephemeral;
-  }
-}
+import { deviceKey } from "../../../lib/device-key.ts";
+export { deviceKey };
 
 export const isStaffLinkPath = (): boolean => window.location.pathname.startsWith("/w/");
 export const tokenFromPath = (path = window.location.pathname): string | null => /^\/w\/([A-Za-z0-9_-]{43})\/?$/.exec(path)?.[1] ?? null;

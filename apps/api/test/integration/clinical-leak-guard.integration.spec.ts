@@ -12,6 +12,8 @@ import { ActorContextInterceptor } from "../../src/common/actor-context.intercep
 import { issueAccessToken } from "../../src/modules/auth/jwt.ts";
 import { AttachmentsController } from "../../src/modules/attachments/attachments.controller.ts";
 import { AttachmentsSummaryController } from "../../src/modules/attachments/attachments-summary.controller.ts";
+import { ArchiveController } from "../../src/modules/archive/archive.controller.ts";
+import { ArchiveIndexController } from "../../src/modules/archive/archive-index.controller.ts";
 import { LocalFilesystemStorageProvider } from "../../src/modules/attachments/storage/local-filesystem.provider.ts";
 import { STORAGE_PROVIDER } from "../../src/modules/attachments/storage/storage-provider.ts";
 import { ClinicalController } from "../../src/modules/clinical/clinical.controller.ts";
@@ -53,6 +55,8 @@ import { generateFixturePhone } from "../fixture-phone.ts";
   controllers: [
     AttachmentsController,
     AttachmentsSummaryController,
+    ArchiveController,
+    ArchiveIndexController,
     QueueController,
     PatientsController,
     InsuranceController,
@@ -73,6 +77,7 @@ import { generateFixturePhone } from "../fixture-phone.ts";
 class LeakGuardTestModule {}
 
 /** Distinctive strings. If any of these appears in a reception payload, it came from a visit row. */
+const REMOVED_FILE_NAME = "SENTINEL-REMOVED-attachment-wrong-patient.pdf";
 const SENTINELS = {
   diagnosis: "SENTINEL-DIAGNOSIS-acute-sinusitis",
   examination: "SENTINEL-EXAMINATION-chest-clear",
@@ -93,6 +98,9 @@ const SENTINELS = {
    * red as well as the attachment spec.
    */
   attachmentFileName: "SENTINEL-ATTACHMENT-right-knee-mri.pdf",
+  // LOCAL-ARCHIVE-DESIGN §5: an archived study's file name and folder are doctor-only, like an attachment's file name.
+  archiveFileName: "SENTINEL-ARCHIVE-brain-tumour-follow-up.dcm",
+  archiveFolderName: "SENTINEL-ARCHIVEFOLDER-2026-11-25-MRI",
   /**
    * Vitals and the clinical profile, added 2026-09-08 with PR 7b, for the same reason the filename
    * sentinel was added: a sweep can only find content it planted.
@@ -178,6 +186,15 @@ describe("no reception-facing endpoint returns clinical content", () => {
           description: null,
         }),
       });
+      const archiveDeviceId = randomUUID();
+      await tx.archiveDevice.create({ data: injected({ id: archiveDeviceId, keyHash: "a".repeat(64), label: "Exam room 2", createdByMembershipId: clinic.membershipId, retiredAt: null }) });
+      await tx.archiveEntry.create({ data: injected({ id: randomUUID(), patientId, visitId: null, membershipId: clinic.membershipId, uploadedByUserId: clinic.userId, deviceId: archiveDeviceId,
+        category: "IMAGING", fileName: SENTINELS.archiveFileName, folderName: SENTINELS.archiveFolderName, path: `NOMED Archive/Clinic/${SENTINELS.archiveFolderName}/${SENTINELS.archiveFileName}`,
+        mimeType: "application/dicom", sizeBytes: BigInt(600 * 1024 * 1024), sha256: "b".repeat(64), removedAt: null, removedByUserId: null }) });
+      // LOCAL-ARCHIVE-DESIGN §12: a removed attachment is kept, and reaches nobody: not the desk's routes, not the doctor's list.
+      await tx.attachment.create({ data: injected({ id: randomUUID(), patientId, visitId: null, uploadedByUserId: clinic.userId, fileName: REMOVED_FILE_NAME,
+        storageKey: `${clinic.tenantId}/${patientId}/${randomUUID()}.pdf`, mimeType: "application/pdf", sizeBytes: 2048, category: "IMAGING", description: null,
+        removedAt: new Date(), removedByUserId: clinic.userId }) });
 
       await tx.visit.create({
         data: injected({
@@ -276,7 +293,7 @@ describe("no reception-facing endpoint returns clinical content", () => {
     // Three sentinels are reached through their own endpoints, asserted in the tests below. They
     // are skipped here rather than dropped: a sentinel nobody proves reachable is a sentinel the
     // sweep can never find, which is how the attachment leak survived a green run.
-    const elsewhere = ["attachmentFileName", "vitalsMarker", "familyHistory", "riskFactors"];
+    const elsewhere = ["attachmentFileName", "archiveFileName", "archiveFolderName", "vitalsMarker", "familyHistory", "riskFactors"];
     for (const [field, sentinel] of Object.entries(SENTINELS)) {
       if (elsewhere.includes(field)) continue;
       expect(history.text).toContain(sentinel);
@@ -300,6 +317,21 @@ describe("no reception-facing endpoint returns clinical content", () => {
     const list = await get(`/patients/${patientId}/attachments`, doctorToken);
     expect(list.status).toBe(200);
     expect(list.text).toContain(SENTINELS.attachmentFileName);
+  });
+
+  test("the device attachment's file name and folder exist and a doctor reaches them", async () => {
+    const list = await get(`/patients/${patientId}/archive-entries`, doctorToken);
+    expect(list.status).toBe(200);
+    expect(list.text).toContain(SENTINELS.archiveFileName);
+    expect(list.text).toContain(SENTINELS.archiveFolderName);
+  });
+
+  test("a removed attachment is kept in the table and listed to no one, the doctor included", async () => {
+    const list = await get(`/patients/${patientId}/attachments`, doctorToken);
+    expect(list.status).toBe(200);
+    expect(list.text).not.toContain(REMOVED_FILE_NAME);
+    const kept = await withTenant(clinic.tenantId, actorFor(clinic.userId), (tx) => tx.attachment.count({ where: { fileName: REMOVED_FILE_NAME, removedAt: { not: null } } }));
+    expect(kept).toBe(1);
   });
 
   describe("the sweep", () => {
@@ -326,6 +358,8 @@ describe("no reception-facing endpoint returns clinical content", () => {
       // filename is the field this sweep is guarding against here -- it is the one attachment
       // column that describes contents rather than existence.
       { name: "the attachment summary", path: `/patients/${patientId}/attachment-summary` },
+      // LOCAL-ARCHIVE-DESIGN §10.5: the desk's and the admin's line, which says a study exists and where, never its name or folder.
+      { name: "the archive summary", path: `/patients/${patientId}/archive-summary` },
     ];
 
     /**
@@ -345,7 +379,7 @@ describe("no reception-facing endpoint returns clinical content", () => {
         findings.push({
           name,
           status: reply.status,
-          leaked: Object.entries(SENTINELS)
+          leaked: Object.entries({ ...SENTINELS, removedAttachment: REMOVED_FILE_NAME })
             .filter(([, sentinel]) => reply.text.includes(sentinel))
             .map(([field]) => field),
         });

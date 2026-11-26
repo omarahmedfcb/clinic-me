@@ -131,6 +131,8 @@ describe("every capability has a consumer, or an admission that it has none", ()
     // Not a spelling check: every route consuming visits.write must run the relationship check, and
     // the upload path is the one that would be silently unscoped without it.
     expect(service).toContain("hasCareRelationship");
-    expect(service.match(/await hasCareRelationship\(/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    // Three since the archive route was retired (#322); removal is narrower still, the uploader on an open
+    // visit only, and `guard_attachment_removal` refuses anything else in the database.
+    expect(service.match(/await hasCareRelationship\(/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
   });
 });

@@ -352,6 +352,18 @@ clinical."*
 - **Size:** 10 MB, enforced server-side. The client also downscales photographs (Q12).
 - **Deletion:** `attachments.archived_at` already exists. Archive sets it; nothing deletes rows and
   nothing deletes the stored object.
+- **Removal, amended on the #322 preview (2026-11-25):** before the visit is completed, the doctor who uploaded an
+  attachment, cloud or on a device, removes it from the visit with one confirmation. The row is kept with
+  `removed_at` and `removed_by_user_id`, listed to no one, the stored file left in place; after completion nothing is
+  removed. A trigger refuses any other removal (LOCAL-ARCHIVE-DESIGN §4, §12).
+- **Amended again on the #322 preview at `51d63ea` (2026-11-25):**
+  - **Inline viewing is accepted.** «استعراض» fetches the file and renders sniffed images and PDFs on the page from that
+    blob. The server still serves every file as an attachment, `Content-Disposition: attachment` with `nosniff`, so the
+    browser never renders a response from the server itself.
+  - **A zip is admitted,** by its bytes and only under the name `.zip`, so a zipped DICOM study within 10 MB uploads like
+    any other attachment. It is never shown inline; «استعراض» offers it for download.
+  - **The archive route is retired.** `POST /attachments/:id/archive` is gone, and removal before completion replaces
+    it. `archived_at` stays for the rows archived before, which are still listed, marked.
 
 **On virus scanning: it is not cheap, so it is flagged as a gap rather than half-built.** ClamAV is
 the realistic option and it means another container holding a signature database of roughly a
@@ -362,8 +374,9 @@ stopped updating is worse than none, because it is believed.
 What is done instead, and it is cheap:
 
 - content sniffing, so a `.pdf` that is really an executable is refused at upload;
-- **downloads are always served `Content-Disposition: attachment`, never inline**, so nothing is
-  rendered or executed in the browser context;
+- **downloads are always served `Content-Disposition: attachment`, never inline**, so the server's
+  response is never rendered or executed in the browser context (the viewer's inline image or PDF is
+  a blob the page fetched, as amended above);
 - the storage bucket is private and never a public URL (Q11).
 
 **Recorded as an open gap**, in the founder's own framing, for a later ruling.

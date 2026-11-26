@@ -98,6 +98,9 @@ const BRANCH_POLICY = {
   PrescriptionItem: "clinic-level",
   PrescriptionAccessToken: "clinic-level",
   Attachment: "clinic-level",
+  // LOCAL-ARCHIVE-DESIGN §4: a patient's archived study and the device holding it belong to the clinic, as attachments do.
+  ArchiveEntry: "clinic-level",
+  ArchiveDevice: "clinic-level",
   Consent: "clinic-level",
   TreatmentPlan: "clinic-level",
   TreatmentPlanSession: "clinic-level",

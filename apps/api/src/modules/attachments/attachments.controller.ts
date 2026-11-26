@@ -31,7 +31,6 @@ import { refusal } from "../../common/refusals.ts";
 import { TenantGuard } from "../../common/tenant.guard.ts";
 import { UploadAttachmentDto } from "./attachments.dto.ts";
 import {
-  archiveAttachment,
   listPatientAttachments,
   readAttachmentContent,
   uploadAttachment,
@@ -260,12 +259,5 @@ export class AttachmentsController {
       `attachment; filename="attachment"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
     );
     response.end(bytes);
-  }
-
-  /** Archival, never destruction. The row and the stored object both survive. */
-  @Post("attachments/:id/archive")
-  @RequirePermission("visits.write")
-  async archive(@Req() request: AuthenticatedRequest, @Param("id", ParseUUIDPipe) id: string) {
-    return this.unwrap(await archiveAttachment(this.caller(request), id, new Date()));
   }
 }

@@ -65,7 +65,7 @@ somebody at the desk could act on. The code goes to the console; the user gets `
 `resource` is one of: `appointment`, `attachment`, `branch`, `branchRequest`, `botCredential`, `charge`, `clinic`, `complaint`, `doctorLimitRequest`,
 `coverage`, `doctor`, `exception`, `insuranceCompany`, `membership`, `operatorMessage`, `subscriptionPassReport`, `patient`, `policy`, `supportSession`, `teamThread`,
 `procedure`, `dentalPlanItem`, `sectionTemplate`, `service`, `transfer`, `visit`, `whatsappConnection`, `pregnancy`, `dietTemplate`,
-`expense`, `expenseCategory`, `staffMember`, `attendanceSession`, `attendanceMark`, `attendanceRequest`, `salaryPayment`, `inventoryItem`, `purchaseInvoice`, `stockBatch`.
+`expense`, `expenseCategory`, `staffMember`, `attendanceSession`, `attendanceMark`, `attendanceRequest`, `salaryPayment`, `inventoryItem`, `purchaseInvoice`, `stockBatch`, `archiveDevice`, `archiveEntry`.
 An unknown value renders a generic
 noun rather than leaving a hole in the sentence.
 
@@ -160,6 +160,9 @@ the code.
 | `BARCODE_TAKEN` | — | The barcode is already another item's in this clinic (INVENTORY-DESIGN §2). Open that item instead | 409 |
 | `INVOICE_ALREADY_USED` | — | A batch of this invoice has been used, so it is not voided (§4, §9 Q5). Correct it by adjustments | 409 |
 | `ADJUSTMENT_EXCEEDS_BATCH` | — | The adjustment would take the batch below zero (§6). A smaller quantity, or another batch | 422 |
+| `ARCHIVE_STUDY_EXISTS` | — | This patient already has this study, by its SHA-256 (LOCAL-ARCHIVE-DESIGN §4). Open the one already saved | 409 |
+| `ARCHIVE_DEVICE_IN_USE` | — | This browser already holds studies under another device, so it cannot take over an older one (§3) | 409 |
+| `ARCHIVE_SEVERAL_DEVICES` | — | The chosen folder's studies were recorded on more than one device (§3). Re-choose each device's own folder | 409 |
 | `OWNER_ONLY` | — | Only the owner does this: reopening a paid month (§9 Q5), revoking an admin's salary payment (§7) | 403 |
 | `CATEGORY_NAME_TAKEN` | `name` | The clinic already has an expense category of that name (§7.7). Choose another, or reactivate it | 409 |
 | `CATEGORY_BUILT_IN` | — | A built-in expense category cannot be switched off | 409 |

@@ -462,6 +462,8 @@ model Tenant {
   whatsappPhoneNumberId    String?      @unique @map("whatsapp_phone_number_id")
   /// From #204: the bot is silent while there is no subscription range or it has not begun. Set by the expiry pass alone.
   botPaused                Boolean      @default(false) @map("bot_paused")
+  /// LOCAL-ARCHIVE-DESIGN §10.1: a file above this goes to the doctor's own computer; 10 MB, never above the attachment cap.
+  localArchiveThresholdBytes Int        @default(10485760) @map("local_archive_threshold_bytes")
   /// Free text, not a schedule: a letterhead carries a phrase like the clinic's opening days, which
   /// columns cannot hold without inventing a second calendar beside `schedule_templates`.
   printedWorkingHours      String?      @map("printed_working_hours")
@@ -629,6 +631,8 @@ model Tenant {
   stockBatches             StockBatch[]
   stockMovements           StockMovement[]
   visitConsumables         VisitConsumable[]
+  archiveDevices           ArchiveDevice[]
+  archiveEntries           ArchiveEntry[]
   nutritionEntries         NutritionEntry[]
   dietTemplates            DietTemplate[]
   hearingEntries           HearingEntry[]
@@ -738,7 +742,10 @@ model User {
   supportSessionsEnded      SupportSession[]              @relation("SupportSessionEnder")
   supportSessionsChangesAllowed SupportSession[]          @relation("SupportSessionChangesAllower")
   conversationsAssigned     Conversation[]
-  attachmentsUploaded       Attachment[]
+  attachmentsUploaded       Attachment[]   @relation("AttachmentUploadedBy")
+  attachmentsRemoved        Attachment[]   @relation("AttachmentRemovedBy")
+  archiveEntriesUploaded    ArchiveEntry[] @relation("ArchiveEntryUploadedBy")
+  archiveEntriesRemoved     ArchiveEntry[] @relation("ArchiveEntryRemovedBy")
   notifications             Notification[]
   allergiesRecorded         PatientAllergy[]
   clinicalProfileEntries    PatientClinicalProfileEntry[]
@@ -911,6 +918,8 @@ model Membership {
   /// doctor is this caller" answerable by construction.
   botCredentials BotCredential[]
   capabilityGrants MembershipCapabilityGrant[]
+  archiveDevicesCreated ArchiveDevice[]
+  archiveEntries        ArchiveEntry[]
 
   @@index([tenantId])
   @@map("memberships")
@@ -1708,6 +1717,7 @@ model Patient {
   vaccineReminders       OutboundMessageIntent[]
   followupTasks          FollowupTask[]
   attachments            Attachment[]
+  archiveEntries         ArchiveEntry[]
   notifications          Notification[]
   allergies              PatientAllergy[]
   clinicalProfileEntries PatientClinicalProfileEntry[]
@@ -2017,6 +2027,7 @@ model Visit {
   treatmentPlanOrigins  TreatmentPlan[]        @relation("TreatmentPlanOrigin")
   followupTasks         FollowupTask[]
   attachments           Attachment[]
+  archiveEntries        ArchiveEntry[]
   procedures            VisitProcedure[]
   investigationLines    VisitInvestigation[]
   specialtySections     VisitSpecialtySection[]
@@ -2934,14 +2945,70 @@ model Attachment {
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   archivedAt       DateTime?          @map("archived_at") @db.Timestamptz(6)
+  /// LOCAL-ARCHIVE-DESIGN §12: removed from its visit by its uploader before completion; kept, never deleted.
+  removedAt        DateTime?          @map("removed_at") @db.Timestamptz(6)
+  removedByUserId  String?            @map("removed_by_user_id") @db.Uuid
 
   tenant         Tenant  @relation(fields: [tenantId], references: [id])
   patient        Patient @relation(fields: [patientId], references: [id])
   visit          Visit?  @relation(fields: [visitId], references: [id])
-  uploadedByUser User    @relation(fields: [uploadedByUserId], references: [id])
+  uploadedByUser User    @relation("AttachmentUploadedBy", fields: [uploadedByUserId], references: [id])
+  removedByUser  User?   @relation("AttachmentRemovedBy", fields: [removedByUserId], references: [id])
 
   @@index([tenantId, patientId])
   @@map("attachments")
+}
+
+/// LOCAL-ARCHIVE-DESIGN §4: a browser that holds archived studies, known by the SHA-256 of the key the page made; retired, never deleted.
+model ArchiveDevice {
+  id                    String    @id @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  keyHash               String    @map("key_hash")
+  label                 String
+  createdByMembershipId String    @map("created_by_membership_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt            DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  retiredAt             DateTime? @map("retired_at") @db.Timestamptz(6)
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  createdBy Membership     @relation(fields: [createdByMembershipId], references: [id])
+  entries   ArchiveEntry[]
+
+  @@index([tenantId])
+  @@map("archive_devices")
+}
+
+/// LOCAL-ARCHIVE-DESIGN §4, §12: an attachment above the clinic's size kept on a doctor's computer. The bytes never reach the server.
+model ArchiveEntry {
+  id               String             @id @db.Uuid
+  tenantId         String             @map("tenant_id") @db.Uuid
+  patientId        String             @map("patient_id") @db.Uuid
+  visitId          String?            @map("visit_id") @db.Uuid
+  membershipId     String             @map("membership_id") @db.Uuid
+  uploadedByUserId String             @map("uploaded_by_user_id") @db.Uuid
+  deviceId         String             @map("device_id") @db.Uuid
+  category         AttachmentCategory
+  fileName         String             @map("file_name")
+  folderName       String             @map("folder_name")
+  path             String
+  mimeType         String             @map("mime_type")
+  sizeBytes        BigInt             @map("size_bytes")
+  sha256           String
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  removedAt        DateTime?          @map("removed_at") @db.Timestamptz(6)
+  removedByUserId  String?            @map("removed_by_user_id") @db.Uuid
+
+  tenant         Tenant        @relation(fields: [tenantId], references: [id])
+  patient        Patient       @relation(fields: [patientId], references: [id])
+  visit          Visit?        @relation(fields: [visitId], references: [id])
+  membership     Membership    @relation(fields: [membershipId], references: [id])
+  uploadedByUser User          @relation("ArchiveEntryUploadedBy", fields: [uploadedByUserId], references: [id])
+  removedByUser  User?         @relation("ArchiveEntryRemovedBy", fields: [removedByUserId], references: [id])
+  device         ArchiveDevice @relation(fields: [deviceId], references: [id])
+
+  @@index([tenantId, patientId])
+  @@index([deviceId])
+  @@map("archive_entries")
 }
 
 /// Kinship between two patients — Q30. Distinct from D28's household, which is a shared phone.

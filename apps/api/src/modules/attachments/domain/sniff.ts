@@ -105,3 +105,19 @@ export function sniff(bytes: Uint8Array): SniffResult {
 
   return { ok: false, reason: "UNSUPPORTED" };
 }
+
+/** A clinical attachment also admits a zip (a zipped DICOM study, LOCAL-ARCHIVE-DESIGN §12); the logo and receipts do not. */
+export const ATTACHMENT_ACCEPTED = { ...ACCEPTED, "application/zip": "zip" } as const;
+export type AttachmentMimeType = keyof typeof ATTACHMENT_ACCEPTED;
+export type AttachmentSniffResult =
+  | { ok: true; mimeType: AttachmentMimeType; extension: (typeof ATTACHMENT_ACCEPTED)[AttachmentMimeType] }
+  | { ok: false; reason: "EMPTY" | "HEIC" | "UNSUPPORTED" };
+
+// `PK\x03\x04` only: a local file header means at least one member; an empty zip (`PK\x05\x06`) holds no study.
+const ZIP = [0x50, 0x4b, 0x03, 0x04];
+
+export function sniffAttachment(bytes: Uint8Array): AttachmentSniffResult {
+  const verdict = sniff(bytes);
+  if (verdict.ok || verdict.reason !== "UNSUPPORTED") return verdict;
+  return matches(bytes, ZIP) ? { ok: true, mimeType: "application/zip", extension: "zip" } : verdict;
+}
