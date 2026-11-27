@@ -14,6 +14,7 @@ import {
   splitByStore,
   storageKeyProblems,
 } from "./verify.mjs";
+import { fileColumnsOrRefusal, LOOKS_LIKE_A_FILE_SQL } from "./file-columns.mjs";
 
 const REQUIRED = [
   "BACKUP_S3_BUCKET",
@@ -125,25 +126,15 @@ async function rowCounts(url) {
   return counts;
 }
 
-/**
- * Every storage key the restored database references, from every column that holds one.
- *
- * The column list is discovered rather than written down. Six columns reference the storage root
- * today — `attachments`, two on `doctors`, `tenants`, `users` and `platform_clinic_contracts` —
- * and the last of those arrived with the platform console after this drill was written. A column
- * nobody lists is a file nobody checks.
- */
+// Every storage key the restored database references, from the listed file columns; a file-looking column on no list stops the drill.
 async function referencedStorageKeys(url) {
-  const columns = await psql(
-    url,
-    "select table_name || '.' || column_name from information_schema.columns " +
-      "where table_schema = 'public' and column_name like '%storage_key%' order by 1",
-  );
-  const pairs = columns
+  const candidates = (await psql(url, LOOKS_LIKE_A_FILE_SQL))
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .map((line) => line.split("."));
+    .filter((line) => line.length > 0);
+  const listed = fileColumnsOrRefusal(candidates);
+  if ("refused" in listed) fail(listed.refused);
+  const pairs = listed.columns.map((col) => col.split("."));
 
   if (pairs.length === 0) return [];
 

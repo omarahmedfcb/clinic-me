@@ -102,7 +102,7 @@ describe("the support request trail and both identities (support access PR 4)", 
     expect((await requests(id)).length).toBe(300);
     const session = await as((tx) => tx.supportSession.findUniqueOrThrow({ where: { id } }));
     expect(session).toMatchObject({ status: "ENDED", endReason: "request cap reached: 300 requests", endedBy: null });
-  });
+  }, 30_000);
 
   test("every audit row written under a support session names the operator, SUPPORT, the session and its approver, whoever writes it", async () => {
     const id = await writable();

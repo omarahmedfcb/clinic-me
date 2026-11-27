@@ -37,9 +37,9 @@ module.exports = {
       displayName: "integration",
       rootDir: __dirname,
       testEnvironment: "node",
-      transform: { "^.+\\.(ts|js)$": ["@swc/jest", swcJestConfig] },
+      transform: { "^.+\\.(ts|js|mjs)$": ["@swc/jest", swcJestConfig] },
       transformIgnorePatterns: ["node_modules/(?!(jose)/)"],
-      moduleFileExtensions: ["ts", "js", "json"],
+      moduleFileExtensions: ["ts", "js", "mjs", "json"],
       testMatch: ["<rootDir>/test/integration/**/*.integration.spec.ts"],
       setupFiles: ["<rootDir>/test/integration/setup-env.ts"],
       // `setupFilesAfterEnv`, not `setupFiles`: the latter runs before Jest's test framework is
