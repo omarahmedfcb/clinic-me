@@ -31,4 +31,9 @@ export class ReplaceWeekdayCapsDto {
 export class DayOffDto {
   @Matches(CALENDAR_DATE, { message: "date must be YYYY-MM-DD" })
   date!: string;
+
+  /** Ruled 2026-11-26: the last day of leave, inclusive; absent means the one day. */
+  @IsOptional()
+  @Matches(CALENDAR_DATE, { message: "to must be YYYY-MM-DD" })
+  to?: string;
 }

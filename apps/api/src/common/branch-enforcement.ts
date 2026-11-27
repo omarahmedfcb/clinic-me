@@ -42,6 +42,8 @@ export const BRANCH_ENFORCEMENT: Record<string, BranchEnforcement> = {
   "POST /appointments/:id/visit/:visitId/dental-plan/items/:itemId/reprice": "clinic-level",
   "GET /appointments/:id/visit/:visitId/correction": "clinic-level",
   "POST /appointments/:id/visit/:visitId/correction": "clinic-level",
+  "GET /appointments/:id/visit/:visitId/addenda": "clinic-level",
+  "POST /appointments/:id/visit/:visitId/addenda": "clinic-level",
   "GET /appointments/:id/visit/:visitId/sick-leave": "clinic-level",
   "PUT /appointments/:id/visit/:visitId/sick-leave": "clinic-level",
   "POST /appointments/:id/visit/:visitId/sick-leave/printed": "clinic-level",

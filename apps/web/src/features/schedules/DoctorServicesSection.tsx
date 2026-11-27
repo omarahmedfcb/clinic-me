@@ -2,7 +2,7 @@
 // clinic adds later is offered too. The staff drawer saves them with its own save (ruled 2026-11-20); the schedule page has this button.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { Card } from "../../design-system/display.tsx";
+import { CollapsibleSection } from "../visits/CollapsibleSection.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import { loadDoctorServices, saveDoctorServices, type DoctorServices, type Outcome } from "./schedule-settings-api.ts";
@@ -73,7 +73,8 @@ export function DoctorServicesSection({ authFetch, doctorId, readOnly, onSaved }
   };
 
   return (
-    <Card title={t("doctorServices.title")} subtitle={t("doctorServices.subtitle")}>
+    <CollapsibleSection id="schedule-services" title={t("doctorServices.title")} defaultOpen={state.loaded !== null}>
+      <p className="text-xs text-ink-muted">{t("doctorServices.subtitle")}</p>
       <div className="grid gap-3">
         <DoctorServicesFields state={state} readOnly={readOnly} />
         {!readOnly && state.loaded !== null && (
@@ -86,6 +87,6 @@ export function DoctorServicesSection({ authFetch, doctorId, readOnly, onSaved }
           </div>
         )}
       </div>
-    </Card>
+    </CollapsibleSection>
   );
 }

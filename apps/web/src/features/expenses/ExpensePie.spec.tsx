@@ -5,6 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { ExpensePie, slicePath } from "./ExpensePie.tsx";
 import type { ProfitAndLoss } from "./expenses-api.ts";
+import { CHART_STROKE } from "../../design-system/chart-stroke.ts";
 
 const report = (categories: ProfitAndLoss["categories"]): ProfitAndLoss => ({
   from: "2026-10-01", to: "2026-10-31", currency: "EGP", scope: "clinic", branchName: null, incomeMinor: 0, refundsMinor: 0,
@@ -32,6 +33,12 @@ describe("the expense pie", () => {
     draw(report([line("a", "RENT", "إيجار", 0, 0)]));
     expect(screen.queryByTestId("pnl-pie")).toBeNull();
     expect(screen.getByTestId("pnl-pie-empty").textContent).toBe("لا مصروفات في هذه الفترة");
+  });
+
+  test("ruled 2026-11-26: the slices' stroke is the chart token's, thinner than before", () => {
+    draw(report([line("a", "RENT", "إيجار", 1_500_000, 60), line("c", null, "كهرباء ومياه", 1_000_000, 40)]));
+    for (const slice of screen.getAllByTestId("pnl-pie-slice")) expect(slice.getAttribute("stroke-width")).toBe(String(CHART_STROKE.slice));
+    expect(CHART_STROKE.slice).toBeLessThan(1);
   });
 
   test("a slice past half the circle takes the large arc, and a slice below half does not", () => {

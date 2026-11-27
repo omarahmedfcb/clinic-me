@@ -354,7 +354,8 @@ describe("audit triggers", () => {
     // 108 as of 2026-11-24: staff links, consents, link refusals, requests and their decisions (ATTENDANCE-DESIGN v2).
     // 114 as of 2026-11-24: the six inventory tables (INVENTORY-DESIGN §7).
     // 116 as of 2026-11-25: archive_devices and archive_entries (LOCAL-ARCHIVE-DESIGN §4).
-    expect(Number(counted[0]?.n)).toBe(116);
+    // 117 as of 2026-11-26: visit_addenda (an addendum to a completed visit, ruled 2026-11-26).
+    expect(Number(counted[0]?.n)).toBe(117);
   });
 
   /**

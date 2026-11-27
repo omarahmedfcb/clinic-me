@@ -215,3 +215,44 @@ booking; the queue's `start` clears it as the approval Q5 rules. `AppointmentSta
 
 **Breaks to prove, added at the ruling:** starting a pending patient's visit approves it, and a reception booking sends
 the confirmation only when its env var is set.
+
+## Schedule settings (ruled 2026-11-26)
+
+- **No week view.** The week grid and its navigation are removed; the calendar export still exports this week.
+- **A default break,** start and end beside the working hours, applied to every working day unless a day has its own breaks
+  in the breaks section. It is inferred from the per-day rows by the hours' majority rule, so the schema is unchanged: a
+  day with no breaks, or exactly the default it followed, takes the new default; a day with breaks of its own keeps them.
+  «بلا استراحة» clears it.
+- **Working days, breaks, services and daily caps fold** like the visit sections (`CollapsibleSection`), compact, open when
+  they hold something.
+
+## Schedule settings restructured (ruled 2026-11-26, on the #323 preview)
+
+Replaces the default break and the working-days and breaks sections above. The week view stays removed.
+1. **«حجز إجازة» is the first block,** outside the folding sections: a start and an end date, the day count shown, a
+   preview of the bookings, then one confirm. Every day is blocked and every booking in them cancelled with «إجازة الطبيب»,
+   the day-off notice queued where it can go, as §1.3 did for one day. The endpoint takes an optional `to`; the range runs
+   in one transaction, so a day refused mid-range blocks none. At most 62 days, an end before the start refused.
+2. **Five folding sections follow,** each a title and an arrow, the open or closed choice remembered per viewer as the
+   visit's are:
+   - **«ساعات عمل الطبيب»:** from, to, one or more fixed breaks that every working day takes, and the validity period.
+   - **«أيام الراحة»:** the weekly rest days.
+   - **«مواعيد استثنائية»:** one list merging the old working-days and breaks sections. A row is a weekday from a list
+     that leaves out the rest days, from, to, and a kind, exceptional hours or a break, with an add button. Rows are
+     weekly: an hours row replaces that weekday's hours, a break row adds a break to it.
+   - **«الحد اليومي لكل خدمة»:** rows of a day, a service, the cap and save. A service with no row on a day is open.
+     Saving writes that day's caps whole, and a row moved to another day lifts its cap on the old one.
+   - **«أيام وأوقات غير متاحة»,** the one-off dates, unchanged. The ruling named it «أيام وأوقات متاحة»; read as this
+     section, since nothing else is unchanged, and its title kept as it was.
+- **The schema is unchanged.** The fixed breaks and the rows are read back from the one-row-per-weekday templates: the
+  fixed breaks are the set most working days share, an hours row is a day whose hours differ, a break row is a break beyond
+  the fixed ones. A day that lacked one of the fixed breaks gets it on the next save.
+- **"Once on a date" is gone from the weekly rows;** a one-off change is an entry in the unavailable times.
+- **«الخدمات التي يقدّمها الطبيب»** is not among the five; it stays, folding, after them, for the founder to place or drop.
+
+Accepted as built on the #323 preview at `18837b8` (2026-11-27):
+- **«أيام وأوقات متاحة» is «أيام وأوقات غير متاحة»,** the one-off unavailable dates, with its title as it was.
+- **«الخدمات التي يقدّمها الطبيب» stays** as a sixth folding section, after the five.
+- **No "once on a date" in «مواعيد استثنائية»:** its rows repeat weekly, and a one-off change is an unavailable time.
+- **A saved schedule is rebuilt from the pattern and the rows:** a day that lacked one of the fixed breaks gains it on
+  the next save, and break names are not kept.

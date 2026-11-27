@@ -137,6 +137,21 @@ describe("the visit screen after Q21-Q27", () => {
     expect(screen.queryByText(/قريبًا/)).toBeNull();
   });
 
+  test("only the notes, the prescription and the total start open, whatever the others hold, a first visit included (2026-11-27)", async () => {
+    const base = fetcher(() => jsonResponse({}, 500));
+    const answered: string[] = [];
+    renderScreen(vi.fn(async (path: string, init?: RequestInit) => {
+      if (path.includes("/clinical-profile")) { answered.push("profile"); return jsonResponse({ ...PROFILE, heightCm: 170, firstVisit: true }); }
+      if (path.includes("/investigations")) { answered.push("investigations"); return jsonResponse({ freeText: "CBC", items: [] }); }
+      return base(path, init);
+    }));
+    for (const id of ["notes", "prescription", "visit-total", "profile", "investigations", "consumables"]) await screen.findByTestId(`section-${id}-toggle`);
+    await waitFor(() => expect(answered).toEqual(expect.arrayContaining(["profile", "investigations"])));
+    await new Promise((settle) => setTimeout(settle, 100));
+    const open = [...document.querySelectorAll('button[data-testid^="section-"][aria-expanded="true"]')].map((b) => b.getAttribute("data-testid"));
+    expect(open.sort()).toEqual(["section-notes-toggle", "section-prescription-toggle", "section-visit-total-toggle"]);
+  });
+
   test("ending the visit says the follow-up was booked, and names the day", async () => {
     const authFetch = fetcher(() =>
       jsonResponse({

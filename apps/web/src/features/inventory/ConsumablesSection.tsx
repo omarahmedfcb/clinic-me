@@ -45,7 +45,7 @@ export function ConsumablesSection({ authFetch, appointmentId, visitId }: { auth
   const editable = view.status === "DRAFT";
 
   return (
-    <CollapsibleSection id="consumables" title={t("inventory.consumables.title")} hasContent={lines.length > 0} testId="consumables">
+    <CollapsibleSection id="consumables" title={t("inventory.consumables.title")} testId="consumables">
       <div className="flex flex-col gap-3">
         {lines.map((line) => (
           <div key={line.itemId} className="flex items-end gap-2" data-testid="consumable-line">

@@ -158,3 +158,11 @@ first. Their sidebar keeps the doctor's daily entries at the top. Every admin-on
   narrowed to the caller's own doctor only for the DOCTOR role. A practising owner now holds `patients.transfer.read` and
   `patients.transfer` at own; the service narrows by the level held, as desk, credit and queue already do. A practising admin
   held both at full and was unaffected.
+
+**Ruled 2026-11-26:**
+- **The desk's check-in button reads «وصول مريض»,** not «تسجيل الوصول», so it is not taken for the staff's own attendance
+  check-in.
+- **«ابدأ اليوم» is removed from the doctor's home,** button and string; the queue is a tile away.
+- **The browser's icon is the NOMED logo's symbol,** cut from `public/brand/nomed-logo.png` at 16, 32, 180, 192 and 512
+  (`favicon-*.png`); the older mark's icons are deleted. The words of the logo are unreadable at 16 px, so the symbol
+  alone is used.

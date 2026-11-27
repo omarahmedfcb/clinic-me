@@ -228,3 +228,8 @@ completion: it is the busiest transaction in the system, and every completion sp
 **The founder's ruling on approving the #320 preview (2026-11-25):**
 4. **The owner holds `inventory.purchase` at FULL,** like the admin (§7), so «شراء» and «فواتير الشراء» show to the owner;
    the receptionist holds it by grant only. Q27's disabled «قريبًا» stock button on the visit screen is removed.
+
+**The founder's ruling of 2026-11-26, reversing ruling 3:**
+5. **«فواتير الشراء» is a tab of «المخزون»,** between the items and the reports, not its own page. The sidebar's
+   «المخزون» opens for a holder of `inventory.read` or `inventory.purchase`, so a receptionist granted purchases still
+   reaches it, on the invoices tab alone, with no items or reports. `/purchases` is gone.

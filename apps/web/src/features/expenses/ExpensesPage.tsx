@@ -23,13 +23,17 @@ import { ProfitAndLossSheet } from "./ProfitAndLossSheet.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 const TABS = ["ledger", "pnl", "categories"] as const;
+type Tab = (typeof TABS)[number];
 
-export function ExpensesPage({ authFetch, currency, canRecord, now = new Date() }: { authFetch: AuthFetch; currency: string; canRecord: boolean; now?: Date }) {
+export function ExpensesPage({ authFetch, currency, canRecord, now = new Date(), tabs = TABS, embedded = false, initialCategoryId = "", onOpenCategory }: {
+  authFetch: AuthFetch; currency: string; canRecord: boolean; now?: Date; tabs?: readonly Tab[]; embedded?: boolean; initialCategoryId?: string;
+  onOpenCategory?: (categoryId: string) => void;
+}) {
   const { t, locale } = useLocale();
   const toast = useToast();
-  const [tab, setTab] = useState<(typeof TABS)[number]>("ledger");
+  const [tab, setTab] = useState<Tab>(tabs[0] ?? "ledger");
   const [range, setRange] = useState(() => thisMonth(now));
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [source, setSource] = useState("");
   const [printing, setPrinting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -118,26 +122,26 @@ export function ExpensesPage({ authFetch, currency, canRecord, now = new Date() 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
-        <h1 className="me-auto text-xl font-semibold">{t("expenses.title")}</h1>
+        {embedded ? <span className="me-auto" /> : <h1 className="me-auto text-xl font-semibold">{t("expenses.title")}</h1>}
         <TextInput label={t("expenses.from")} type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
         <TextInput label={t("expenses.to")} type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
         {canRecord ? <Button onClick={() => setAdding(true)} data-testid="expense-add">{t("expenses.add")}</Button> : null}
       </div>
-      <div role="tablist" className="flex gap-2 border-b border-border">
-        {TABS.map((key) => (
+      {tabs.length > 1 && <div role="tablist" className="flex gap-2 border-b border-border">
+        {tabs.map((key) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`px-3 py-2 text-sm ${tab === key ? "border-b-2 border-primary font-semibold text-ink" : "text-ink-muted"}`}>
             {t(`expenses.tab.${key}` as TranslationKey)}
           </button>
         ))}
-      </div>
+      </div>}
       {failed ? (
         <EmptyState title={t("expenses.title")} message={t("expenses.loadFailed")} />
       ) : rows === null || report === null ? (
         <Spinner />
       ) : tab === "pnl" ? (
         <ProfitAndLossPanel report={report} onPrint={() => setPrinting(true)}
-          onOpenCategory={(picked) => { setCategoryId(picked); setSource(""); setTab("ledger"); }} />
+          onOpenCategory={(picked) => { if (onOpenCategory !== undefined) return onOpenCategory(picked); setCategoryId(picked); setSource(""); setTab("ledger"); }} />
       ) : tab === "categories" ? (
         <CategoriesPanel authFetch={authFetch} categories={categories} canRecord={canRecord} onChanged={() => void load()} />
       ) : (

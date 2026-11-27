@@ -750,3 +750,26 @@ like every clinical table, and under each button the visit screen shows that she
 one message per visit, dedupes on the appointment, and opens only a completed visit's three papers; the token table gains
 `sheet_send_id`, and each public route refuses the other's tokens. Breaks that must fail: a send with no consent is accepted; a held
 send is skipped or reported as sent; the link's page renders anything but the stored sheet; a visit-papers token opens a sheet.
+
+## Thinner strokes (ruled 2026-11-26)
+
+Every chart stroke is thinner, through one token, `CHART_STROKE` in `design-system/chart-stroke.ts`: the trend line and its
+markers 1.25 (were 2), the axis and crosshair 0.75 (were 1), a pie slice's edge 0.5 (was 1). The trends and pie specs assert
+each element reads the token and that each width is below the old one. The pie is now one component (`design-system/PieChart.tsx`)
+shared by the expenses pie and the accounting screen's two income pies. The audiogram's strokes are not charts in this sense
+and are unchanged; that is open for a ruling.
+
+## The audiogram's palette, and income by the bill's lines (ruled 2026-11-26, on the #323 preview)
+
+- **The audiogram keeps its stroke widths** and takes the clinical convention in the design palette: the right ear in the
+  palette's red (`--color-danger`) with O markers, the left ear in its blue (`--color-info`) with X markers, the grid in
+  muted ink (`--color-ink-subtle` at 35%) and every label in `--color-ink-muted`. The two ear-only tokens are removed. The
+  spec `audiogram-palette.spec.tsx` pins the colour, marker and width of each ear and the tone of every line and label.
+- **Income by service type follows the bill's lines.** A receipt against a bill of several lines is shared between their
+  service types in proportion to each line's amount, largest remainder first, so the shares sum to the receipt to the minor
+  unit (`billing/income-by-line.ts`). Signed adjustment lines and the bill's discount fall pro rata. A line with no service
+  (a material or a hand-written line) is «مواد وبنود أخرى». A receipt whose bill has no lines, written before lines existed,
+  keeps the booked service's type; a receipt with no visit stays «دون زيارة». Proved by a two-service bill of 33,333 and
+  66,667 against a 40,000 receipt: 13,333 and 26,667, where the booked-service rule put all 40,000 under one type.
+- **Accepted as built on the #323 preview at `18837b8` (2026-11-27):** a receipt whose bill has no lines keeps counting
+  under the booked service's type.

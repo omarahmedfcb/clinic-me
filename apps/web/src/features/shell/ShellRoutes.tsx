@@ -6,11 +6,10 @@ import { AuditLogPage } from "../audit/AuditLogPage.tsx";
 import { useSession } from "../auth/session.tsx";
 import { DeskPage } from "../billing/DeskPage.tsx";
 import { PaymentsPage } from "../billing/PaymentsPage.tsx";
-import { ReportsPage } from "../billing/ReportsPage.tsx";
+import { AccountingPage } from "../billing/AccountingPage.tsx";
 import { DayViewPage } from "../day-view/DayViewPage.tsx";
 import { DoctorsPage } from "../doctors/DoctorsPage.tsx";
-import { ExpensesPage } from "../expenses/ExpensesPage.tsx";
-import { InventoryPage, PurchasesPage } from "../inventory/InventoryPage.tsx";
+import { InventoryPage } from "../inventory/InventoryPage.tsx";
 import { DashboardPage } from "../home/DashboardPage.tsx";
 import { HomePage } from "../home/HomePage.tsx";
 import { OperatorInboxPage } from "../operator-messages/OperatorInboxPage.tsx";
@@ -65,15 +64,14 @@ export function ShellRoutes({ path, navigate, onMessagesRead }: { path: string; 
   ) : path === "/dashboard" ? (
     <DashboardPage onNavigate={navigate} />
   ) : path === "/expenses" ? (
-    <ExpensesPage authFetch={authFetch} currency={me.currency} canRecord={me.permissions["expenses.record"] === "full"} />
+    <AccountingPage authFetch={authFetch} currency={me.currency} permissions={me.permissions} initialTab="expenses" />
   ) : path === "/inventory" ? (
-    <InventoryPage authFetch={authFetch} currency={me.currency} canManage={me.permissions["inventory.manage"] === "full"} canPurchase={me.permissions["inventory.purchase"] === "full"} />
-  ) : path === "/purchases" ? (
-    <PurchasesPage authFetch={authFetch} currency={me.currency} canManage={me.permissions["inventory.manage"] === "full"} />
+    <InventoryPage authFetch={authFetch} currency={me.currency} canRead={(me.permissions["inventory.read"] ?? "none") !== "none"}
+      canManage={me.permissions["inventory.manage"] === "full"} canPurchase={me.permissions["inventory.purchase"] === "full"} />
   ) : path === "/timesheet" ? (
     <TimesheetPage authFetch={authFetch} currency={me.currency} canPay={me.permissions["salaries.pay"] === "full"} isOwner={me.role === "OWNER"} readOnly={me.branchReadOnly === true} />
   ) : path === "/reports" ? (
-    <ReportsPage authFetch={authFetch} currency={me.currency} />
+    <AccountingPage authFetch={authFetch} currency={me.currency} permissions={me.permissions} />
   ) : path === "/settings" ? (
     <ClinicSettingsPage authFetch={authFetch} onBecameMultiBranch={() => void reload()} />
   ) : path === "/patients" ? (

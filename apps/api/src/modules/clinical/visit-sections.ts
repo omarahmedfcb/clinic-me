@@ -5,6 +5,7 @@ import type { RefusalParams } from "../../common/refusals.ts";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type TransactionClient } from "../../prisma/with-tenant.ts";
 import type { CallerContext } from "../appointments/appointments.service.ts";
+import { withArabicLabels } from "../section-templates/field-labels-ar.ts";
 import type { CopyField } from "../section-templates/section-fields.ts";
 import { snapshotOf, validateSectionValues, type SectionValue } from "../section-templates/section-values.ts";
 import { isPresentWithDoctor, resolveAccess, withinAmendmentGrace, type ClinicalRefusal } from "./clinical.access.ts";
@@ -26,7 +27,7 @@ export interface VisitSectionView {
   /** Ruled 2026-11-21: whether this section's template version shows the vitals section. */
   showVitals: boolean;
   /** The snapshot's visible fields, in the doctor's order. Hidden fields are not offered. */
-  fields: CopyField[];
+  fields: (CopyField & { labelAr: string | null })[];
   values: Record<string, SectionValue>;
   revision: number;
   /** F4: each correction after completion, oldest first, with the values it replaced. */
@@ -50,7 +51,7 @@ export async function listVisitSections(tx: TransactionClient, visitId: string):
     code: row.code,
     basedOnVersion: row.basedOnVersion,
     showVitals: row.template.showVitals,
-    fields: (row.fieldsAsUsed as unknown as CopyField[]).filter((field) => !field.hidden),
+    fields: withArabicLabels((row.fieldsAsUsed as unknown as CopyField[]).filter((field) => !field.hidden)),
     values: row.fieldValues as Record<string, SectionValue>,
     revision: row.revision,
   }));

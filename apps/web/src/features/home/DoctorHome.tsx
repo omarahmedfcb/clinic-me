@@ -1,7 +1,6 @@
 // HOME-DESIGN §2, §8: the doctor's day (the API narrows a DOCTOR; `pinOwn` narrows a practising owner or admin), the queue, the open visits. The next patient
 // is whoever checked in and waited longest, else the next booked; a checked-in one starts as the queue starts it (move, then open).
 import { useEffect, useState } from "react";
-import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatTime } from "../../i18n/time.ts";
 import { loadDay } from "../appointments/book-api.ts";
@@ -87,7 +86,6 @@ export function DoctorHome({ authFetch, onNavigate, pinOwn = false }: { authFetc
               )}</>} />
         <Tile label={t("home.doctor.drafts")} value={loaded.drafts} onOpen={() => onNavigate("/visits")} testId="home-doctor-drafts" tone={alertTone(loaded.drafts, "danger")} />
       </Tiles>
-      <div><Button data-testid="home-start-day" onClick={queue}>{t("home.doctor.start")}</Button></div>
     </div>
   );
 }

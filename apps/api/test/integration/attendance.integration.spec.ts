@@ -92,6 +92,17 @@ describe("the timesheet, the salary and the grant (ATTENDANCE-DESIGN v2)", () =>
     expect((await call("desk", "GET", "/attendance/staff")).status).toBe(403);
   });
 
+  test("ruled 2026-11-26: a staff record is independent of users; a membership is refused and the table holds no link to one", async () => {
+    const shift = { branchId: clinic.branchId, shiftStart: "09:00", shiftEnd: "17:00", restWeekday: 5 };
+    expect((await call("admin", "POST", "/attendance/staff", { ...shift, membershipId: membership["desk"] })).status).toBe(400);
+    const columns = await as((tx) => tx.$queryRaw<{ column_name: string }[]>`
+      SELECT column_name FROM information_schema.columns WHERE table_name = 'staff_members' AND table_schema = current_schema()`);
+    expect(columns.length).toBeGreaterThan(5);
+    expect(columns.map((row) => row.column_name)).not.toContain("membership_id");
+    const created = await call("admin", "POST", "/attendance/staff", { ...shift, fullName: "موظفة لها حساب", whatsapp: "01001234588" });
+    expect(created.status).toBe(201);
+  });
+
   test("a branch's timesheet shows only that branch, and another branch's person reads as missing", async () => {
     const inB = await nurse(branchB);
     await worked(inB, `${MONTH}-05`, "09:00", "17:00", branchB);

@@ -5,7 +5,8 @@ import { Button } from "../../design-system/Button.tsx";
 import { Textarea, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
-import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
+import type { TranslationKey } from "../../i18n/strings.ts";
+import { fieldLabel, sectionTitle } from "./section-labels.ts";
 import { chartValues, isChart, valuesToSave, type SectionValue, type VisitSection } from "./sections-api.ts";
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { asOdontogram } from "./odontogram/odontogram-model.ts";
@@ -20,14 +21,14 @@ const LABEL: Record<TextField, TranslationKey> = {
   complaint: "visit.complaint", medicalHistory: "visit.medicalHistory", examination: "visit.examination",
   diagnosis: "detail.diagnosis", treatmentPlan: "visit.treatmentPlan", doctorNotes: "visit.doctorNotes",
 };
-const EN = translatorFor("en");
 const sameVitals = (a: Vitals, b: Vitals) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 export function VisitCorrection({ authFetch, appointmentId, visitId, text, vitals = null, sections, onSaved }: {
   authFetch: AuthFetch; appointmentId: string; visitId: string; text: Record<TextField, string | null>; vitals?: Vitals | null; sections: VisitSection[]; onSaved: () => void;
 }) {
   const [vitalsDraft, setVitalsDraft] = useState<Vitals>(vitals ?? {});
-  const { t } = useLocale();
+  const speech = useLocale();
+  const { t } = speech;
   const [status, setStatus] = useState<{ allowed: boolean; closed: string | null } | null>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<TextField, string>>(() => Object.fromEntries(TEXT_FIELDS.map((f) => [f, text[f] ?? ""])) as Record<TextField, string>);
@@ -85,14 +86,14 @@ export function VisitCorrection({ authFetch, appointmentId, visitId, text, vital
       {TEXT_FIELDS.map((field) => (
         <Textarea key={field} label={t(LABEL[field])} rows={2} value={draft[field]} data-testid={`correction-${field}`} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
       ))}
-      <div data-testid="correction-vitals"><VitalsSection vitals={vitalsDraft} previous={{}} patientDateOfBirth={null} onChange={setVitalsDraft} /></div>
+      <div data-testid="correction-vitals"><VitalsSection vitals={vitalsDraft} previous={{}} patientDateOfBirth={null} onChange={setVitalsDraft} sectionId="correction-vitals" defaultOpen /></div>
       {sections.map((section) => (
-        <div key={section.id} className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2" dir="ltr" lang="en" data-testid={`correction-section-${section.code}`}>
-          <p className="text-sm font-semibold sm:col-span-2">{EN(`specialty.${section.code}` as TranslationKey)}</p>
+        <div key={section.id} className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2" data-testid={`correction-section-${section.code}`}>
+          <p className="text-sm font-semibold sm:col-span-2">{sectionTitle(section.code, t)}</p>
           {section.fields.filter((field) => field.component === "odontogram").map((field) => (
             <div key={field.key} className="sm:col-span-2">
-              <p className="mb-1 text-sm font-medium">{field.label}</p>
-              <Odontogram value={asOdontogram(charts[section.code]?.[field.key])} testId={`correction-chart-${field.key}`}
+              <p className="mb-1 text-sm font-medium">{fieldLabel(field, speech)}</p>
+              <Odontogram value={asOdontogram(charts[section.code]?.[field.key])} testId={`correction-chart-${field.key}`} speech={speech}
                 onChange={(next) => setCharts({ ...charts, [section.code]: { ...charts[section.code], [field.key]: next as unknown as SectionValue } })} />
             </div>
           ))}

@@ -74,7 +74,7 @@ export class ScheduleSettingsController {
   @Get("day-off")
   @RequirePermission("doctorSchedules.manage")
   async dayOffPreview(@Req() request: AuthenticatedRequest, @Param("doctorId", ParseUUIDPipe) doctorId: string, @Query() query: DayOffDto) {
-    const result = await previewDayOff(this.caller(request), doctorId, query.date, new Date());
+    const result = await previewDayOff(this.caller(request), doctorId, query.date, new Date(), query.to);
     if (result.ok) return result.value;
     return refuse(result.code, result.params);
   }
@@ -82,7 +82,7 @@ export class ScheduleSettingsController {
   @Post("day-off")
   @RequirePermission("doctorSchedules.manage")
   async dayOff(@Req() request: AuthenticatedRequest, @Param("doctorId", ParseUUIDPipe) doctorId: string, @Body() body: DayOffDto) {
-    const result = await declareDayOff(this.caller(request), doctorId, body.date, new Date());
+    const result = await declareDayOff(this.caller(request), doctorId, body.date, new Date(), body.to);
     if (result.ok) return result.value;
     return refuse(result.code, result.params);
   }

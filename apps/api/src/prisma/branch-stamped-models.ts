@@ -10,6 +10,7 @@ const BRANCH_POLICY = {
   ScheduleException: "stamped",
   Appointment: "stamped",
   Visit: "stamped",
+  VisitAddendum: "stamped",
   VisitCharge: "stamped",
   Payment: "stamped",
   MembershipBranch: "stamped",

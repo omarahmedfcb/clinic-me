@@ -121,6 +121,9 @@ describe("release F3: specialty sections on a visit", () => {
     expect(derm.basedOnVersion).toBe(1);
     expect(derm.fields.map((f) => f.key)).toEqual(["lesion_site", "morphology", "distribution", "duration", "itch", "fitzpatrick_type", "previous_treatment", "photos_taken"]);
     expect(derm.values).toEqual({});
+    // Ruled 2026-11-26: each field carries its Arabic label and each choice its Arabic, for an Arabic screen to show alone.
+    expect((derm.fields[0] as unknown as { label: string; labelAr: string | null })).toMatchObject({ label: "Lesion site", labelAr: "موضع الآفة" });
+    expect((derm.fields[2] as unknown as { choicesAr: string[] }).choicesAr).toEqual(["موضعي", "منتشر", "متماثل", "على مسار عصب جلدي"]);
   });
 
   describe("with the doctor's own copy", () => {
@@ -140,6 +143,8 @@ describe("release F3: specialty sections on a visit", () => {
       const [section] = (await call("POST", `${base}/open`, doctorToken)).body as SectionBody[];
       expect(section?.fields.some((f) => f.key === "photos_taken")).toBe(false);
       expect(section?.fields.at(-1)).toMatchObject({ label: "Dermoscopy", source: "own" });
+      // A doctor's own field is labelled in Latin by the doctor (ruled 2026-11-03), so it has no Arabic label to show.
+      expect((section?.fields.at(-1) as unknown as { labelAr: string | null }).labelAr).toBeNull();
     });
 
     test("opening again returns the snapshot already taken, even after the copy changed, and never a second row", async () => {

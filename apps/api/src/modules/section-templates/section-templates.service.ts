@@ -4,6 +4,7 @@ import { uuidv7 } from "uuidv7";
 import { injected } from "../../prisma/injected.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
+import { withArabicLabels } from "./field-labels-ar.ts";
 import { adoptCopy, applyEdit, copyOfDefaults, type CopyField, type FieldDefinition, type FieldEdit } from "./section-fields.ts";
 
 export interface SectionCaller {
@@ -49,10 +50,10 @@ export async function listOwnSectionTemplates(caller: SectionCaller): Promise<Se
         position: specialty.position,
         latestVersion: latest.version,
         latestShowVitals: latest.showVitals,
-        defaults: latest.fields as unknown as FieldDefinition[],
+        defaults: withArabicLabels(latest.fields as unknown as FieldDefinition[]),
         removalNotes: latest.removalNotes as unknown as SectionTemplateView["removalNotes"],
         copy: copy === undefined ? null
-          : { id: copy.id, basedOnVersion: copy.basedOnVersion, fields: copy.fields as unknown as CopyField[], showVitals: copy.template.showVitals },
+          : { id: copy.id, basedOnVersion: copy.basedOnVersion, fields: withArabicLabels(copy.fields as unknown as CopyField[]), showVitals: copy.template.showVitals },
       });
     }
     return views;

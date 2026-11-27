@@ -1,11 +1,11 @@
-// Release F3: the specialty sections under the visit form, one per specialty on the doctor's profile, charted in English as
-// an LTR island. Each section saves on its own after a pause; a refusal names the field. Nothing renders without a specialty.
+// Release F3: the specialty sections under the visit form, one per specialty on the doctor's profile, in the screen's
+// language alone. Each section saves on its own after a pause; a refusal names the field. Nothing renders without a specialty.
 import { useEffect, useRef, useState } from "react";
 import { Select, Textarea, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
-import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
 import { chartValues, isChart, loadSections, openSections, saveSection, valuesToSave, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
+import { choiceLabel, fieldLabel, sectionTitle, yesNoLabel } from "./section-labels.ts";
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { asOdontogram, type OdontogramValue } from "./odontogram/odontogram-model.ts";
 import { DentalPlanPanel } from "./DentalPlanPanel.tsx";
@@ -16,7 +16,6 @@ import { CollapsibleSection } from "./CollapsibleSection.tsx";
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Draft = Record<string, string>;
 type Dental = { authFetch: AuthFetch; appointmentId: string; visitId: string; currency: string };
-const EN = translatorFor("en");
 const SAVE_AFTER_MS = 800;
 
 export const asText = (value: SectionValue | undefined): string =>
@@ -30,11 +29,13 @@ export function asValue(field: SectionField, text: string): SectionValue | null 
 }
 
 export function FieldInput({ field, value, disabled, onChange }: { field: SectionField; value: string; disabled: boolean; onChange: (next: string) => void }) {
-  const label = field.unit === undefined ? field.label : `${field.label} (${field.unit})`;
+  const speech = useLocale();
+  const label = fieldLabel(field, speech, true);
   const testId = `section-field-${field.key}`;
   if (field.type === "long") return <Textarea label={label} rows={3} value={value} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.value)} />;
   if (field.type === "choice" || field.type === "yesno") {
-    const choices = field.type === "yesno" ? [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] : (field.choices ?? []).map((choice) => ({ value: choice, label: choice }));
+    const choices = field.type === "yesno" ? [{ value: "yes", label: yesNoLabel(true, speech) }, { value: "no", label: yesNoLabel(false, speech) }]
+      : (field.choices ?? []).map((choice) => ({ value: choice, label: choiceLabel(field, choice, speech) }));
     return <Select label={label} value={value} disabled={disabled} data-testid={testId} options={[{ value: "", label: "—" }, ...choices]} onChange={(e) => onChange(e.target.value)} />;
   }
   return (
@@ -48,7 +49,8 @@ function SectionBlock({ section, disabled, save, dental, vaccinations }: {
   section: VisitSection; disabled: boolean; save: (values: Record<string, SectionValue | null>) => Promise<string | null>; dental?: Dental;
   vaccinations?: { authFetch: AuthFetch; appointmentId: string };
 }) {
-  const { t } = useLocale();
+  const speech = useLocale();
+  const { t, locale } = speech;
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(section.fields.map((f) => [f.key, asText(section.values[f.key])])));
   const [charts, setCharts] = useState<Record<string, SectionValue>>(() => chartValues(section));
   const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle");
@@ -85,16 +87,16 @@ function SectionBlock({ section, disabled, save, dental, vaccinations }: {
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
   return (
-    <div dir="ltr" lang="en" data-testid={`specialty-section-${section.code}`}>
-    <CollapsibleSection id={`specialty-${section.code}`} title={EN(`specialty.${section.code}` as TranslationKey)}
-      hasContent={Object.values(section.values).some((value) => value !== null && value !== "")} unsaved={state === "unsaved" || state === "saving"}
+    <div dir={locale === "ar" ? "rtl" : "ltr"} lang={locale} data-testid={`specialty-section-${section.code}`}>
+    <CollapsibleSection id={`specialty-${section.code}`} title={<span dir="auto">{sectionTitle(section.code, t)}</span>}
+      unsaved={state === "unsaved" || state === "saving"}
       actions={vaccinations !== undefined && section.code === "PAEDIATRICS"
         ? <div dir="auto"><VaccinationsButton authFetch={vaccinations.authFetch} appointmentId={vaccinations.appointmentId} canWrite /></div> : undefined}>
       <div className="grid gap-3 sm:grid-cols-2">
         {section.fields.map((field) => field.component === "odontogram" ? (
           <div key={field.key} className="sm:col-span-2">
-            <p className="mb-1 text-sm font-medium text-ink">{field.label}</p>
-            <Odontogram value={asOdontogram(charts[field.key])} testId={`section-chart-${field.key}`} {...(planned === null ? {} : { plan })}
+            <p className="mb-1 text-sm font-medium text-ink">{fieldLabel(field, speech)}</p>
+            <Odontogram value={asOdontogram(charts[field.key])} testId={`section-chart-${field.key}`} speech={speech} {...(planned === null ? {} : { plan })}
               {...(disabled ? {} : { onChange: (next: OdontogramValue) => editChart(field.key, next) })} />
           </div>
         ) : isChart(field) ? null : (

@@ -22,6 +22,8 @@ export interface NavItem {
   key: TranslationKey;
   /** The §8 capability that makes this section visible. Undefined means everyone sees it. */
   capability?: string;
+  /** Any one of these makes it visible instead, for a section whose tabs each need their own (ruled 2026-11-26). */
+  anyOf?: readonly string[];
   /**
    * The path this section lives at, once it exists. Absent means "not built yet", which is what
    * renders the disabled span and the قريبًا badge rather than a link that goes nowhere.
@@ -119,11 +121,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: "shell.nav.users", capability: "users.manage", path: "/users", group: "admin" },
   // Phase 5 PR 14. `reports.financial` is NONE for reception and **own** for a doctor, who sees
   // their own patients' figures and is told on the screen that is what they are looking at.
-  { key: "shell.nav.reports", capability: "reports.financial", path: "/reports", group: "admin" },
-  { key: "shell.nav.expenses", capability: "expenses.read", path: "/expenses", group: "admin" },
+  // Ruled 2026-11-26: «المحاسبة», holding the payments report and «المصروفات» as tabs; a reader of either opens it.
+  { key: "shell.nav.reports", anyOf: ["reports.financial", "expenses.read"], path: "/reports", owns: ["/expenses"], group: "admin" },
   { key: "shell.nav.timesheet", capability: "attendance.manage", path: "/timesheet", group: "admin" },
-  { key: "shell.nav.inventory", capability: "inventory.read", path: "/inventory", group: "admin" },
-  { key: "shell.nav.purchases", capability: "inventory.purchase", path: "/purchases", group: "admin" },
+  // Ruled 2026-11-26: «فواتير الشراء» is a tab here, so a receptionist granted purchases opens «المخزون» on that tab alone.
+  { key: "shell.nav.inventory", anyOf: ["inventory.read", "inventory.purchase"], path: "/inventory", group: "admin" },
   // Phase 5 PR 11. `auditLog.read` is the capability of the thing you go there to see — which is
   // the rule two items above, and the only control on the screen is a filter.
   { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log", group: "admin" },
@@ -143,8 +145,11 @@ export function visibleNavItems(permissions: Record<string, string>): NavItem[] 
   return NAV_ITEMS.filter((item) => mayOpenItem(item, permissions));
 }
 
+const holds = (permissions: Record<string, string>, capability: string): boolean => (permissions[capability] ?? "none") !== "none";
+
 const mayOpenItem = (item: NavItem, permissions: Record<string, string>): boolean =>
-  item.capability === undefined || permissions[item.capability] !== "none";
+  item.anyOf !== undefined ? item.anyOf.some((capability) => holds(permissions, capability))
+    : item.capability === undefined || permissions[item.capability] !== "none";
 
 /** HOME-DESIGN §7: an owner or admin holding a doctor record, which `/me` shows as `visits.readContent` (granted only by that record). */
 export const foldsAdminGroup = (role: string, permissions: Record<string, string>): boolean =>

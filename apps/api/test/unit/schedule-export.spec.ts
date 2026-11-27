@@ -21,6 +21,7 @@ const PATTERN: WorkingHoursPattern = {
   validFrom: "2026-09-01",
   validTo: null,
   daysOff: [5, 6],
+  breaks: [],
 };
 
 const WEEKDAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"] as const;

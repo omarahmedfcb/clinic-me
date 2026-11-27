@@ -11,6 +11,8 @@ export type FieldType = OwnFieldType | "chart";
 export interface TemplateField {
   key: string;
   label: string;
+  /** Ruled 2026-11-26: the server's Arabic label, null on a doctor's own field. */
+  labelAr?: string | null;
   type: FieldType;
   unit?: string;
   choices?: string[];

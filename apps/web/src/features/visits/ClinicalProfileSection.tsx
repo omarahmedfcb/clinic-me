@@ -55,7 +55,7 @@ export function ClinicalProfileSection({
   const entries = profile?.entries ?? [];
 
   return (
-    <CollapsibleSection id="profile" title={t("profile.title")} hasContent={entries.length > 0 || profile?.heightCm != null || profile?.firstVisit === true}>
+    <CollapsibleSection id="profile" title={t("profile.title")}>
       <p className="text-xs text-ink-subtle">
         {profile?.lastUpdatedAt === null || profile === null
           ? t("profile.empty")

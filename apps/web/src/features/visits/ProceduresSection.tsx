@@ -74,7 +74,7 @@ export function ProceduresSection({
   }
 
   return (
-    <CollapsibleSection id="procedures" title={t("procedures.title")} hasContent={lines.length > 0}>
+    <CollapsibleSection id="procedures" title={t("procedures.title")}>
 
       <ul className="grid gap-2">
         {lines.map((line) => (

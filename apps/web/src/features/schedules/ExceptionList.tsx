@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { Card } from "../../design-system/display.tsx";
+import { CollapsibleSection } from "../visits/CollapsibleSection.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatClock } from "../../i18n/time.ts";
@@ -76,7 +76,8 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
   }
 
   return (
-    <Card title={t("schedules.exceptions.title")} subtitle={t("schedules.exceptions.subtitle")}>
+    <CollapsibleSection id="schedule-unavailable" title={t("schedules.exceptions.title")} defaultOpen={exceptions.length > 0}>
+      <p className="text-xs text-ink-muted">{t("schedules.exceptions.subtitle")}</p>
       {error !== null && (
         <p role="alert" className="mb-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           {error}
@@ -202,6 +203,6 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
           </Button>
         </div>
       </div>
-    </Card>
+    </CollapsibleSection>
   );
 }

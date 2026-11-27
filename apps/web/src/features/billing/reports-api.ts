@@ -22,6 +22,8 @@ export interface PaymentsReport {
   collectedMinor: number;
   byMethod: { method: string; totalMinor: number }[];
   byDoctor: DoctorTotals[];
+  /** Ruled 2026-11-26: income by the booked service's type; NONE is a receipt with no visit. */
+  byServiceType?: { type: string; totalMinor: number }[];
   outstandingMinor: number;
   outstanding: {
     chargeId: string;

@@ -114,6 +114,7 @@ describe("charts D2: the treatment plan on the visit screen", () => {
   test("a procedure line written by the plan says so and offers no remove", async () => {
     const lines = [{ id: "p1", serviceId: "s", serviceNameAr: "حشو", serviceNameEn: "Composite filling", quantity: 1, unitPriceMinor: 45_000, source: "DOCTOR", fromPlan: true }];
     render(<LocaleProvider><ProceduresSection authFetch={async (path) => json(path.includes("/procedures") ? lines : [])} appointmentId="a1" visitId="v1" currency="EGP" /></LocaleProvider>);
+    await openSection("procedures");
     const row = (await screen.findByText(/حشو/)).closest("li") as HTMLElement;
     expect(within(row).queryByRole("button")).toBeNull();
   });

@@ -64,7 +64,7 @@ export function PrescriptionSection({ authFetch, appointmentId, visitId }: { aut
     setItems(items.map((row, at) => (at === index ? { ...row, ...patch } : row)));
 
   return (
-    <CollapsibleSection id="prescription" title={t("prescription.title")} hasContent={items.length > 0 || notes !== ""} unsaved={changed.current} testId="prescription">
+    <CollapsibleSection id="prescription" title={t("prescription.title")} defaultOpen unsaved={changed.current} testId="prescription">
       {items.length === 0 && <p className="text-xs text-ink-subtle">{t("prescription.empty")}</p>}
 
       {items.map((item, index) => (

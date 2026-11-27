@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
+import { PieChart } from "../../design-system/PieChart.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -18,7 +19,7 @@ import {
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
-export function ReportsPage({ authFetch, currency }: { authFetch: AuthFetch; currency: string }) {
+export function ReportsPage({ authFetch, currency, showPies = false, embedded = false }: { authFetch: AuthFetch; currency: string; showPies?: boolean; embedded?: boolean }) {
   const { t, locale } = useLocale();
   // **MONTH, not DAY** — ruled 2026-09-14. A day with no receipts yet is every morning and every
   // quiet day, and a screen that opens on zeroes reads as broken rather than as an answer.
@@ -82,7 +83,7 @@ export function ReportsPage({ authFetch, currency }: { authFetch: AuthFetch; cur
 
   return (
     <main className="mx-auto max-w-5xl">
-      <h1 className="mb-1 text-lg font-semibold text-ink">{t("reports.title")}</h1>
+      {embedded ? null : <h1 className="mb-1 text-lg font-semibold text-ink">{t("reports.title")}</h1>}
       <p className="mb-4 text-sm text-ink-muted">{t("reports.subtitle")}</p>
 
       <Card title={t("reports.period")}>
@@ -127,6 +128,17 @@ export function ReportsPage({ authFetch, currency }: { authFetch: AuthFetch; cur
               <p className="text-xs text-ink-muted" data-testid="report-own-scope">
                 {t("reports.ownScope")}
               </p>
+            )}
+
+            {showPies && (
+              <Card title={t("accounting.income")} subtitle={t("reports.range").replace("{from}", report.from).replace("{to}", report.to)}>
+                <div className="grid gap-6 md:grid-cols-2">
+                  <PieChart testId="income-by-service" title={t("accounting.byServiceType")} empty={t("reports.none")}
+                    rows={(report.byServiceType ?? []).map((row) => ({ key: row.type, label: t(row.type === "NONE" ? "accounting.noVisit" : row.type === "OTHER" ? "accounting.otherLines" : (`services.type.${row.type}` as TranslationKey)), amount: row.totalMinor }))} />
+                  <PieChart testId="income-by-doctor" title={t("accounting.byDoctor")} empty={t("reports.none")}
+                    rows={report.byDoctor.map((row) => ({ key: row.doctorId, label: row.doctorName, amount: row.collectedMinor }))} />
+                </div>
+              </Card>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">

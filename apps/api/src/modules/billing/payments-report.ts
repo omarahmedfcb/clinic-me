@@ -5,6 +5,7 @@ import { calendarDayIn, instantsForLocal } from "../appointments/domain/zoned-ti
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 import { withTenant, type ActorContext, type TransactionClient } from "../../prisma/with-tenant.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
+import { shareByType } from "./income-by-line.ts";
 
 export interface ReportCaller {
   tenantId: string;
@@ -62,6 +63,7 @@ export interface PaymentsReport {
   collectedMinor: number;
   byMethod: { method: string; totalMinor: number }[];
   byDoctor: DoctorTotals[];
+  byServiceType: { type: string; totalMinor: number }[];
   outstandingMinor: number;
   outstanding: OutstandingRow[];
   adjustments: AdjustmentRow[];
@@ -159,8 +161,10 @@ export async function getPaymentsReport(
           select: {
             doctorId: true,
             doctor: { select: { printedName: true, membership: { select: { user: { select: { fullName: true } } } } } },
+            appointment: { select: { service: { select: { type: true } } } },
           },
         },
+        charge: { select: { lines: { select: { source: true, unitPriceMinor: true, quantity: true, service: { select: { type: true } } } } } },
       },
     });
 
@@ -199,6 +203,13 @@ export async function getPaymentsReport(
     const byMethod = new Map<string, number>();
     for (const receipt of receipts) {
       byMethod.set(receipt.method, (byMethod.get(receipt.method) ?? 0) + receipt.amountMinor);
+    }
+    // Income by type from the bill's lines (income-by-line.ts); a receipt with no bill lines falls back to the booked service, no visit is NONE.
+    const byServiceType = new Map<string, number>();
+    for (const receipt of receipts) {
+      const shares = receipt.charge === null ? null : shareByType(receipt.amountMinor, receipt.charge.lines);
+      const fallback = new Map([[receipt.visit?.appointment.service.type ?? "NONE", receipt.amountMinor]]);
+      for (const [type, minor] of shares ?? fallback) byServiceType.set(type, (byServiceType.get(type) ?? 0) + minor);
     }
 
     const perDoctor = new Map<string, DoctorTotals>();
@@ -247,6 +258,7 @@ export async function getPaymentsReport(
           .map(([method, totalMinor]) => ({ method, totalMinor }))
           .sort((a, b) => b.totalMinor - a.totalMinor),
         byDoctor: [...perDoctor.values()].sort((a, b) => b.collectedMinor - a.collectedMinor),
+        byServiceType: [...byServiceType].map(([type, totalMinor]) => ({ type, totalMinor })).sort((a, b) => b.totalMinor - a.totalMinor),
         outstandingMinor: outstanding.reduce(
           (total, charge) => total + (balances.get(charge.id)?.balance ?? 0),
           0,

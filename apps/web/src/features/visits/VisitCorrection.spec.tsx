@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import type { VisitSection } from "./sections-api.ts";
 import { VisitCorrection } from "./VisitCorrection.tsx";
+import { SectionMemory, memoryKey } from "./CollapsibleSection.tsx";
 
 const TEXT = { complaint: "Cough", medicalHistory: null, examination: null, diagnosis: "Viral URTI", treatmentPlan: "Fluids", doctorNotes: null };
 const SECTION: VisitSection = {
@@ -62,12 +63,22 @@ describe("correcting a completed visit (F4)", () => {
     const onSaved = vi.fn();
     render(<LocaleProvider><VisitCorrection authFetch={(path, init) => fetchMock(path, init)} appointmentId="a1" visitId="v1" text={TEXT} vitals={{ weightKg: 67, systolic: 110 }} sections={[]} onSaved={onSaved} /></LocaleProvider>);
     fireEvent.click(await screen.findByTestId("correction-open"));
+    expect(screen.getByTestId("section-correction-vitals-toggle").getAttribute("aria-expanded")).toBe("true");
     fireEvent.change(screen.getByLabelText(/الوزن/), { target: { value: "76" } });
     fireEvent.change(screen.getByTestId("correction-reason"), { target: { value: "Weight misread" } });
     fireEvent.click(screen.getByTestId("correction-save"));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST") as unknown as [string, RequestInit];
     expect(JSON.parse(String(post[1].body))).toMatchObject({ reason: "Weight misread", vitals: { weightKg: 76, systolic: 110 } });
+  });
+
+  test("the correction form's vitals start open, even when the doctor has folded the visit screen's own (2026-11-27)", async () => {
+    window.localStorage.setItem(memoryKey("d1"), JSON.stringify({ vitals: false }));
+    const fetchMock = vi.fn(async () => json({ allowed: true, closed: null }));
+    render(<LocaleProvider><SectionMemory.Provider value="d1"><VisitCorrection authFetch={fetchMock} appointmentId="a1" visitId="v1" text={TEXT} vitals={{}} sections={[]} onSaved={vi.fn()} /></SectionMemory.Provider></LocaleProvider>);
+    fireEvent.click(await screen.findByTestId("correction-open"));
+    expect(screen.getByTestId("section-correction-vitals-toggle").getAttribute("aria-expanded")).toBe("true");
+    window.localStorage.clear();
   });
 
   test("there is no saving without a reason", async () => {

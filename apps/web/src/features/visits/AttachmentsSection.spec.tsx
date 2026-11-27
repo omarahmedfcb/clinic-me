@@ -62,6 +62,7 @@ afterEach(cleanup);
 describe("attachments on the visit screen", () => {
   test("lists what is on file, with its type and date", async () => {
     renderSection(async () => json([ATTACHMENT]));
+    await openSection("attachments");
     await screen.findByText("أشعة-الركبة.pdf");
     // Scoped to the row: the category select offers the same words, so a page-wide match would
     // pass on the dropdown alone and say nothing about what the list renders.
@@ -135,6 +136,7 @@ describe("attachments on the visit screen", () => {
       if (init?.method === "POST" && path.includes("/remove")) return json({ id: ATTACHMENT.id });
       return json([{ ...ATTACHMENT, removable: true }, OTHER]);
     });
+    await openSection("attachments");
     fireEvent.click(await screen.findByTestId(`remove-${ATTACHMENT.id}`));
     expect(screen.queryByTestId(`remove-${OTHER.id}`)).toBeNull();
     expect(screen.getByText("إزالة المرفق من الزيارة؟")).toBeDefined();

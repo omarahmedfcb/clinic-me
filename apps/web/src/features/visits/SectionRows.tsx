@@ -1,10 +1,10 @@
-// A visit's filled specialty sections as labelled English rows, read-only: the past visit's view now, the report sheet in F5.
+// A visit's filled specialty sections as labelled rows, read-only: in the screen's language on a past visit, in English on the report sheet.
 // A section with no values, or a field left empty, is not shown at all.
 import { useEffect, useState } from "react";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatDate as formatClinicDate, NUMERIC_DATE } from "../../i18n/time.ts";
-import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
 import { filledSections, isChart, loadSections, type SectionField, type SectionValue, type VisitSection } from "./sections-api.ts";
+import { choiceLabel, ENGLISH, fieldLabel, sectionTitle, yesNoLabel, type Speech } from "./section-labels.ts";
 import { Odontogram } from "./odontogram/Odontogram.tsx";
 import { asOdontogram, findingLines, type OdontogramValue } from "./odontogram/odontogram-model.ts";
 import { Audiogram } from "../hearing/Audiogram.tsx";
@@ -25,17 +25,18 @@ function PrintedAudiogram({ hearing }: { hearing: HearingState }) {
 }
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
-const EN = translatorFor("en");
 
-export function sectionValueText(field: SectionField, value: SectionValue, formatDate: (iso: string) => string = (iso) => iso): string {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "object") return findingLines(asOdontogram(value) ?? { dentition: "PERMANENT", teeth: {} }).join(" | ") || "nothing recorded";
+export function sectionValueText(field: SectionField, value: SectionValue, formatDate: (iso: string) => string = (iso) => iso, speech: Speech = ENGLISH): string {
+  if (typeof value === "boolean") return yesNoLabel(value, speech);
+  if (typeof value === "object") return findingLines(asOdontogram(value) ?? { dentition: "PERMANENT", teeth: {} }, speech.t).join(" | ") || speech.t("sections.nothingRecorded");
   if (field.type === "date" && typeof value === "string") return formatDate(value);
+  if (field.type === "choice" && typeof value === "string") return choiceLabel(field, value, speech);
   return field.unit === undefined ? String(value) : `${String(value)} ${field.unit}`;
 }
 
 function Trail({ section }: { section: VisitSection }) {
-  const { t, locale } = useLocale();
+  const speech = useLocale();
+  const { t, locale } = speech;
   const revisions = section.revisions ?? [];
   if (revisions.length === 0) return null;
   const fieldOf = (key: string) => section.fields.find((field) => field.key === key);
@@ -46,11 +47,11 @@ function Trail({ section }: { section: VisitSection }) {
         <li key={revision.id} className="text-ink">
           <span className="numeric text-ink-subtle">{formatClinicDate(revision.createdAt, locale, NUMERIC_DATE)}</span>{" — "}
           {revision.reason}
-          <span className="block text-ink-muted" dir="ltr" lang="en">
-            {`Before: ${Object.entries(revision.previousValues).map(([key, value]) => {
+          <span className="block text-ink-muted">
+            {`${t("sections.before")}: ${Object.entries(revision.previousValues).map(([key, value]) => {
               const field = fieldOf(key);
-              return field === undefined ? `${key}: ${String(value)}` : `${field.label}: ${sectionValueText(field, value)}`;
-            }).join("; ") || "empty"}`}
+              return field === undefined ? `${key}: ${String(value)}` : `${fieldLabel(field, speech)}: ${sectionValueText(field, value, undefined, speech)}`;
+            }).join("; ") || t("sections.empty")}`}
           </span>
         </li>
       ))}
@@ -58,30 +59,36 @@ function Trail({ section }: { section: VisitSection }) {
   );
 }
 
-export function SectionRows({ sections, formatDate, withTrail = false, hearing = null }: {
+export function SectionRows({ sections, formatDate, withTrail = false, hearing = null, screen }: {
   sections: VisitSection[]; formatDate?: (iso: string) => string; withTrail?: boolean; hearing?: HearingState | null;
+  /** On screen (ruled 2026-11-26): every string in the screen's language alone; the printed sheet passes none and stays English. */
+  screen?: Speech;
 }) {
+  const speech = screen ?? ENGLISH;
+  const labelOf = (field: SectionField) => fieldLabel(field, speech);
   return (
     <>
       {filledSections(sections).map((section) => (
-        <div key={section.id} dir="ltr" lang="en" data-testid={`section-rows-${section.code}`}>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-600">{EN(`specialty.${section.code}` as TranslationKey)}</p>
+        <div key={section.id} dir={speech.locale === "ar" ? "rtl" : "ltr"} lang={speech.locale} data-testid={`section-rows-${section.code}`}>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-600" dir="auto">
+            {sectionTitle(section.code, speech.t)}
+          </p>
           <div className="flex items-start gap-4 break-inside-avoid">
           {section.code === "ENT" && hearing !== null && <PrintedAudiogram hearing={hearing} />}
           <dl className="mt-1 grid min-w-0 flex-1 gap-1 text-sm">
             {section.fields.filter((field) => field.component === "odontogram" && asOdontogram(section.values[field.key]) !== undefined).map((field) => (
               <div key={field.key} data-testid={`section-chart-rows-${field.key}`}>
-                <dt className="font-medium">{`${field.label}:`}</dt>
+                <dt className="font-medium">{`${labelOf(field)}:`}</dt>
                 <dd className="mt-1 flex items-start gap-4 break-inside-avoid" data-testid={`section-chart-record-${field.key}`}>
-                  <div className="w-1/3 shrink-0"><Odontogram value={asOdontogram(section.values[field.key])} testId={`printed-chart-${field.key}`} /></div>
-                  <ul className="min-w-0 flex-1 text-sm">{findingLines(asOdontogram(section.values[field.key]) as OdontogramValue).map((line) => <li key={line}>{line}</li>)}</ul>
+                  <div className="w-1/3 shrink-0"><Odontogram value={asOdontogram(section.values[field.key])} testId={`printed-chart-${field.key}`} speech={speech} /></div>
+                  <ul className="min-w-0 flex-1 text-sm">{findingLines(asOdontogram(section.values[field.key]) as OdontogramValue, speech.t).map((line) => <li key={line}>{line}</li>)}</ul>
                 </dd>
               </div>
             ))}
             {section.fields.filter((field) => !isChart(field) && section.values[field.key] !== undefined).map((field) => (
               <div key={field.key} className="flex gap-2">
-                <dt className="font-medium">{`${field.label}:`}</dt>
-                <dd className="whitespace-pre-wrap">{sectionValueText(field, section.values[field.key] as SectionValue, formatDate)}</dd>
+                <dt className="font-medium">{`${labelOf(field)}:`}</dt>
+                <dd className="whitespace-pre-wrap">{sectionValueText(field, section.values[field.key] as SectionValue, formatDate, speech)}</dd>
               </div>
             ))}
           </dl>

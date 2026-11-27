@@ -1,6 +1,7 @@
-// CHARTS-DESIGN §6 (T): one series as a hand-written SVG line (ruled Q1, no charting dependency): a 2px line, ringed 8px points, the
-// latest value at its end, a crosshair snapping to the nearest visit on hover or focus, and every value in a table on request.
+// CHARTS-DESIGN §6 (T): one series as a hand-written SVG line (ruled Q1, no charting dependency), strokes from CHART_STROKE, ringed
+// points, the latest value at its end, a crosshair snapping to the nearest visit on hover or focus, and every value in a table on request.
 import { useState } from "react";
+import { CHART_STROKE } from "../../design-system/chart-stroke.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { dateFormatter } from "../../i18n/time.ts";
 import type { TrendPoint } from "./trends-api.ts";
@@ -54,16 +55,16 @@ export function TrendChart({ title, unit, points, currentVisitId, testId }: {
         <div className="relative" dir="ltr">
           <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`${title}: ${points.map((p) => `${day.format(p.at)} ${withUnit(p.value)}`).join(", ")}`}
             onPointerMove={(event) => setActive(nearest(event.clientX, event.currentTarget.getBoundingClientRect()))} onPointerLeave={() => setActive(null)}>
-            <line x1={PAD.axis} x2={W - PAD.end} y1={H - PAD.bottom} y2={H - PAD.bottom} className="stroke-border" strokeWidth={1} />
+            <line x1={PAD.axis} x2={W - PAD.end} y1={H - PAD.bottom} y2={H - PAD.bottom} className="stroke-border" strokeWidth={CHART_STROKE.axis} />
             <text x={PAD.axis - 6} y={y(high) + 4} textAnchor="end" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{number(high)}</text>
             <text x={PAD.axis - 6} y={y(low) + 4} textAnchor="end" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{number(low)}</text>
             <text x={x(0)} y={H - 8} textAnchor="start" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{day.format(points[0]!.at)}</text>
             <text x={x(points.length - 1)} y={H - 8} textAnchor="end" className={`fill-ink-muted ${TREND_TYPE.axis}`} data-testid={`${testId}-axis`}>{day.format(last!.at)}</text>
-            {shown !== null && active !== null && <line x1={x(active)} x2={x(active)} y1={PAD.top} y2={H - PAD.bottom} className="stroke-ink-subtle" strokeWidth={1} strokeDasharray="3 3" />}
-            <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} fill="none" className="stroke-primary" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            {shown !== null && active !== null && <line x1={x(active)} x2={x(active)} y1={PAD.top} y2={H - PAD.bottom} className="stroke-ink-subtle" strokeWidth={CHART_STROKE.guide} strokeDasharray="3 3" />}
+            <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} fill="none" className="stroke-primary" strokeWidth={CHART_STROKE.line} strokeLinejoin="round" strokeLinecap="round" />
             {points.map((p, i) => (
               <circle key={p.visitId} cx={x(i)} cy={y(p.value)} r={p.visitId === currentVisitId ? 5.5 : 4} tabIndex={0}
-                className={`${p.visitId === currentVisitId ? "fill-ink" : "fill-primary"} stroke-surface outline-none`} strokeWidth={2}
+                className={`${p.visitId === currentVisitId ? "fill-ink" : "fill-primary"} stroke-surface outline-none`} strokeWidth={CHART_STROKE.marker}
                 data-testid={`${testId}-point`} data-current={p.visitId === currentVisitId ? "true" : undefined}
                 aria-label={`${day.format(p.at)}: ${withUnit(p.value)}${p.visitId === currentVisitId ? ` (${t("trends.thisVisit")})` : ""}`}
                 onFocus={() => setActive(i)} onBlur={() => setActive(null)} />

@@ -16,7 +16,7 @@ import { cx } from "../lib/cx.ts";
  */
 
 const OVERLAY =
-  "fixed inset-0 bg-ink/35 backdrop-blur-[1px] animate-[overlay-in_140ms_ease-out]";
+  "fixed inset-0 z-[60] bg-ink/35 backdrop-blur-[1px] animate-[overlay-in_140ms_ease-out]";
 
 function CloseButton({ label = "إغلاق" }: { label?: string }) {
   return (
@@ -76,7 +76,7 @@ export function Modal({ open, onOpenChange, title, description, children, footer
           // URL bar would eat exactly the strip the footer sits in and reproduce the same bug on
           // the device it is hardest to notice on.
           className={cx(
-            "fixed inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))]",
+            "fixed inset-0 z-[60] m-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))]",
             "flex flex-col overflow-hidden",
             "rounded-card bg-surface shadow-xl border border-border",
             "animate-[dialog-in_160ms_ease-out]",
@@ -127,7 +127,7 @@ export function Drawer({ open, onOpenChange, title, children, footer, actions }:
         <Dialog.Overlay className={OVERLAY} />
         <Dialog.Content
           className={cx(
-            "fixed inset-y-0 start-0 w-[min(26rem,100vw)]",
+            "fixed inset-y-0 start-0 z-[60] w-[min(26rem,100vw)]",
             "flex flex-col bg-surface shadow-2xl border-e border-border",
             "animate-[drawer-in_180ms_ease-out]",
           )}

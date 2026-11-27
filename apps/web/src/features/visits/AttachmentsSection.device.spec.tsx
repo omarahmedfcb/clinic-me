@@ -172,6 +172,7 @@ test("a second device lists the entry tagged «على جهاز: <label>», and �
   useBrowser(2);
   const second = fakeComputer();
   show(second);
+  await openSection("attachments");
   expect((await screen.findByTestId("attachment-device-tag")).textContent).toBe("على جهاز: Exam room 2");
   expect(screen.queryByTestId("archive-reconnect-banner")).toBeNull();
   fireEvent.click(screen.getByTestId(`view-${String(records()[0]!.body && (records()[0]!.body as Record<string, unknown>)["id"])}`));
@@ -243,6 +244,7 @@ test("an entry held on another device offers «إن كان هذا هو الجه�
   useBrowser(3);
   computer.onPick(() => computer.archive()!);
   show(computer);
+  await openSection("attachments");
   fireEvent.click(await screen.findByTestId(`view-${id}`));
   expect((await screen.findByTestId("viewer-message")).textContent).toBe("هذا المرفق محفوظ على جهاز: Radiology PC. استعرضه من ذلك الجهاز.");
   fireEvent.click(screen.getByRole("button", { name: "إن كان هذا هو الجهاز نفسه، أعد ربط المجلد" }));
@@ -272,6 +274,7 @@ test("the reconnect banner shows only when an entry held on this device cannot b
   computer.clearSiteData();
   computer.onPick(() => computer.archive()!);
   show(computer);
+  await openSection("attachments");
   fireEvent.click(await screen.findByTestId("archive-reconnect"));
   await waitFor(() => expect(screen.queryByTestId("archive-reconnect-banner")).toBeNull());
   expect(server.calls.some((c) => c.path === "/api/archive/reconnect")).toBe(true);
@@ -287,6 +290,7 @@ test("after site data is cleared, the first-time folder pick reconnects the entr
   useBrowser(3);
   computer.onPick(() => computer.archive()!);
   show(computer);
+  await openSection("attachments");
   expect((await screen.findByTestId("attachment-device-tag")).textContent).toBe("على جهاز: Radiology PC");
   await attach(sized(MB + 40, "next.zip"));
   fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "نعم" }));

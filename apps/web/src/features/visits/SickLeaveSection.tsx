@@ -66,7 +66,7 @@ export function SickLeaveSection({
   }
 
   return (
-    <CollapsibleSection id="sick-leave" title={t("sickLeave.title")} hasContent={days !== ""} testId="sick-leave">
+    <CollapsibleSection id="sick-leave" title={t("sickLeave.title")} testId="sick-leave">
       <p className="text-xs text-ink-subtle">{t("sickLeave.hint")}</p>
 
       {failed && (

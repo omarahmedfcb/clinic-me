@@ -191,8 +191,8 @@ The design's estimate was **16 working days**, range 14–19. §12's rework is n
 - **Chrome:** after closing and reopening the tab, Chrome offered «السماح في كل زيارة».
 - **2 GB zip in Chrome:** written and hashed in ten seconds or less. That is within the ten-second line, so the hashing stays
   on the page; no Web Worker.
-- **Edge:** it differed from Chrome in one way, a slower save. The seconds were not recorded. If Edge's save is over ten
-  seconds, the worker rule applies to it, and that is the founder's call to measure.
+- **Edge:** it differed from Chrome in one way, a slower save. Measured on the #323 review (2026-11-26): ten seconds or
+  less, the founder's figure given as that band rather than in seconds. Within the line, so no Web Worker for Edge either.
 
 The checks, as run in Chrome and in Edge:
 1. The first large file: the picker opens in Documents, and `NOMED Archive` is made inside it.

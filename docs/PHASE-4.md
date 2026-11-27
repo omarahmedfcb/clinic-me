@@ -306,6 +306,15 @@ condition is relaxed, and only for the completing doctor. After 24h, Q18's rule 
 Recorded as `SCHEMA-DECISIONS.md` D35, with the guard he attached to it: a second doctor is still
 refused inside the window.
 
+**Addenda, ruled 2026-11-26.** Beside the amendment, which corrects the record, a doctor may add an
+**addendum** to any completed visit they may read: a note written after the fact, kept in
+`visit_addenda` with its author and time, shown under the visit, and never editing the visit's own
+text. The app holds SELECT and INSERT only, so an addendum cannot be changed or deleted; a trigger
+refuses one on a visit not yet completed. On the visit screen the patient's name opens their previous
+visits, each readable in full, where the addendum is written with «حفظ الملاحظة» and the dialog
+closed with «إغلاق». The read rule is the visit's own (Q18 as amended by R-B): a doctor who may not
+open the visit may not read or add its addenda.
+
 ### Q7. Can the same visit be edited from two places at once? — **RULED by me: compare-and-set, never last-write-wins, never a lock.**
 
 With Q2's author-private drafts the realistic case is not two doctors — it is **one doctor on two
@@ -930,8 +939,9 @@ allergy alert, visit count and last visit date. *The doctor was working on an an
 **Q22. The clinical profile holds past medical and surgical history, chronic conditions, chronic
 medications, family and hereditary history, risk factors, height, and links to allergies — and it is
 APPEND-ONLY, author and timestamp per entry.** Any doctor may add; nobody edits or deletes. *D5's
-spirit: a clinical record that can be silently rewritten is not a record.* Shown expanded on a
-patient's first visit, collapsed above the visit afterwards with "last updated by".
+spirit: a clinical record that can be silently rewritten is not a record.* Shown collapsed above the
+visit with "last updated by", a first visit included (the "expanded on a first visit" of this ruling
+and of #308 is replaced by **Q33a** below).
 
 **Q23. Per-visit `medicalHistory` becomes "history of present illness".** Past history lives in the
 profile only. *One field was carrying two different questions, and the durable one was being retyped
@@ -986,6 +996,15 @@ so a UUID matched nothing and the selection was silently null.*
 module as a new phase with a design document first, and only then Phase 4's remaining items** — the
 attachments UI and the iPhone check. *The visit cycle has to be usable end to end before anything
 else earns time.*
+
+**Q33a. Which visit-screen sections start open (ruled 2026-11-27, on the #323 preview).** Every
+collapsible section on the visit screen starts closed, whatever it holds and on a first visit too,
+except «ملاحظات الزيارة», «الروشتة» and «إجمالي الزيارة», which start open. Once a doctor has opened
+or closed a section, that choice, remembered per doctor in the browser, overrides the default. It
+replaces #308's "open when it holds something, and the profile open on a first visit". **One
+exception, ruled the same day:** inside the correction form on a completed visit the vitals start
+open, since the doctor opened that form to correct something; they are remembered apart from the
+visit screen's own vitals (`correction-vitals`), so folding one leaves the other. Pinned by `VisitScreenSections.spec.tsx` on the whole screen.
 
 ## 4c. Rulings from the run of 2026-09-09
 

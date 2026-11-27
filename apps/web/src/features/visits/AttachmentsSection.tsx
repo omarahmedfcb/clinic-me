@@ -85,7 +85,7 @@ export function AttachmentsSection({ authFetch, appointmentId, visitId, fs, clin
 
   const items = mergeAttachments(attachments, archive.view?.entries ?? []);
   return (
-    <CollapsibleSection id="attachments" title={t("attachments.title")} hasContent={items.length > 0} testId="attachments">
+    <CollapsibleSection id="attachments" title={t("attachments.title")} testId="attachments">
       {message === null ? null : <p role="status" className="mb-3 text-xs text-ink-muted" data-testid="attachment-failure">{message}</p>}
       {archive.unreachable ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warning p-2 text-sm" data-testid="archive-reconnect-banner">

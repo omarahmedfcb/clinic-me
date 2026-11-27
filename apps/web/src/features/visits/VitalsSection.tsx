@@ -30,9 +30,11 @@ interface Props {
   previous: Vitals;
   patientDateOfBirth: string | null;
   onChange: (next: Vitals) => void;
+  sectionId?: string;
+  defaultOpen?: boolean;
 }
 
-export function VitalsSection({ vitals, previous, patientDateOfBirth, onChange }: Props) {
+export function VitalsSection({ vitals, previous, patientDateOfBirth, onChange, sectionId = "vitals", defaultOpen = false }: Props) {
   const { t } = useLocale();
   const age = ageInYears(patientDateOfBirth, new Date());
   const keys = showsHeadCircumference(age) ? [...ORDER, "headCircumferenceCm" as VitalKey] : ORDER;
@@ -47,7 +49,7 @@ export function VitalsSection({ vitals, previous, patientDateOfBirth, onChange }
   };
 
   return (
-    <CollapsibleSection id="vitals" title={t("vitals.title")} hasContent={Object.keys(vitals).length > 0}>
+    <CollapsibleSection id={sectionId} title={t("vitals.title")} defaultOpen={defaultOpen}>
       <div className="grid gap-3 sm:grid-cols-3">
         {keys.map((key) => {
           const current = vitals[key];

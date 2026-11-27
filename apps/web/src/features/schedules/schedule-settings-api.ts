@@ -12,8 +12,8 @@ export interface CapSettings {
   days: { branchId: string; branchName: string; weekday: number }[];
 }
 export interface DayCap { branchId: string; serviceId: string; serviceNameAr: string; serviceNameEn: string; cap: number; live: number; remaining: number }
-export interface DayOffSummary { date: string; bookings: number; willMessage: number; cannotMessage: number; connected: boolean }
-export interface DayOffOutcome { date: string; cancelled: number; messaged: number; notMessaged: number; connected: boolean }
+export interface DayOffSummary { date: string; to: string; days: number; bookings: number; willMessage: number; cannotMessage: number; connected: boolean }
+export interface DayOffOutcome { date: string; to: string; days: number; cancelled: number; messaged: number; notMessaged: number; connected: boolean }
 export interface PendingBooking {
   appointmentId: string; patientName: string; serviceNameAr: string; serviceNameEn: string; scheduledStart: string; status: string; pendingSince: string; requestedByName: string | null;
 }
@@ -51,12 +51,12 @@ export async function loadCapsForDay(authFetch: AuthFetch, doctorId: string, dat
   }
 }
 
-export async function previewDayOff(authFetch: AuthFetch, doctorId: string, date: string): Promise<Outcome<DayOffSummary>> {
-  return outcome(await authFetch(`/api/doctors/${doctorId}/schedule/day-off?date=${date}`));
+export async function previewDayOff(authFetch: AuthFetch, doctorId: string, date: string, to = date): Promise<Outcome<DayOffSummary>> {
+  return outcome(await authFetch(`/api/doctors/${doctorId}/schedule/day-off?date=${date}&to=${to}`));
 }
 
-export async function declareDayOff(authFetch: AuthFetch, doctorId: string, date: string): Promise<Outcome<DayOffOutcome>> {
-  return outcome(await authFetch(`/api/doctors/${doctorId}/schedule/day-off`, json("POST", { date })));
+export async function declareDayOff(authFetch: AuthFetch, doctorId: string, date: string, to = date): Promise<Outcome<DayOffOutcome>> {
+  return outcome(await authFetch(`/api/doctors/${doctorId}/schedule/day-off`, json("POST", { date, to })));
 }
 
 export async function loadPendingBookings(authFetch: AuthFetch): Promise<PendingBooking[] | null> {

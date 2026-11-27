@@ -101,9 +101,6 @@
 
   --color-danger: #b23a48;
   --color-danger-hover: #8f2e3a;
-  /* CHARTS-DESIGN §14.2: the audiogram's ears, right red and left blue by convention; the symbols carry the ear, not the colour. */
-  --color-ear-right: #c62828;
-  --color-ear-left: #1565c0;
   --color-danger-soft: #fdf2f3;
 
   --color-warning: #8a6318;

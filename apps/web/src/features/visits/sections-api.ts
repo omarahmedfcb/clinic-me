@@ -8,9 +8,12 @@ export type SectionValue = string | number | boolean | { [key: string]: unknown 
 export interface SectionField {
   key: string;
   label: string;
+  /** Ruled 2026-11-26: shown alone on an Arabic screen; null on a doctor's own field, absent from an older payload. */
+  labelAr?: string | null;
   type: SectionFieldType;
   unit?: string;
   choices?: string[];
+  choicesAr?: (string | null)[];
   min?: number;
   max?: number;
   component?: "odontogram" | "growth";

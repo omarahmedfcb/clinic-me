@@ -85,7 +85,7 @@ export function InvestigationsSection({
   }
 
   return (
-    <CollapsibleSection id="investigations" title={t("investigations.title")} hasContent={items.length > 0 || freeText !== ""} unsaved={changed.current} testId="investigations">
+    <CollapsibleSection id="investigations" title={t("investigations.title")} unsaved={changed.current} testId="investigations">
 
       {items.length === 0 && (
         <p className="text-xs text-ink-subtle">{t("investigations.empty")}</p>

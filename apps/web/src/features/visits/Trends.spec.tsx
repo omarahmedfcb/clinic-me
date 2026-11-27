@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { TrendsPanel } from "./TrendsPanel.tsx";
 import { TREND_TYPE } from "./TrendChart.tsx";
+import { CHART_STROKE } from "../../design-system/chart-stroke.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const point = (n: number, value: number) => ({ visitId: `v${n}`, appointmentId: `a${n}`, at: new Date(Date.UTC(2026, 0, n, 9)).toISOString(), value });
@@ -47,6 +48,15 @@ describe("the trends panel (T)", () => {
     expect(screen.getByTestId("trend-record:hearing:ptaRight-value").getAttribute("class")).toContain(TREND_TYPE.value);
     const dates = screen.getAllByTestId("trend-record:hearing:ptaRight-axis").slice(2).map((label) => label.textContent ?? "");
     expect(dates.every((text) => text.startsWith("⁧") && text.endsWith("⁩"))).toBe(true);
+  });
+
+  test("ruled 2026-11-26: the line, its markers and the axis take the chart token's strokes, thinner than before", async () => {
+    renderPanel(() => json({ series: [series("vitals:weightKg", "VITALS", "weightKg", "kg", [point(1, 70), point(2, 71.5)])] }));
+    const chart = await screen.findByTestId("trend-vitals:weightKg");
+    expect(chart.querySelector("polyline")?.getAttribute("stroke-width")).toBe(String(CHART_STROKE.line));
+    for (const dot of screen.getAllByTestId("trend-vitals:weightKg-point")) expect(dot.getAttribute("stroke-width")).toBe(String(CHART_STROKE.marker));
+    expect(chart.querySelector("line")?.getAttribute("stroke-width")).toBe(String(CHART_STROKE.axis));
+    expect([CHART_STROKE.line < 2, CHART_STROKE.marker < 2, CHART_STROKE.axis < 1]).toEqual([true, true, true]);
   });
 
   test("the last 12 visits by default, every visit on request", async () => {

@@ -5,13 +5,14 @@ import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
+import { fieldLabel } from "../visits/section-labels.ts";
 import { MAX_OWN_FIELDS, OWN_FIELD_TYPES, OWN_LABEL, asEdit, saveOwnCopy, type CopyField, type FieldEdit, type FieldType, type OwnFieldType } from "./section-templates-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 type Row = (CopyField | (FieldEdit & { source: "own"; label: string; type: FieldType })) & { hidden: boolean };
 
 export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch; copy: { id: string; fields: CopyField[] }; onSaved: () => void }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [rows, setRows] = useState<Row[]>(copy.fields);
   const [label, setLabel] = useState("");
   const [type, setType] = useState<OwnFieldType>("text");
@@ -55,10 +56,10 @@ export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch;
 
   return (
     <div className="flex flex-col gap-3">
-      <ol className="flex flex-col gap-1" dir="ltr" lang="en" data-testid="copy-fields">
+      <ol className="flex flex-col gap-1" data-testid="copy-fields">
         {rows.map((row, index) => (
           <li key={row.key ?? `new-${index}`} className={`flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm ${row.hidden ? "opacity-50" : ""}`} data-testid={`copy-field-${index}`}>
-            <span className="flex-1">{row.label}<span className="ms-2 text-xs text-ink-subtle">{row.type}{row.unit === undefined ? "" : ` · ${row.unit}`}{"component" in row && row.component !== undefined ? ` · ${row.component}` : ""}</span></span>
+            <span className="flex-1">{fieldLabel(row, { t, locale })}<span className="ms-2 text-xs text-ink-subtle">{row.type}{row.unit === undefined ? "" : ` · ${row.unit}`}{"component" in row && row.component !== undefined ? ` · ${row.component}` : ""}</span></span>
             <span className="text-xs text-ink-muted" dir="auto">{t(row.source === "own" ? "sectionTemplates.own" : "sectionTemplates.default")}</span>
             <label className="flex items-center gap-1 text-xs" dir="auto">
               <input type="checkbox" checked={row.hidden} data-testid={`copy-hide-${index}`} onChange={(e) => setRows((current) => current.map((r, i) => (i === index ? { ...r, hidden: e.target.checked } : r)))} />

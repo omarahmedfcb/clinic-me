@@ -1,5 +1,5 @@
-// Ruled 2026-11-21: every visit-screen section folds under a header row with its title and a chevron. On first open a section with
-// content is open and an empty one folded; the doctor's choice is remembered per doctor in localStorage, and a header still shows its marks.
+// Every visit-screen section folds under a header row with its title and a chevron, starting closed unless its caller opens it (2026-11-27);
+// the doctor's choice is remembered per doctor in localStorage and overrides the default, and a header still shows its marks.
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useLocale } from "../../i18n/locale-context.tsx";
 
@@ -28,14 +28,13 @@ function writeMemory(doctorId: string | null, id: string, open: boolean): void {
   }
 }
 
-export function CollapsibleSection({ id, title, hasContent, required = false, unsaved = false, actions, children, testId, className = "" }: {
-  id: string; title: ReactNode; hasContent: boolean; required?: boolean; unsaved?: boolean; actions?: ReactNode; children: ReactNode; testId?: string; className?: string;
+export function CollapsibleSection({ id, title, defaultOpen = false, required = false, unsaved = false, actions, children, testId, className = "" }: {
+  id: string; title: ReactNode; defaultOpen?: boolean; required?: boolean; unsaved?: boolean; actions?: ReactNode; children: ReactNode; testId?: string; className?: string;
 }) {
   const { t } = useLocale();
   const doctorId = useContext(SectionMemory);
-  // No remembered choice: follow the content, which a section may only learn after its first read.
   const [choice, setChoice] = useState<boolean | null>(() => readMemory(doctorId)[id] ?? null);
-  const open = choice ?? hasContent;
+  const open = choice ?? defaultOpen;
   const toggle = () => { writeMemory(doctorId, id, !open); setChoice(!open); };
   const header = `section-${id}`;
 

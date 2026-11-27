@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ToastProvider } from "../../design-system/Toast.tsx";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
+import { ALL_TRANSLATION_KEYS } from "../../i18n/strings.ts";
 import { clinicToday } from "../../lib/clinic-clock.ts";
 import { HomePage } from "./HomePage.tsx";
 
@@ -81,8 +82,11 @@ describe("the home screen", () => {
     expect(await value("home-doctor-next")).toContain("Longest Wait");
     expect(await value("home-doctor-drafts")).toBe("2");
     fireEvent.click(screen.getByTestId("home-doctor-drafts"));
-    fireEvent.click(screen.getByTestId("home-start-day"));
-    expect(onNavigate.mock.calls.map(([path]) => path)).toEqual(["/visits", "/queue"]);
+    expect(onNavigate.mock.calls.map(([path]) => path)).toEqual(["/visits"]);
+    // Ruled 2026-11-26: «ابدأ اليوم» is gone from the doctor's home, button and string both.
+    expect(screen.queryByTestId("home-start-day")).toBeNull();
+    expect(screen.queryByText("ابدأ اليوم")).toBeNull();
+    expect(ALL_TRANSLATION_KEYS as readonly string[]).not.toContain("home.doctor.start");
     expect(requested.some((path) => path.startsWith("/api/reports/") || path.startsWith("/api/payments/"))).toBe(false);
     expect(screen.queryByTestId("home-owner-revenue")).toBeNull();
   });
@@ -119,7 +123,8 @@ describe("the home screen", () => {
     fireEvent.click(screen.getByTestId("home-owner-limit-requests"));
     fireEvent.click(screen.getByTestId("home-owner-revenue-month"));
     expect(onNavigate.mock.calls.map(([path]) => path)).toEqual(["/messages", "/doctors", "/reports"]);
-    expect(screen.getByTestId("home-check-in").textContent).toBe("تسجيل الوصول");
+    // Ruled 2026-11-26: a patient's arrival, worded so it is not taken for the staff's own attendance check-in.
+    expect(screen.getByTestId("home-check-in").textContent).toBe("وصول مريض");
   });
 
   test("a practising owner gets the doctor's own day: their next patient with their data, their counts, no owner blocks", async () => {

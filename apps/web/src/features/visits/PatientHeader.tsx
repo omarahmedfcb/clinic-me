@@ -8,6 +8,7 @@ import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadPatientHeader, type PatientHeader as Header } from "./draft-api.ts";
 import { CompleteIntakeCard } from "./CompleteIntakeCard.tsx";
+import { PatientHistoryModal } from "./PatientHistoryModal.tsx";
 import type { VisitVitals } from "../pregnancy/AntenatalRow.tsx";
 import { RecordsMenu } from "../records/RecordsMenu.tsx";
 
@@ -29,6 +30,7 @@ export function PatientHeader({
   // Bumped after the doctor completes the intake fields, so the badge and the age re-derive from
   // the server rather than from what this screen believes it just saved.
   const [reloads, setReloads] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +55,11 @@ export function PatientHeader({
       className="sticky top-0 z-10 mb-4 rounded-xl border border-border bg-surface px-4 py-3"
     >
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="text-lg font-semibold text-ink">{header.fullNameAr}</h1>
+        <h1 className="text-lg font-semibold text-ink">
+          <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => setHistoryOpen(true)} data-testid="patient-history-open">
+            {header.fullNameAr}
+          </button>
+        </h1>
         <span className="text-sm text-ink-muted">{age}</span>
         {gender !== null && <span className="text-sm text-ink-muted">{gender}</span>}
         <span dir="ltr" className="text-sm text-ink-muted">
@@ -112,6 +118,9 @@ export function PatientHeader({
             ? t("header.allergiesNotReviewed")
             : t("header.noAllergies")}
         </p>
+      )}
+      {historyOpen && (
+        <PatientHistoryModal authFetch={authFetch} patientId={header.patientId} patientName={header.fullNameAr} currentAppointmentId={appointmentId} onClose={() => setHistoryOpen(false)} />
       )}
     </header>
   );

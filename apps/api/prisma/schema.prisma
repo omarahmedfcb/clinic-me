@@ -564,6 +564,7 @@ model Tenant {
   insurancePolicies        InsurancePolicy[]
   patientInsurance         PatientInsurance[]
   visitRevisions           VisitRevision[]
+  visitAddenda             VisitAddendum[]
   prescriptions            Prescription[]
   prescriptionItems        PrescriptionItem[]
   visitProcedures          VisitProcedure[]
@@ -706,6 +707,7 @@ model User {
   refreshTokens             RefreshToken[]
   appointmentEventsActed    AppointmentEvent[]
   visitRevisionsActed       VisitRevision[]
+  visitAddendaWritten       VisitAddendum[] @relation("VisitAddendumAuthor")
   sectionRevisionsActed     VisitSpecialtySectionRevision[]
   dentalPlanEventsActed     DentalPlanItemEvent[]
   vaccinationsRecorded      VaccinationEntry[]
@@ -2014,6 +2016,7 @@ model Visit {
   createdByUser         User                   @relation(fields: [createdBy], references: [id])
   priceAdjustedBy       User?                  @relation("VisitPriceAdjustedBy", fields: [priceAdjustedByUserId], references: [id])
   revisions             VisitRevision[]
+  addenda               VisitAddendum[]
   stockMovements        StockMovement[]
   consumables           VisitConsumable[]
   antenatalEntries      AntenatalEntry[]
@@ -2071,6 +2074,25 @@ model VisitRevision {
 
   @@index([tenantId, visitId])
   @@map("visit_revisions")
+}
+
+/// Ruled 2026-11-26: an addendum to a completed visit, append-only (the app holds SELECT and INSERT only); the branch is the visit's, by trigger.
+model VisitAddendum {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  branchId     String   @default(dbgenerated()) @map("branch_id") @db.Uuid
+  visitId      String   @map("visit_id") @db.Uuid
+  authorUserId String   @map("author_user_id") @db.Uuid
+  body         String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  visit  Visit  @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  author User   @relation("VisitAddendumAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, visitId])
+  @@map("visit_addenda")
 }
 
 model Prescription {
@@ -3409,6 +3431,7 @@ model Branch {
   scheduleExceptions ScheduleException[]
   appointments       Appointment[]
   visits             Visit[]
+  visitAddenda       VisitAddendum[]
   charges            VisitCharge[]
   payments           Payment[]
   graceChoices       BranchGraceChoice[]

@@ -130,3 +130,16 @@ The founder's review of the #317 preview (2026-11-22):
    so it follows the range and the branch; colours are eight `--color-chart-*` tokens aliasing brand tokens, repeating after eight.
 10. **The A4 sheet is Arabic,** the second exception to Q45 (`PHASE-4.md`, beside the day list).
 11. **"Voided", per §2,** in `ATTENDANCE-DESIGN` and `INVENTORY-DESIGN`, which had said "a reversing expense row".
+
+## «المحاسبة» (ruled 2026-11-26)
+
+- **The admin sidebar's «التقارير» becomes «المحاسبة»,** at `/reports`, holding three tabs, each shown by capability:
+  «لوحة المحاسبة» (the profit and loss with its expenses pie, `expenses.read`), «المدفوعات» (the payments report,
+  `reports.financial`) and «المصروفات» (the ledger and categories, `expenses.read`). «المصروفات» is no longer its own
+  sidebar entry; `/expenses` opens «المحاسبة» on that tab. A category in the dashboard opens «المصروفات» filtered to it.
+- **The payments tab adds two pies for the owner and the admin only** (`reports.financial` at FULL; a doctor's own report
+  has none): income by service type and income by doctor. Both draw from the same report, so they follow its period and the
+  branch chosen at the top of the shell. The report gains `byServiceType`: each receipt counted under its visit's
+  booked service's type, and a receipt with no visit as «دون زيارة». A visit whose charge mixes services is counted
+  under the booked one; splitting a receipt across lines is open for a ruling.
+- **Reception keeps its own «المدفوعات» entry** (the payments list and the desk), outside «المحاسبة», which it cannot open.

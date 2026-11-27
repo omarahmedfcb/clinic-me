@@ -1,3 +1,5 @@
+// The schedule settings (SCHEDULE-DESIGN, restructured 2026-11-26): «حجز إجازة» first and always open, then five folding sections
+// remembered per viewer as the visit's are: the doctor's hours, rest days, exceptional times, daily caps, and the unavailable times.
 import { useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { EmptyState } from "../../design-system/display.tsx";
@@ -7,46 +9,28 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { isDoctorRole } from "../auth/own-doctor.ts";
+import { SectionMemory } from "../visits/CollapsibleSection.tsx";
 import { downloadCsv, downloadFile } from "./download.ts";
 import { scheduleToCsv } from "./export-spreadsheet.ts";
 import { ExceptionList } from "./ExceptionList.tsx";
-import { nextOccurrence } from "./pattern.ts";
-import { PatternEditor } from "./PatternEditor.tsx";
-import { BreaksSection } from "./BreaksSection.tsx";
-import { DayOffCard } from "./DayOffCard.tsx";
+import { DoctorHoursSection } from "./DoctorHoursSection.tsx";
+import { RestDaysSection } from "./RestDaysSection.tsx";
+import { ExceptionalSection } from "./ExceptionalSection.tsx";
+import { LeaveBooking } from "./LeaveBooking.tsx";
 import { ServiceCapsSection } from "./ServiceCapsSection.tsx";
 import { DoctorServicesSection } from "./DoctorServicesSection.tsx";
 import { weekToIcs } from "./export-calendar.ts";
-import { WeeklyTemplates } from "./WeeklyTemplates.tsx";
-import { WeekGrid } from "./WeekGrid.tsx";
-import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
 import { addException, removeException } from "./schedules-api.ts";
 import { clinicToday as today } from "../../lib/clinic-clock.ts";
-import { addDays, weekStartOf } from "./schedule-dates.ts";
 import { useScheduleEditor } from "./use-schedule-editor.ts";
 
-/**
- * Checkpoint 4, screen one — the schedule editor, in the order a human actually thinks.
- *
- * 1. Working hours — one start, one end, applied to every working day
- * 2. Validity period — from, to (empty means ongoing)
- * 3. Weekly day off — Friday, or Friday and Saturday
- * 4. Per-day override — optional, and the reason the screen is not all-or-nothing
- * 5. Breaks — added after the days exist, because a break hangs off a template
- * 6. Exceptions — one-off dates
- *
- * Steps 1–3 generate the set in one PUT; step 4 edits one row. The schema is unchanged: one row
- * per weekday is still correct, because Wednesday genuinely can differ.
- */
 export function SchedulesPage() {
   const { t } = useLocale();
   const { authFetch, me } = useSession();
   const {
-    doctors, doctorId, setDoctorId, doctor, canManageClinicWide, baseline, dayMode, setDayMode,
-    settingsOpen, setSettingsOpen, onceDate, setOnceDate, exceptions, pattern, setPattern,
-    resetOverrides, setResetOverrides, dirty, setDirty, weekStart, setWeekStart, week, weekLoading,
-    weekError, loading, loadFailed, saving, saveError, exceptionBusy, setExceptionBusy, exceptionError,
-    setExceptionError, readOnly, refresh, applied, templates, preserved, onSave, editDay,
+    doctors, doctorId, setDoctorId, doctor, canManageClinicWide, baseline, exceptions, pattern, setPattern, rows, setRows, dirty,
+    weekStart, week, loading, loadFailed, saving, saveError, exceptionBusy, setExceptionBusy, exceptionError, setExceptionError,
+    readOnly, refresh, templates, onSave,
   } = useScheduleEditor();
   const [servicesVersion, setServicesVersion] = useState(0);
 
@@ -164,97 +148,22 @@ export function SchedulesPage() {
         {doctor === null ? "" : `${doctor.title} ${doctor.fullName} — ${doctor.specialty}`}
       </p>
 
-      <WeekGrid
-        days={week}
-        loading={weekLoading}
-        error={weekError}
-        weekStart={weekStart}
-        onShiftWeek={(days) => setWeekStart((current) => addDays(current, days))}
-        onToday={() => setWeekStart(weekStartOf(today()))}
-        timeZone={DISPLAY_TIME_ZONE}
-      />
+      {!readOnly && doctorId !== null && <LeaveBooking authFetch={authFetch} doctorId={doctorId} onDone={() => void refresh(doctorId)} />}
 
-      {/*
-        The settings toggle. It sits at the INLINE START of its row -- the right in Arabic, the
-        left in English -- which `justify-start` gives without naming a physical side.
-        `web-logical-properties.spec.ts` fails the build on a physical `left`/`right`, and this is
-        the case that rule exists for: a hardcoded side is accidentally correct in one language.
-      */}
-      <div className="flex justify-start print:hidden">
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-expanded={settingsOpen === true}
-          onClick={() => setSettingsOpen((current) => current !== true)}
-        >
-          {t("schedules.settings.open")}
-        </Button>
-      </div>
-
-      {settingsOpen === true && baseline.length === 0 && !readOnly && (
-        <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary print:hidden">
-          {t("schedules.settings.firstTime")}
-        </p>
+      {baseline.length === 0 && !readOnly && (
+        <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary print:hidden">{t("schedules.settings.firstTime")}</p>
       )}
 
-      {settingsOpen === true && !readOnly && pattern !== null && applied !== null && (
-        <PatternEditor
-          pattern={pattern}
-          onChange={(next) => {
-            setPattern(next);
-            setDirty(true);
-          }}
-          preserved={preserved}
-          resetOverrides={resetOverrides}
-          onResetOverridesChange={(reset) => {
-            setResetOverrides(reset);
-            setDirty(true);
-          }}
-          workingDayCount={applied.workingDays.length}
-          disabled={saving}
-          saving={saving}
-          dirty={dirty}
-          onSave={() => void onSave()}
-        />
+      <SectionMemory.Provider value={`schedule-settings:${me.membershipId}`}>
+      {pattern !== null && (
+        <>
+          <DoctorHoursSection pattern={pattern} onChange={setPattern} readOnly={readOnly} saving={saving} dirty={dirty} onSave={() => void onSave()} />
+          <RestDaysSection pattern={pattern} onChange={setPattern} readOnly={readOnly} saving={saving} dirty={dirty} onSave={() => void onSave()} />
+          <ExceptionalSection pattern={pattern} rows={rows} onChange={setRows} readOnly={readOnly} saving={saving} dirty={dirty} error={saveError} onSave={() => void onSave()} />
+        </>
       )}
 
-      {settingsOpen === true && (
-      <WeeklyTemplates
-        templates={templates}
-        pattern={pattern}
-        onEditDay={editDay}
-        dayMode={dayMode}
-        onDayModeChange={(weekday, mode) => {
-          setDayMode((current) => ({ ...current, [weekday]: mode }));
-          if (mode === "once" && onceDate[weekday] === undefined) {
-            setOnceDate((current) => ({ ...current, [weekday]: nextOccurrence(weekday, today()) }));
-          }
-          setDirty(true);
-        }}
-        onceDate={onceDate}
-        onOnceDateChange={(weekday, date) => {
-          setOnceDate((current) => ({ ...current, [weekday]: date }));
-          setDirty(true);
-        }}
-        saving={saving}
-        dirty={dirty}
-        error={saveError}
-        onSave={() => void onSave()}
-        readOnly={readOnly}
-      />
-
-      )}
-
-      {settingsOpen === true && (
-        <BreaksSection templates={templates} onEditDay={editDay} readOnly={readOnly} />
-      )}
-
-      {settingsOpen === true && doctorId !== null && (
-        <DoctorServicesSection authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} onSaved={() => setServicesVersion((v) => v + 1)} />
-      )}
-      {settingsOpen === true && doctorId !== null && <ServiceCapsSection key={servicesVersion} authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} />}
-
-      {!readOnly && doctorId !== null && <DayOffCard authFetch={authFetch} doctorId={doctorId} onDone={() => void refresh(doctorId)} />}
+      {doctorId !== null && <ServiceCapsSection key={servicesVersion} authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} />}
 
       {!readOnly && (
         <ExceptionList
@@ -282,6 +191,11 @@ export function SchedulesPage() {
           }}
         />
       )}
+
+      {doctorId !== null && (
+        <DoctorServicesSection authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} onSaved={() => setServicesVersion((v) => v + 1)} />
+      )}
+      </SectionMemory.Provider>
     </div>
   );
 }

@@ -81,7 +81,7 @@ export function VisitTotalSection({
   const valid = amount !== null && amount !== 0;
 
   return (
-    <CollapsibleSection id="visit-total" title={t("visitTotal.title")} hasContent={pricing.subtotalMinor !== 0} testId="visit-total">
+    <CollapsibleSection id="visit-total" title={t("visitTotal.title")} defaultOpen testId="visit-total">
 
       <dl className="grid gap-1 text-sm">
         <Row label={t("visitTotal.subtotal")} value={money(pricing.subtotalMinor)} />

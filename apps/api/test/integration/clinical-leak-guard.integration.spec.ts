@@ -17,6 +17,7 @@ import { ArchiveIndexController } from "../../src/modules/archive/archive-index.
 import { LocalFilesystemStorageProvider } from "../../src/modules/attachments/storage/local-filesystem.provider.ts";
 import { STORAGE_PROVIDER } from "../../src/modules/attachments/storage/storage-provider.ts";
 import { ClinicalController } from "../../src/modules/clinical/clinical.controller.ts";
+import { VisitAddendaController } from "../../src/modules/clinical/visit-addenda.controller.ts";
 import { InsuranceController } from "../../src/modules/insurance/insurance.controller.ts";
 import { NotificationsController } from "../../src/modules/notifications/notifications.controller.ts";
 import { PatientsController } from "../../src/modules/patients/patients.controller.ts";
@@ -61,6 +62,7 @@ import { generateFixturePhone } from "../fixture-phone.ts";
     PatientsController,
     InsuranceController,
     ClinicalController,
+    VisitAddendaController,
     TransfersController,
     NotificationsController,
   ],
@@ -101,6 +103,8 @@ const SENTINELS = {
   // LOCAL-ARCHIVE-DESIGN §5: an archived study's file name and folder are doctor-only, like an attachment's file name.
   archiveFileName: "SENTINEL-ARCHIVE-brain-tumour-follow-up.dcm",
   archiveFolderName: "SENTINEL-ARCHIVEFOLDER-2026-11-25-MRI",
+  // Ruled 2026-11-26: an addendum to a completed visit is clinical text in its own table, so it is planted and swept like the rest.
+  addendumBody: "SENTINEL-ADDENDUM-culture-negative-stop-antibiotics",
   /**
    * Vitals and the clinical profile, added 2026-09-08 with PR 7b, for the same reason the filename
    * sentinel was added: a sweep can only find content it planted.
@@ -123,6 +127,7 @@ describe("no reception-facing endpoint returns clinical content", () => {
   let doctorToken: string;
   let patientId: string;
   let appointmentId: string;
+  const visitId = randomUUID();
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -198,7 +203,7 @@ describe("no reception-facing endpoint returns clinical content", () => {
 
       await tx.visit.create({
         data: injected({
-          id: randomUUID(),
+          id: visitId,
           patientId,
           doctorId: clinic.doctorId,
           appointmentId,
@@ -215,6 +220,7 @@ describe("no reception-facing endpoint returns clinical content", () => {
           createdBy: clinic.userId,
         }),
       });
+      await tx.visitAddendum.create({ data: injected({ id: randomUUID(), visitId, authorUserId: clinic.userId, body: SENTINELS.addendumBody }) });
     });
 
     // The clinical profile. In its own table, which is exactly why it needs its own sentinel: no
@@ -293,11 +299,17 @@ describe("no reception-facing endpoint returns clinical content", () => {
     // Three sentinels are reached through their own endpoints, asserted in the tests below. They
     // are skipped here rather than dropped: a sentinel nobody proves reachable is a sentinel the
     // sweep can never find, which is how the attachment leak survived a green run.
-    const elsewhere = ["attachmentFileName", "archiveFileName", "archiveFolderName", "vitalsMarker", "familyHistory", "riskFactors"];
+    const elsewhere = ["attachmentFileName", "archiveFileName", "archiveFolderName", "addendumBody", "vitalsMarker", "familyHistory", "riskFactors"];
     for (const [field, sentinel] of Object.entries(SENTINELS)) {
       if (elsewhere.includes(field)) continue;
       expect(history.text).toContain(sentinel);
     }
+  });
+
+  test("the addendum exists and a doctor reaches it", async () => {
+    const addenda = await get(`/appointments/${appointmentId}/visit/${visitId}/addenda`, doctorToken);
+    expect(addenda.status).toBe(200);
+    expect(addenda.text).toContain(SENTINELS.addendumBody);
   });
 
   test("the vitals exist and a doctor reaches them", async () => {

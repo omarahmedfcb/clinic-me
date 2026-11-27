@@ -5,16 +5,16 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
-import { translatorFor, type TranslationKey } from "../../i18n/strings.ts";
+import type { TranslationKey } from "../../i18n/strings.ts";
+import { fieldLabel } from "../visits/section-labels.ts";
 import { AdoptionOffer } from "./AdoptionOffer.tsx";
 import { CopyEditor } from "./CopyEditor.tsx";
 import { createOwnCopy, loadOwnTemplates, type SpecialtyTemplateView } from "./section-templates-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
-const EN = translatorFor("en");
 
 export function SectionTemplatesPage({ authFetch }: { authFetch: AuthFetch }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [views, setViews] = useState<SpecialtyTemplateView[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,13 +45,13 @@ export function SectionTemplatesPage({ authFetch }: { authFetch: AuthFetch }) {
       {error !== null && <p role="alert" className="text-sm text-danger">{error}</p>}
       {views.length === 0 && <p className="text-sm text-ink-muted" data-testid="no-specialty">{t("sectionTemplates.noSpecialty")}</p>}
       {views.map((view) => (
-        <Card key={view.code} title={EN(`specialty.${view.code}` as TranslationKey)}>
+        <Card key={view.code} title={t(`specialty.${view.code}` as TranslationKey)}>
           <div data-testid={`template-${view.code}`}>
             {view.copy === null ? (
               <div className="flex flex-col gap-3">
                 <p className="text-xs text-ink-muted">{t("sectionTemplates.usingDefault")}</p>
-                <ol className="flex flex-col gap-1 text-sm" dir="ltr" lang="en" data-testid={`defaults-${view.code}`}>
-                  {view.defaults.map((field) => <li key={field.key}>{field.label}<span className="ms-2 text-xs text-ink-subtle">{field.type}{field.unit === undefined ? "" : ` · ${field.unit}`}</span></li>)}
+                <ol className="flex flex-col gap-1 text-sm" data-testid={`defaults-${view.code}`}>
+                  {view.defaults.map((field) => <li key={field.key}>{fieldLabel(field, { t, locale })}<span className="ms-2 text-xs text-ink-subtle">{field.type}{field.unit === undefined ? "" : ` · ${field.unit}`}</span></li>)}
                 </ol>
                 <Button variant="secondary" data-testid={`customise-${view.code}`} onClick={() => void customise(view.code)}>{t("sectionTemplates.customise")}</Button>
               </div>

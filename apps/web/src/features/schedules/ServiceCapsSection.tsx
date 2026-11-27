@@ -1,82 +1,114 @@
-// SCHEDULE-DESIGN §1.2: the daily cap per service, beside the working hours, for each weekday the doctor works (per branch, Q2).
-// Empty means no cap; every active service is listed (Q4). Saved a weekday at a time.
+// «الحد اليومي لكل خدمة» (SCHEDULE-DESIGN §1.2, rows ruled 2026-11-26): a row is a working day, a service and its cap, saved on its own;
+// a service with no row on a day is open. A save writes that day's caps whole, so removing a row and saving lifts its cap.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { Card } from "../../design-system/display.tsx";
-import { TextInput } from "../../design-system/fields.tsx";
+import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
+import { CollapsibleSection } from "../visits/CollapsibleSection.tsx";
+import { newRowId } from "./pattern.ts";
 import { loadCapSettings, saveWeekdayCaps, type CapSettings } from "./schedule-settings-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
-const keyOf = (branchId: string, weekday: number, serviceId: string) => `${branchId}:${weekday}:${serviceId}`;
+interface Row { id: string; day: string; serviceId: string; cap: string; savedDay: string | null }
+const dayOf = (branchId: string, weekday: number) => `${branchId}:${weekday}`;
 
 export function ServiceCapsSection({ authFetch, doctorId, readOnly }: { authFetch: AuthFetch; doctorId: string; readOnly: boolean }) {
   const { t, locale } = useLocale();
   const [settings, setSettings] = useState<CapSettings | null | undefined>(undefined);
-  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [rows, setRows] = useState<Row[]>([]);
   const [state, setState] = useState<Record<string, "saving" | "saved" | string>>({});
 
   const load = useCallback(async () => {
     const loaded = await loadCapSettings(authFetch, doctorId);
     setSettings(loaded);
-    setDraft(Object.fromEntries((loaded?.caps ?? []).map((row) => [keyOf(row.branchId, row.weekday, row.serviceId), String(row.cap)])));
+    setRows((loaded?.caps ?? []).map((cap) => {
+      const day = dayOf(cap.branchId, cap.weekday);
+      return { id: newRowId(), day, serviceId: cap.serviceId, cap: String(cap.cap), savedDay: day };
+    }));
   }, [authFetch, doctorId]);
   useEffect(() => { void load(); }, [load]);
 
   if (settings === undefined) return null;
-  if (settings === null) return <p role="alert" className="text-sm text-danger" data-testid="caps-failed">{t("caps.loadFailed")}</p>;
+  if (settings === null) {
+    return (
+      <CollapsibleSection id="schedule-caps" title={t("caps.title")} defaultOpen>
+        <p role="alert" className="text-sm text-danger" data-testid="caps-failed">{t("caps.loadFailed")}</p>
+      </CollapsibleSection>
+    );
+  }
   const severalBranches = new Set(settings.days.map((day) => day.branchId)).size > 1;
+  const dayLabel = (day: CapSettings["days"][number]) =>
+    `${t(`schedules.weekday.${day.weekday}` as TranslationKey)}${severalBranches ? ` — ${day.branchName}` : ""}`;
 
-  const save = async (branchId: string, weekday: number) => {
-    const dayKey = `${branchId}:${weekday}`;
-    setState((current) => ({ ...current, [dayKey]: "saving" }));
-    const caps = settings.services.map((service) => {
-      const typed = (draft[keyOf(branchId, weekday, service.id)] ?? "").trim();
-      return { serviceId: service.id, cap: typed === "" ? null : Number(typed) };
-    });
-    const result = await saveWeekdayCaps(authFetch, doctorId, { branchId, weekday, caps });
-    setState((current) => ({ ...current, [dayKey]: result.ok ? "saved" : refusalText(result.refusal, t) }));
-    if (result.ok) await load();
+  const saveDays = async (row: Row, next: Row[]) => {
+    setState((current) => ({ ...current, [row.id]: "saving" }));
+    for (const day of new Set([row.day, ...(row.savedDay === null ? [] : [row.savedDay])])) {
+      const [branchId, weekday] = day.split(":") as [string, string];
+      const ofDay = next.filter((other) => other.day === day && other.cap.trim() !== "");
+      const caps = settings.services.map((service) => {
+        const capped = ofDay.filter((other) => other.serviceId === service.id).at(-1);
+        return { serviceId: service.id, cap: capped === undefined ? null : Number(capped.cap) };
+      });
+      const result = await saveWeekdayCaps(authFetch, doctorId, { branchId, weekday: Number(weekday), caps });
+      if (!result.ok) { setState((current) => ({ ...current, [row.id]: refusalText(result.refusal, t) })); return; }
+    }
+    setRows((current) => current.map((other) => (other.id === row.id ? { ...other, savedDay: other.day } : other)));
+    setState((current) => ({ ...current, [row.id]: "saved" }));
   };
+  const set = (id: string, patch: Partial<Row>) => setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  const firstDay = settings.days[0];
+  const firstService = settings.services[0];
 
   return (
-    <Card title={t("caps.title")} subtitle={t("caps.subtitle")}>
+    <CollapsibleSection id="schedule-caps" title={t("caps.title")} defaultOpen={rows.length > 0}>
+      <p className="text-xs text-ink-muted">{t("caps.subtitle")}</p>
       {settings.days.length === 0 ? <p className="text-sm text-ink-muted">{t("caps.noDays")}</p> : (
-        <div className="grid gap-5" data-testid="caps-section">
-          {settings.days.map((day) => {
-            const dayKey = `${day.branchId}:${day.weekday}`;
-            const status = state[dayKey];
+        <div className="grid gap-3" data-testid="caps-section">
+          {rows.length === 0 && <p className="text-sm text-ink-muted">{t("caps.empty")}</p>}
+          {rows.map((row) => {
+            const status = state[row.id];
             return (
-              <section key={dayKey} className="grid gap-2" data-testid={`caps-day-${day.weekday}`}>
-                <h4 className="text-sm font-semibold text-ink">
-                  {t(`schedules.weekday.${day.weekday}` as TranslationKey)}{severalBranches && <span className="ms-2 text-xs font-normal text-ink-muted">{day.branchName}</span>}
-                </h4>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {settings.services.map((service) => {
-                    const key = keyOf(day.branchId, day.weekday, service.id);
-                    return (
-                      <TextInput key={key} label={locale === "ar" ? service.nameAr : service.nameEn} type="number" min={1} inputMode="numeric"
-                        numeric placeholder={t("caps.none")} value={draft[key] ?? ""} disabled={readOnly} data-testid={`cap-${day.weekday}-${service.id}`}
-                        onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))} />
-                    );
-                  })}
+              <div key={row.id} className="flex flex-wrap items-end gap-3 border-b border-border pb-3 last:border-b-0" data-testid="caps-row">
+                <div className="w-44">
+                  <Select label={t("caps.day")} value={row.day} disabled={readOnly} data-testid="caps-row-day"
+                    options={settings.days.map((day) => ({ value: dayOf(day.branchId, day.weekday), label: dayLabel(day) }))} onChange={(e) => set(row.id, { day: e.target.value })} />
+                </div>
+                <div className="w-48">
+                  <Select label={t("caps.service")} value={row.serviceId} disabled={readOnly} data-testid="caps-row-service"
+                    options={settings.services.map((service) => ({ value: service.id, label: locale === "ar" ? service.nameAr : service.nameEn }))}
+                    onChange={(e) => set(row.id, { serviceId: e.target.value })} />
+                </div>
+                <div className="w-24">
+                  <TextInput label={t("caps.cap")} type="number" min={1} inputMode="numeric" numeric value={row.cap} disabled={readOnly} data-testid="caps-row-cap"
+                    onChange={(e) => set(row.id, { cap: e.target.value })} />
                 </div>
                 {!readOnly && (
-                  <div className="flex items-center gap-3">
-                    <Button size="sm" variant="secondary" loading={status === "saving"} data-testid={`caps-save-${day.weekday}`} onClick={() => void save(day.branchId, day.weekday)}>
-                      {t("caps.save")}
-                    </Button>
-                    {status === "saved" && <span className="text-xs text-success">{t("caps.saved")}</span>}
-                    {status !== undefined && status !== "saving" && status !== "saved" && <span role="alert" className="text-xs text-danger">{status}</span>}
-                  </div>
+                  <>
+                    <Button size="sm" variant="secondary" loading={status === "saving"} data-testid="caps-row-save" onClick={() => void saveDays(row, rows)}>{t("caps.save")}</Button>
+                    <Button size="sm" variant="ghost" data-testid="caps-row-remove" onClick={() => {
+                      const next = rows.filter((other) => other.id !== row.id);
+                      setRows(next);
+                      if (row.savedDay !== null) void saveDays({ ...row, day: row.savedDay }, next);
+                    }}>{t("schedules.weekly.remove")}</Button>
+                  </>
                 )}
-              </section>
+                {status === "saved" && <span className="pb-2 text-xs text-success">{t("caps.saved")}</span>}
+                {status !== undefined && status !== "saving" && status !== "saved" && <span role="alert" className="pb-2 text-xs text-danger">{status}</span>}
+              </div>
             );
           })}
+          {!readOnly && firstDay !== undefined && firstService !== undefined && (
+            <div>
+              <Button size="sm" variant="secondary" data-testid="caps-add"
+                onClick={() => setRows((current) => [...current, { id: newRowId(), day: dayOf(firstDay.branchId, firstDay.weekday), serviceId: firstService.id, cap: "", savedDay: null }])}>
+                {t("caps.add")}
+              </Button>
+            </div>
+          )}
         </div>
       )}
-    </Card>
+    </CollapsibleSection>
   );
 }

@@ -10,7 +10,7 @@ import type { DraftText } from "./draft-store.ts";
 export function DraftNotes({ text, completed, unsaved, onEdit }: { text: DraftText; completed: boolean; unsaved: boolean; onEdit: (field: DraftField, value: string) => void }) {
   const { t } = useLocale();
   return (
-    <CollapsibleSection id="notes" title={t("draft.notesTitle")} hasContent={DRAFT_FIELDS.some((field) => (text[field] ?? "") !== "")} unsaved={unsaved}>
+    <CollapsibleSection id="notes" title={t("draft.notesTitle")} defaultOpen unsaved={unsaved}>
       <form className="grid gap-4" onSubmit={(event) => event.preventDefault()}>
         {DRAFT_FIELDS.map((field) => (
           <Textarea

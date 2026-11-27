@@ -1,10 +1,11 @@
 // CHARTS-DESIGN §14.2: the audiogram as a fixed SVG from the numbers, English and LTR. ASHA 1990 symbols: right O, left X, bone < >, masked
-// air △ □, masked bone [ ]; no response an arrow down and outward; right red, left blue by convention, the symbol carrying the ear.
+// air △ □, masked bone [ ]; no response an arrow down and outward; right the palette's red, left its blue, grid and labels muted ink.
 import type { CSSProperties } from "react";
 import { DB_TICKS, height, MARGIN, plotHeight, plotWidth, width, xOf, yOf } from "./audiogram-geometry.ts";
 import { FREQUENCIES, type Audiogram as Value, type Cell, type Conduction, type Ear } from "./hearing-rules.ts";
 
-const COLOUR: Record<Ear, string> = { right: "var(--color-ear-right)", left: "var(--color-ear-left)" }; // rtl-allow-physical: anatomical ears
+const COLOUR: Record<Ear, string> = { right: "var(--color-danger)", left: "var(--color-info)" }; // rtl-allow-physical: anatomical ears
+const GRID = { stroke: "var(--color-ink-subtle)", strokeOpacity: 0.35 } as const;
 const R = 6;
 
 function Symbol({ ear, conduction, cell, x, y }: { ear: Ear; conduction: Conduction; cell: Cell; x: number; y: number }) {
@@ -37,13 +38,13 @@ export function Audiogram({ value, style, testId = "audiogram" }: { value: Value
       <rect x={MARGIN.axis} y={MARGIN.top} width={plotWidth} height={plotHeight} fill="var(--color-surface)" stroke="var(--color-ink-muted)" strokeWidth={1} />
       {DB_TICKS.map((db) => (
         <g key={db}>
-          <line x1={MARGIN.axis} x2={MARGIN.axis + plotWidth} y1={yOf(db)} y2={yOf(db)} stroke={db === 0 ? "var(--color-ink-subtle)" : "var(--color-border)"} strokeWidth={db === 0 ? 1 : 0.6} />
+          <line x1={MARGIN.axis} x2={MARGIN.axis + plotWidth} y1={yOf(db)} y2={yOf(db)} {...(db === 0 ? { stroke: "var(--color-ink-subtle)" } : GRID)} strokeWidth={db === 0 ? 1 : 0.6} />
           <text x={MARGIN.axis - 4} y={yOf(db) + 3} fontSize={9} textAnchor="end" fill="var(--color-ink-muted)">{db}</text>
         </g>
       ))}
       {FREQUENCIES.map((frequency) => (
         <g key={frequency}>
-          <line x1={xOf(frequency)} x2={xOf(frequency)} y1={MARGIN.top} y2={MARGIN.top + plotHeight} stroke="var(--color-border)" strokeWidth={0.6} />
+          <line x1={xOf(frequency)} x2={xOf(frequency)} y1={MARGIN.top} y2={MARGIN.top + plotHeight} {...GRID} strokeWidth={0.6} />
           <text x={xOf(frequency)} y={MARGIN.top - 6} fontSize={9} textAnchor="middle" fill="var(--color-ink-muted)">{frequency >= 1000 ? `${frequency / 1000}k` : frequency}</text>
         </g>
       ))}

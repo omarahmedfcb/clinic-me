@@ -24,6 +24,7 @@ const EXPENSES = "20261121170600_expenses";
 const ATTENDANCE = "20261123154000_attendance";
 const PURCHASE_GRANT = "20261124154400_inventory_purchase_grant";
 const INVENTORY = "20261124154500_inventory";
+const ADDENDA = "20261126113000_visit_addenda";
 // Reversed newest first, as a real rollback must; the branches down then runs as the next one due. The receipt index and
 // the branch limit stay applied: reversing the limit re-runs its backfill over seeded clinics, whose UNSCOPED audit rows
 // the audit-scope down then refuses by design (D14a). For the same reason the seeded clinics are only ever deployed through
@@ -32,6 +33,7 @@ const reverseAboveBranches = async (): Promise<void> => {
   for (const name of [SCHEDULE_CAPS, CONSOLE_LIMIT_READS, EXCEPTION_REVIEW, GRACE, REQUESTS, STAGE_5, ORPHAN_READ, AUDIT_SCOPE, SCOPE, STAGE_1]) await runDownMigration(url, MIGRATIONS, name);
 };
 const reverseToBeforeBranches = async (): Promise<void> => {
+  await runDownMigration(url, MIGRATIONS, ADDENDA);
   await runDownMigration(url, MIGRATIONS, INVENTORY);
   await runDownMigration(url, MIGRATIONS, PURCHASE_GRANT);
   await runDownMigration(url, MIGRATIONS, ATTENDANCE);

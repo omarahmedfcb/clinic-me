@@ -56,11 +56,11 @@ describe("the report sheet's specialty sections (F5)", () => {
     const text = renderReport(locale);
     const at = (needle: string) => text.indexOf(needle);
     expect(at("DIAGNOSIS-TEXT")).toBeGreaterThan(-1);
-    expect(at("Obstetrics")).toBeGreaterThan(at("DIAGNOSIS-TEXT"));
+    expect(at("Gynaecological examination")).toBeGreaterThan(at("DIAGNOSIS-TEXT"));
     expect(at("PLAN-TEXT")).toBeGreaterThan(at("Foetal heart:Heard"));
     expect(text).toContain("LMP:03 Feb 2026");
     expect(text).toContain("Gravida:2");
-    expect(text).not.toContain("النساء والتوليد");
+    expect(text).not.toContain("الفحص النسائي");
   });
 
   test("an empty field and a section opened but never filled are not printed", () => {

@@ -6,7 +6,7 @@ import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { ServiceCapsLine } from "../booking/ServiceCapsLine.tsx";
 import { summariseDay } from "../day-view/day-kpis.ts";
 import { deskDay, doctorDay } from "../home/home-api.ts";
-import { DayOffCard } from "./DayOffCard.tsx";
+import { LeaveBooking, leaveDayCount } from "./LeaveBooking.tsx";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const cap = (serviceId: string, remaining: number, total = 3) =>
@@ -31,26 +31,36 @@ describe("the booking dialog's daily places", () => {
   });
 });
 
-describe("«إجازة اليوم»", () => {
-  test("previews the bookings and who can be messaged, then on confirmation blocks the day and says nobody was messaged", async () => {
-    const calls: { path: string; method: string }[] = [];
+describe("«حجز إجازة» (ruled 2026-11-26)", () => {
+  test("a start and an end date count the days, preview the bookings, then on confirmation block them all and say nobody was messaged", async () => {
+    const calls: { path: string; method: string; body?: unknown }[] = [];
     const authFetch = vi.fn(async (path: string, init?: RequestInit) => {
-      calls.push({ path, method: init?.method ?? "GET" });
+      calls.push({ path, method: init?.method ?? "GET", ...(init?.body === undefined ? {} : { body: JSON.parse(String(init.body)) }) });
       return init?.method === "POST"
-        ? json({ date: "2026-12-01", cancelled: 2, messaged: 0, notMessaged: 2, connected: false })
-        : json({ date: "2026-12-01", bookings: 2, willMessage: 0, cannotMessage: 2, connected: false });
+        ? json({ date: "2026-12-01", to: "2026-12-03", days: 3, cancelled: 2, messaged: 0, notMessaged: 2, connected: false })
+        : json({ date: "2026-12-01", to: "2026-12-03", days: 3, bookings: 2, willMessage: 0, cannotMessage: 2, connected: false });
     });
     const onDone = vi.fn();
-    render(<LocaleProvider><DayOffCard authFetch={authFetch} doctorId="d1" onDone={onDone} /></LocaleProvider>);
-    fireEvent.change(screen.getByTestId("day-off-date"), { target: { value: "2026-12-01" } });
+    render(<LocaleProvider><LeaveBooking authFetch={authFetch} doctorId="d1" onDone={onDone} /></LocaleProvider>);
+    expect(screen.getByText("حجز إجازة")).toBeDefined();
+    fireEvent.change(screen.getByTestId("day-off-from"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByTestId("day-off-to"), { target: { value: "2026-12-03" } });
+    expect(screen.getByTestId("day-off-days").textContent).toBe("عدد الأيام: 3");
     fireEvent.click(screen.getByTestId("day-off-preview"));
     const summary = await screen.findByTestId("day-off-summary");
-    expect(summary.textContent).toContain("في هذا اليوم 2 حجز");
+    expect(summary.textContent).toContain("في هذه الأيام 2 حجز");
     expect(summary.textContent).toContain("واتساب غير متصل");
     fireEvent.click(screen.getByTestId("day-off-confirm"));
     expect((await screen.findByTestId("day-off-done")).textContent).toContain("لم تُرسل رسالة لأي مريض.");
-    expect(calls).toEqual([{ path: "/api/doctors/d1/schedule/day-off?date=2026-12-01", method: "GET" }, { path: "/api/doctors/d1/schedule/day-off", method: "POST" }]);
+    expect(calls).toEqual([
+      { path: "/api/doctors/d1/schedule/day-off?date=2026-12-01&to=2026-12-03", method: "GET" },
+      { path: "/api/doctors/d1/schedule/day-off", method: "POST", body: { date: "2026-12-01", to: "2026-12-03" } },
+    ]);
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  test("the day count includes both ends, and an end before the start counts none", () => {
+    expect([leaveDayCount("2026-12-01", "2026-12-01"), leaveDayCount("2026-12-30", "2027-01-02"), leaveDayCount("2026-12-03", "2026-12-01")]).toEqual([1, 4, 0]);
   });
 });
 

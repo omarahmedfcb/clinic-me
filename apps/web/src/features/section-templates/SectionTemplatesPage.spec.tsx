@@ -32,6 +32,15 @@ describe("my specialty fields (F3b)", () => {
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/api/me/section-templates"]);
   });
 
+  test("ruled 2026-11-26: each specialty is titled in the screen's language and each field shows its Arabic label alone", async () => {
+    const arabic = DEFAULTS.map((field) => ({ ...field, labelAr: field.key === "itch" ? "الحكة" : "موضع الآفة" }));
+    renderPage(async () => json([{ ...view(null), defaults: arabic }]));
+    const defaults = await screen.findByTestId("defaults-DERMATOLOGY");
+    expect(defaults.textContent).toContain("موضع الآفة");
+    expect(defaults.textContent).not.toContain("Lesion site");
+    expect(screen.getByText("الأمراض الجلدية")).toBeDefined();
+  });
+
   test("with no copy yet the default is shown, and customising makes the copy for that specialty", async () => {
     let made = false;
     const fetchMock = renderPage(async (_path, init) => {

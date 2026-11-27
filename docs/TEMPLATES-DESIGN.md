@@ -232,3 +232,35 @@ ruled 2026-11-01).
 6. **Adopting a newer default version** is built with the first version 2, after the rollout. Until then the copy and
    the list carry `basedOnVersion` and `latestVersion`, and nothing offers an adoption.
 7. **Own field labels** are Latin letters, digits and spaces only, refused at the DTO with `LABEL_NOT_LATIN`.
+
+## Arabic labels (ruled 2026-11-26)
+
+- **Every specialty template field shows an Arabic label beside its English one,** «Lesion site · موضع الآفة», on the visit
+  screen, the past visit and «حقولي»; the section title follows the screen language. The printed sheet stays English (Q45).
+- **The labels live in one map keyed by field key** (`section-templates/field-labels-ar.ts`), and every response that
+  returns fields adds `labelAr`. Every key has one English label across all templates and versions, so no template version
+  was bumped and no visit's snapshot rewritten; a visit opened years ago shows today's Arabic label for its keys.
+- **The guard reads every template version from the database** and fails on any field without an Arabic label, so a
+  later migration that adds a field must add its label in the same change (proved by removing `weight`: it named
+  `PAEDIATRICS v1: weight`).
+- **A doctor's own field has no Arabic label:** it keeps the doctor's Latin label (point 7). The wording of the 84
+  labels is drafted, for the pilot doctor to review.
+
+## The screen's language alone, and sections named for what they hold (ruled 2026-11-26, on the #323 preview)
+
+- **Replaces "beside" above.** A specialty section speaks the screen's language alone: Arabic labels on an Arabic screen,
+  English on an English one, never both. Every string in it follows: each choice (`CHOICE_LABELS_AR`, keyed by field and
+  value, the stored value staying English), yes and no, the dental chart and tooth panel (dentition, its kinds, right,
+  left, show and hide, planned and done, the conditions, the note), and a past visit's revision trail. The printed sheet
+  stays English. Notation is not translated: FDI tooth numbers, surface letters, the chart's condition marks, units.
+- **Each section is named for what it holds:** DENTISTRY «مخطط الأسنان», OBGYN «الفحص النسائي», PAEDIATRICS «فحص الطفل
+  والنمو», INTERNAL_MEDICINE and FAMILY_MEDICINE «الفحص السريري», DERMATOLOGY «الفحص الجلدي», OPHTHALMOLOGY «فحص العين»,
+  ENT «فحص الأنف والأذن والحنجرة», ORTHOPAEDICS «فحص العظام والمفاصل», CARDIOLOGY «فحص القلب», NUTRITION «التقييم
+  الغذائي». Any other code is «فحص» and the specialty's name; today that is PHYSIOTHERAPY, «فحص العلاج الطبيعي».
+  PSYCHIATRY and UROLOGY, named in the ruling, are not specialty codes yet; their names wait for the codes.
+- **Guards:** the template guard now covers every choice of every version as well as every field, and a render guard
+  draws a section of each field kind and the opened dental chart in each language and fails on any word of the other
+  script, and checks every code's section name against the ruling.
+- **A doctor's own field still shows its Latin label on an Arabic screen,** as there is no Arabic for it.
+- **Accepted as built on the #323 preview at `18837b8` (2026-11-27):** the 84 Arabic field labels and the new choice
+  labels stand as drafted until the pilot doctor reviews their wording, and a doctor's own field keeps its Latin label.

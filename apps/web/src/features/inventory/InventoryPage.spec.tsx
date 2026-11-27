@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ToastProvider } from "../../design-system/Toast.tsx";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { SessionProvider, type CurrentUser } from "../auth/session.tsx";
-import { InventoryPage, PurchasesPage } from "./InventoryPage.tsx";
+import { InventoryPage } from "./InventoryPage.tsx";
 
 const MAIN = { id: "11111111-1111-4111-8111-111111111111", name: "الفرع الرئيسي", nameEn: "Main", isDefault: true, status: "ACTIVE" as const };
 const ME: CurrentUser = {
@@ -26,7 +26,7 @@ function renderWith(page: (authFetch: (path: string) => Promise<Response>) => JS
 }
 
 test("the items tab carries «شراء» for a holder of inventory.purchase, and it opens a new purchase invoice", async () => {
-  renderWith((authFetch) => <InventoryPage authFetch={authFetch} currency="EGP" canManage canPurchase now={new Date(2026, 10, 24)} />);
+  renderWith((authFetch) => <InventoryPage authFetch={authFetch} currency="EGP" canRead canManage canPurchase now={new Date(2026, 10, 24)} />);
   const button = await screen.findByTestId("items-purchase");
   expect(button.textContent).toBe("شراء");
   fireEvent.click(button);
@@ -35,13 +35,27 @@ test("the items tab carries «شراء» for a holder of inventory.purchase, and
 });
 
 test("a member without inventory.purchase sees no «شراء» on the items tab", async () => {
-  renderWith((authFetch) => <InventoryPage authFetch={authFetch} currency="EGP" canManage canPurchase={false} now={new Date(2026, 10, 24)} />);
+  renderWith((authFetch) => <InventoryPage authFetch={authFetch} currency="EGP" canRead canManage canPurchase={false} now={new Date(2026, 10, 24)} />);
   await screen.findByTestId("item-add");
   expect(screen.queryByTestId("items-purchase")).toBeNull();
 });
 
+test("ruled 2026-11-26: «فواتير الشراء» is a tab of «المخزون», between the items and the reports", async () => {
+  renderWith((authFetch) => <InventoryPage authFetch={authFetch} currency="EGP" canRead canManage canPurchase now={new Date(2026, 10, 24)} />);
+  await screen.findByTestId("item-add");
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["الأصناف", "فواتير الشراء", "التقارير"]);
+});
+
+test("a receptionist granted purchases opens «المخزون» on its only tab, «فواتير الشراء», and sees no items or reports", async () => {
+  renderWith((authFetch) => <InventoryPage authFetch={authFetch} currency="EGP" canRead={false} canManage={false} canPurchase now={new Date(2026, 10, 24)} />);
+  expect((await screen.findByTestId("invoice-number-cell")).textContent).toBe("#F-2041");
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["فواتير الشراء"]);
+  expect(screen.queryByTestId("item-add")).toBeNull();
+});
+
 test("«فواتير الشراء» carries «شراء», and lists each invoice with the supplier's own number", async () => {
-  renderWith((authFetch) => <PurchasesPage authFetch={authFetch} currency="EGP" canManage now={new Date(2026, 10, 24)} />);
+  renderWith((authFetch) => <InventoryPage authFetch={authFetch} currency="EGP" canRead canManage canPurchase now={new Date(2026, 10, 24)} />);
+  fireEvent.click(await screen.findByTestId("inventory-tab-invoices"));
   expect((await screen.findByTestId("invoice-number-cell")).textContent).toBe("#F-2041");
   const button = screen.getByTestId("invoice-add");
   expect(button.textContent).toBe("شراء");

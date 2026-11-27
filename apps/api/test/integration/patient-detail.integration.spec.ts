@@ -220,6 +220,29 @@ describe("patient detail — Q18", () => {
       }
     });
 
+    test("visit history lists that patient's visits only, never another patient's in the same clinic", async () => {
+      const otherAppointment = randomUUID();
+      const otherVisit = randomUUID();
+      const start = new Date("2026-09-03T09:00:00Z");
+      await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+        await tx.appointment.create({
+          data: injected({
+            id: otherAppointment, branchId: clinic.branchId, patientId: clinic.patientId, doctorId: clinic.doctorId,
+            serviceId: clinic.serviceId, scheduledStart: start, scheduledEnd: new Date(start.getTime() + 30 * 60_000),
+            status: "IN_CONSULTATION", source: "RECEPTION", arrivedAt: start, waitingStartedAt: start,
+            consultationStartedAt: start, createdBy: clinic.userId, updatedBy: clinic.userId,
+          }),
+        });
+        await tx.visit.create({
+          data: injected({ id: otherVisit, patientId: clinic.patientId, doctorId: clinic.doctorId, appointmentId: otherAppointment, status: "DRAFT", createdBy: clinic.userId }),
+        });
+      });
+      const mine = (await api("GET", `/patients/${patientId}/visits`, doctorToken)).json as unknown as { id: string }[];
+      const theirs = (await api("GET", `/patients/${clinic.patientId}/visits`, doctorToken)).json as unknown as { id: string }[];
+      expect(theirs.map((row) => row.id)).toContain(otherVisit);
+      expect(mine.map((row) => row.id)).not.toContain(otherVisit);
+    });
+
     test("the insurance block carries no clinical content", async () => {
       const insurance = await api("GET", `/patients/${patientId}/insurance`, receptionToken);
       expect(insurance.status).toBe(200);

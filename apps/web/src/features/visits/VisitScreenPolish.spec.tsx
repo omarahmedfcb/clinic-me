@@ -14,8 +14,8 @@ function Sections({ doctor, content, marks = {} }: { doctor: string | null; cont
   return (
     <LocaleProvider>
       <SectionMemory.Provider value={doctor}>
-        <CollapsibleSection id="filled" title="Filled" hasContent>{<p data-testid="filled-body">body</p>}</CollapsibleSection>
-        <CollapsibleSection id="empty" title="Empty" hasContent={content} {...marks}>{<p data-testid="empty-body">body</p>}</CollapsibleSection>
+        <CollapsibleSection id="filled" title="Filled" defaultOpen>{<p data-testid="filled-body">body</p>}</CollapsibleSection>
+        <CollapsibleSection id="empty" title="Empty" defaultOpen={content} {...marks}>{<p data-testid="empty-body">body</p>}</CollapsibleSection>
       </SectionMemory.Provider>
     </LocaleProvider>
   );
@@ -25,7 +25,7 @@ beforeEach(() => window.localStorage.clear());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("every visit-screen section folds", () => {
-  test("on first open a section with content is open and an empty one folded", () => {
+  test("with nothing remembered a section follows its default, open or closed", () => {
     render(<Sections doctor="d1" content={false} />);
     expect(screen.getByTestId("filled-body")).toBeTruthy();
     expect(screen.queryByTestId("empty-body")).toBeNull();

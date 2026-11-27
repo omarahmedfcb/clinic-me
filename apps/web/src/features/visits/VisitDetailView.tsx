@@ -13,6 +13,7 @@ import {
   type VisitDetail,
   type VisitRevision,
 } from "./visit-api.ts";
+import { VisitAddenda } from "./VisitAddenda.tsx";
 import { VisitAttachmentsPanel } from "./VisitAttachmentsPanel.tsx";
 
 /**
@@ -45,7 +46,7 @@ export function VisitDetailView({
   onBack: () => void;
 }) {
   const { t, locale } = useLocale();
-  const { authFetch } = useSession();
+  const { authFetch, me } = useSession();
 
   const [visit, setVisit] = useState<VisitDetail | null>(null);
   const [failure, setFailure] = useState<"NOT_PRESENT" | "NOT_FOUND" | "ERROR" | null>(null);
@@ -107,7 +108,7 @@ export function VisitDetailView({
           <Field label={t("detail.diagnosis")} value={visit.diagnosis} emptyLabel={t("visit.empty")} />
           <Field label={t("visit.treatmentPlan")} value={visit.treatmentPlan} emptyLabel={t("visit.empty")} />
           <Field label={t("visit.doctorNotes")} value={visit.doctorNotes} emptyLabel={t("visit.empty")} />
-          <SectionRows sections={sections} withTrail />
+          <SectionRows sections={sections} withTrail screen={{ t, locale }} />
           {sections.some((section) => section.code === "DENTISTRY") && <VisitPlanRows authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} />}
           <TrendsPanel authFetch={authFetch} appointmentId={appointmentId} currentVisitId={visit.id} />
           <VisitCorrection key={`${visit.id}-${version}`} authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} text={visit} vitals={visit.vitals ?? null} sections={sections} onSaved={() => setVersion((n) => n + 1)} />
@@ -122,6 +123,7 @@ export function VisitDetailView({
           )}
 
           <Revisions revisions={visit.revisions} />
+          <VisitAddenda authFetch={authFetch} appointmentId={appointmentId} visitId={visit.id} canAdd={visit.status === "COMPLETED" && me.permissions["visits.write"] === "full"} />
           <VisitAttachmentsPanel authFetch={authFetch} visit={visit} />
         </>
       ) : null}

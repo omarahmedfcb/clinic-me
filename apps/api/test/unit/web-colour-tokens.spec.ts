@@ -55,6 +55,8 @@ const NOT_A_TOKEN = new Set([
   "radial", "conic",
   // bg-* positioning and sizing
   "cover", "contain", "fixed", "local", "scroll", "repeat", "gradient", "linear", "radial", "conic",
+  // `stroke-width`: the SVG attribute the chart specs read (CHART_STROKE, 2026-11-26), never a class, so no colour hides behind it.
+  "width",
 ]);
 
 function sourceFiles(dir: string): string[] {

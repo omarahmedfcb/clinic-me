@@ -42,6 +42,7 @@ interface Report {
   collectedMinor: number;
   byMethod: { method: string; totalMinor: number }[];
   byDoctor: { doctorId: string; collectedMinor: number; chargedMinor: number; outstandingMinor: number }[];
+  byServiceType: { type: string; totalMinor: number }[];
   outstandingMinor: number;
   outstanding: { chargeId: string }[];
   scope: "CLINIC" | "OWN";
@@ -204,6 +205,8 @@ describe("the payments report", () => {
 
     const bothDoctors = report.byDoctor.map((row) => row.doctorId).sort();
     expect(bothDoctors).toEqual([clinic.doctorId, colleagueDoctorId].sort());
+    // Ruled 2026-11-26: the income by service type the accounting screen's pie draws, by the booked service's type.
+    expect(report.byServiceType).toEqual([{ type: "NEW", totalMinor: 90_000 }]);
   });
 
   /**
@@ -224,6 +227,7 @@ describe("the payments report", () => {
     expect(report.outstandingMinor).toBe(60_000);
     expect(report.byMethod).toEqual([{ method: "CASH", totalMinor: 40_000 }]);
     expect(report.byDoctor.map((row) => row.doctorId)).toEqual([clinic.doctorId]);
+    expect(report.byServiceType).toEqual([{ type: "NEW", totalMinor: 40_000 }]);
     // The colleague appears nowhere in the payload at all, not even as an id.
     expect(JSON.stringify(report)).not.toContain(colleagueDoctorId);
   });
@@ -273,5 +277,38 @@ describe("the payments report", () => {
     // The outstanding balance is deliberately not period-bounded: a debt does not expire because
     // somebody selected a quiet day in 2020.
     expect(quiet.outstandingMinor).toBe(60_000);
+  });
+
+  // Ruled 2026-11-26: income by service type follows the charge lines; a receipt covering several lines is shared out in proportion.
+  test("a receipt against a bill of two services is split between their types in proportion, to the minor unit", async () => {
+    const day = "2026-01-15";
+    await withTenant(clinic.tenantId, actorFor(clinic.userId), async (tx) => {
+      const procedureId = randomUUID();
+      await tx.service.create({ data: injected({ id: procedureId, nameAr: "حشو", nameEn: "Filling", type: "PROCEDURE", durationMinutes: 30, priceMinor: 66_667 }) });
+      const start = new Date(`${day}T08:00:00Z`);
+      const appointmentId = randomUUID();
+      await tx.appointment.create({ data: injected({
+        id: appointmentId, branchId: clinic.branchId, patientId: clinic.patientId, doctorId: clinic.doctorId, serviceId: clinic.serviceId,
+        scheduledStart: start, scheduledEnd: new Date(start.getTime() + 5 * 60_000), status: "COMPLETED", source: "RECEPTION",
+        createdBy: clinic.userId, updatedBy: clinic.userId, allowOverlap: true,
+      }) });
+      const visitId = randomUUID();
+      await tx.visit.create({ data: injected({ id: visitId, patientId: clinic.patientId, doctorId: clinic.doctorId, appointmentId, status: "COMPLETED", createdBy: clinic.userId }) });
+      const chargeId = randomUUID();
+      await tx.visitCharge.create({ data: injected({ id: chargeId, visitId, patientId: clinic.patientId, subtotalMinor: 100_000 }) });
+      await tx.visitChargeLine.createMany({ data: [
+        injected({ id: randomUUID(), chargeId, nameSnapshot: "Consult", unitPriceMinor: 33_333, source: "CATALOGUE", serviceId: clinic.serviceId }),
+        injected({ id: randomUUID(), chargeId, nameSnapshot: "Filling", unitPriceMinor: 66_667, source: "CATALOGUE", serviceId: procedureId }),
+      ] });
+      for (const [amountMinor, receiptDate] of [[40_000, day], [60_000, "2026-01-16"]] as const) {
+        await tx.payment.create({ data: injected({
+          id: randomUUID(), patientId: clinic.patientId, appointmentId, visitId, chargeId, amountMinor, method: "CASH", status: "PAID",
+          collectedByUserId: clinic.userId, paidAt: new Date(`${receiptDate}T09:00:00Z`), receiptDate: new Date(`${receiptDate}T00:00:00Z`),
+        }) });
+      }
+    });
+    const report = JSON.parse((await get(`/reports/payments?period=DAY&on=${day}`, adminToken)).text) as Report;
+    expect(report.collectedMinor).toBe(40_000);
+    expect(report.byServiceType).toEqual([{ type: "PROCEDURE", totalMinor: 26_667 }, { type: "NEW", totalMinor: 13_333 }]);
   });
 });

@@ -191,8 +191,8 @@ describe("SCHEDULE-DESIGN: daily caps, the doctor's approval, and the day off", 
         scheduledStart: new Date(`${date}T0${8 + i}:00:00Z`), scheduledEnd: new Date(`${date}T0${8 + i}:20:00Z`), status: "BOOKED", source: "RECEPTION",
         createdBy: quiet.userId, updatedBy: quiet.userId })),
     }));
-    expect(await previewDayOff(admin, quiet.doctorId, date, new Date())).toEqual({ ok: true, value: { date, bookings: 2, willMessage: 0, cannotMessage: 2, connected: false } });
-    expect(await declareDayOff(admin, quiet.doctorId, date, new Date())).toEqual({ ok: true, value: { date, cancelled: 2, messaged: 0, notMessaged: 2, connected: false } });
+    expect(await previewDayOff(admin, quiet.doctorId, date, new Date())).toEqual({ ok: true, value: { date, to: date, days: 1, bookings: 2, willMessage: 0, cannotMessage: 2, connected: false } });
+    expect(await declareDayOff(admin, quiet.doctorId, date, new Date())).toEqual({ ok: true, value: { date, to: date, days: 1, cancelled: 2, messaged: 0, notMessaged: 2, connected: false } });
     const blocked = await as(quiet, (tx) => tx.scheduleException.findFirst({ where: { doctorId: quiet.doctorId, date: new Date(`${date}T00:00:00Z`), type: "BLOCKED", startTime: null } }));
     expect(blocked?.reason).toBe(DAY_OFF_REASON);
     const rows = await as(quiet, (tx) => tx.appointment.findMany({ where: { id: { in: ids } }, select: { status: true, cancellationReason: true } }));
@@ -201,13 +201,34 @@ describe("SCHEDULE-DESIGN: daily caps, the doctor's approval, and the day off", 
     expect(await declareDayOff(admin, quiet.doctorId, iso(new Date(Date.now() - 2 * DAY_MS)), new Date())).toMatchObject({ ok: false, code: "DAY_OFF_IN_PAST" });
   });
 
+  // Ruled 2026-11-26: «حجز إجازة» books leave from a start date to an end date, every day blocked and every booking cancelled, at once.
+  test("leave over a range of days blocks each day and cancels the bookings on all of them, in one action", async () => {
+    const admin = await member(quiet, "ADMIN");
+    const from = dateN(8);
+    const to = iso(new Date(new Date(`${from}T00:00:00Z`).getTime() + 2 * DAY_MS));
+    const ids = [randomUUID(), randomUUID()];
+    await as(quiet, (tx) => tx.appointment.createMany({
+      data: [from, to].map((date, i) => injected({ id: ids[i]!, branchId: quiet.branchId, patientId: quiet.patientId, doctorId: quiet.doctorId, serviceId: quiet.serviceId,
+        scheduledStart: new Date(`${date}T09:00:00Z`), scheduledEnd: new Date(`${date}T09:20:00Z`), status: "BOOKED", source: "RECEPTION", createdBy: quiet.userId, updatedBy: quiet.userId })),
+    }));
+    expect(await previewDayOff(admin, quiet.doctorId, from, new Date(), to)).toEqual({ ok: true, value: { date: from, to, days: 3, bookings: 2, willMessage: 0, cannotMessage: 2, connected: false } });
+    expect(await declareDayOff(admin, quiet.doctorId, from, new Date(), to)).toEqual({ ok: true, value: { date: from, to, days: 3, cancelled: 2, messaged: 0, notMessaged: 2, connected: false } });
+    const blocked = await as(quiet, (tx) => tx.scheduleException.findMany({
+      where: { doctorId: quiet.doctorId, date: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) }, type: "BLOCKED", startTime: null }, select: { reason: true } }));
+    expect(blocked).toEqual([{ reason: DAY_OFF_REASON }, { reason: DAY_OFF_REASON }, { reason: DAY_OFF_REASON }]);
+    expect(await as(quiet, (tx) => tx.appointment.count({ where: { id: { in: ids }, status: "CANCELLED", cancellationReason: DAY_OFF_REASON } }))).toBe(2);
+    expect(await previewDayOff(admin, quiet.doctorId, to, new Date(), from)).toMatchObject({ ok: false, code: "INVALID_FIELD", params: { field: "endsOn" } });
+    const far = iso(new Date(new Date(`${from}T00:00:00Z`).getTime() + 70 * DAY_MS));
+    expect(await previewDayOff(admin, quiet.doctorId, from, new Date(), far)).toMatchObject({ ok: false, code: "INVALID_FIELD", params: { field: "endsOn" } });
+  });
+
   test("a day off with a connection messages each opted-in patient once, through the held day-off notice", async () => {
     const date = dateN(7);
     const [slot] = await staffSlots(date);
     const booked = await book(callers.reception, slot!.token);
     if (!booked.ok) throw new Error("unbooked");
     const admin = await member(clinic, "ADMIN");
-    expect(await declareDayOff(admin, clinic.doctorId, date, new Date())).toEqual({ ok: true, value: { date, cancelled: 1, messaged: 1, notMessaged: 0, connected: true } });
+    expect(await declareDayOff(admin, clinic.doctorId, date, new Date())).toEqual({ ok: true, value: { date, to: date, days: 1, cancelled: 1, messaged: 1, notMessaged: 0, connected: true } });
     expect(await as(clinic, (tx) => tx.outboundMessageIntent.count({ where: { appointmentId: booked.appointmentId, kind: "DOCTOR_DAY_OFF" } }))).toBe(1);
   });
 });

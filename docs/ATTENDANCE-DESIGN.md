@@ -214,3 +214,13 @@ Ruled on the approved preview at `aa96bea` (2026-11-24):
 - **OpenStreetMap's public tiles are accepted for this release.** A contracted tile source is on the post-rollout list
   (CHARTS-DESIGN §10.1).
 - **A Google short link stays refused with its explanation.** No server-side lookup.
+
+## «إضافة موظف» (ruled 2026-11-26, corrected the same day on the #323 preview)
+
+- **Staff records are independent of users.** «إضافة موظف» always makes a standalone record with a name and a WhatsApp
+  number, even for someone who has an account; there is no choice of an existing user and no link to a membership.
+- **The link built for the preview is withdrawn before landing:** its migration, `staff_members.membership_id`, the
+  picker and the copying of name and number are removed. A membership sent to the create endpoint is refused (400), and
+  the attendance suite checks the table has no such column.
+- So a receptionist with an account who also checks in is two things the clinic keeps apart: her account, and her staff
+  record by name and number. A change to one does not reach the other, by design.
