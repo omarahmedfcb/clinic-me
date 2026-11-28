@@ -13,9 +13,21 @@ releasing `develop`: #273 carried it in, and its migration is byte-identical.
 
 **What the release changes in the database, measured on the dump of 2026-11-08.** Production has applied 73 migrations,
 and every one matches `develop` byte for byte; none are applied there that `develop` lacks. The release applies the rest.
-At `develop` `20e10a9` (#311) that is **61 migrations, 134 in all**. The newest is `20261121123000_idempotent_requests`,
-the one-day replay cache that keeps a write resent after a dropped connection from applying twice. The rehearsal prints
-the exact number for the release commit. 35 of them sort *before* production's
+The release commit is `develop` at `0b19dab` (#326, the patient import), and on it that is **71 migrations, 144 in
+all**. The ten since the second rehearsal are:
+- the expense ledger (#317);
+- sign-in refusals (#318);
+- the capability grants and staff attendance (#319);
+- inventory with its purchase grant and supplier invoice number (#320);
+- the local archive (#322);
+- the visit addenda (#323);
+- the patient imports (#326).
+
+The newest is `20261127170000_patient_imports`: the `patient_imports` table, and `patients.import_id` and
+`patients.date_of_birth_estimated`. Both columns take constant defaults, so adding them rewrites no existing patient row.
+The table's two text columns `file_name` and `file_sha256` are listed as non-files for the restore drill
+(`scripts/backup/file-columns.mjs`), and the drill refuses to run on a file-looking column on neither list. The rehearsal
+prints the exact number for the release commit. 35 of them sort *before* production's
 newest applied migration, because `production-main` applied two November migrations ahead of them. `migrate deploy`
 applies them in name order anyway. The rehearsal is what proves they apply cleanly in that order.
 
@@ -29,7 +41,7 @@ Nothing below is guessed in the steps; each placeholder in `<angle brackets>` is
 |---|---|---|
 | S1 | The current `start.sh`, `entrypoint.sh` and the pm2 config or `pm2 save` dump (`pm2 jlist`, with values redacted) | §3 changes what they do. They are not in the repository; the runbook must match what is really there |
 | S2 | `<BASE>`: where releases live (proposed `/opt/nomed-os`), and the Linux user pm2 runs as | Paths and file ownership in every step |
-| S3 | How the web app is served: the web server, its config file, and the directory it serves | `production-main` holds only a Caddyfile for Docker. The new web build has to land where that server reads |
+| S3 | How the web app is served: the web server, its config file, and the directory it serves | `production-main` holds only a Caddyfile for Docker. The new web build has to land where that server reads. It must also serve `/face-models/` from the build as real files, not the app's fallback page; staff attendance loads its face models from there. It must answer `/w/<token>` with the app. Over HTTPS, since a browser gives the camera and location only to a secure page. And with no header that blocks the camera, location, or map tiles from `tile.openstreetmap.org` |
 | S4 | Whether `NODE_ENV=production` is set today, and where (pm2 config, `start.sh`, or nowhere) | It is not in `api.env`. Every production-only refusal keys off it: without it the API boots with no `DEPLOYED_COMMIT` and no team store, and operator TOTP can be switched off |
 | S5 | Whether a reverse proxy fronts the API, how many hops, and its config | `TRUST_PROXY`. Without it, audit rows and the login throttle see the proxy's address, not the clinic's. The proxy must also pass the `Idempotency-Key` request header through, and serve `/api/health` without caching: the web app resends a write after a dropped connection under that header, and probes `/api/health` to learn the line is back (#311) |
 | S6 | `node -v` and `npm -v` on the server | `develop` requires Node ≥ 24 and npm ≥ 11.19 < 12. `npm ci` refuses otherwise |
@@ -37,7 +49,7 @@ Nothing below is guessed in the steps; each placeholder in `<angle brackets>` is
 | S8 | The off-site backup bucket (in Egypt), its endpoint and keys, and the age key pair: the public half for this host, the private half held by Amir | `scripts/backup/backup.mjs` encrypts to age and uploads off-machine. Until these exist, §9's backup and drill crons cannot start, and the release relies on the local dump from §2 only |
 | D1 | **Database password rotation, recommended as part of this release.** `api.env` was copied off the server for the rehearsal (`C:\dev\prod-rehearsal\api.env`), so its `postgres` and `clinic_os_app` passwords have left the machine. `docs/DEPLOY.md` §8: a value that has left is burned. §5 rotates both during the downtime | |
 | D2 | The other secrets in that file, one by one: `JWT_SECRET` (rotating ends every session, which costs nothing during a release), `SLOT_TOKEN_SECRET` (short-lived booking tokens only), `OPENAI_API_KEY` and `WHATSAPP_ACCESS_TOKEN` (rotated at the provider), `BOT_CREDENTIAL_SECRET` (the bot side must change too). **Never `WHATSAPP_ENCRYPTION_KEY` in this release**: it decrypts the stored WhatsApp connection tokens, and changing it without a re-encryption step makes every clinic's connection unreadable | |
-| D3 | The WhatsApp template names. Each held message stays unsent, waiting rather than failing, until its variable names the template Meta approved. Leave every one **unset** at this release unless Meta has approved it: `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE`, and `WHATSAPP_OPT_OUT_TEMPLATES=approved` only once the opt-out versions are approved | The names Meta approves may differ from the proposed ones |
+| D3 | The WhatsApp template names. Each held message stays unsent, waiting rather than failing, until its variable names the template Meta approved. Leave every one **unset** at this release unless Meta has approved it: `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE`, `WHATSAPP_STAFF_LINK_TEMPLATE` (the staff attendance link, #319), and `WHATSAPP_OPT_OUT_TEMPLATES=approved` only once the opt-out versions are approved | The names Meta approves may differ from the proposed ones |
 | D4 | Split `DATABASE_URL` out of `api.env` (recommended). Today the API process sources a file that holds the superuser URL, so the long-running process carries a connection string that bypasses every RLS policy. The code never reads it, but `DEPLOY.md` §8 forbids the process holding it. Proposed: `/etc/nomed-os/migrate.env` (root, 600) holds `DATABASE_URL` and is read only by §6 and §7 | |
 | D5 | The `nomed_os` role. It can log in, owns nothing in the dump (806 objects are owned by `postgres`, 63 by `clinic_os_definer`), and nothing in `develop` uses it. Proposed: `ALTER ROLE nomed_os NOLOGIN` after confirming nothing on the server connects as it | |
 | D6 | Release directories (recommended) or build in place. Proposed: each release is a fresh checkout in `<BASE>/releases/<short sha>`, built **before** the downtime, with `<BASE>/current` a symlink pm2 runs from. Downtime is then the database work only, and rolling back the code is moving the symlink back | |
@@ -82,6 +94,8 @@ git rev-parse HEAD > "$REL/DEPLOYED_COMMIT"
 cd "$REL/apps/api" && npm ci && npx prisma generate && npm run build
 cd "$REL/apps/web" && npm ci && VITE_BUILD_COMMIT="$REL_SHA" VITE_BUILD_BRANCH=develop VITE_BUILD_TIME="$(date -u +%FT%TZ)" npm run build
 ls -l "$REL/apps/api/dist/main.js" "$REL/apps/web/dist/index.html"   # both must exist
+ls "$REL/apps/web/dist/face-models/" | wc -l                          # must print 7: the attendance face models and their licence
+ls "$REL/apps/web/dist/assets/" | grep -c '^leaflet'                   # above 0: the map, loaded only on the attendance screens
 ```
 
 `npm ci` ends with funding and audit notices, including the suggestion `npm audit fix --force`. Ignore them all, and
@@ -94,6 +108,11 @@ never under anything the web server serves.
 ```bash
 install -d -m 700 -o <pm2 user> /var/lib/nomed-os/team-messages
 ```
+
+No other storage root is new. The office's files (expense bills and purchase invoices, in `office_files`), the staff's
+enrolled faces and their check-in selfies all live under `ATTACHMENTS_STORAGE_ROOT`, so §2's archive and §9's backup carry
+them. Large studies kept in the local archive (#322) stay on the doctor's own computer; the server holds only their
+record.
 
 Read the §11b pre-checks now, while there is time to act on them. Each runs as the superuser, which sees past RLS (as
 `clinic_os_app` it would count nothing). `~root/.pgpass` holds the `postgres` password, so it is never on a command line.
@@ -204,7 +223,7 @@ Edit `/etc/nomed-os/api.env` (root, 600). Add:
 | `ATTACHMENTS_STORAGE_BACKEND` | `local`. It is what the server does today, by default; written down because the server's required list names it |
 | `OUTBOUND_INTERVAL_MS` | not here: §3's ecosystem file sets it for `clinic-os-outbound` alone, the one process that loops on it |
 | `TRUST_PROXY` | the hop count from S5, or absent if nothing fronts the API |
-| `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE` | **absent** until Meta approves each (D3). Absent means held, not failing |
+| `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE`, `WHATSAPP_STAFF_LINK_TEMPLATE` | **absent** until Meta approves each (D3). Absent means held, not failing; for the staff link, the admin copies the link by hand |
 | `WHATSAPP_OPT_OUT_TEMPLATES` | **absent** until the opt-out versions are approved (D3) |
 
 Move `DATABASE_URL` out of this file (D4): write it alone to `/etc/nomed-os/migrate.env` (root, 600), then delete its line
@@ -218,8 +237,8 @@ grep -c '^DATABASE_URL=' /etc/nomed-os/api.env /etc/nomed-os/migrate.env   # mus
 ```
 
 Not in this file, on purpose: `DEPLOYED_COMMIT` (§3) and `DATABASE_URL` (D4). No longer read by `develop`, and harmless if left: `SIGNUP_TIMEZONE`, `SIGNUP_CURRENCY`,
-`PLAYWRIGHT_BROWSERS_PATH`. The two PRs that landed after this list was first written, #310 (the folded sidebar group) and
-#311 (connection-loss resilience), add no variable.
+`PLAYWRIGHT_BROWSERS_PATH`. Of the PRs that landed after this list was first written, #310 to #324, only #319 (staff
+attendance) adds a variable, `WHATSAPP_STAFF_LINK_TEMPLATE`, in the table above.
 
 ## 5. Rotate the database passwords and the JWT secret, and lock `nomed_os` (D1, D2, D5)
 
@@ -305,6 +324,9 @@ npx prisma migrate deploy; echo "exit $?"           # must be 0, ending "All mig
 npx prisma migrate status                            # "Database schema is up to date!"
 ```
 
+Both may print a boxed Prisma notice, "Update available … npm i --save-dev prisma@latest". Ignore it, as with `npm ci`'s
+notices: upgrading Prisma during a release replaces the engine the release was tested on. (Found in the third rehearsal.)
+
 **If `migrate deploy` exits non-zero, stop.** Do not run it again, and do not try to repair the migration on the server.
 The database is now part-migrated: `_prisma_migrations` names the failed migration with no `finished_at`. Roll back with
 R1 (§10), and bring the error to Amir; the fix comes back through `develop`. (Found in the second rehearsal, where one
@@ -353,7 +375,9 @@ The checklist. Every line is an output to keep for the hand-back, not a box to t
    console («تقرير الاشتراكات بعد التحديث»), or run `<BASE>/entrypoint.sh npm run subscription:pass -- report <operator phone>`.
    It must name only what §1's three queries predicted (suspensions, pauses, resumes). Fix anything else with Amir, then confirm:
    «أكِّد التقرير», or `... subscription:pass -- confirm <REL_SHA> <operator phone>`.
-9. `pm2 logs clinic-os-outbound --lines 30 --nostream`: a pass every 30 seconds, with no error.
+9. `pm2 logs clinic-os-outbound --lines 30 --nostream`: a pass every 30 seconds, each `outbound-messages` line with
+   `failed=0`, and nothing under the `clinic-os-outbound-error.log` heading. That heading is the error log's file name and
+   is always printed; it is not itself an error.
 10. The web footer or build line shows `REL_SHA`'s first seven characters (the browser cache can hold the old one; check
     in a private window).
 11. A dropped line is survived (#311). Signed in as a doctor on a visit, switch the browser to offline (developer tools,
@@ -362,12 +386,17 @@ The checklist. Every line is an output to keep for the hand-back, not a box to t
     The autosave runs after its own short delay, and text not yet saved lives only in that tab. Then the line is saved once. As the superuser,
     `SELECT count(*) FROM idempotent_requests WHERE completed_at IS NOT NULL;` is above 0, which shows the proxy passed the
     `Idempotency-Key` header through (S5).
+12. The staff attendance files are served as files (S3, #319): from outside, `curl -fsS -o /dev/null -w '%{http_code}
+    %{content_type}\n' https://<SITE>/face-models/tiny_face_detector_model-weights_manifest.json` prints `200
+    application/json`, and `https://<SITE>/w/x` answers 200 with the app's page. A `text/html` answer for the first is the
+    app's fallback page standing in for a missing file, and the staff page could never recognise a face.
 
 ## 9. Cron entries
 
 Root's crontab. Every job runs through the entrypoint, so it runs the release the API runs. `<ALERT>` is S7's command.
-#310 and #311 add no cron entry. `idempotent_requests` trims itself: each new keyed write deletes that user's rows older
-than a day, so no cleanup job is needed.
+#319 adds one entry, the daily clearing of staff positions and selfies older than 90 days (`DEPLOY.md` §7d). It needs no
+S8. `idempotent_requests` trims itself: each new keyed write deletes that user's rows older than a day, so no cleanup job
+is needed.
 
 ```cron
 # Backup: nightly, encrypted to age, off the machine (SERVER-SETUP §8). Needs S8; until then it stays commented out.
@@ -378,6 +407,8 @@ than a day, so no cleanup job is needed.
 * * * * * <BASE>/entrypoint.sh npm run webhook:dispatch >> /var/log/nomed-os/webhook.log 2>&1
 # Branch limits: daily (§9c). Never deletes; a branch with a future booking is deferred.
 15 3 * * * <BASE>/entrypoint.sh npm run branches:enforce-limits >> /var/log/nomed-os/branch-limits.log 2>&1
+# Staff positions and selfies: daily, clearing what is older than 90 days (ATTENDANCE-DESIGN §9). The face flag and the enrolled photo stay.
+45 3 * * * <BASE>/entrypoint.sh npm run attendance:positions >> /var/log/nomed-os/attendance-positions.log 2>&1
 # Break-glass watch: every five minutes, alerting on any BREAK_GLASS_ACCESS row (§10, A09).
 */5 * * * * /usr/local/bin/nomed-os-break-glass-watch >> /var/log/nomed-os/audit-watch.log 2>&1
 ```
@@ -401,9 +432,9 @@ than a day, so no cleanup job is needed.
 Which path applies depends on how far the release got. Decide before the clinics open; once they have written data on
 the new release, rolling back loses it.
 
-**In either rollback, first remove §9's cron entries** if they were installed (`crontab -e`, delete the three lines). They
-call the release's entrypoint and scripts, which the old release does not have: `branches:enforce-limits` does not exist in
-`60dbd01`. (Found in the second rehearsal.)
+**In either rollback, first remove §9's cron entries** if they were installed (`crontab -e`, delete every line §9 added). They
+call the release's entrypoint and scripts, which the old release does not have: `branches:enforce-limits` and
+`attendance:positions` do not exist in `60dbd01`. (Found in the second rehearsal.)
 
 **R0: stopped before §6 `apply`.** The database is unchanged.
 1. Restore the old `api.env` from `$B/api.env`.
@@ -429,7 +460,7 @@ code cannot run on it: there is no down-migration path back across 61 migrations
 . /root/release-session.sh                         # $B, $STAMP and $COUNTS, which a new shell has lost (second rehearsal)
 [ -n "$STAMP" ] && [ -n "$COUNTS" ] || echo "STOP: the session file lacks STAMP or COUNTS"
 pm2 stop nomed-os-api clinic-os-outbound
-psql -h 127.0.0.1 -U postgres -d postgres -c "ALTER DATABASE nomed_os RENAME TO nomed_os_failed_$STAMP;"
+psql -h 127.0.0.1 -U postgres -d postgres -c "ALTER DATABASE nomed_os RENAME TO \"nomed_os_failed_$STAMP\";"
 createdb -h 127.0.0.1 -U postgres nomed_os
 pg_restore -h 127.0.0.1 -U postgres -d nomed_os --exit-on-error "$B/nomed_os.dump"; echo "exit $?"   # must be 0
 psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "$COUNTS" | diff - "$B/counts-live.txt" && echo IDENTICAL
@@ -444,7 +475,8 @@ cluster, where the order matters). A database dump carries no `ALTER DATABASE` s
 on the cluster's `Asia/Shanghai`. Then put the old files back and start the old processes with **R0's steps 1 to 4**:
 the old `api.env` with the new passwords in it, the old start files and definitions, the explicit start, and the check
 against the old `/health`. Run §8's checks 5 and 7 after it. The renamed `nomed_os_failed_…` database stays for Amir to examine; it is dropped only on
-his word.
+his word. Its name is quoted, so it keeps `$STAMP`'s capitals and `dropdb "nomed_os_failed_$STAMP"` finds it (unquoted,
+PostgreSQL folded it to lower case; found in the third rehearsal).
 
 **R2: the clinics have already written data on the new release.** Not a runbook action. A restore erases a day of
 clinical records, so call Amir: the answer is almost always a fix forward.
@@ -640,7 +672,104 @@ rehearsal: counts and timings only.
 
 **Before a third rehearsal:** the founder's ruling on the two migrations. The class is wider than two files: any data
 migration that writes existing rows of an audited table without binding an actor. It is caught only by real data, so the
-fix should carry a guard that scans for it.
+fix should carry a guard that scans for it. (Done in #316: both migrations bind the system actor, and a guard keeps every
+migration doing so.)
+
+### Third rehearsal of 2026-11-27
+
+A fresh container, built as before, on the release commit `bd91f5d` (#324). Nothing was patched: every section ran from
+this document's text as it stood, with the placeholders filled as in the first rehearsal's table. It ran from 15:26 to
+15:38 UTC; the container and its volumes were deleted afterwards. Same dump, secrets rule and reporting rule as before:
+counts and timings only, and clinic names where §1 asks for them.
+
+**Omar's S1–S8: still no answers.** Every assumption in the first rehearsal's table stands, as do the second's two
+additions (cron started by hand, `SUBSCRIPTION_EXEMPT_PHONE_NUMBER_IDS` blank). Item 12 ran against the container's nginx
+over plain HTTP. Whether Omar's web server serves `/face-models/` as files, answers `/w/<token>`, runs over HTTPS and sets
+no blocking header (S3) is still unknown.
+
+**What landed since the second rehearsal, and is covered above:** nine migrations (#317 to #323), the face models and
+Leaflet in the web build (§1), office files, faces and selfies under the attachments root (§1), the tenth held template
+`WHATSAPP_STAFF_LINK_TEMPLATE` (D3, §4), the attendance clearing cron (§9), the paused-clinics query (§1), and the
+`Idempotency-Key` and `/api/health` proxy requirements (S5, §8 items 2 and 11). #324 made the restore drill check
+attendance's faces and selfies, which its name-based discovery had missed.
+
+**The result: §1 to R1 passed, and the release commit can be released on these assumptions.**
+- **§1** (clinics open, 41 s): the commit matched, both builds exist, 7 face-model files, 3 Leaflet assets, both pre-checks
+  0. No renewal is past and no first paid day is ahead. **Paused today: «عيادة النيل لطب الأسرة» and «مركز الشفاء للجلدية
+  والتجميل»**, which item 8's report would then resume. Amir confirms before the release whether each should speak again.
+- **§2:** IDENTICAL, 60 tables, 0 attachment rows. **§3, §4, §5:** as written (`f|f`, `nomed_os` NOLOGIN).
+- **§6:** `propose` exit 0, 48 rows ruled, 0 unruled, 0 disagreeing. `measure` exit 0: 8 hours from 9,128 samples, 0
+  unexplained, 0 refused, 0 receipts changing day. `apply` exit 0 with `measure`'s sha256.
+- **§7:** **70 migrations in 5.8 s, then 5.4 s on the rerun**; 143 recorded; up to date; UTC; 0 unfinished; `verify` 0
+  shifted across 101 tables; `idempotent_requests` `t|t`.
+- **§8, the twelve items:**
+  1. both online, 0 restarts over the checks;
+  2. `/health` on :3000 and `/api/health` through nginx both `{"status":"ok","database":"reachable"}`;
+  3. `DEPLOYED_COMMIT` right in the file and in the API's environment; `GET /platform/build` not checked (operator TOTP);
+  4. no refusal in the log;
+  5. RLS 0;
+  6. no `DATABASE_URL` in the API's environment;
+  7. by stored values: the sampled appointment moved exactly +8 h, 0 receipts changed date. What the clinic remembers needs
+     Omar;
+  8. the report names only the 2 resumes §1 listed;
+  9. a pass every 30 s, `failed=0`, an empty error log;
+  10. the web bundle carries the commit;
+  11. **passed**: offline, the banner after 46 ms, the text kept, cleared 32 ms after the line returned, the line saved once
+      2.4 s later, 3 keyed writes completed (49, 46 and 2,416 ms on the rerun, once again);
+  12. the face-model manifest `200 application/json`, and `/w/x` `200 text/html`.
+- **§9:** the four entries independent of S8 installed and each run by hand, all exit 0; cron then ran the webhook dispatch
+  itself at 15:32:01. Backup and drill stay out until S8, so #324's coverage is proved by its tests, not by a drill here.
+- **R1:** in a new shell, the cron lines removed first. IDENTICAL, `Asia/Shanghai`, the old API online and answering, RLS 0,
+  the sampled appointment back to its exact value, the failed database kept.
+
+**Discrepancies, each fixed in this document and rerun from §2 to R1**
+1. **R1** renamed the database unquoted, so PostgreSQL folded `nomed_os_failed_20261127T152848Z` to lower case. A later
+   `dropdb` with `$STAMP` from the session file would not find it. The name is now quoted. On the rerun it kept its capitals
+   and was found by its exact name.
+2. **§7:** Prisma prints a boxed "Update available … npm i --save-dev prisma@latest", which the runbook's warning about
+   `npm ci`'s notices did not cover. §7 now says to ignore it.
+3. **§8 item 9:** `pm2 logs` always prints a heading naming `clinic-os-outbound-error.log`, which reads as an error (the
+   rehearsal's own check matched it). The item now says what a pass looks like (`failed=0`) and that the heading is a file
+   name.
+
+**Timings**
+
+| | |
+|---|---|
+| Pre-release server built (not a runbook step) | 78 s |
+| §1 (clinics open) | 41 s |
+| Downtime, first run: `pm2 stop` → serving | 15:28:47 → 15:29:33 UTC, **46 s** |
+| Downtime, rerun on the fixed text | 15:34:07 → 15:34:26 UTC, **19 s** |
+| §2 / §6 / §7 | 6–7 s / 2–3 s / 7–8 s |
+| `migrate deploy`, 70 migrations | 5.8 s, then 5.4 s |
+| §8 start and scripted checks | 88–89 s, mostly the 65 s wait for item 9's passes |
+| R1, with R0's steps 1 to 4 | 50 s, each time |
+
+The first run's 46 s includes the rehearsal's own pauses to read each section's output before the next (from §6's end
+at 15:29:01 to §8's start at 15:29:32, for 8 s of §7). The rerun chained the sections; the commands alone take about 19 s.
+Omar's typing and editing are not counted in either.
+
+**Note of 2026-11-28: §7 on the patient-import migration.** A quick check, not a rehearsal. #326 added
+`20261127170000_patient_imports` after this rehearsal ran.
+- **Setup:** a fresh container restored from the same dump on `Asia/Shanghai`, with the release at `cf1a026`
+  (#326's head, the same tree as its merge `0b19dab`) cloned and its API dependencies installed. No old release, no pm2,
+  no web build. §2 to §5 and §8 onward were not run.
+- **§6 was run first,** as §7 requires (its `verify` reads the correction, and its migration pins UTC). `propose`,
+  `measure` and `apply` exited 0: 0 unruled, 0 unexplained, 8 hours from 9,128 samples, the same sha256 at measure and
+  apply.
+- **§7, as written:**
+  - `migrate deploy` exited 0 in 3.8 s, applying **71 migrations**, 144 recorded, `20261127170000_patient_imports` among
+    them;
+  - "Database schema is up to date!";
+  - `SHOW timezone` UTC;
+  - 0 unfinished;
+  - `verify` exited 0, 0 shifted across 102 tables;
+  - `idempotent_requests` `t|t`.
+- **On the new columns:** all 209 patients kept `date_of_birth_estimated` false and `import_id` null. `patient_imports`
+  has RLS `t|t` and 0 rows.
+- **A first attempt was void.** The rehearsal's own setup had hidden a failed `npm ci`, so `propose` could not load `pg`,
+  and `npx prisma` tried to fetch Prisma. The database was checked unchanged (73 migrations, `Asia/Shanghai`, no
+  correction table) before the rerun. The container and its image were deleted afterwards.
 
 ## 12. Hand back this evidence
 
@@ -649,6 +778,6 @@ The outputs themselves, not a note that each step ran:
 2. `ls -l $B`, and the `IDENTICAL` line with the table count.
 3. The `exit` lines and `rulingsSha256` from propose, measure, apply and verify, and verify's per-table bands.
 4. The `migrate deploy` tail and `migrate status`.
-5. Checklist items 1–11 from §8.
+5. Checklist items 1–12 from §8.
 6. The deployed commit, and the `deployed/production/<stamp>` tag Amir pushes from his own machine (`SERVER-SETUP.md` §11).
    The server holds no credential that can write to the repository.
