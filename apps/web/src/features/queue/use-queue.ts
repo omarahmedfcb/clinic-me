@@ -236,6 +236,7 @@ export function useQueue() {
     (refusal: QueueRefusal, entry: QueueEntry): string => {
       if (refusal.kind === "gone") return t("queue.refusal.gone");
       if (refusal.kind === "error") return t("queue.refusal.error");
+      if (refusal.notWaiting === true) return `${t("queue.refusal.notWaiting")} — ${t("queue.refusal.suffix")}`;
 
       const status = refusal.currentStatus;
       if (status === undefined) {

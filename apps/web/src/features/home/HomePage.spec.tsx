@@ -135,7 +135,7 @@ describe("the home screen", () => {
       "/api/schedule/day/bookings": () => json({ bookings: BOOKINGS.slice(0, 2) }),
       "/api/queue/today": () => json({ date: "x", entries: [
         { appointmentId: "c1", doctorId: "d2", patientName: "Colleague Patient", status: "WAITING", scheduledStart: "2026-11-15T07:00:00Z", waitingStartedAt: "2026-11-15T07:00:00Z" },
-        { appointmentId: "o1", doctorId: "d1", patientName: "Own Patient", status: "ARRIVED", scheduledStart: "2026-11-15T09:00:00Z", arrivedAt: "2026-11-15T08:50:00Z" },
+        { appointmentId: "o1", doctorId: "d1", patientName: "Own Patient", status: "WAITING", scheduledStart: "2026-11-15T09:00:00Z", arrivedAt: "2026-11-15T08:50:00Z", waitingStartedAt: "2026-11-15T08:50:00Z" },
       ] }),
       "/api/visits/open": () => json([]),
     };
@@ -314,15 +314,34 @@ describe("the home screen", () => {
 
   test("a checked-in next patient: the tile reads «ابدأ الكشف» and starts the visit as the queue does, then opens the record", async () => {
     me = person("DOCTOR", { "visits.write": "own" });
-    routes = doctorRoutes(nextEntry("ARRIVED"));
+    routes = doctorRoutes(nextEntry("WAITING"));
     window.history.pushState({}, "", "/");
     renderHome();
     expect((await screen.findByTestId("home-doctor-start-visit")).textContent).toBe("ابدأ الكشف");
     fireEvent.click(screen.getByTestId("home-doctor-next"));
     await waitFor(() => expect(window.location.pathname).toBe("/visits/q9"));
     const start = api.mock.calls.find(([path]) => path === "/api/queue/q9/start") as [string, RequestInit] | undefined;
-    expect(start?.[1]).toMatchObject({ method: "PATCH", body: JSON.stringify({ expectedStatus: "ARRIVED" }) });
+    expect(start?.[1]).toMatchObject({ method: "PATCH", body: JSON.stringify({ expectedStatus: "WAITING" }) });
     window.history.pushState({}, "", "/");
+  });
+
+  test("an ARRIVED next patient offers no «ابدأ الكشف»: a start is legal from WAITING only (QA 2026-11-28 B5)", async () => {
+    me = person("DOCTOR", { "visits.write": "own" });
+    routes = doctorRoutes(nextEntry("ARRIVED"));
+    renderHome();
+    expect((await screen.findByTestId("home-doctor-next-name")).textContent).toBe("Next One");
+    expect(screen.queryByTestId("home-doctor-start-visit")).toBeNull();
+  });
+
+  test("a refused start is said on the home screen, never a silent jump to the queue (QA 2026-11-28 B5)", async () => {
+    me = person("DOCTOR", { "visits.write": "own" });
+    routes = {
+      ...doctorRoutes(nextEntry("WAITING")),
+      "/api/queue/": () => json({ code: "ILLEGAL_TRANSITION", params: { event: "START_CONSULTATION", status: "ARRIVED", legalFrom: ["WAITING"] } }, 409),
+    };
+    renderHome();
+    fireEvent.click(await screen.findByTestId("home-doctor-next"));
+    expect(await screen.findByText(/لا يبدأ الكشف قبل أن يكون المريض/)).toBeTruthy();
   });
 
   test("a next patient not yet checked in keeps the tile as it was: no «ابدأ الكشف», and it opens the queue", async () => {

@@ -1,6 +1,7 @@
 // EXPENSES-DESIGN §7.8 (2026-11-22): the ledger under its current filters as one .xlsx, Arabic headers, right to left, dates as
 // date cells and amounts as numbers in the clinic's currency, the same rows the ledger tab lists.
 import writeExcelFile from "write-excel-file/node";
+import { spreadsheetText } from "../../common/spreadsheet-text.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { listExpenses, type ExpenseCaller, type ExpenseResult } from "./expenses.service.ts";
 import type { ExpenseSource } from "../../generated/prisma/client.ts";
@@ -21,13 +22,13 @@ export async function exportExpenses(
     [header("التاريخ"), header("البند"), header("المصدر"), header(`المبلغ (${currency})`), header("الفرع"), header("ملاحظة"), header("أدخله"), header("الإلغاء")],
     ...listed.value.map((row) => [
       { type: Date, value: new Date(`${row.expenseDate}T00:00:00.000Z`), format: "yyyy-mm-dd" },
-      { type: String, value: row.category.nameAr },
+      { type: String, value: spreadsheetText(row.category.nameAr) },
       { type: String, value: SOURCE_AR[row.source] },
       { type: Number, value: row.amountMinor / 10 ** digits, format: amountFormat },
-      { type: String, value: row.branchName },
-      { type: String, value: row.note ?? "" },
-      { type: String, value: row.enteredBy },
-      { type: String, value: row.void === null ? "" : `${row.void.by}: ${row.void.reason}` },
+      { type: String, value: spreadsheetText(row.branchName) },
+      { type: String, value: spreadsheetText(row.note ?? "") },
+      { type: String, value: spreadsheetText(row.enteredBy) },
+      { type: String, value: row.void === null ? "" : spreadsheetText(`${row.void.by}: ${row.void.reason}`) },
     ]),
   ];
   const bytes = await writeExcelFile(rows, { sheet: "المصروفات", rightToLeft: true, stickyRowsCount: 1,

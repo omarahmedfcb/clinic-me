@@ -6,6 +6,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsEnum,
+  IsIn,
   IsInt,
   IsISO8601,
   IsOptional,
@@ -17,6 +18,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from "class-validator";
+import { DOSE_UNITS, DURATION_UNITS, FREQUENCY_UNITS } from "./prescription-dose.ts";
 
 const FIELD_MAX = 20_000;
 const LINE_MAX = 500;
@@ -45,6 +47,9 @@ export class PrescriptionItemDto {
   @IsString() @MaxLength(LINE_MAX) dose!: string;
   @IsString() @MaxLength(LINE_MAX) frequency!: string;
   @IsString() @MaxLength(LINE_MAX) duration!: string;
+  @IsOptional() @IsIn(DOSE_UNITS) doseUnit?: (typeof DOSE_UNITS)[number];
+  @IsOptional() @IsIn(FREQUENCY_UNITS) frequencyUnit?: (typeof FREQUENCY_UNITS)[number];
+  @IsOptional() @IsIn(DURATION_UNITS) durationUnit?: (typeof DURATION_UNITS)[number];
   @IsOptional() @IsString() @MaxLength(LINE_MAX) instructions?: string;
 }
 

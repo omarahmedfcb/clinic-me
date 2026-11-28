@@ -53,6 +53,8 @@ export interface ClinicalSummary {
     medicationName: string;
     dose: string;
     frequency: string;
+    doseUnit?: string | null;
+    frequencyUnit?: string | null;
     sourcePrescriptionId: string;
     issuedAt: string;
   }[];
@@ -89,7 +91,7 @@ export interface ClinicalHistory {
     id: string;
     issuedAt: string;
     notes: string | null;
-    items: { medicationName: string; dose: string; frequency: string; duration: string; instructions: string | null }[];
+    items: { medicationName: string; dose: string; frequency: string; duration: string; doseUnit?: string | null; frequencyUnit?: string | null; durationUnit?: string | null; instructions: string | null }[];
   }[];
 }
 

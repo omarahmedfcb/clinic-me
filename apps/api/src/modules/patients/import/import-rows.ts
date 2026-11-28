@@ -2,6 +2,7 @@
 // clinic's country, today's date, its existing phones and its taken file numbers are parameters.
 import { normalisePhone, toLatinDigits } from "../../auth/phone.ts";
 import { normaliseArabicName } from "../domain/normalise-arabic.ts";
+import { looksLikeFormula } from "../../../common/spreadsheet-text.ts";
 
 export const MAX_IMPORT_ROWS = 5000;
 export const HEADERS = {
@@ -16,7 +17,7 @@ export const EXAMPLE_ROW = ["محمد أحمد علي", "01012345678", "ذكر",
 
 type Column = keyof typeof HEADERS;
 type Cell = string | number | boolean | Date | null | undefined;
-export type RowError = "MISSING_NAME" | "NAME_LENGTH" | "MISSING_PHONE" | "INVALID_PHONE" | "INVALID_GENDER" | "INVALID_BIRTH" | "INVALID_FILE_NUMBER" | "NOTES_LENGTH";
+export type RowError = "MISSING_NAME" | "NAME_LENGTH" | "MISSING_PHONE" | "INVALID_PHONE" | "INVALID_GENDER" | "INVALID_BIRTH" | "INVALID_FILE_NUMBER" | "NOTES_LENGTH" | "FORMULA_IN_NAME" | "FORMULA_IN_NOTES";
 export type RowSkip = "EXISTING_PATIENT" | "REPEATED_ROW";
 export type FileNumberNote = "FILE_NUMBER_TAKEN" | "FILE_NUMBER_REPEATED";
 
@@ -72,6 +73,7 @@ export function parseRow(row: number, cells: Record<Column, Cell>, country: "EG"
   const fullName = text(cells.name);
   if (fullName === "") return { error: "MISSING_NAME", fullName };
   if ([...fullName].length < 2 || [...fullName].length > 200) return { error: "NAME_LENGTH", fullName };
+  if (looksLikeFormula(fullName)) return { error: "FORMULA_IN_NAME", fullName };
   const typedPhone = text(cells.phone);
   if (typedPhone === "") return { error: "MISSING_PHONE", fullName };
   const phoneE164 = normalisePhone(typeof cells.phone === "number" ? `0${typedPhone}` : typedPhone, country) ?? normalisePhone(typedPhone, country);
@@ -84,6 +86,7 @@ export function parseRow(row: number, cells: Record<Column, Cell>, country: "EG"
   if (oldFileNumber === undefined) return { error: "INVALID_FILE_NUMBER", fullName };
   const notes = text(cells.notes);
   if ([...notes].length > 2000) return { error: "NOTES_LENGTH", fullName };
+  if (looksLikeFormula(notes)) return { error: "FORMULA_IN_NOTES", fullName };
   const dateOfBirthEstimated = dateOfBirth !== null && !(cells.birth instanceof Date) && /^\d{1,3}$/.test(toLatinDigits(text(cells.birth)));
   return { ok: { row, fullName, phoneE164, gender, dateOfBirth, dateOfBirthEstimated, oldFileNumber, notes: notes === "" ? null : String(cells.notes) } };
 }

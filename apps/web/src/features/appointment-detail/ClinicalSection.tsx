@@ -7,6 +7,7 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
 import { VisitDetailView } from "../visits/VisitDetailView.tsx";
 import { loadHistory, type ClinicalHistory, type ClinicalSummary } from "./detail-api.ts";
+import { dosageWords } from "../visits/dose-words.ts";
 
 /**
  * The doctor's clinical view — `PHASE-4.md`. Rendered only when the summary request succeeded,
@@ -162,7 +163,7 @@ export function ClinicalSection({
             {summary.currentMedication.map((med) => (
               <li key={`${med.sourcePrescriptionId}-${med.medicationName}`}>
                 <span className="text-ink">
-                  {med.medicationName} — {med.dose}, {med.frequency}
+                  {med.medicationName} — <bdi dir="auto">{dosageWords(med)}</bdi>
                 </span>{" "}
                 <span className="text-xs text-ink-subtle">
                   {t("detail.medication.from")}{" "}

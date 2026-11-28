@@ -1,10 +1,11 @@
 // PATIENT-IMPORT-DESIGN: the template downloaded, a file previewed then imported, and the rows not created saved as a CSV
 // with a byte-order mark, so Excel opens the Arabic as written.
 import type { TranslationKey } from "../../../i18n/strings.ts";
+import { spreadsheetText } from "../../../lib/spreadsheet-text.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
-export type RowError = "MISSING_NAME" | "NAME_LENGTH" | "MISSING_PHONE" | "INVALID_PHONE" | "INVALID_GENDER" | "INVALID_BIRTH" | "INVALID_FILE_NUMBER" | "NOTES_LENGTH";
+export type RowError = "MISSING_NAME" | "NAME_LENGTH" | "MISSING_PHONE" | "INVALID_PHONE" | "INVALID_GENDER" | "INVALID_BIRTH" | "INVALID_FILE_NUMBER" | "NOTES_LENGTH" | "FORMULA_IN_NAME" | "FORMULA_IN_NOTES";
 export type RowSkip = "EXISTING_PATIENT" | "REPEATED_ROW";
 export type FileNumberNote = "FILE_NUMBER_TAKEN" | "FILE_NUMBER_REPEATED";
 export type FileRefusal =
@@ -52,7 +53,7 @@ export async function downloadTemplate(authFetch: AuthFetch, name: string): Prom
 }
 
 const cell = (value: string | number) => {
-  const text = String(value);
+  const text = typeof value === "string" ? spreadsheetText(value) : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 

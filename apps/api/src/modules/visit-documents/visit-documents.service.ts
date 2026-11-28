@@ -88,6 +88,9 @@ export interface PublicVisitDocuments {
       dose: string;
       frequency: string;
       duration: string;
+      doseUnit: string | null;
+      frequencyUnit: string | null;
+      durationUnit: string | null;
       instructions: string | null;
     }[];
   };
@@ -154,6 +157,9 @@ export async function loadVisitDocuments(
             dose: true,
             frequency: true,
             duration: true,
+            doseUnit: true,
+            frequencyUnit: true,
+            durationUnit: true,
             instructions: true,
           },
         },

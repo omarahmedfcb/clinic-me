@@ -40,11 +40,11 @@ export function nextMove(
     case "BOOKED":
     case "CONFIRMED":
       return canQueueActions ? "check-in" : null;
-    case "ARRIVED":
     case "WAITING":
       // Q40: starting a consultation is the appointment's doctor's, not the desk's. Reception is
       // offered nothing here, which is honest — the next move belongs to somebody else, and the
-      // API refuses them either way.
+      // API refuses them either way. ARRIVED offers no start: START_CONSULTATION is legal from
+      // WAITING only, and check-in moves straight on to WAITING (QA 2026-11-28 B5).
       return canPauseResume ? "start" : null;
     case "IN_CONSULTATION":
       return canComplete ? "complete" : null;

@@ -52,6 +52,10 @@ const IDENTIFIER_LIMIT = 10;
  */
 const IP_LIMIT = 60;
 
+/** Per session, for /auth/refresh and /auth/switch-tenant: every page load refreshes once, so a busy desk reloads often (QA 2026-11-28 B3). */
+const REFRESH_SESSION_LIMIT = 120;
+
+export const REFRESH_SESSION_THROTTLER = "auth-session";
 export const PASSWORD_THROTTLER = "password-user";
 export const IDENTIFIER_THROTTLER = "auth-identifier";
 export const IP_THROTTLER = "auth-ip";
@@ -98,7 +102,24 @@ export function passwordUserTracker(request: Record<string, unknown>): string {
   return sub.length > 0 ? `user:${sub}` : `ip:${String(request["ip"] ?? "unknown")}`;
 }
 
+/** The refresh token's family survives rotation, so it is one session; imported on use so unit specs need no database. */
+export async function refreshSessionTracker(request: Record<string, unknown>): Promise<string> {
+  const cookie = (request["cookies"] as Record<string, unknown> | undefined)?.["clinic_os_refresh"];
+  if (typeof cookie === "string" && cookie.length > 0) {
+    const { refreshFamilyOf } = await import("./refresh-tokens.ts");
+    const family = await refreshFamilyOf(cookie);
+    if (family !== null) return `family:${family}`;
+  }
+  return ipTracker(request);
+}
+
 export const AUTH_THROTTLERS: ThrottlerOptions[] = [
+  {
+    name: REFRESH_SESSION_THROTTLER,
+    ttl: WINDOW_MS,
+    limit: REFRESH_SESSION_LIMIT,
+    getTracker: (request: Record<string, unknown>, _context: ExecutionContext) => refreshSessionTracker(request),
+  },
   {
     name: IDENTIFIER_THROTTLER,
     ttl: WINDOW_MS,
@@ -124,6 +145,7 @@ export const AUTH_THROTTLE_LIMITS = {
   identifier: IDENTIFIER_LIMIT,
   ip: IP_LIMIT,
   password: PASSWORD_LIMIT,
+  refreshSession: REFRESH_SESSION_LIMIT,
 } as const;
 
 /** Named so a route can skip the buckets that are not about it, rather than inherit all three. */

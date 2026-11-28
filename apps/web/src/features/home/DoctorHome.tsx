@@ -2,6 +2,7 @@
 // is whoever checked in and waited longest, else the next booked; a checked-in one starts as the queue starts it (move, then open).
 import { useEffect, useState } from "react";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { useToast } from "../../design-system/Toast.tsx";
 import { formatTime } from "../../i18n/time.ts";
 import { loadDay } from "../appointments/book-api.ts";
 import { loadQueue, moveQueue, type QueueEntry } from "../queue/queue-api.ts";
@@ -31,6 +32,7 @@ export function nextPatient(entries: readonly QueueEntry[]): QueueEntry | null {
 export function DoctorHome({ authFetch, onNavigate, pinOwn = false }: { authFetch: AuthFetch; onNavigate: (path: string) => void; pinOwn?: boolean }) {
   const { t, locale } = useLocale();
   const { me } = useSession();
+  const { push } = useToast();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -52,14 +54,15 @@ export function DoctorHome({ authFetch, onNavigate, pinOwn = false }: { authFetc
   if (loaded === null) return null;
   const { day, next } = loaded;
   const queue = () => onNavigate("/queue");
-  const mayStart = next !== null && CHECKED_IN.has(next.status) && mayOpenVisit(me.permissions, next.status);
+  const mayStart = next !== null && next.status === "WAITING" && mayOpenVisit(me.permissions, next.status);
   const startVisit = async () => {
     if (next === null || starting) return;
     setStarting(true);
     const outcome = await moveQueue(authFetch, next.appointmentId, "start", next.status);
     setStarting(false);
-    if (outcome.ok) openVisit(next.appointmentId);
-    else queue();
+    if (outcome.ok) return openVisit(next.appointmentId);
+    push("error", t(outcome.refusal.notWaiting === true ? "queue.refusal.notWaiting" : outcome.refusal.kind === "error" ? "queue.refusal.error" : "queue.refusal.refusedPlain"));
+    queue();
   };
   return (
     <div className="grid gap-6" data-testid="home-doctor">

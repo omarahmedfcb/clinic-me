@@ -271,6 +271,7 @@ export function VisitDraftScreen({
       {/* Kept mounted after completion: it carries the sentence saying whether the follow-up was
           booked, and unmounting it would take that answer away the instant it arrived. */}
       <EndVisitSection
+        currency={currency}
         authFetch={authFetch}
         appointmentId={appointmentId}
         visitId={draft.id}

@@ -18,6 +18,7 @@ import { PRINT_STYLESHEET } from "./print-styles.ts";
 import type { SheetKind } from "./print-sheet-event.ts";
 import type { InvestigationLine, PatientHeader, PrescriptionLine } from "./draft-api.ts";
 import { SectionRows } from "./SectionRows.tsx";
+import { doseWords } from "./dose-words.ts";
 import type { HearingState } from "../hearing/hearing-api.ts";
 import type { VisitSection } from "./sections-api.ts";
 import { openItems, type PlanItem } from "./dental-plan-api.ts";
@@ -128,22 +129,26 @@ function PrescriptionTable({ items }: { items: PrescriptionLine[] }) {
         </tr>
       </thead>
       <tbody>
-        {items.map((item, index) => (
-          <tr key={index} className="print-line border-b border-neutral-300 align-top">
-            <td className="py-1 pe-2">{index + 1}</td>
-            <td className="py-1 pe-2 font-semibold">{item.medicationName}</td>
-            <td className="py-1 pe-2">{item.strength ?? ""}</td>
-            <td className="py-1 pe-2">{item.form ?? ""}</td>
-            <td className="py-1 pe-2">
-              {[item.dose, item.frequency].filter((part) => part !== "").join(" · ")}
-              {item.instructions != null && item.instructions !== "" && (
-                <span className="block text-xs">{item.instructions}</span>
-              )}
-            </td>
-            <td className="py-1 pe-2">{item.duration}</td>
-            <td className="py-1">{item.quantity ?? ""}</td>
-          </tr>
-        ))}
+        {items.map((item, index) => {
+          const words = doseWords(item);
+          return (
+            <tr key={index} className="print-line border-b border-neutral-300 align-top">
+              <td className="py-1 pe-2">{index + 1}</td>
+              <td className="py-1 pe-2 font-semibold">{item.medicationName}</td>
+              <td className="py-1 pe-2">{item.strength ?? ""}</td>
+              <td className="py-1 pe-2">{item.form ?? ""}</td>
+              <td className="py-1 pe-2">
+                <bdi dir="auto">{words.dosage}</bdi>
+                {words.noDose && <span className="ms-1 font-semibold" data-testid="print-no-dose">«بدون جرعة»</span>}
+                {item.instructions != null && item.instructions !== "" && (
+                  <span className="block text-xs">{item.instructions}</span>
+                )}
+              </td>
+              <td className="py-1 pe-2"><bdi dir="auto">{words.duration}</bdi></td>
+              <td className="py-1">{item.quantity ?? ""}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

@@ -235,6 +235,22 @@ describe("the expense ledger and its profit and loss (EXPENSES-DESIGN)", () => {
     expect((await call("desk", "GET", `/expenses/export?${period}`)).status).toBe(403);
   });
 
+  test("a cell that would run as a formula is written as text in the export (QA 2026-11-28 P15)", async () => {
+    await record({ category: "OTHER", amountMinor: 1_000, expenseDate: `${MONTH}-12`, note: '=HYPERLINK("http://evil.test","click")' });
+    const response = await fetch(`${baseUrl}/expenses/export?${period}`, { headers: { authorization: `Bearer ${tokens["admin"]}`, "x-branch-id": branchA } });
+    const notes = (await readSheet(Buffer.from(await response.arrayBuffer()))).slice(1).map((row) => row[5]);
+    expect(notes).toContain(`'=HYPERLINK("http://evil.test","click")`);
+    expect(notes.filter((note) => typeof note === "string" && note.startsWith("="))).toEqual([]);
+  });
+
+  test("an expense dated after the clinic's today is refused by name; today itself is not (QA 2026-11-28 P6)", async () => {
+    const refusedFuture = await record({ category: "OTHER", amountMinor: 30_000, expenseDate: "2027-06-01", note: "QA" });
+    expect(refusedFuture).toMatchObject({ status: 422, body: { code: "EXPENSE_DATE_IN_FUTURE" } });
+    const { timezone } = await as((tx) => tx.tenant.findFirstOrThrow({ select: { timezone: true } }));
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
+    expect((await record({ category: "OTHER", amountMinor: 1_000, expenseDate: today })).status).toBe(201);
+  });
+
   test("the reference matches the source, by CHECK: a manual row holds none, a module row only its own", async () => {
     const row = (data: Record<string, unknown>) => as((tx) => tx.expense.create({ data: injected({ id: randomUUID(), branchId: branchA, categoryId: cat["OTHER"]!, amountMinor: 10,
       expenseDate: new Date("2026-08-20T00:00:00Z"), enteredByUserId: clinic.userId, ...data }) }));

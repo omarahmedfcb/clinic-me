@@ -182,6 +182,10 @@ export interface PrescriptionLine {
   dose: string;
   frequency: string;
   duration: string;
+  /** QA 2026-11-28 B4: null on a line saved before units existed, which prints as written. */
+  doseUnit?: string | null;
+  frequencyUnit?: string | null;
+  durationUnit?: string | null;
   instructions: string | null;
 }
 
@@ -208,12 +212,15 @@ export async function savePrescription(
   appointmentId: string,
   visitId: string,
   body: { notes: string | null; items: PrescriptionLine[] },
-): Promise<VisitPrescription | null> {
+): Promise<VisitPrescription | { refused: { code: string; params: Record<string, unknown> } } | null> {
   const response = await authFetch(
     `/api/appointments/${appointmentId}/visit/${visitId}/prescription`,
     { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
   );
-  return response.ok ? ((await response.json()) as VisitPrescription) : null;
+  if (response.ok) return (await response.json()) as VisitPrescription;
+  const refused = (await response.json().catch(() => null)) as { code?: unknown; params?: unknown } | null;
+  if (response.status >= 500 || typeof refused?.code !== "string") return null;
+  return { refused: { code: refused.code, params: (refused.params as Record<string, unknown> | undefined) ?? {} } };
 }
 
 export interface InvestigationLine {
@@ -349,7 +356,7 @@ export interface CompletedVisit {
 
 export type CompleteResult =
   | { ok: true; completed: CompletedVisit }
-  | { ok: false; reason: "STALE" | "ALREADY_COMPLETED" | "ERROR" };
+  | { ok: false; reason: "STALE" | "ALREADY_COMPLETED" | "ERROR"; refusal?: { code: string; params: Record<string, unknown> } };
 
 export async function completeVisit(
   authFetch: AuthFetch,
@@ -367,5 +374,8 @@ export async function completeVisit(
     const code = ((await response.json()) as { code?: string }).code;
     return { ok: false, reason: code === "ALREADY_COMPLETED" ? "ALREADY_COMPLETED" : "STALE" };
   }
-  return { ok: false, reason: "ERROR" };
+  const refused = (await response.json().catch(() => null)) as { code?: unknown; params?: unknown } | null;
+  if (response.status >= 500 || typeof refused?.code !== "string") return { ok: false, reason: "ERROR" };
+  const params = typeof refused.params === "object" && refused.params !== null ? (refused.params as Record<string, unknown>) : {};
+  return { ok: false, reason: "ERROR", refusal: { code: refused.code, params } };
 }

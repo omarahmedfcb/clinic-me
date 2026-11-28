@@ -1136,6 +1136,11 @@ document and Q45's reason does not reach it. Its labels are `translatorFor("ar")
 stock report and the monthly movement report are internal like the day list and the P&L sheet, read by the owner and admin and
 never handed to a patient; their labels are `translatorFor("ar")`, item names print as typed (`INVENTORY-DESIGN` §10).
 
+**The sixth exception to Q45: a prescription line's dose wording is Arabic** (founder's ruling on the #327 preview, 2026-11-28).
+The sheet's labels stay English, but a line with units prints its dose, frequency and duration in Arabic words with Latin digits
+(«قرص · 3 مرات يوميًا», «7 أيام», from `dose-words.ts`), because the patient reads the instructions. A line saved before units
+existed prints as written, with «بدون جرعة» when a part is empty (QA 2026-11-28 B4).
+
 **Q45a. New fields: clinic name and address in English, and the doctor's printed name in English.**
 All three nullable, and the sheet falls back to the Arabic value rather than refusing to print — a
 settings box cannot become a precondition for handing a patient a prescription.

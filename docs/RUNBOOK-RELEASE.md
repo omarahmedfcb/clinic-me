@@ -128,6 +128,9 @@ $PSQL -c "SELECT t.name, f.subscription_starts_on FROM platform_clinic_files f J
 $PSQL -c "SELECT t.name FROM tenants t WHERE t.status = 'ACTIVE' AND t.bot_paused;"
 # each row is a clinic whose bot is paused today; the release's pass resumes it unless its first paid day is still ahead
 # (or its number is in SUBSCRIPTION_EXEMPT_PHONE_NUMBER_IDS). Ask Amir, before the release, whether each should speak again
+$PSQL -c "SELECT count(*), count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM visits v WHERE v.appointment_id = a.id)) FROM appointments a WHERE a.status = 'ARRIVED';"
+# two numbers: every appointment left ARRIVED, and those with no visit. §7's migration 20261128163000 moves the second to
+# WAITING, once, under the system actor (ruled on #327, 2026-11-28). Write both down; after §7 the second must be 0
 ```
 
 ## 2. Stop both processes, then back up and prove the backup
@@ -342,6 +345,7 @@ psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT count(*) FROM _prisma_
 cd "$REL" && node scripts/ops/timestamp-correction/correct-timestamps.mjs verify --rulings /root/rulings-deploy.json; echo "exit $?"
 # every audited table's "shifted" band must be 0
 psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'idempotent_requests';"   # must print t|t
+psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT count(*) FROM appointments a WHERE a.status = 'ARRIVED' AND NOT EXISTS (SELECT 1 FROM visits v WHERE v.appointment_id = a.id);"   # must print 0 (§1's second number moved to WAITING)
 ```
 
 `idempotent_requests` (#311) is new and starts empty. The timestamp correction never sees it, because it is created by

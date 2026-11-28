@@ -15,6 +15,7 @@ import {
   IDENTIFIER_THROTTLER,
   IP_THROTTLER,
   PASSWORD_THROTTLER,
+  REFRESH_SESSION_THROTTLER,
 } from "../../src/modules/auth/auth-throttle.ts";
 import { WEBCHAT_MESSAGE_THROTTLER } from "../../src/modules/webchat/webchat-throttle.ts";
 import {
@@ -77,6 +78,7 @@ const CONSTANTS: Record<string, string> = {
   PASSWORD_THROTTLER,
   IDENTIFIER_THROTTLER,
   IP_THROTTLER,
+  REFRESH_SESSION_THROTTLER,
   WEBCHAT_MESSAGE_THROTTLER,
   DOCUMENTS_READ_THROTTLER,
   DOCUMENTS_PDF_THROTTLER,

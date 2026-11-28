@@ -241,10 +241,14 @@ export function SessionProvider({
   );
 
   // Through authFetch, so /auth/me sees the selected branch: a suspended one comes back read-only (Q9).
-  const reload = useCallback(async () => {
+  const reloadMe = useCallback(async (): Promise<boolean> => {
     const response = await authFetch("/api/auth/me");
     if (response.ok) setMe((await response.json()) as CurrentUser);
+    return response.ok;
   }, [authFetch]);
+  const reload = useCallback(async () => {
+    await reloadMe();
+  }, [reloadMe]);
   useEffect(() => {
     if (selectedBranchId !== null) void reload();
   }, [selectedBranchId, reload]);
@@ -269,12 +273,14 @@ export function SessionProvider({
       if (!response.ok) return false;
       const body = (await response.json()) as { accessToken: string };
       token.current = body.accessToken;
-      // The header reads from `me`, so it must be re-read or the clinic name would not change and
-      // the switch would look like it had not happened.
-      await reload();
+      // The previous clinic's branch must not reach the new clinic's /auth/me (QA 2026-11-28 B2); the branch is then
+      // chosen from the new clinic's own list, and a screen that cannot follow the token reloads whole.
+      branch.current = null;
+      setSelectedBranchId(null);
+      if (!(await reloadMe())) window.location.reload();
       return true;
     },
-    [authFetch, reload],
+    [authFetch, reloadMe],
   );
 
   const value = useMemo<SessionValue>(

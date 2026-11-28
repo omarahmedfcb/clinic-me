@@ -204,6 +204,17 @@ describe("the visit screen after Q21-Q27", () => {
     );
   });
 
+  test("a refused completion shows the refusal itself, not «تعذّر إنهاء الزيارة» (QA 2026-11-28 B1)", async () => {
+    renderScreen(fetcher(() => jsonResponse({ code: "VISIT_TOTAL_BELOW_ZERO", params: { limit: 15_000, actual: 50_000 } }, 422)));
+
+    await userEvent.click(await screen.findByTestId("end-visit"));
+    await waitFor(() => expect(screen.getByTestId("end-visit-message").textContent).toContain("أقل من صفر"));
+    const said = screen.getByTestId("end-visit-message").textContent ?? "";
+    expect(said).toContain("150");
+    expect(said).not.toContain("15000");
+    expect(said).not.toContain("تعذّر");
+  });
+
   test("completing sends the revision the screen last had confirmed", async () => {
     const authFetch = fetcher(() =>
       jsonResponse({

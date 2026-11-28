@@ -5,6 +5,7 @@ import { ALL_BRANCHES } from "../../common/branch-scope.ts";
 import { branchContext } from "../../common/branch-context.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import { readBranchWhere } from "../../common/branch-read.ts";
+import { todayInClinic } from "../../common/clinic-time.ts";
 import type { RefusalCode, RefusalParams } from "../../common/refusals.ts";
 import type { ExpenseCategoryKey, ExpenseSource } from "../../generated/prisma/client.ts";
 import { injected } from "../../prisma/injected.ts";
@@ -86,12 +87,15 @@ export async function listExpenses(
 export async function recordExpense(
   caller: ExpenseCaller,
   input: { categoryId: string; amountMinor: number; expenseDate: string; note?: string | null; officeFileId?: string | null },
+  now: Date,
 ): Promise<ExpenseResult<{ id: string }>> {
   const context = branchContext.tryGet();
   const branchId = context?.selected;
   if (branchId === undefined || branchId === ALL_BRANCHES || !context?.allowed.includes(branchId)) return refused("BRANCH_REQUIRED");
   const note = input.note?.trim() ? input.note.trim() : null;
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
+    const today = todayInClinic((await tx.tenant.findFirstOrThrow({ select: { timezone: true } })).timezone, now);
+    if (input.expenseDate > today) return refused("EXPENSE_DATE_IN_FUTURE", { at: today });
     const category = await tx.expenseCategory.findFirst({ where: { id: input.categoryId }, select: { isActive: true } });
     if (category === null) return refused("NOT_FOUND", { resource: "expenseCategory" });
     if (!category.isActive) return refused("CATEGORY_INACTIVE");

@@ -36,6 +36,9 @@ function nextFixtureSlot(): Date {
   return new Date(Date.now() - fixtureSlot * 24 * 60 * 60_000);
 }
 
+const AMOXICILLIN = { medicationName: "أموكسيسيلين", dose: "1", doseUnit: "CAPSULE", frequency: "3", frequencyUnit: "PER_DAY", duration: "7", durationUnit: "DAYS" };
+const PARACETAMOL = { medicationName: "باراسيتامول", dose: "1", doseUnit: "TABLET", frequency: "", frequencyUnit: "AS_NEEDED", duration: "3", durationUnit: "DAYS" };
+
 describe("the visit's orders and its patient profile", () => {
   let app: NestExpressApplication;
   let baseUrl: string;
@@ -234,10 +237,7 @@ describe("the visit's orders and its patient profile", () => {
   test("the prescription is replaced whole, keeps its order, and freezes when the visit completes", async () => {
     const saved = await call("PUT", `/appointments/${appointmentId}/visit/${visitId}/prescription`, {
       notes: "بعد الأكل",
-      items: [
-        { medicationName: "أموكسيسيلين", dose: "500mg", frequency: "3x", duration: "7 days" },
-        { medicationName: "باراسيتامول", dose: "1g", frequency: "prn", duration: "3 days" },
-      ],
+      items: [AMOXICILLIN, PARACETAMOL],
     });
     expect(saved.status).toBe(200);
     const first = (await saved.json()) as { items: { medicationName: string }[]; notes: string };
@@ -245,10 +245,7 @@ describe("the visit's orders and its patient profile", () => {
 
     const reordered = await call("PUT", `/appointments/${appointmentId}/visit/${visitId}/prescription`, {
       notes: "بعد الأكل",
-      items: [
-        { medicationName: "باراسيتامول", dose: "1g", frequency: "prn", duration: "3 days" },
-        { medicationName: "أموكسيسيلين", dose: "500mg", frequency: "3x", duration: "7 days" },
-      ],
+      items: [PARACETAMOL, AMOXICILLIN],
     });
     const second = (await reordered.json()) as { items: { medicationName: string }[] };
     // `sort_order` is a requirement hiding in a column (Q8): the list has a deliberate order.
@@ -279,7 +276,7 @@ describe("the visit's orders and its patient profile", () => {
     // Case is folded because a Latin drug name is typed either way; nothing else is. The Arabic
     // normalisation written for patient-name search is deliberately not reused here.
     const latin = await call("PUT", `/appointments/${appointmentId}/visit/${visitId}/prescription`, {
-      items: [{ medicationName: "Augmentin", dose: "1g", frequency: "2x", duration: "5 days" }],
+      items: [{ ...AMOXICILLIN, medicationName: "Augmentin" }],
     });
     expect(latin.status).toBe(200);
     const folded = await call("GET", `/appointments/${appointmentId}/medications?q=augmen`);
@@ -300,7 +297,7 @@ describe("the visit's orders and its patient profile", () => {
     const opened = await call("POST", `/appointments/${ownAppointment}/visit/draft`);
     const own = (await opened.json()) as { id: string; revision: number };
     await call("PUT", `/appointments/${ownAppointment}/visit/${own.id}/prescription`, {
-      items: [{ medicationName: "أموكسيسيلين", dose: "500mg", frequency: "3x", duration: "7 days" }],
+      items: [AMOXICILLIN],
     });
     await call("POST", `/appointments/${ownAppointment}/visit/${own.id}/complete`, {
       expectedRevision: own.revision,

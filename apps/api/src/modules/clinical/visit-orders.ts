@@ -13,11 +13,13 @@ import {
   type ClinicalRefusal,
 } from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
+import { incompleteDoseParts } from "./prescription-dose.ts";
 
 export type OrdersRefusal =
   | ClinicalRefusal
   | { code: "NOT_A_DOCTOR"; params: RefusalParams }
-  | { code: "ALREADY_COMPLETED"; params: RefusalParams };
+  | { code: "ALREADY_COMPLETED"; params: RefusalParams }
+  | { code: "PRESCRIPTION_DOSE_REQUIRED"; params: RefusalParams };
 
 export type OrdersResult<T> = { ok: true; value: T } | { ok: false; refusal: OrdersRefusal };
 
@@ -30,6 +32,10 @@ export interface PrescriptionLine {
   dose: string;
   frequency: string;
   duration: string;
+  /** Null on a line saved before units existed (QA 2026-11-28 B4); all three or none. */
+  doseUnit: string | null;
+  frequencyUnit: string | null;
+  durationUnit: string | null;
   instructions: string | null;
 }
 
@@ -118,6 +124,9 @@ async function readPrescription(
           dose: true,
           frequency: true,
           duration: true,
+          doseUnit: true,
+          frequencyUnit: true,
+          durationUnit: true,
           instructions: true,
         },
         orderBy: { sortOrder: "asc" },
@@ -171,6 +180,9 @@ export async function savePrescription(
       return { ok: false as const, refusal: { code: "NOT_FOUND" as const, params: { resource: "visit" as const } } };
     }
 
+    const incomplete = input.items.map((item, index) => ({ line: index + 1, fields: incompleteDoseParts(item) })).find((line) => line.fields.length > 0);
+    if (incomplete !== undefined) return { ok: false as const, refusal: { code: "PRESCRIPTION_DOSE_REQUIRED" as const, params: incomplete } };
+
     const existing = await tx.prescription.findFirst({ where: { visitId }, select: { id: true } });
     const prescriptionId = existing?.id ?? uuidv7();
 
@@ -207,6 +219,9 @@ export async function savePrescription(
           dose: item.dose,
           frequency: item.frequency,
           duration: item.duration,
+          doseUnit: item.doseUnit,
+          frequencyUnit: item.frequencyUnit,
+          durationUnit: item.durationUnit,
           instructions: item.instructions ?? null,
           sortOrder: index,
         }),

@@ -263,8 +263,9 @@ function sameDayAs(a: Date, b: Date): boolean {
  * - **straddling it** — `IN_CONSULTATION`. Exactly the appointments whose window contains the
  *   reference moment, so there is at most one per doctor and the queue never shows two people in
  *   one room;
- * - **later that day** — mostly upcoming, with some `ARRIVED`/`WAITING`, because patients arrive
- *   early and a waiting room with nobody in it is not a waiting room.
+ * - **later that day** — mostly upcoming, with some `WAITING`, because patients arrive early and a
+ *   waiting room with nobody in it is not a waiting room. Never `ARRIVED`: check-in moves straight
+ *   on to `WAITING` (Q6), so a seeded `ARRIVED` was a state no clinic reaches (QA 2026-11-28 B5).
  *
  * Days that are not the reference day keep the original two-band behaviour exactly: a week ago is
  * history and next week is upcoming, and neither should contain a live queue.
@@ -292,7 +293,7 @@ function queueStatusFor(
   if (onReferenceDay && scheduledStart <= referenceDate) return "IN_CONSULTATION";
 
   return onReferenceDay
-    ? rng.weighted([["CONFIRMED", 38], ["BOOKED", 27], ["ARRIVED", 20], ["WAITING", 15]] as const)
+    ? rng.weighted([["CONFIRMED", 38], ["BOOKED", 27], ["WAITING", 35]] as const)
     : rng.weighted([["BOOKED", 60], ["CONFIRMED", 40]] as const);
 }
 

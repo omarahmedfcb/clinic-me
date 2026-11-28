@@ -238,6 +238,9 @@ the code.
 | `ALREADY_SETTLED` | — | The charge is void or closed, so its split cannot move | 409 |
 | `PRICE_ADJUSTMENT_NOT_ALLOWED` | — | This doctor is not set up to change a visit total; an admin turns it on (R1) | 403 |
 | `PRICE_ADJUSTMENT_ABOVE_CAP` | `limit`, `actual` | Allowed to adjust, but not by that much. Different action: adjust by less | 403 |
+| `PRESCRIPTION_DOSE_REQUIRED` | `line`, `fields` | A prescription line lacks its dose, frequency or duration, or a unit for one; `line` is 1-based and `fields` names which (QA 2026-11-28 B4) | 422 |
+| `EXPENSE_DATE_IN_FUTURE` | `at` | An expense dated after the clinic's own today; `at` is that today (QA 2026-11-28 P6) | 422 |
+| `VISIT_TOTAL_BELOW_ZERO` | `limit`, `actual` | The adjustment would take the visit total below zero; `limit` is the subtotal, the most it can be lowered by. Refused on saving the adjustment and again on ending the visit, when a procedure was lowered after it (QA 2026-11-28 B1) | 422 |
 | `COLLECTION_NOT_ALLOWED` | — | This doctor is not set up to take payment; an admin turns it on (R2) | 403 |
 | `PAYMENT_EXCEEDS_BALANCE` | `limit`, `actual` | More than the patient still owes. Collect the remaining balance or less | 422 |
 

@@ -128,6 +128,12 @@ export async function revokeFamilyForToken(presentedToken: string, reason: strin
   await revokeFamily(row.familyId, reason);
 }
 
+/** The family a presented token belongs to, consumed or not, or null for a token never issued: the refresh throttle's key. */
+export async function refreshFamilyOf(presentedToken: string): Promise<string | null> {
+  const row = await prisma.refreshToken.findUnique({ where: { tokenHash: hashToken(presentedToken) }, select: { familyId: true } });
+  return row?.familyId ?? null;
+}
+
 /** Starts a brand new refresh-token family -- the first token issued after a successful login. */
 export async function issueSession(
   userId: string,

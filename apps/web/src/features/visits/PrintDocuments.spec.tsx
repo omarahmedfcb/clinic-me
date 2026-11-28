@@ -83,7 +83,7 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
-function renderSheets() {
+function renderSheets(visit: PrintableVisit = VISIT) {
   const authFetch = vi.fn(async (path: string) => {
     if (path.includes("/clinic-identity/doctors/")) return jsonResponse(DOCTOR);
     if (path.includes("/clinic-identity")) return jsonResponse(IDENTITY);
@@ -91,11 +91,13 @@ function renderSheets() {
   });
   render(
     <LocaleProvider>
-      <PrintDocuments authFetch={authFetch} visit={VISIT} />
+      <PrintDocuments authFetch={authFetch} visit={visit} />
     </LocaleProvider>,
   );
   return authFetch;
 }
+
+const withLines = (items: PrintableVisit["prescription"]["items"]): PrintableVisit => ({ ...VISIT, prescription: { notes: null, items } });
 
 afterEach(cleanup);
 
@@ -123,6 +125,26 @@ describe("the printed sheets", () => {
     for (const cell of ["500 mg", "F.C. tablet", "1 tab", "3x", "7 days", "21", "بعد الأكل"]) {
       expect({ cell, present: row?.textContent?.includes(cell) }).toEqual({ cell, present: true });
     }
+  });
+
+  test("a line with units prints in words, not bare numbers (QA 2026-11-28 B4)", async () => {
+    renderSheets(withLines([{
+      medicationName: "AMOXICID 500 MG 12 CAPS.", strength: null, form: null, quantity: null, instructions: null,
+      dose: "1", doseUnit: "TABLET", frequency: "3", frequencyUnit: "PER_DAY", duration: "7", durationUnit: "DAYS",
+    }]));
+    const row = (await screen.findByText("AMOXICID 500 MG 12 CAPS.")).closest(".print-line");
+    expect(row?.textContent).toContain("قرص · 3 مرات يوميًا");
+    expect(row?.textContent).toContain("7 أيام");
+    expect(row?.textContent).not.toContain("1 · 3");
+    expect(row?.querySelector('[data-testid="print-no-dose"]')).toBeNull();
+  });
+
+  test("a line from before units with nothing in it prints «بدون جرعة», never a silent gap (QA 2026-11-28 B4)", async () => {
+    renderSheets(withLines([{
+      medicationName: "Old line", strength: null, form: null, quantity: null, instructions: null, dose: "", frequency: "", duration: "",
+    }]));
+    const row = (await screen.findByText("Old line")).closest(".print-line");
+    expect(row?.querySelector('[data-testid="print-no-dose"]')?.textContent).toBe("«بدون جرعة»");
   });
 
   test("the patient, the clinic and the doctor are named on the sheet", async () => {

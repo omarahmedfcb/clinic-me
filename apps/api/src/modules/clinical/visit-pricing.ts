@@ -15,7 +15,13 @@ export type PricingRefusal =
   | OrdersRefusal
   | { code: "PRICE_ADJUSTMENT_NOT_ALLOWED"; params: RefusalParams }
   | { code: "PRICE_ADJUSTMENT_ABOVE_CAP"; params: RefusalParams }
+  | { code: "VISIT_TOTAL_BELOW_ZERO"; params: RefusalParams }
   | { code: "RECORD_IN_OTHER_BRANCH"; params: RefusalParams };
+
+export function totalBelowZero(subtotalMinor: number, adjustmentMinor: number | null) {
+  if (adjustmentMinor === null || subtotalMinor + adjustmentMinor >= 0) return null;
+  return { code: "VISIT_TOTAL_BELOW_ZERO" as const, params: { limit: subtotalMinor, actual: -adjustmentMinor } };
+}
 
 export type PricingResult<T> = { ok: true; value: T } | { ok: false; refusal: PricingRefusal };
 
@@ -197,7 +203,10 @@ export async function saveVisitAdjustment(
     // **The cap, in either direction.** The trigger refuses this too — this exists so the doctor
     // gets a sentence naming the limit rather than a constraint violation.
     if (input.adjustmentMinor !== null) {
-      const cap = capFor(permission, await visitSubtotalMinor(tx, visitId));
+      const subtotal = await visitSubtotalMinor(tx, visitId);
+      const belowZero = totalBelowZero(subtotal, input.adjustmentMinor);
+      if (belowZero !== null) return { ok: false as const, refusal: belowZero };
+      const cap = capFor(permission, subtotal);
       if (cap !== null && Math.abs(input.adjustmentMinor) > cap) {
         return {
           ok: false as const,

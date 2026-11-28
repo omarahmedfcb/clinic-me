@@ -1,6 +1,7 @@
 // ATTENDANCE-DESIGN v2 (the v2 preview ruling): the month as one .xlsx, a sheet of the grid (a letter per day, overtime beside it) and,
 // for a holder of salaries.pay only, a sheet of the salaries paid; both from the same timesheet() the screen reads, right to left.
 import writeExcelFile from "write-excel-file/node";
+import { spreadsheetText } from "../../common/spreadsheet-text.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import type { AttendanceCaller, AttendanceResult } from "./attendance-shared.ts";
 import { timesheet } from "./attendance-timesheet.ts";
@@ -22,7 +23,7 @@ export async function exportMonth(caller: AttendanceCaller, input: { branchId: s
   const grid = [
     [header("الموظف"), ...days.map((d) => header(d.slice(8))), header("حضور"), header("غياب"), header("تأخير (دقيقة)"), header("إضافي (ساعة)")],
     ...rows.map((row) => [
-      { type: String, value: row.fullName },
+      { type: String, value: spreadsheetText(row.fullName) },
       ...row.cells.map((c) => ({ type: String, value: c.overtimeMinutes > 0 ? `${c.letter} +${hours(c.overtimeMinutes)}` : c.letter })),
       { type: Number, value: count(row.cells, "P") + count(row.cells, "L") },
       { type: Number, value: count(row.cells, "A") },
@@ -33,8 +34,8 @@ export async function exportMonth(caller: AttendanceCaller, input: { branchId: s
   const salaries = [
     [header("الموظف"), header(`الراتب (${currency})`), header("الإضافي"), header("الخصومات"), header("المحسوب"), header("المصروف"), header("الحالة")],
     ...rows.map((row) => row.payment === null
-      ? [{ type: String, value: row.fullName }, null, null, null, null, null, { type: String, value: "لم يُصرف" }]
-      : [{ type: String, value: row.fullName }, money(row.payment.salaryMinor), money(row.payment.overtimeMinor), money(row.payment.deductionsMinor),
+      ? [{ type: String, value: spreadsheetText(row.fullName) }, null, null, null, null, null, { type: String, value: "لم يُصرف" }]
+      : [{ type: String, value: spreadsheetText(row.fullName) }, money(row.payment.salaryMinor), money(row.payment.overtimeMinor), money(row.payment.deductionsMinor),
         money(row.payment.computedMinor), money(row.payment.paidMinor), { type: String, value: "صُرف" }]),
   ];
   const sheets = [

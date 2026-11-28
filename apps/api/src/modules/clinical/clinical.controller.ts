@@ -347,6 +347,9 @@ export class ClinicalController {
           strength: item.strength ?? null,
           form: item.form ?? null,
           quantity: item.quantity ?? null,
+          doseUnit: item.doseUnit ?? null,
+          frequencyUnit: item.frequencyUnit ?? null,
+          durationUnit: item.durationUnit ?? null,
           instructions: item.instructions ?? null,
         })),
       },
@@ -561,6 +564,8 @@ export function clinicalRefusal(refused: { code: RefusalCode; params: RefusalPar
     code === "TERMINAL_STATUS" ||
     code === "MISSING_CONTEXT" ||
     code === "GRACE_PERIOD_NOT_ELAPSED" ||
+    code === "VISIT_TOTAL_BELOW_ZERO" ||
+    code === "PRESCRIPTION_DOSE_REQUIRED" ||
     code === "REASON_REQUIRED"
   ) {
     return new UnprocessableEntityException(body);

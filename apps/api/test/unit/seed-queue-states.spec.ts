@@ -64,12 +64,15 @@ describe("the seeded queue is reviewable", () => {
     expect(onReferenceDay.length).toBeGreaterThan(5);
   });
 
-  test("all three mid-visit statuses appear on the reference day", () => {
-    // The three that had never been written by any seed, and the whole point of this file.
+  test("both live mid-visit statuses appear on the reference day", () => {
     const present = new Set(onReferenceDay.map((a) => a.status));
-    for (const status of ["ARRIVED", "WAITING", "IN_CONSULTATION"] as const) {
+    for (const status of ["WAITING", "IN_CONSULTATION"] as const) {
       expect({ status, present: present.has(status) }).toEqual({ status, present: true });
     }
+  });
+
+  test("nobody is left ARRIVED: check-in moves straight to WAITING, so no clinic produces it (QA 2026-11-28 B5)", () => {
+    expect(appointments.filter((a) => a.status === "ARRIVED")).toEqual([]);
   });
 
   test("a past-grace no-show candidate exists — somebody arrived and was never called", () => {

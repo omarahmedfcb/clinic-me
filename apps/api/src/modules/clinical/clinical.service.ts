@@ -107,7 +107,7 @@ export async function getClinicalSummary(
       tx.prescription.findFirst({
         where: { patientId: access.patientId },
         orderBy: { issuedAt: "desc" },
-        select: { id: true, issuedAt: true, items: { select: { medicationName: true, dose: true, frequency: true } } },
+        select: { id: true, issuedAt: true, items: { select: { medicationName: true, dose: true, frequency: true, doseUnit: true, frequencyUnit: true } } },
       }),
       // Counted, not `recentVisits.length`: that list is capped at ten, and a header saying "10
       // visits" about a patient with forty would be a confident wrong number (Q21).
@@ -245,7 +245,7 @@ export async function getClinicalHistory(
           id: true,
           issuedAt: true,
           notes: true,
-          items: { select: { medicationName: true, dose: true, frequency: true, duration: true, instructions: true } },
+          items: { select: { medicationName: true, dose: true, frequency: true, duration: true, doseUnit: true, frequencyUnit: true, durationUnit: true, instructions: true } },
         },
         orderBy: { issuedAt: "desc" },
         take: 20,

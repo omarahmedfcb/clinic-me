@@ -19,6 +19,7 @@ import {
 } from "./clinical.access.ts";
 import { visitScope } from "./visit-scope.ts";
 import { writeChargeForVisit } from "../billing/charge-from-visit.ts";
+import { totalBelowZero, visitSubtotalMinor } from "./visit-pricing.ts";
 import { todayInClinic } from "../../common/clinic-time.ts";
 import { consumeForVisit } from "../inventory/consumption.ts";
 
@@ -34,7 +35,8 @@ export type CompletionRefusal =
   | { code: "TERMINAL_STATUS"; params: RefusalParams }
   | { code: "QUEUE_MOVED_ON"; params: RefusalParams }
   | { code: "MISSING_CONTEXT"; params: RefusalParams }
-  | { code: "GRACE_PERIOD_NOT_ELAPSED"; params: RefusalParams };
+  | { code: "GRACE_PERIOD_NOT_ELAPSED"; params: RefusalParams }
+  | { code: "VISIT_TOTAL_BELOW_ZERO"; params: RefusalParams };
 
 export type CompletionResult<T> = { ok: true; value: T } | { ok: false; refusal: CompletionRefusal };
 
@@ -110,6 +112,10 @@ export async function completeVisit(
           refusal: { code: "NOT_FOUND" as const, params: { resource: "branch" as const } },
         };
       }
+
+      const adjusted = await tx.visit.findFirst({ where: { id: visitId, ...visitScope(caller) }, select: { priceAdjustmentMinor: true } });
+      const belowZero = totalBelowZero(await visitSubtotalMinor(tx, visitId), adjusted?.priceAdjustmentMinor ?? null);
+      if (belowZero !== null) return { ok: false as const, refusal: belowZero };
 
       const followUp = await resolveFollowUpDate(tx, caller.tenantId, input, now);
 

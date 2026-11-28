@@ -43,6 +43,7 @@ const STATUS: Record<string, (body: object) => Error> = {
   CATEGORY_NAME_TAKEN: (body) => new ConflictException(body),
   CATEGORY_BUILT_IN: (body) => new ConflictException(body),
   CATEGORY_INACTIVE: (body) => new UnprocessableEntityException(body),
+  EXPENSE_DATE_IN_FUTURE: (body) => new UnprocessableEntityException(body),
   BRANCH_REQUIRED: (body) => new UnprocessableEntityException(body),
   INVALID_PERIOD: (body) => new UnprocessableEntityException(body),
 };
@@ -71,7 +72,7 @@ export class ExpensesController {
   @Post("expenses")
   @RequirePermission("expenses.record")
   async record(@Req() request: AuthenticatedRequest, @Body() body: RecordExpenseDto) {
-    return this.unwrap(await recordExpense(this.caller(request), body));
+    return this.unwrap(await recordExpense(this.caller(request), body, new Date()));
   }
 
   @Post("expenses/:id/void")

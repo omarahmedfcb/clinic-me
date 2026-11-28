@@ -2159,6 +2159,10 @@ model PrescriptionItem {
   dose           String
   frequency      String
   duration       String
+  /// QA 2026-11-28 B4: all three or none (a line saved before units existed); the CHECKs pin each unit's number.
+  doseUnit       String?  @map("dose_unit")
+  frequencyUnit  String?  @map("frequency_unit")
+  durationUnit   String?  @map("duration_unit")
   instructions   String?
   sortOrder      Int      @map("sort_order")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

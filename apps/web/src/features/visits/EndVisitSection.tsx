@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
+import { formatMinor } from "../../i18n/format.ts";
+import { refusalText } from "../../i18n/refusals.ts";
 import { completeVisit, type CompletedVisit } from "./draft-api.ts";
 import { pauseVisit, resumeVisit } from "./pause-api.ts";
 import { runPendingSaves } from "./pending-saves.ts";
@@ -22,9 +24,11 @@ interface Props {
   /** Flushes anything typed but not yet saved, so completion cannot race the autosave. */
   flush: () => Promise<void>;
   onCompleted: (completed: CompletedVisit) => void;
+  currency: string;
 }
 
 export function EndVisitSection({
+  currency,
   authFetch,
   appointmentId,
   visitId,
@@ -32,7 +36,9 @@ export function EndVisitSection({
   flush,
   onCompleted,
 }: Props) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const withMoney = (params: Record<string, unknown>): Record<string, unknown> =>
+    typeof params["limit"] === "number" ? { ...params, limit: formatMinor(params["limit"], currency, locale) } : params;
   const [mode, setMode] = useState<FollowUpMode>("NONE");
   const [days, setDays] = useState("14");
   const [date, setDate] = useState("");
@@ -71,7 +77,9 @@ export function EndVisitSection({
           ? t("visit.endStale")
           : result.reason === "ALREADY_COMPLETED"
             ? t("visit.alreadyCompleted")
-            : t("visit.endFailed"),
+            : result.refusal === undefined
+              ? t("visit.endFailed")
+              : refusalText({ code: result.refusal.code, params: withMoney(result.refusal.params) }, t),
       );
       return;
     }

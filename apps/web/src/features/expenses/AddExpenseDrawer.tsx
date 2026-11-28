@@ -78,7 +78,7 @@ export function AddExpenseDrawer({ open, onOpenChange, authFetch, currency, toda
           data-testid="expense-category"
         />
         <MoneyInput label={t("expenses.amount")} required valueMinor={amountMinor} onChangeMinor={setAmountMinor} currency={currency} data-testid="expense-amount" />
-        <TextInput label={t("expenses.date")} type="date" required value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} />
+        <TextInput label={t("expenses.date")} type="date" required max={today} value={expenseDate} onChange={(event) => setExpenseDate(event.target.value)} />
         <Textarea label={t("expenses.note")} rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
         <label className="flex flex-col gap-1 text-sm text-ink">
           {t("expenses.file")}

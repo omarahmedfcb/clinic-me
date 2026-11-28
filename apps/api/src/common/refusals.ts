@@ -76,6 +76,8 @@ export interface RefusalParams {
   field?: FieldName;
   /** Every invalid field of a form at once (the eye record, 2026-11-18), each as `field` or `eye.field`; the client words each by its input. */
   fields?: string[];
+  /** PRESCRIPTION_DOSE_REQUIRED: the 1-based line of the list that is incomplete. */
+  line?: number;
 }
 
 /**
@@ -335,6 +337,11 @@ export const REFUSAL_CODES = [
   "PRICE_ADJUSTMENT_NOT_ALLOWED",
   // Allowed to adjust, but not by that much. Different action from the one above: adjust by less.
   "PRICE_ADJUSTMENT_ABOVE_CAP",
+  "VISIT_TOTAL_BELOW_ZERO",
+  // An expense dated after the clinic's own today (QA 2026-11-28 P6): `at` is that today; date it on or before.
+  "EXPENSE_DATE_IN_FUTURE",
+  // A prescription line without its dose, frequency or duration and their units (QA 2026-11-28 B4): complete that line.
+  "PRESCRIPTION_DOSE_REQUIRED",
   "COLLECTION_NOT_ALLOWED",
   // Taking more than is owed. Different action from every other money refusal: collect less.
   // Reachable again from 2026-09-14 (R-A), which reversed ruling 5's desk half — and now from the

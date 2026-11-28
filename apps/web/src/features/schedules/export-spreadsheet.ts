@@ -1,4 +1,5 @@
 import type { WorkingHoursPattern } from "./pattern.ts";
+import { spreadsheetText } from "../../lib/spreadsheet-text.ts";
 import type { ScheduleException, ScheduleTemplate } from "./schedules-api.ts";
 
 /**
@@ -31,7 +32,7 @@ const BOM = "﻿";
 
 /** RFC 4180: quote everything containing a delimiter, quote or newline; double interior quotes. */
 function cell(value: string | number | null): string {
-  const text = value === null ? "" : String(value);
+  const text = value === null ? "" : typeof value === "string" ? spreadsheetText(value) : String(value);
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

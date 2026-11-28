@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { SkipThrottle, ThrottlerGuard } from "@nestjs/throttler";
-import { skipAllExcept } from "../../common/throttlers.ts";
+import { RetryAfterThrottlerGuard, skipAllExcept } from "../../common/throttlers.ts";
 import type { Request, Response } from "express";
 import { actorContext } from "../../common/actor-context.ts";
 import { AuthGuard, type AuthenticatedRequest } from "../../common/auth.guard.ts";
@@ -14,7 +14,7 @@ import { hasExpiredSubscription, subscriptionEndForAdmin } from "../platform/sub
 import { prisma } from "../../prisma/client.ts";
 import { withTenant } from "../../prisma/with-tenant.ts";
 import { AllowsPasswordChange } from "../../common/password-change.guard.ts";
-import { IDENTIFIER_THROTTLER, IP_THROTTLER, PASSWORD_THROTTLER } from "./auth-throttle.ts";
+import { IDENTIFIER_THROTTLER, IP_THROTTLER, PASSWORD_THROTTLER, REFRESH_SESSION_THROTTLER } from "./auth-throttle.ts";
 import { ChangePasswordDto, LoginDto, SwitchTenantDto } from "./auth.dto.ts";
 import { hashPassword, verifyPasswordHash } from "./password.ts";
 import type { SignInRefusalReason } from "../../generated/prisma/enums.ts";
@@ -240,8 +240,8 @@ export class AuthController {
   /** Rotates the refresh token. Reuse of a consumed token revokes the family -- see refresh-tokens.ts. */
   @Post("refresh")
   @HttpCode(200)
-  @UseGuards(ThrottlerGuard)
-  @SkipThrottle(skipAllExcept(IDENTIFIER_THROTTLER, IP_THROTTLER))
+  @UseGuards(RetryAfterThrottlerGuard)
+  @SkipThrottle(skipAllExcept(REFRESH_SESSION_THROTTLER))
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -287,8 +287,8 @@ export class AuthController {
    */
   @Post("switch-tenant")
   @HttpCode(200)
-  @UseGuards(ThrottlerGuard)
-  @SkipThrottle(skipAllExcept(IDENTIFIER_THROTTLER, IP_THROTTLER))
+  @UseGuards(RetryAfterThrottlerGuard)
+  @SkipThrottle(skipAllExcept(REFRESH_SESSION_THROTTLER))
   async switchTenant(
     @Body() body: SwitchTenantDto,
     @Req() request: Request,

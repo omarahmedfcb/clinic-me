@@ -82,6 +82,8 @@ export interface QueueRefusal {
   kind: "moved-on" | "refused" | "gone" | "error";
   currentStatus?: AppointmentStatus;
   movedBy?: string | null;
+  /** The state machine refused a start because the patient is ARRIVED, not yet WAITING (QA 2026-11-28 B5). */
+  notWaiting?: boolean;
 }
 
 export type MoveOutcome = { ok: true } | { ok: false; refusal: QueueRefusal };
@@ -139,7 +141,12 @@ export async function moveQueue(
       reason?: string;
       currentStatus?: AppointmentStatus;
       movedBy?: string | null;
+      code?: string;
+      params?: { status?: string };
     };
+    if (body.code === "ILLEGAL_TRANSITION" && body.params?.status === "ARRIVED") {
+      return { ok: false, refusal: { kind: "refused", notWaiting: true } };
+    }
     if (body.reason === "QUEUE_MOVED_ON") {
       return {
         ok: false,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "./design-system/Spinner.tsx";
+import { useLocale } from "./i18n/locale-context.tsx";
 import { LoginPage } from "./features/auth/LoginPage.tsx";
 import {
   SessionProvider,
@@ -45,7 +46,7 @@ export const isWebchatPath = (): boolean =>
   window.location.pathname.startsWith("/book");
 
 type Screen =
-  | { kind: "loading" }
+  | { kind: "loading"; retryInSeconds?: number }
   | { kind: "login"; sessionEnded?: boolean }
   // PR 10: a session that exists and may do nothing until its temporary password is replaced.
   | { kind: "password"; token: string }
@@ -53,6 +54,7 @@ type Screen =
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
+  const { t } = useLocale();
 
   const signedIn = useCallback((token: string, me: CurrentUser) => {
     window.history.replaceState(null, "", HOME_PATH);
@@ -85,7 +87,9 @@ export function App() {
 
     void (async () => {
       try {
-        const accessToken = await refreshAccessToken();
+        const accessToken = await refreshAccessToken((seconds) => {
+          if (!cancelled) setScreen({ kind: "loading", retryInSeconds: seconds });
+        });
         if (accessToken === null) throw new Error("no session");
         const me = await fetchMe(accessToken);
         if (cancelled) return;
@@ -135,8 +139,13 @@ export function App() {
 
   if (screen.kind === "loading") {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-surface-sunken">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-surface-sunken">
         <Spinner size="lg" />
+        {screen.retryInSeconds !== undefined && (
+          <p role="status" className="text-sm text-ink-muted" data-testid="boot-rate-limited">
+            {t("boot.rateLimited").replace("{seconds}", String(screen.retryInSeconds))}
+          </p>
+        )}
       </div>
     );
   }

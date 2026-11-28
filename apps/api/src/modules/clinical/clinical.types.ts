@@ -29,6 +29,8 @@ export interface DerivedMedication {
   medicationName: string;
   dose: string;
   frequency: string;
+  doseUnit: string | null;
+  frequencyUnit: string | null;
   sourcePrescriptionId: string;
   issuedAt: Date;
 }
@@ -109,6 +111,9 @@ export interface ClinicalHistory {
       dose: string;
       frequency: string;
       duration: string;
+      doseUnit: string | null;
+      frequencyUnit: string | null;
+      durationUnit: string | null;
       instructions: string | null;
     }[];
   }[];

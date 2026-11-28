@@ -52,6 +52,23 @@ describe("checking each row", () => {
     expect(row).toMatchObject({ phoneE164: "+201012345678", gender: "FEMALE", dateOfBirth: "1985-03-15", fileNumber: 1024 });
   });
 
+  test("a name or a note that would run as a spreadsheet formula is refused; a phone in +20 form is not (QA 2026-11-28 P15)", () => {
+    const result = run([
+      ['=HYPERLINK("http://evil.test","click")', "01012345678"],
+      ["@SUM(A1)", "01012345679"],
+      ["منى سعيد", "01012345670", "", "", "", "-2+3"],
+      ["علي حسن", "+20 101 234 5671", "", "", "", "ملف قديم"],
+    ]);
+    expect(result.errors.map((e) => `${e.row}:${e.reason}`)).toEqual(["2:FORMULA_IN_NAME", "3:FORMULA_IN_NAME", "4:FORMULA_IN_NOTES"]);
+    expect(result.create.map((r) => r.phoneE164)).toEqual(["+201012345671"]);
+  });
+
+  test("a note that is a dash bullet, a dash and then a space, is a note and not a formula (ruled on #327, 2026-11-28)", () => {
+    const result = run([["منى سعيد", "01012345670", "", "", "", "- حساسية من البنسلين"]]);
+    expect(result.errors).toEqual([]);
+    expect(result.create[0]?.notes).toBe("- حساسية من البنسلين");
+  });
+
   test("a phone Excel stored as a number, its leading zero lost, still reads", () => {
     expect(run([["سارة محمود", 1012345678]]).create[0]?.phoneE164).toBe("+201012345678");
   });

@@ -2,6 +2,7 @@ import {
   AUTH_THROTTLERS,
   AUTH_THROTTLE_LIMITS,
   PASSWORD_THROTTLER,
+  REFRESH_SESSION_THROTTLER,
   identifierTracker,
   ipTracker,
   passwordUserTracker,
@@ -74,10 +75,11 @@ describe("auth rate-limit keys", () => {
       expect(identifierTracker(request)).not.toBe(ipTracker(request));
     });
 
-    test("all three throttlers are registered, named, and share one window", () => {
+    test("all four throttlers are registered, named, and share one window", () => {
       expect(AUTH_THROTTLERS.map((t) => t.name).sort()).toEqual([
         "auth-identifier",
         "auth-ip",
+        REFRESH_SESSION_THROTTLER,
         PASSWORD_THROTTLER,
       ]);
       expect(AUTH_THROTTLERS.every((t) => t.ttl === AUTH_THROTTLE_LIMITS.windowMs)).toBe(true);

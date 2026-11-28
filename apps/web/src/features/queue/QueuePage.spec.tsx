@@ -61,7 +61,7 @@ const ENTRIES = [
   entry("e4", "d2", "Karim Nabil", "IN_CONSULTATION", { coverage: undefined, visitStatus: "DRAFT" }),
   entry("e5", "d2", "Laila Samir", "PAUSED"),
   entry("e6", "d-gone", "Nour Hamed", "BOOKED"),
-  entry("e7", "d2", "Samir Fathy", "ARRIVED"),
+  entry("e7", "d2", "Samir Fathy", "WAITING"),
 ];
 
 const CANDIDATES = [
@@ -262,6 +262,7 @@ describe("the queue board, characterised before the split", () => {
 
   test("a doctor may start, complete, resume and reopen a visit, and start opens the record", async () => {
     me = DOCTOR;
+    entries = [...ENTRIES, entry("e8", "d2", "Rana Ezz", "ARRIVED")];
     renderPage();
     await screen.findByRole("button", { name: "Sara Ali" });
     expect(within(row("Sara Ali")).queryByRole("button", { name: label("queue.action.checkIn") })).toBeNull();
@@ -275,7 +276,20 @@ describe("the queue board, characterised before the split", () => {
     expect(within(row("Mona Adel")).queryByRole("button", { name: label("queue.action.start") })).toBeNull();
     fireEvent.click(within(row("Samir Fathy")).getByRole("button", { name: label("queue.action.start") }));
     await waitFor(() => expect(openVisit).toHaveBeenCalledWith("e7"));
-    expect(calls.find((call) => call.method === "PATCH")).toEqual({ path: "/api/queue/e7/start", method: "PATCH", body: { expectedStatus: "ARRIVED" } });
+    expect(calls.find((call) => call.method === "PATCH")).toEqual({ path: "/api/queue/e7/start", method: "PATCH", body: { expectedStatus: "WAITING" } });
+    // QA 2026-11-28 B5: START_CONSULTATION is legal from WAITING only, so an ARRIVED row of their own offers no start.
+    expect(within(row("Rana Ezz")).queryByRole("button", { name: label("queue.action.start") })).toBeNull();
+  });
+
+  test("a refused start is said, naming why, rather than swallowed (QA 2026-11-28 B5)", async () => {
+    me = DOCTOR;
+    overrides["PATCH /api/queue/e7/start"] = () =>
+      json({ code: "ILLEGAL_TRANSITION", params: { event: "START_CONSULTATION", status: "ARRIVED", legalFrom: ["WAITING"] } }, 409);
+    renderPage();
+    await screen.findByRole("button", { name: "Samir Fathy" });
+    fireEvent.click(within(row("Samir Fathy")).getByRole("button", { name: label("queue.action.start") }));
+    expect(await screen.findByText(`${label("queue.refusal.notWaiting")} — ${label("queue.refusal.suffix")}`)).toBeTruthy();
+    expect(openVisit).not.toHaveBeenCalled();
   });
 
   test("an action sends the status on screen, then refreshes the board", async () => {
