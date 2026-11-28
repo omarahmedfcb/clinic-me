@@ -152,6 +152,7 @@ export interface PatientHeader {
   /** Q45: the transliteration search maintains (D19), used when there is no English name. */
   nameSearchLatin: string | null;
   dateOfBirth: string | null;
+  dateOfBirthEstimated?: boolean;
   gender: string | null;
   phoneE164: string;
   /** D26, derived server-side. The doctor may fill the three of these they can actually answer. */

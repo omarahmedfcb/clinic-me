@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ThrottlingModule } from "../../common/throttling.module.ts";
 import { WRITE_THROTTLERS } from "../../common/write-throttle.ts";
+import { PatientImportController } from "./import/patient-import.controller.ts";
 import { PatientsController } from "./patients.controller.ts";
 import { WhatsAppConsentController } from "./whatsapp-consent.controller.ts";
 
@@ -11,5 +12,5 @@ import { WhatsAppConsentController } from "./whatsapp-consent.controller.ts";
  */
 @Module({
   imports: [ThrottlingModule],
-  controllers: [PatientsController, WhatsAppConsentController] })
+  controllers: [PatientImportController, PatientsController, WhatsAppConsentController] })
 export class PatientsModule {}

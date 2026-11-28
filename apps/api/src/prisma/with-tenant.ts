@@ -120,6 +120,7 @@ export async function withTenant<T>(
   tenantId: string,
   actor: ActorContext,
   fn: (tx: TransactionClient) => Promise<T>,
+  options: { timeoutMs?: number } = {},
 ): Promise<T> {
   assertUuidShape(tenantId, "tenantId");
   assertUuidShape(actor.userId, "actor.userId");
@@ -167,5 +168,5 @@ export async function withTenant<T>(
     return tenantContext.run(tenantId, async () => {
       return await fn(tx);
     });
-  });
+  }, options.timeoutMs === undefined ? undefined : { timeout: options.timeoutMs });
 }

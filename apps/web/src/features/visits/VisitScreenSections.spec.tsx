@@ -137,6 +137,17 @@ describe("the visit screen after Q21-Q27", () => {
     expect(screen.queryByText(/قريبًا/)).toBeNull();
   });
 
+  test("the visit header marks an age-derived birth date «تاريخ ميلاد تقديري», and a real one not (ruled 2026-11-28)", async () => {
+    const base = fetcher(() => jsonResponse({}, 500));
+    renderScreen(vi.fn(async (path: string, init?: RequestInit) =>
+      (path.includes("/clinical-summary") ? jsonResponse({ ...HEADER, dateOfBirthEstimated: true }) : base(path, init))));
+    expect((await screen.findByTestId("header-birth-estimated", {}, { timeout: 5_000 })).textContent).toBe("تاريخ ميلاد تقديري");
+    cleanup();
+    renderScreen(fetcher(() => jsonResponse({}, 500)));
+    await screen.findByTestId("patient-header", {}, { timeout: 5_000 });
+    expect(screen.queryByTestId("header-birth-estimated")).toBeNull();
+  });
+
   test("only the notes, the prescription and the total start open, whatever the others hold, a first visit included (2026-11-27)", async () => {
     const base = fetcher(() => jsonResponse({}, 500));
     const answered: string[] = [];

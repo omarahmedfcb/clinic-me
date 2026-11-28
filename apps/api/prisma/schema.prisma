@@ -565,6 +565,7 @@ model Tenant {
   patientInsurance         PatientInsurance[]
   visitRevisions           VisitRevision[]
   visitAddenda             VisitAddendum[]
+  patientImports           PatientImport[]
   prescriptions            Prescription[]
   prescriptionItems        PrescriptionItem[]
   visitProcedures          VisitProcedure[]
@@ -708,6 +709,7 @@ model User {
   appointmentEventsActed    AppointmentEvent[]
   visitRevisionsActed       VisitRevision[]
   visitAddendaWritten       VisitAddendum[] @relation("VisitAddendumAuthor")
+  patientImportsMade        PatientImport[] @relation("PatientImportBy")
   sectionRevisionsActed     VisitSpecialtySectionRevision[]
   dentalPlanEventsActed     DentalPlanItemEvent[]
   vaccinationsRecorded      VaccinationEntry[]
@@ -1674,6 +1676,8 @@ model Patient {
   secondaryPhone        String?             @map("secondary_phone")
   gender                String?
   dateOfBirth           DateTime?           @map("date_of_birth") @db.Date
+  /// True while the date came from an age (PATIENT-IMPORT-DESIGN §5.1, ruled 2026-11-28); entering a date clears it.
+  dateOfBirthEstimated  Boolean             @default(false) @map("date_of_birth_estimated")
   nationalId            String?             @map("national_id")
   /// ISO 3166-1 alpha-2, CHECK-constrained. Required at intake (D26); NULL on rows recorded before
   /// this column existed, which the derived "incomplete" flag surfaces rather than a backfill.
@@ -1693,11 +1697,14 @@ model Patient {
   createdVia            PatientOrigin       @default(DESK) @map("created_via")
   status                PatientStatus
   mergedIntoPatientId   String?             @map("merged_into_patient_id") @db.Uuid
+  /// The file this patient came in with (PATIENT-IMPORT-DESIGN); null for every patient registered otherwise.
+  importId              String?             @map("import_id") @db.Uuid
   createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant                 Tenant                        @relation(fields: [tenantId], references: [id])
   contact                Contact?                      @relation(fields: [contactId], references: [id])
+  import                 PatientImport?                @relation(fields: [importId], references: [id], onDelete: Restrict)
   mergedInto             Patient?                      @relation("PatientMerge", fields: [mergedIntoPatientId], references: [id])
   mergedFrom             Patient[]                     @relation("PatientMerge")
   appointments           Appointment[]
@@ -1747,9 +1754,30 @@ model Patient {
   // the race a service-layer "does this ID exist" check loses.
   @@index([tenantId, phoneE164])
   @@index([tenantId, fullNameAr])
+  @@index([importId])
   // The two GIN trigram indexes on name_search_ar / name_search_latin are created in
   // prisma/sql/10-patient-bilingual-names.sql — Prisma cannot express an operator-class index.
   @@map("patients")
+}
+
+/// One imported patient file (PATIENT-IMPORT-DESIGN §6). Insert and read only; the sha256 is unique per clinic.
+model PatientImport {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  fileSha256       String   @map("file_sha256")
+  fileName         String   @map("file_name")
+  createdCount     Int      @map("created_count")
+  skippedCount     Int      @map("skipped_count")
+  errorCount       Int      @map("error_count")
+  importedByUserId String   @map("imported_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  importedBy User      @relation("PatientImportBy", fields: [importedByUserId], references: [id], onDelete: Restrict)
+  patients   Patient[]
+
+  @@unique([tenantId, fileSha256])
+  @@map("patient_imports")
 }
 
 /// A household's insurance policy. `PHASE-3.md` Q18; `prisma/sql/21-patient-insurance.sql` carries

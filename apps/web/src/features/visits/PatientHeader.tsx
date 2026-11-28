@@ -60,7 +60,12 @@ export function PatientHeader({
             {header.fullNameAr}
           </button>
         </h1>
-        <span className="text-sm text-ink-muted">{age}</span>
+        <span className="text-sm text-ink-muted">
+          {age}
+          {header.dateOfBirth !== null && header.dateOfBirthEstimated === true && (
+            <span className="ms-2 text-xs text-warning" data-testid="header-birth-estimated">{t("patients.birthEstimated")}</span>
+          )}
+        </span>
         {gender !== null && <span className="text-sm text-ink-muted">{gender}</span>}
         <span dir="ltr" className="text-sm text-ink-muted">
           {header.phoneE164}

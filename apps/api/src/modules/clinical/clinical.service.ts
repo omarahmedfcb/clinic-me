@@ -69,6 +69,7 @@ export async function getClinicalSummary(
         // transliteration search already maintains (D19) rather than Arabic on an English form.
         nameSearchLatin: true,
         dateOfBirth: true,
+        dateOfBirthEstimated: true,
         gender: true,
         phoneE164: true,
         // Only so the header can say the file is incomplete. Never rendered to the doctor as a
@@ -153,6 +154,7 @@ export async function getClinicalSummary(
         fullNameEn: patient.fullNameEn,
         nameSearchLatin: patient.nameSearchLatin,
         dateOfBirth: patient.dateOfBirth,
+        dateOfBirthEstimated: patient.dateOfBirthEstimated,
         gender: patient.gender,
         phoneE164: patient.phoneE164,
         // Derived on read like everywhere else (D26), so completing the record clears the badge.

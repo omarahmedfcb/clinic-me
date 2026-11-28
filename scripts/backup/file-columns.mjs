@@ -25,6 +25,8 @@ export const NOT_FILE_COLUMNS = Object.freeze([
   "operator_message_clinic_files.file_name",
   "operator_message_files.file_name",
   "outbound_message_intents.dedupe_key",
+  "patient_imports.file_name",
+  "patient_imports.file_sha256",
   "platform_clinic_contracts.file_name",
   "support_session_requests.path",
   "team_thread_attachments.file_name",

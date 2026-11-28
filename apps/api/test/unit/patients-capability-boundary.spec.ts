@@ -42,8 +42,11 @@ describe("the patient read/write boundary", () => {
    * a pattern: `insurance-companies/selectable` is the list reception picks from *while attaching a
    * policy*, so it belongs to the writing act, not to reading a patient. Recorded so the exception
    * stays visible; if a second one appears, this test is where the argument for it gets made.
+   *
+   * The second, 2026-11-27: `patients/import/template` is the empty file an importer fills, holding no patient, so it belongs to
+   * the import (PATIENT-IMPORT-DESIGN §1), which is `patients.write`; gating it by a read would offer it to someone who cannot import.
    */
-  test("the one documented exception is still the only one", () => {
+  test("the two documented exceptions are still the only ones", () => {
     const root = path.resolve(__dirname, "..", "..", "src", "modules");
     const walk = (directory: string): string[] =>
       readdirSync(directory).flatMap((entry) => {
@@ -59,7 +62,7 @@ describe("the patient read/write boundary", () => {
         exceptions.push((match[1] ?? "").replace(/["']/g, "").trim());
       }
     }
-    expect(exceptions).toEqual(["insurance-companies/selectable"]);
+    expect(exceptions.sort()).toEqual(["insurance-companies/selectable", "template"]);
   });
 
   /**

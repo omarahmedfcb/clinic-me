@@ -64,7 +64,8 @@ describe("tenant-scoped-models registry", () => {
     // 124 as of 2026-11-24: the six inventory models, scoped (INVENTORY-DESIGN §7).
     // 126 as of 2026-11-25: ArchiveDevice and ArchiveEntry, scoped (LOCAL-ARCHIVE-DESIGN §4).
     // 127 as of 2026-11-26: VisitAddendum, scoped (an addendum to a completed visit).
-    expect(allModelNames).toHaveLength(127);
+    // 128 as of 2026-11-27: PatientImport, scoped (PATIENT-IMPORT-DESIGN §6).
+    expect(allModelNames).toHaveLength(128);
     for (const name of allModelNames) {
       expect(["scoped", "nullable", "none", "platform"]).toContain(tenantPolicyOf(name));
     }
@@ -161,6 +162,7 @@ describe("tenant-scoped-models registry", () => {
     // 107 scoped as of 2026-11-24: items, invoices, their voids, batches, movements and visit consumables (INVENTORY-DESIGN §7).
     // 109 scoped as of 2026-11-25: the archive's devices and entries (LOCAL-ARCHIVE-DESIGN §4).
     // 110 scoped as of 2026-11-26: visit_addenda.
-    expect(counts).toEqual({ scoped: 110, nullable: 4, none: 9, platform: 4 });
+    // 111 scoped as of 2026-11-27: patient_imports.
+    expect(counts).toEqual({ scoped: 111, nullable: 4, none: 9, platform: 4 });
   });
 });

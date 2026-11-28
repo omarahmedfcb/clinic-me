@@ -91,6 +91,7 @@ export function ShellRoutes({ path, navigate, onMessagesRead }: { path: string; 
       tab={path === "/visits/patients" ? "MINE" : "OPEN"}
       onSelectTab={(next) => navigate(next === "MINE" ? "/visits/patients" : "/visits")}
       onOpenPatient={(id) => navigate(`/visits/patients/${id}`)}
+      canImport={me.permissions["patients.write"] !== "none"}
     />
   ) : visitAppointmentId !== null ? (
     <VisitDraftScreen authFetch={authFetch} appointmentId={visitAppointmentId} currency={me.currency} />

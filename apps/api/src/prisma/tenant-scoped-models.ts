@@ -49,6 +49,7 @@ const TENANT_POLICY = {
   ScheduleException: "scoped",
   Contact: "scoped",
   Patient: "scoped",
+  PatientImport: "scoped",
   Appointment: "scoped",
   AppointmentEvent: "scoped",
   Visit: "scoped",

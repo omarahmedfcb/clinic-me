@@ -117,6 +117,7 @@ const withCompleteness = <T extends IntakeJudgeable>(rows: T[]): (T & PatientSea
 export interface PatientProfile extends PatientSearchResult {
   secondaryPhone: string | null;
   gender: string | null;
+  dateOfBirthEstimated: boolean;
   nationalId: string | null;
   nationality: string | null;
   passportNumber: string | null;
@@ -228,6 +229,7 @@ function toProfile(row: {
   secondaryPhone: string | null;
   gender: string | null;
   dateOfBirth: Date | null;
+  dateOfBirthEstimated: boolean;
   nationalId: string | null;
   nationality: string | null;
   passportNumber: string | null;
@@ -249,6 +251,7 @@ function toProfile(row: {
     secondaryPhone: row.secondaryPhone,
     gender: row.gender,
     dateOfBirth: row.dateOfBirth,
+    dateOfBirthEstimated: row.dateOfBirthEstimated,
     nationalId: row.nationalId,
     nationality: row.nationality,
     passportNumber: row.passportNumber,
@@ -676,7 +679,7 @@ export async function updatePatient(
         ...(phoneE164 === undefined ? {} : { phoneE164 }),
         ...(secondaryPhone === undefined ? {} : { secondaryPhone }),
         ...(input.gender === undefined ? {} : { gender: input.gender }),
-        ...(input.dateOfBirth === undefined ? {} : { dateOfBirth: input.dateOfBirth }),
+        ...(input.dateOfBirth === undefined ? {} : { dateOfBirth: input.dateOfBirth, dateOfBirthEstimated: false }),
         ...(input.nationalId === undefined ? {} : { nationalId: input.nationalId }),
         ...(input.email === undefined ? {} : { email: input.email }),
         ...(input.address === undefined ? {} : { address: input.address }),

@@ -355,7 +355,8 @@ describe("audit triggers", () => {
     // 114 as of 2026-11-24: the six inventory tables (INVENTORY-DESIGN §7).
     // 116 as of 2026-11-25: archive_devices and archive_entries (LOCAL-ARCHIVE-DESIGN §4).
     // 117 as of 2026-11-26: visit_addenda (an addendum to a completed visit, ruled 2026-11-26).
-    expect(Number(counted[0]?.n)).toBe(117);
+    // 118 as of 2026-11-27: patient_imports (PATIENT-IMPORT-DESIGN §6).
+    expect(Number(counted[0]?.n)).toBe(118);
   });
 
   /**

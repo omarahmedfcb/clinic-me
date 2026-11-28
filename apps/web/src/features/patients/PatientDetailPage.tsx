@@ -231,6 +231,8 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
                 : dateFormat.format(patient.dateOfBirth)
             }
             numeric={patient.dateOfBirth !== null}
+            note={patient.dateOfBirth !== null && patient.dateOfBirthEstimated === true
+              ? <span className="ms-2 text-xs text-warning" data-testid="birth-date-estimated">{t("patients.birthEstimated")}</span> : undefined}
           />
           <Row
             label={t("patients.detail.age")}
@@ -376,11 +378,14 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
   );
 }
 
-function Row({ label, value, numeric = false }: { label: string; value: string; numeric?: boolean }) {
+function Row({ label, value, numeric = false, note }: { label: string; value: string; numeric?: boolean; note?: React.ReactNode }) {
   return (
     <div className="flex flex-col">
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className={numeric ? "numeric text-sm" : "text-sm"}>{value}</dd>
+      <dd className="text-sm">
+        <span className={numeric ? "numeric" : undefined}>{value}</span>
+        {note}
+      </dd>
     </div>
   );
 }

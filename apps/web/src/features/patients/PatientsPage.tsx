@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { NewPatientDialog } from "./NewPatientDialog.tsx";
+import { ImportPatientsDialog } from "./import/ImportPatientsDialog.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { SearchField } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -47,6 +48,7 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
   const canWritePatients = me.permissions["patients.write"] !== "none";
 
   const [intakeOpen, setIntakeOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState<(RecentPatient | PatientSummary)[] | null>(null);
@@ -205,9 +207,16 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
             />
           </div>
           {canWritePatients && (
+            <Button variant="secondary" data-testid="patients-import" onClick={() => setImportOpen(true)}>{t("patientImport.open")}</Button>
+          )}
+          {canWritePatients && (
             <Button onClick={() => setIntakeOpen(true)}>{t("intake.new")}</Button>
           )}
         </div>
+
+        {importOpen && (
+          <ImportPatientsDialog authFetch={authFetch} onClose={() => setImportOpen(false)} onImported={() => void load()} />
+        )}
 
         {intakeOpen && (
           <NewPatientDialog

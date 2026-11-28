@@ -38,6 +38,7 @@ export interface ClinicalSummary {
   fullNameAr: string;
   fullNameEn: string | null;
   dateOfBirth: Date | null;
+  dateOfBirthEstimated: boolean;
   gender: string | null;
   phoneE164: string;
   /** D26, derived on read. The header shows «ملف ناقص» and offers only the three the doctor may fix. */

@@ -64,7 +64,7 @@ export function EditPatientCard({ authFetch, patient, onSaved, onCancel }: Props
       phoneE164,
       secondaryPhone: secondaryPhone.trim() === "" ? null : secondaryPhone,
       gender: gender === "" ? null : gender,
-      ...(dateOfBirth === "" ? {} : { dateOfBirth }),
+      ...(dateOfBirth === "" || dateOfBirth === patient.dateOfBirth?.slice(0, 10) ? {} : { dateOfBirth }),
       nationalId: nationalId.trim() === "" ? null : nationalId,
       address: address.trim() === "" ? null : address,
     });

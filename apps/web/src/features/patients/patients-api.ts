@@ -62,6 +62,7 @@ export interface PatientPage {
 export interface PatientProfile extends PatientSummary {
   secondaryPhone: string | null;
   gender: string | null;
+  dateOfBirthEstimated?: boolean;
   nationalId: string | null;
   nationality: string | null;
   passportNumber: string | null;

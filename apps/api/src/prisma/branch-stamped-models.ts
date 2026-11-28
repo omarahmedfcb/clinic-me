@@ -88,6 +88,7 @@ const BRANCH_POLICY = {
   InsuranceCompany: "clinic-level",
   Contact: "clinic-level",
   Patient: "clinic-level",
+  PatientImport: "clinic-level",
   PatientAllergy: "clinic-level",
   PatientClinicalProfileEntry: "clinic-level",
   PatientRelation: "clinic-level",

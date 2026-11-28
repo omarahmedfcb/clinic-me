@@ -6,6 +6,7 @@ import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadOpenVisits, OpenVisitTabList, type OpenVisit } from "./OpenVisitTabs.tsx";
 import { MyPatientsTab } from "./MyPatientsTab.tsx";
+import { ImportPatientsDialog } from "../patients/import/ImportPatientsDialog.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -16,14 +17,18 @@ export function ConsultationsPage({
   tab = "OPEN",
   onSelectTab,
   onOpenPatient,
+  canImport = false,
 }: {
   authFetch: AuthFetch;
   onGoToQueue: () => void;
   tab?: "OPEN" | "MINE";
   onSelectTab?: (next: "OPEN" | "MINE") => void;
   onOpenPatient?: (patientId: string) => void;
+  canImport?: boolean;
 }) {
   const { t } = useLocale();
+  const [importOpen, setImportOpen] = useState(false);
+  const [imported, setImported] = useState(0);
   const [visits, setVisits] = useState<OpenVisit[] | null>(null);
 
   useEffect(() => {
@@ -57,9 +62,13 @@ export function ConsultationsPage({
   if (tab === "MINE") {
     return (
       <section className="mx-auto max-w-3xl">
-        <h1 className="mb-1 text-lg font-semibold text-ink">{t("myPatients.title")}</h1>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-lg font-semibold text-ink">{t("myPatients.title")}</h1>
+          {canImport && <Button size="sm" variant="secondary" data-testid="patients-import" onClick={() => setImportOpen(true)}>{t("patientImport.open")}</Button>}
+        </div>
         {tabs}
-        <MyPatientsTab authFetch={authFetch} onOpen={(id) => onOpenPatient?.(id)} />
+        <MyPatientsTab key={imported} authFetch={authFetch} onOpen={(id) => onOpenPatient?.(id)} />
+        {importOpen && <ImportPatientsDialog authFetch={authFetch} onClose={() => setImportOpen(false)} onImported={() => setImported((n) => n + 1)} />}
       </section>
     );
   }
