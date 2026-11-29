@@ -13,21 +13,28 @@ releasing `develop`: #273 carried it in, and its migration is byte-identical.
 
 **What the release changes in the database, measured on the dump of 2026-11-08.** Production has applied 73 migrations,
 and every one matches `develop` byte for byte; none are applied there that `develop` lacks. The release applies the rest.
-The release commit is `develop` at `0b19dab` (#326, the patient import), and on it that is **71 migrations, 144 in
-all**. The ten since the second rehearsal are:
+The release commit is `develop` at `19d1917` (#327, the QA blockers), and on it that is **73 migrations, 146 in
+all**. The twelve since the second rehearsal are:
 - the expense ledger (#317);
 - sign-in refusals (#318);
 - the capability grants and staff attendance (#319);
 - inventory with its purchase grant and supplier invoice number (#320);
 - the local archive (#322);
 - the visit addenda (#323);
-- the patient imports (#326).
+- the patient imports (#326);
+- the prescription dose units, and the move of ARRIVED rows with no visit to WAITING (#327).
 
-The newest is `20261127170000_patient_imports`: the `patient_imports` table, and `patients.import_id` and
+`20261127170000_patient_imports` adds the `patient_imports` table, and `patients.import_id` and
 `patients.date_of_birth_estimated`. Both columns take constant defaults, so adding them rewrites no existing patient row.
 The table's two text columns `file_name` and `file_sha256` are listed as non-files for the restore drill
-(`scripts/backup/file-columns.mjs`), and the drill refuses to run on a file-looking column on neither list. The rehearsal
-prints the exact number for the release commit. 35 of them sort *before* production's
+(`scripts/backup/file-columns.mjs`), and the drill refuses to run on a file-looking column on neither list.
+
+`20261128150000_prescription_dose_units` adds `prescription_items.dose_unit`, `frequency_unit` and `duration_unit`, all
+nullable, so no existing line is rewritten; an existing line prints as it was written. The newest,
+`20261128163000_arrived_without_visit_to_waiting`, is a data migration: it moves every appointment still ARRIVED with no
+visit to WAITING, once, under the system actor. §1 counts those rows beforehand and §7 checks that none remain.
+
+The rehearsal prints the exact number for the release commit. 35 of them sort *before* production's
 newest applied migration, because `production-main` applied two November migrations ahead of them. `migrate deploy`
 applies them in name order anyway. The rehearsal is what proves they apply cleanly in that order.
 
@@ -774,6 +781,29 @@ Omar's typing and editing are not counted in either.
 - **A first attempt was void.** The rehearsal's own setup had hidden a failed `npm ci`, so `propose` could not load `pg`,
   and `npx prisma` tried to fetch Prisma. The database was checked unchanged (73 migrations, `Asia/Shanghai`, no
   correction table) before the rerun. The container and its image were deleted afterwards.
+
+**Second note of 2026-11-28: §6 and §7 on the release commit `19d1917`.** A quick check, run exactly as the note above:
+- **Setup:** a fresh container, built from the same Dockerfile, restored from the same dump on `Asia/Shanghai`, with
+  `19d1917` cloned and its API dependencies installed. Both installs were confirmed present before any step ran. The
+  dump stood at 73 migrations. §2 to §5 and §8 onward were not run.
+- **§1's new pre-check** printed `2|2`: two appointments ARRIVED on production, both with no visit.
+- **§6:** `propose`, `measure` and `apply` exited 0: 0 unruled, 0 unexplained, 8 hours from 9,128 samples, the same
+  sha256 at measure and apply.
+- **§7, as written:**
+  - `migrate deploy` exited 0 in 3.8 s, applying **73 migrations**, 146 recorded;
+  - "Database schema is up to date!";
+  - `SHOW timezone` UTC;
+  - 0 unfinished;
+  - `verify` exited 0, 0 shifted across 102 tables;
+  - `idempotent_requests` `t|t`;
+  - the new check printed 0 ARRIVED rows without a visit.
+- **On what the two new migrations touched:**
+  - The two ARRIVED rows are WAITING, waiting from their own arrival, updated by the system actor. Each has an audit
+    entry ARRIVED → WAITING under it.
+  - No `appointment_events` row was written, so nothing was queued to the bot or to WhatsApp.
+  - All 7 existing prescription lines kept null units.
+  - 209 patients, unchanged.
+- The container and its image were deleted afterwards.
 
 ## 12. Hand back this evidence
 
