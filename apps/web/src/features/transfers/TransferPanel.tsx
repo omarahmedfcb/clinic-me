@@ -141,7 +141,7 @@ export function TransferDecisionList({ transfers, ownDoctorId, now, busyId, onDe
           const busy = busyId === transfer.id;
 
           return (
-            <li key={transfer.id} className="flex flex-col gap-2 border-b border-border py-3 last:border-0">
+            <li key={transfer.id} className="flex flex-col gap-2 border-b border-border py-row last:border-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{transfer.patientName}</span>
                 <span className="text-sm text-ink-muted">

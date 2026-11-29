@@ -90,7 +90,8 @@ export function ItemsPanel({ authFetch, items, currency, canManage, isMultiBranc
         <PurchaseForm open={buying} onOpenChange={setBuying} authFetch={authFetch} currency={currency} today={purchase.today} branchId={purchase.branchId} branchName={purchase.branchName}
           canManage={canManage} onSaved={() => { setBuying(false); toast.push("success", t("inventory.invoice.saved")); onChanged(); }} />
       )}
-      <DataTable columns={columns} rows={items} rowKey={(item) => item.id} empty={<EmptyState title={t("inventory.item.empty")} message={t("inventory.item.emptyHint")} />} />
+      <DataTable columns={columns} rows={items} rowKey={(item) => item.id} empty={<EmptyState title={t("inventory.item.empty")} message={t("inventory.item.emptyHint")}
+        action={canManage ? <Button onClick={() => setEditing("new")} data-testid="item-add-empty">{t("inventory.item.add")}</Button> : undefined} />} />
       <ItemDrawer open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }} authFetch={authFetch} item={editing === "new" ? null : editing}
         onSaved={() => { setEditing(null); onChanged(); }} />
       <AdjustDialog authFetch={authFetch} item={adjusting?.item ?? null} branchId={adjusting?.branchId ?? null} onClose={() => setAdjusting(null)}

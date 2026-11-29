@@ -2,6 +2,7 @@
 // (LOCAL-ARCHIVE-DESIGN §12), one list of cloud and device attachments with «استعراض», and removal by the uploader before completion.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { EmptyState } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { ConfirmDialog } from "../../design-system/overlays.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -105,7 +106,9 @@ export function AttachmentsSection({ authFetch, appointmentId, visitId, fs, clin
         <Button size="sm" loading={busy} data-testid="attachment-upload" onClick={() => fileInput.current?.click()}>{t("attachments.upload")}</Button>
         <Button size="sm" variant="secondary" loading={busy} data-testid="attachment-camera" onClick={() => cameraInput.current?.click()}>{t("attachments.camera")}</Button>
       </div>
-      <AttachmentList items={items} empty={t("attachments.none")} onView={(item) => void view(item)} onRemove={setRemoving} />
+      <AttachmentList items={items} onView={(item) => void view(item)} onRemove={setRemoving}
+        empty={<EmptyState title={t("attachments.none")} message={t("attachments.noneHint")}
+          action={<Button size="sm" loading={busy} data-testid="attachment-upload-empty" onClick={() => fileInput.current?.click()}>{t("attachments.upload")}</Button>} />} />
       {patientId === null ? null : (
         <LargeFileFlow file={large} category={category} visitId={visitId} patientId={patientId} authFetch={authFetch} archive={archive}
           onFinished={(text) => { setLarge(null); if (text !== null) setMessage(text); void refresh(); }} />

@@ -199,7 +199,7 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
                 return (
                   <li
                     key={entry.appointmentId}
-                    className="flex flex-wrap items-center gap-3 border-b border-border py-3 last:border-0"
+                    className="flex flex-wrap items-center gap-3 border-b border-border py-row last:border-0"
                   >
                     {/*
                       The patient's name opens the detail panel. A button rather than a click

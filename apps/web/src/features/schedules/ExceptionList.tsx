@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { EmptyState } from "../../design-system/display.tsx";
 import { CollapsibleSection } from "../visits/CollapsibleSection.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -55,6 +56,7 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("13:00");
   const [reason, setReason] = useState("");
+  const formStart = useRef<HTMLDivElement>(null);
 
   // EXTRA_AVAILABILITY cannot be whole-day: there is no working day for it to add to.
   const wholeDayAllowed = type !== "EXTRA_AVAILABILITY";
@@ -85,7 +87,8 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
       )}
 
       {exceptions.length === 0 ? (
-        <p className="text-sm text-ink-muted">{t("schedules.exceptions.empty")}</p>
+        <EmptyState title={t("schedules.exceptions.empty")} message={t("schedules.exceptions.emptyHint")}
+          action={<Button onClick={() => formStart.current?.querySelector("input")?.focus()} data-testid="exception-add-empty">{t("schedules.exceptions.addOne")}</Button>} />
       ) : (
         <ul className="mb-5 flex flex-col gap-2">
           {exceptions.map((exception) => (
@@ -126,7 +129,7 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
 
       <div className="border-t border-border pt-4">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-40">
+          <div className="w-40" ref={formStart}>
             <TextInput
               type="date"
               label={t("schedules.exceptions.date")}

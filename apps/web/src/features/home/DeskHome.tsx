@@ -52,7 +52,7 @@ export function DeskHome({ authFetch, onNavigate, now, checkIn = true }: { authF
             {day !== null && (
               <ul className="grid gap-1 text-sm text-ink" data-testid="home-desk-per-doctor">
                 {day.perDoctor.map((row) => (
-                  <li key={row.doctorName} className="flex justify-between gap-4 border-b border-border py-1">
+                  <li key={row.doctorName} className="flex items-baseline gap-2 border-b border-border py-row">
                     <span>{row.doctorName}</span><span className="numeric">{row.count}</span>
                   </li>
                 ))}

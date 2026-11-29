@@ -82,11 +82,14 @@
    * chips read as the same thing. Caught by that guard rather than by looking.
    *
    * Neutral is also the better answer on its own terms: secondary text should not compete with the
-   * brand colour for attention. #565d64 measures deltaE 40.5 from `info` (the blue of 2026-11-15) and 6.36:1 on the page.
+   * brand colour for attention. #565d64 measured deltaE 40.5 from `info` (the blue of 2026-11-15) and 6.36:1 on the page.
+   *
+   * Raised within the same slate on 2026-11-29 (DESIGN-SYSTEM.md §3): ink-subtle measured 4.18 on green-soft and 4.43 on
+   * primary-soft. Now at least 6.71:1 (muted) and 5.24:1 (subtle) on every surface and soft tint, which web-contrast.spec sweeps.
    */
   --color-ink: #003b46;
-  --color-ink-muted: #565d64;
-  --color-ink-subtle: #697079;
+  --color-ink-muted: #4b5157;
+  --color-ink-subtle: #5a6168;
 
   --color-primary: #0b7a80;
   --color-primary-hover: #086268;
@@ -202,6 +205,13 @@
   --color-chart-h: var(--color-active-grey);
 
   --radius-card: 0.75rem;
+
+  /* DESIGN-SYSTEM.md §1 (2026-11-29): density, about a third off the cards' vertical padding; the visit screen and timesheet grid keep theirs. */
+  --spacing-card-x: 1rem;
+  --spacing-card-y: 0.6875rem;
+  --spacing-tile-x: 0.875rem;
+  --spacing-tile-y: 0.625rem;
+  --spacing-row: 0.5rem;
 }
 
 html {

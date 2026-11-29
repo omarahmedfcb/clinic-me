@@ -1,5 +1,6 @@
 // LOCAL-ARCHIVE-DESIGN §12: the one attachments list, cloud and device together by date. A device attachment is tagged «على هذا الجهاز»
 // or «على جهاز: <label>»; every row has «استعراض», and «إزالة» only while its uploader may still remove it from an open visit.
+import type { ReactNode } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
@@ -15,9 +16,9 @@ export function mergeAttachments(cloud: CloudItem[], device: DeviceEntry[]): Ite
   return items.sort((a, b) => (a.row.createdAt < b.row.createdAt ? 1 : a.row.createdAt > b.row.createdAt ? -1 : 0));
 }
 
-export function AttachmentList({ items, onView, onRemove, empty }: { items: Item[]; onView: (item: Item) => void; onRemove?: (item: Item) => void; empty: string }) {
+export function AttachmentList({ items, onView, onRemove, empty }: { items: Item[]; onView: (item: Item) => void; onRemove?: (item: Item) => void; empty: ReactNode }) {
   const { t, locale } = useLocale();
-  if (items.length === 0) return <p className="text-sm text-ink-subtle">{empty}</p>;
+  if (items.length === 0) return typeof empty === "string" ? <p className="text-sm text-ink-subtle">{empty}</p> : <>{empty}</>;
   return (
     <ul className="flex flex-col gap-2" data-testid="attachment-list">
       {items.map((item) => {

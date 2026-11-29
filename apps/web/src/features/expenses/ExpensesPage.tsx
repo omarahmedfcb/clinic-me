@@ -157,7 +157,8 @@ export function ExpensesPage({ authFetch, currency, canRecord, now = new Date(),
             </div>
           }
         >
-          <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} empty={<EmptyState title={t("expenses.empty")} message="" />} />
+          <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} empty={<EmptyState title={t("expenses.empty")} message={t("expenses.emptyHint")}
+            action={canRecord ? <Button onClick={() => setAdding(true)} data-testid="expense-add-empty">{t("expenses.add")}</Button> : undefined} />} />
         </Card>
       )}
       {printing && report !== null ? <ProfitAndLossSheet authFetch={authFetch} report={report} onDone={() => setPrinting(false)} /> : null}

@@ -221,7 +221,8 @@ export function StaffPage() {
 
       <Card>
         {staff.length === 0 ? (
-          <EmptyState title={t("staff.empty")} message={t("staff.emptyMessage")} />
+          <EmptyState title={t("staff.empty")} message={t("staff.emptyMessage")}
+            action={<Button data-testid="create-staff-empty" onClick={() => setCreating(true)}>{t("staff.create")}</Button>} />
         ) : (
           <DataTable columns={columns} rows={staff} rowKey={(row) => row.membershipId} />
         )}

@@ -142,6 +142,26 @@ describe("the palette clears WCAG AA where it is read", () => {
     expect(contrast(resolve("info"), resolve("surface"))).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
+  // DESIGN-SYSTEM.md §3 (2026-11-29): every ink against every surface it can sit on, derived from index.css rather than listed.
+  test("each ink token clears AA against each surface token, every surface, day-alt and every soft tint", () => {
+    const surfaces = [...theme.keys()].filter((name) => /^surface/.test(name) || name === "day-alt" || /-soft$/.test(name));
+    expect(surfaces.length).toBeGreaterThan(10);
+    const failures = ["ink", "ink-muted", "ink-subtle"].flatMap((ink) =>
+      surfaces
+        .filter((surface) => contrast(resolve(ink), resolve(surface)) < AA_TEXT)
+        .map((surface) => `${ink} on ${surface}: ${contrast(resolve(ink), resolve(surface)).toFixed(2)}`),
+    );
+    expect(failures).toEqual([]);
+  });
+
+  // DESIGN-SYSTEM.md §1: a utility naming an undefined spacing token renders no padding at all, silently, so the tokens are asserted.
+  test("index.css defines the card, tile and row spacing tokens the shared primitives use", () => {
+    const css = readFileSync(THEME, "utf8");
+    for (const token of ["--spacing-card-x", "--spacing-card-y", "--spacing-tile-x", "--spacing-tile-y", "--spacing-row"]) {
+      expect({ token, defined: new RegExp(`${token}:\\s*[0-9.]+rem;`).test(css) }).toEqual({ token, defined: true });
+    }
+  });
+
   test("the ratios are computed, not asserted from memory", () => {
     // Two published values, so a mistake in the formula itself cannot pass: black on white is
     // exactly 21, and WCAG's own worked example of #777 on white is 4.48.

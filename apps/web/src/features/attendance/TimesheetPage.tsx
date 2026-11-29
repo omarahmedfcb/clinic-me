@@ -93,7 +93,7 @@ export function TimesheetPage({ authFetch, currency, canPay, isOwner, readOnly, 
         ))}
       </div>
       {points === null ? <Spinner /> : tab === "requests" ? (
-        <RequestsPanel authFetch={authFetch} onDecided={() => void load()} />
+        <RequestsPanel authFetch={authFetch} onDecided={() => void load()} onOpenStaff={() => setTab("staff")} />
       ) : tab === "staff" ? (
         <StaffRecordsPanel authFetch={authFetch} branches={points} />
       ) : tab === "points" ? (

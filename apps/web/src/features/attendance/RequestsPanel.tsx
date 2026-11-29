@@ -14,7 +14,7 @@ import { decideRequest, loadRequests, type RequestRow } from "./attendance-api.t
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
-export function RequestsPanel({ authFetch, onDecided }: { authFetch: AuthFetch; onDecided: () => void }) {
+export function RequestsPanel({ authFetch, onDecided, onOpenStaff }: { authFetch: AuthFetch; onDecided: () => void; onOpenStaff?: () => void }) {
   const { t, locale } = useLocale();
   const toast = useToast();
   const [rows, setRows] = useState<RequestRow[] | null>(null);
@@ -54,7 +54,8 @@ export function RequestsPanel({ authFetch, onDecided }: { authFetch: AuthFetch; 
 
   return (
     <>
-      {ordered === null ? null : <DataTable columns={columns} rows={ordered} rowKey={(r) => r.id} empty={<EmptyState title={t("attendance.noRequests")} message="" />} />}
+      {ordered === null ? null : <DataTable columns={columns} rows={ordered} rowKey={(r) => r.id} empty={<EmptyState title={t("attendance.noRequests")} message={t("attendance.noRequestsHint")}
+        action={onOpenStaff === undefined ? undefined : <Button onClick={onOpenStaff} data-testid="requests-open-staff">{t("attendance.tab.staff")}</Button>} />} />}
       <Modal open={rejecting !== null} onOpenChange={(o) => { if (!o) { setRejecting(null); setNote(""); } }} title={t("attendance.reject")}
         footer={<Button variant="danger" disabled={note.trim() === ""} onClick={() => rejecting && void decide(rejecting, "REJECTED", note.trim())} data-testid="reject-confirm">{t("attendance.reject")}</Button>}>
         <TextInput label={t("attendance.rejectNote")} required maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} data-testid="reject-note" />

@@ -36,6 +36,23 @@ export interface NavItem {
   owns?: readonly string[];
   /** HOME-DESIGN §7: folded into «إدارة العيادة» for a practising owner or admin. A list, not derived from the matrix. */
   group?: "admin";
+  /** DESIGN-SYSTEM.md §4: the folded group's unlabelled sections, in `ADMIN_SECTIONS` order; a separator opens each. */
+  section?: (typeof ADMIN_SECTIONS)[number];
+}
+
+export const ADMIN_SECTIONS = ["people", "operations", "records"] as const;
+
+/** The folded group's order as ruled (DESIGN-SYSTEM.md §4); the flat sidebar keeps NAV_ITEMS order. Unlisted keys follow, as listed. */
+const FOLDED_ORDER: readonly TranslationKey[] = [
+  "shell.nav.dashboard", "shell.nav.patients",
+  "shell.nav.users", "shell.nav.doctors",
+  "shell.nav.schedules", "shell.nav.services", "shell.nav.timesheet", "shell.nav.inventory",
+  "shell.nav.reports", "shell.nav.audit", "shell.nav.messages", "shell.nav.settings",
+];
+
+export function foldedGroupOrder<T extends Pick<NavItem, "key">>(items: readonly T[]): T[] {
+  const rank = (item: T) => (FOLDED_ORDER.includes(item.key) ? FOLDED_ORDER.indexOf(item.key) : FOLDED_ORDER.length);
+  return items.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index).map(({ item }) => item);
 }
 
 /**
@@ -110,30 +127,30 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // screen shipped, which is the only reason it ever comes off.
   // `/charges/:id` is the desk, which is where a payments row leads and so is the same section.
   { key: "shell.nav.payments", capability: "payments.read", path: "/payments", owns: ["/charges"] },
-  { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules", group: "admin" },
-  { key: "shell.nav.services", capability: "services.manage", path: "/services", group: "admin" },
+  { key: "shell.nav.schedules", capability: "doctorSchedules.manage", path: "/schedules", group: "admin", section: "operations" },
+  { key: "shell.nav.services", capability: "services.manage", path: "/services", group: "admin", section: "operations" },
   // `users.manage` rather than `appointments.write`: the list is readable by anyone who can book,
   // but the only action on the screen is deactivation, and that is what the capability has to
   // match. A link that opens a screen whose every control is refused is worse than no link.
-  { key: "shell.nav.doctors", capability: "users.manage", path: "/doctors", group: "admin" },
+  { key: "shell.nav.doctors", capability: "users.manage", path: "/doctors", group: "admin", section: "people" },
   // The badge came off when the screen shipped (PR 10) — for work that lands, never for work that
   // is merely deferred.
-  { key: "shell.nav.users", capability: "users.manage", path: "/users", group: "admin" },
+  { key: "shell.nav.users", capability: "users.manage", path: "/users", group: "admin", section: "people" },
   // Phase 5 PR 14. `reports.financial` is NONE for reception and **own** for a doctor, who sees
   // their own patients' figures and is told on the screen that is what they are looking at.
   // Ruled 2026-11-26: «المحاسبة», holding the payments report and «المصروفات» as tabs; a reader of either opens it.
-  { key: "shell.nav.reports", anyOf: ["reports.financial", "expenses.read"], path: "/reports", owns: ["/expenses"], group: "admin" },
-  { key: "shell.nav.timesheet", capability: "attendance.manage", path: "/timesheet", group: "admin" },
+  { key: "shell.nav.reports", anyOf: ["reports.financial", "expenses.read"], path: "/reports", owns: ["/expenses"], group: "admin", section: "records" },
+  { key: "shell.nav.timesheet", capability: "attendance.manage", path: "/timesheet", group: "admin", section: "operations" },
   // Ruled 2026-11-26: «فواتير الشراء» is a tab here, so a receptionist granted purchases opens «المخزون» on that tab alone.
-  { key: "shell.nav.inventory", anyOf: ["inventory.read", "inventory.purchase"], path: "/inventory", group: "admin" },
+  { key: "shell.nav.inventory", anyOf: ["inventory.read", "inventory.purchase"], path: "/inventory", group: "admin", section: "operations" },
   // Phase 5 PR 11. `auditLog.read` is the capability of the thing you go there to see — which is
   // the rule two items above, and the only control on the screen is a filter.
-  { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log", group: "admin" },
+  { key: "shell.nav.audit", capability: "auditLog.read", path: "/audit-log", group: "admin", section: "records" },
   // The قريبًا badge came off when the screen shipped (PR 7h). It comes off for work that lands,
   // and stays on for work that is deferred — the founder's distinction, ruled 2026-09-03.
   // Step 8 C (ruling D): messages from the system's operator, to the clinic's admins. In-system only, never WhatsApp.
-  { key: "shell.nav.messages", capability: "clinicSettings.manage", path: "/messages", group: "admin" },
-  { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings", group: "admin" },
+  { key: "shell.nav.messages", capability: "clinicSettings.manage", path: "/messages", group: "admin", section: "records" },
+  { key: "shell.nav.settings", capability: "clinicSettings.manage", path: "/settings", group: "admin", section: "records" },
   // Q38 removed «بيانات الطبيب المطبوعة» from the sidebar. Its fields are on the doctor's own
   // record in the Doctors screen, where the rest of that record already lives; a doctor edits their
   // own from the account menu, which is where a person's own details belong rather than in a list

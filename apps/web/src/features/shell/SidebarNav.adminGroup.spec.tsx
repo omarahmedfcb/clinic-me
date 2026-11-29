@@ -5,9 +5,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { t } from "../../i18n/strings.ts";
 import { SidebarNav } from "./SidebarNav.tsx";
-import { adminGroupMemoryKey, foldsAdminGroup, NAV_ITEMS, visibleNavItems } from "./navigation.ts";
+import { adminGroupMemoryKey, foldedGroupOrder, foldsAdminGroup, NAV_ITEMS, visibleNavItems } from "./navigation.ts";
 
-const CAPABILITIES = [...new Set(NAV_ITEMS.flatMap((item) => (item.capability === undefined ? [] : [item.capability])))];
+const CAPABILITIES = [...new Set(NAV_ITEMS.flatMap((item) => [...(item.capability === undefined ? [] : [item.capability]), ...(item.anyOf ?? [])]))];
 const summary = (denied: readonly string[]) => Object.fromEntries(CAPABILITIES.map((c) => [c, denied.includes(c) ? "none" : "full"]));
 const PRACTISING = summary([]);
 const NOT_PRACTISING = summary(["visits.readContent"]);
@@ -37,10 +37,33 @@ describe("the folded admin group (HOME-DESIGN §7)", () => {
   });
 
   test("the group's own list, in order, «لوحة الإدارة» first (HOME-DESIGN §8, 2026-11-22)", () => {
-    expect(NAV_ITEMS.filter((item) => item.group === "admin").map((item) => item.key)).toEqual([
-      "shell.nav.dashboard", "shell.nav.patients", "shell.nav.schedules", "shell.nav.services", "shell.nav.doctors", "shell.nav.users",
-      "shell.nav.reports", "shell.nav.timesheet", "shell.nav.inventory", "shell.nav.audit", "shell.nav.messages", "shell.nav.settings",
+    // DESIGN-SYSTEM.md §4 (2026-11-29): people, then operations, then money and records, in the folded group only.
+    expect(foldedGroupOrder(NAV_ITEMS.filter((item) => item.group === "admin")).map((item) => item.key)).toEqual([
+      "shell.nav.dashboard", "shell.nav.patients",
+      "shell.nav.users", "shell.nav.doctors",
+      "shell.nav.schedules", "shell.nav.services", "shell.nav.timesheet", "shell.nav.inventory",
+      "shell.nav.reports", "shell.nav.audit", "shell.nav.messages", "shell.nav.settings",
     ]);
+  });
+
+  test("three unlabelled separators open the people, operations and money-and-records sections (DESIGN-SYSTEM.md §4)", () => {
+    renderNav("ADMIN", PRACTISING);
+    fireEvent.click(screen.getByTestId("nav-admin-group-toggle"));
+    const separators = screen.getAllByTestId("nav-admin-separator");
+    expect(separators).toHaveLength(3);
+    for (const separator of separators) expect(separator.textContent).toBe("");
+    expect(separators.map((separator) => separator.nextElementSibling?.textContent)).toEqual([
+      t("shell.nav.users"), t("shell.nav.schedules"), t("shell.nav.reports"),
+    ]);
+  });
+
+  test("a section with nothing visible draws no stray separator, and the flat sidebar draws none", () => {
+    renderNav("ADMIN", summary(["users.manage", "doctorSchedules.manage", "services.manage", "attendance.manage", "inventory.read", "inventory.purchase"]));
+    fireEvent.click(screen.getByTestId("nav-admin-group-toggle"));
+    expect(screen.getAllByTestId("nav-admin-separator")).toHaveLength(1);
+    cleanup();
+    renderNav("OWNER", NOT_PRACTISING);
+    expect(screen.queryAllByTestId("nav-admin-separator")).toEqual([]);
   });
 
   test("only an owner or admin holding a doctor record folds", () => {

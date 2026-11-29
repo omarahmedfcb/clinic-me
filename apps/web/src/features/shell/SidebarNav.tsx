@@ -6,7 +6,7 @@ import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
 import { BUILD_VERSION } from "../auth/BuildStamp.tsx";
 import { NavIcon, NAV_ICON_SIZE, NAV_ICON_STROKE } from "./nav-icons.tsx";
-import { adminGroupMemoryKey, type visibleNavItems } from "./navigation.ts";
+import { adminGroupMemoryKey, foldedGroupOrder, type visibleNavItems } from "./navigation.ts";
 
 const isPlainLeftClick = (event: React.MouseEvent): boolean =>
   !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0);
@@ -47,7 +47,7 @@ export function SidebarNav({
 }) {
   const { t } = useLocale();
   const top = foldAdmin ? items.filter((item) => item.group !== "admin") : items;
-  const grouped = foldAdmin ? items.filter((item) => item.group === "admin") : [];
+  const grouped = foldAdmin ? foldedGroupOrder(items.filter((item) => item.group === "admin")) : [];
   const currentInGroup = grouped.some((item) => item.key === currentKey);
   const [choice, setChoice] = useState<boolean>(() => readGroupOpen(userId) ?? false);
   // The current section is never hidden: a closed group opens around it without changing the remembered choice.
@@ -83,23 +83,27 @@ export function SidebarNav({
             </svg>
             <span className="flex-1">{t("shell.nav.adminGroup")}</span>
           </button>
-          {shown && <NavList id="nav-admin-group-items" items={grouped} currentKey={currentKey} onNavigate={onNavigate} />}
+          {shown && <NavList id="nav-admin-group-items" items={grouped} currentKey={currentKey} onNavigate={onNavigate} separated />}
         </div>
       )}
     </nav>
   );
 }
 
-function NavList({ items, currentKey, onNavigate, id }: {
+function NavList({ items, currentKey, onNavigate, id, separated = false }: {
   items: ReturnType<typeof visibleNavItems>;
   currentKey: string | null;
   onNavigate: (path: string) => void;
   id?: string;
+  separated?: boolean;
 }) {
   const { t } = useLocale();
   return (
       <ul id={id} className="flex flex-col gap-1">
-        {items.map((item) => (
+        {items.flatMap((item, index) => [
+          ...(separated && item.section !== undefined && item.section !== items[index - 1]?.section
+            ? [<li key={`separator-${item.section}`} role="separator" aria-hidden="true" data-testid="nav-admin-separator" className="mx-3 my-1 border-t border-border" />]
+            : []),
           <li key={item.key}>
             {item.path === undefined ? (
               <span
@@ -132,8 +136,8 @@ function NavList({ items, currentKey, onNavigate, id }: {
                 <span className="flex-1">{t(item.key)}</span>
               </a>
             )}
-          </li>
-        ))}
+          </li>,
+        ])}
       </ul>
   );
 }

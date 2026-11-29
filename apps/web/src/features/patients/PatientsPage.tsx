@@ -254,6 +254,12 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
                 <EmptyState
                   title={searching ? t("patients.noMatches.title") : t("patients.empty.title")}
                   message={searching ? t("patients.noMatches.message") : t("patients.empty.message")}
+                  action={searching || !canWritePatients ? undefined : (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button onClick={() => setIntakeOpen(true)} data-testid="patients-new-empty">{t("intake.new")}</Button>
+                      <Button variant="secondary" onClick={() => setImportOpen(true)} data-testid="patients-import-empty">{t("patientImport.open")}</Button>
+                    </div>
+                  )}
                 />
               }
             />

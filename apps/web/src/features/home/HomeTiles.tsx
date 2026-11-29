@@ -23,13 +23,13 @@ export function Tile({ label, value, onOpen, testId, tone = "plain" }: {
   const shown: Tone = value === null ? "plain" : tone;
   const body = (
     <>
-      <span className={`numeric block text-2xl font-semibold ${TONE[shown].value}`} data-testid={`${testId}-value`}>
+      <span className={`numeric block text-xl font-semibold ${TONE[shown].value}`} data-testid={`${testId}-value`}>
         {value === null ? <span className="text-sm font-normal text-ink-muted">{t("home.couldNotLoad")}</span> : value}
       </span>
-      <span className="mt-1 block text-xs text-ink-muted">{label}</span>
+      <span className="mt-0.5 block text-sm text-ink-muted">{label}</span>
     </>
   );
-  const frame = `rounded-xl border p-4 text-start ${TONE[shown].frame}`;
+  const frame = `rounded-xl border px-tile-x py-tile-y text-start ${TONE[shown].frame}`;
   return onOpen === undefined
     ? <div className={frame} data-testid={testId} data-tone={shown}>{body}</div>
     : <button type="button" className={`${frame} hover:border-primary`} data-testid={testId} data-tone={shown} onClick={onOpen}>{body}</button>;

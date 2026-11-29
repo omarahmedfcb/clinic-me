@@ -85,7 +85,8 @@ export function InvoicesPanel({ authFetch, currency, today, branchId, branchName
         </div>
       }>
       {failed ? <EmptyState title={t("inventory.tab.invoices")} message={t("inventory.loadFailed")} /> : rows === null ? <Spinner /> : (
-        <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title={t("inventory.invoice.empty")} message="" />} />
+        <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title={t("inventory.invoice.empty")} message={t("inventory.invoice.emptyHint")}
+          action={<Button onClick={() => setAdding(true)} data-testid="invoice-add-empty">{t("inventory.invoice.record")}</Button>} />} />
       )}
       <PurchaseForm open={adding} onOpenChange={setAdding} authFetch={authFetch} currency={currency} today={today} branchId={branchId} branchName={branchName} canManage={canManage}
         onSaved={() => { setAdding(false); toast.push("success", t("inventory.invoice.saved")); void load(); }} />

@@ -17,7 +17,7 @@ export function Card({ title, subtitle, actions, children, padded = true }: Card
   return (
     <section className="rounded-card border border-border bg-surface-raised shadow-[0_1px_2px_rgba(18,32,31,0.04)]">
       {(title !== undefined || actions !== undefined) && (
-        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+        <header className="flex items-start justify-between gap-4 border-b border-border px-card-x py-card-y">
           <div className="flex flex-col gap-0.5">
             {title !== undefined && <h3 className="text-sm font-semibold text-ink">{title}</h3>}
             {subtitle !== undefined && <p className="text-xs text-ink-muted">{subtitle}</p>}
@@ -25,7 +25,7 @@ export function Card({ title, subtitle, actions, children, padded = true }: Card
           {actions}
         </header>
       )}
-      <div className={cx(padded && "px-5 py-4")}>{children}</div>
+      <div className={cx(padded && "px-card-x py-card-y")}>{children}</div>
     </section>
   );
 }
@@ -174,7 +174,7 @@ export function DataTable<Row>({ columns, rows, rowKey, empty, caption }: DataTa
                 scope="col"
                 style={column.width !== undefined ? { width: column.width } : undefined}
                 className={cx(
-                  "px-4 py-3 text-xs font-semibold text-ink-muted whitespace-nowrap",
+                  "px-4 py-row text-xs font-semibold text-ink-muted whitespace-nowrap",
                   column.align === "end" ? "text-end" : "text-start",
                 )}
               >
@@ -189,7 +189,7 @@ export function DataTable<Row>({ columns, rows, rowKey, empty, caption }: DataTa
               {columns.map((column) => (
                 <td
                   key={column.key}
-                  className={cx("px-4 py-3 align-middle", column.align === "end" ? "text-end" : "text-start")}
+                  className={cx("px-4 py-row align-middle", column.align === "end" ? "text-end" : "text-start")}
                 >
                   {column.render(row)}
                 </td>

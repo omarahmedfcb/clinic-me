@@ -97,6 +97,11 @@ describe("the home screen", () => {
     const onNavigate = renderHome();
     expect([await value("home-desk-bookings"), await value("home-desk-arrived"), await value("home-desk-late")]).toEqual(["6", "4", "1"]);
     expect([...screen.getByTestId("home-desk-per-doctor").querySelectorAll("li")].map((li) => li.textContent)).toEqual(["د. سارة4", "د. عمر2"]);
+    // DESIGN-SYSTEM.md §1 (2026-11-29): the count sits beside the name, not at the far edge of the row.
+    for (const li of screen.getByTestId("home-desk-per-doctor").querySelectorAll("li")) {
+      expect(li.className).not.toContain("justify-between");
+      expect(li.className).toContain("py-row");
+    }
     expect(await value("home-desk-unpaid")).toMatch(/^2/);
     expect(await value("home-desk-failed")).toBe("3");
     for (const id of ["home-desk-bookings", "home-desk-late", "home-desk-unpaid", "home-check-in"]) fireEvent.click(screen.getByTestId(id));
