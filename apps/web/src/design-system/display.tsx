@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import { cx } from "../lib/cx.ts";
+import { rise } from "./motion.ts";
 import type { AppointmentStatus } from "../domain/appointment-status.ts";
 import { useLocale } from "../i18n/locale-context.tsx";
 
@@ -11,15 +13,24 @@ interface CardProps {
   actions?: ReactNode;
   children: ReactNode;
   padded?: boolean;
+  icon?: LucideIcon;
+  order?: number;
+  testId?: string;
 }
 
-export function Card({ title, subtitle, actions, children, padded = true }: CardProps) {
+export function Card({ title, subtitle, actions, children, padded = true, icon: Icon, order, testId }: CardProps) {
+  const motion = order === undefined ? null : rise(order);
   return (
-    <section className="rounded-card border border-border bg-surface-raised shadow-[0_1px_2px_rgba(18,32,31,0.04)]">
+    <section data-testid={testId} style={motion?.style} className={cx("rounded-card border border-border/70 bg-surface-raised shadow-card", motion?.className)}>
       {(title !== undefined || actions !== undefined) && (
-        <header className="flex items-start justify-between gap-4 border-b border-border px-card-x py-card-y">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-card-x py-card-y">
           <div className="flex flex-col gap-0.5">
-            {title !== undefined && <h3 className="text-sm font-semibold text-ink">{title}</h3>}
+            {title !== undefined && (
+              <h3 className={cx("flex items-center gap-2 text-ink", Icon === undefined ? "text-sm font-semibold" : "font-heading text-base font-bold")}>
+                {Icon !== undefined && <Icon size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-primary" />}
+                {title}
+              </h3>
+            )}
             {subtitle !== undefined && <p className="text-xs text-ink-muted">{subtitle}</p>}
           </div>
           {actions}
@@ -70,7 +81,7 @@ export function Card({ title, subtitle, actions, children, padded = true }: Card
  *
  * The text label remains underneath it either way, so nothing depends on the reader noticing.
  */
-const STATUS_TONES: Record<AppointmentStatus, string> = {
+export const STATUS_TONES: Record<AppointmentStatus, string> = {
   BOOKED: "bg-amber-soft text-amber-ink border-amber/40",
   CONFIRMED: "bg-green-soft text-green-ink border-green-mid/40",
   ARRIVED: "bg-green-mid text-green-ink border-green-strong/40",
@@ -89,7 +100,7 @@ const STATUS_TONES: Record<AppointmentStatus, string> = {
 };
 
 /** The one status whose meaning is "this was unmade". See the note above. */
-const STRUCK_THROUGH: ReadonlySet<AppointmentStatus> = new Set<AppointmentStatus>(["CANCELLED"]);
+export const STRUCK_THROUGH: ReadonlySet<AppointmentStatus> = new Set<AppointmentStatus>(["CANCELLED"]);
 
 export function StatusBadge({ status }: { status: AppointmentStatus }) {
   // The interface language, not the module-level `t` -- that one is bound to Arabic at import time,
@@ -113,20 +124,18 @@ interface EmptyStateProps {
   title: string;
   message: string;
   action?: ReactNode;
+  icon?: LucideIcon;
 }
 
-export function EmptyState({ title, message, action }: EmptyStateProps) {
+export function EmptyState({ title, message, action, icon: Icon }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-surface-sunken text-ink-subtle">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M5 7h14M5 12h9M5 17h6"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-          />
-        </svg>
+      <div data-testid="empty-state-icon" className="flex size-16 items-center justify-center rounded-full bg-primary-soft text-primary">
+        {Icon !== undefined ? <Icon size={28} strokeWidth={1.75} aria-hidden="true" /> : (
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 7h14M5 12h9M5 17h6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          </svg>
+        )}
       </div>
       <h4 className="text-sm font-semibold text-ink">{title}</h4>
       <p className="max-w-sm text-sm leading-relaxed text-ink-muted">{message}</p>
@@ -151,6 +160,7 @@ interface DataTableProps<Row> {
   rowKey: (row: Row) => string;
   empty?: ReactNode;
   caption?: string;
+  banded?: boolean;
 }
 
 /**
@@ -159,7 +169,7 @@ interface DataTableProps<Row> {
  * the reader expects, and the first column — the one carrying the patient name — is the one that
  * disappears.
  */
-export function DataTable<Row>({ columns, rows, rowKey, empty, caption }: DataTableProps<Row>) {
+export function DataTable<Row>({ columns, rows, rowKey, empty, caption, banded = false }: DataTableProps<Row>) {
   if (rows.length === 0 && empty !== undefined) return <>{empty}</>;
 
   return (
@@ -167,7 +177,7 @@ export function DataTable<Row>({ columns, rows, rowKey, empty, caption }: DataTa
       <table className="w-full border-collapse text-sm">
         {caption !== undefined && <caption className="sr-only">{caption}</caption>}
         <thead>
-          <tr className="border-b border-border">
+          <tr className={cx("border-b border-border", banded && "bg-surface-sunken")}>
             {columns.map((column) => (
               <th
                 key={column.key}

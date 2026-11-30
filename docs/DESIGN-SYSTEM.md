@@ -1,77 +1,141 @@
-# Design system: density, empty states, contrast, the admin sidebar
+# Design system, v2
 
-Ruled by the founder on 2026-11-29, before the demo recordings, on `develop` at `7e475ab`. The colour tokens live in
-`apps/web/src/index.css` (`@theme`); this document records what the polish pass changes and why. Nothing else changes: no
-colour family changes and no new pages.
+Ruled by the founder on 2026-11-29, from three reference mockups in `docs/design/refs/` (`doctor-home.png`, `reception.png`,
+`visit.png`). The mockups define the visual language the whole app adopts. Their logo rendering and their field and label
+names are ignored: the app's own names and the existing colour tokens stay. The tokens live in `apps/web/src/index.css`
+(`@theme`); the primitives in `apps/web/src/design-system/`.
 
-## 1. Density
+v2 is built in stages. **Stage one** (`feature/design-v2-shell`) is the tokens, the shared primitives, the shell, the
+doctor's home, the reception home and «لوحة الإدارة». The visit screen and every other screen are untouched in stage one:
+they pick up the new shell, the page background and the card radius and shadow through the tokens, and nothing else.
 
-Cards on the home, dashboard and queue screens had more vertical padding than their content needs. The pass takes about a
-third off, through **spacing tokens in `@theme`**, so every screen that uses the shared primitives follows:
+## 1. Surfaces
 
-| Token | Was | Now | Used by |
-|---|---|---|---|
-| `--spacing-card-x` / `--spacing-card-y` | `px-5 py-4` (20 / 16 px) | 16 / 11 px | `Card`'s header and body |
-| `--spacing-tile-x` / `--spacing-tile-y` | `p-4` (16 px) | 14 / 10 px | `Tile`, a figure and its label |
-| `--spacing-row` | `py-3` (12 px) | 8 px | `DataTable` rows and headers, the queue's rows, transfer rows |
+| Element | Rule | Token |
+|---|---|---|
+| Page background | A light cool grey-green | `--color-surface-page` `#f2f6f5` |
+| Cards | White, 14 px radius, a very soft two-layer shadow, no heavy border | `--radius-card` 0.875rem, `--shadow-card` |
+| Gaps | 16 px between cards and between columns | `gap-4` |
+| Density | Equal to the mockups on the screens rebuilt in v2 | see §1.1 |
 
-- **Compact tiles.** A tile that shows one figure and a label takes the tile padding, and its figure drops from `text-2xl`
-  to `text-xl`.
-- **The per-doctor booking rows** put the count right beside the doctor's name rather than at the far edge of the row. A
-  number at the opposite edge of a wide row reads as belonging to nothing.
-- **Left alone:** the visit screen and the timesheet grid. Both are dense by design already, and the grid's cell size is
-  part of its legibility.
+### 1.1 Density
 
-Rejected: tightening each screen's own classes. That is the drift this was asked to stop; the next screen would copy
-whichever spacing it saw last.
+The v1 spacing tokens of the morning's polish pass (`--spacing-card-*`, `--spacing-tile-*`, `--spacing-row`) stay, and
+every screen not rebuilt keeps them. The rebuilt screens take their spacing from the mockups: a stat cell is about 110 px
+tall with a 56 px icon circle, a schedule row is 56 px with 8 px between rows, and a table row is about 52 px.
 
-## 2. Empty states
+Rejected: retuning the v1 tokens to the mockups' values. That would restyle every other screen in a PR that leaves them
+untouched, and undo a ruling made the same morning.
 
-A list or section that shows a grey one-liner when empty tells a new clinic nothing about what to do. Every one of these now
-uses the shared `EmptyState` (`design-system/display.tsx`), with **one sentence saying what belongs here** and **one
-primary action that starts it**:
+## 2. The shell
 
-| Screen | The action |
+**Sidebar.** White, on the inline-start side.
+- One line icon per entry (lucide, 20 px, stroke 1.75, as before).
+- The active entry: a soft teal fill (`primary-soft`), a 3 px teal bar on its outer edge (the window edge), bold text in
+  `primary`.
+- Amber count badges (`amber-soft` fill, `amber-ink` digits) on entries that count something. In stage one that is
+  «قائمة الانتظار», counting who is checked in and not yet seen, for whoever may read the queue.
+- The folded «إدارة العيادة» group and its three unlabelled separators stay as ruled in v1 §4; the fold animates (§6).
+- At the bottom: help, then the user block. Avatar initials (or photo), name, role and a chevron. The chevron opens the
+  account menu: «بياناتي», the support link and «تسجيل الخروج». The build stamp stays under it.
+
+**Top bar.** White, one row.
+- **Start:** the clinic switcher. The clinic's mark and name (still the page's `h1`), and a chevron when the person
+  belongs to another clinic; the chevron opens the list of clinics. The branch picker sits beside it where branches exist.
+- **Middle:** the patient search field, wired to the existing search (`GET /patients?q=`): results drop down under it and
+  a choice opens the patient. Shown only to someone who may search.
+- **End:** the bell with a red dot when something is unread, and the language toggle.
+- **Small screens:** the menu button at the start; the sidebar is a drawer, which slides (§6).
+
+The mockup's placeholder «ابحث عن مريض أو رقم ملف» promises a search by file number. The existing search matches names and
+phone numbers only, so stage one keeps the app's own placeholder until the file number is searchable.
+
+## 3. Type and numbers
+
+- **Headings** in Cairo bold (self-hosted, Arabic subset, like the other faces): a screen's title, a card's title. The
+  date sits under a screen's title in muted text.
+- **Body** in IBM Plex Sans Arabic. Latin letters and digits keep Inter, which comes first in the stack.
+- **Digits** are Latin and tabular everywhere: `font-variant-numeric: tabular-nums` is set on `body`, not only on
+  `.numeric`, so a column of figures lines up wherever it is drawn.
+
+## 4. Primitives
+
+| Primitive | What it is |
 |---|---|
-| Expenses | «إضافة مصروف», opening the add drawer |
-| Inventory items | «إضافة صنف» |
-| Purchase invoices | «تسجيل فاتورة شراء» |
-| Staff («المستخدمون») | «إضافة موظف» |
-| A visit's attachments | «رفع ملف» |
-| Attendance requests | «الموظفون», where the links that staff send requests through are issued |
-| Patients, in a clinic with none yet | «مريض جديد», and the import beside it |
-| Schedule exceptions | «إضافة استثناء», which takes the cursor to the form's date |
+| `Card` | White, 14 px, soft shadow; an optional title in Cairo, an icon before it, and actions at the end |
+| `StatStrip` | One card split by vertical dividers into cells; each cell a soft coloured icon circle, a large number and a label. The doctor's and admin's form |
+| `AlertTiles` | Separate soft-tinted tiles with tinted numbers, for counts that are alerts. The reception form |
+| `StatusPill` | The existing status colours, with a small icon per status before the label |
+| `RowCard` | A bordered row for a person: avatar initials, the name, a line under it, and trailing content |
+| `DataTable` | Gains an opt-in soft header band, `FilterPills` above it and `Pagination` under it; avatar initials and inline action buttons go in its cells |
+| `HeroCard` | Solid teal with faint decorative arcs, for the single most important action on a screen |
+| `ActionBar` | A sticky bottom bar for long forms: the primary action, secondary actions, and an autosave status pill |
+| `EmptyState` | A soft icon circle, one sentence and one action (v1 §2 still applies) |
+| motion | `motion-rise`, `motion-fold`, the drawer's slide, `useCountUp` (§6) |
 
-- **Permissions.** The action appears only to someone who may take it. Without it, the sentence still says what belongs
-  here.
-- **The guard.** `empty-states.spec.ts` fails on a bare-text empty state in these screens: an `EmptyState` with no
-  sentence or no action, or the empty key rendered in a plain paragraph.
+Every number in a stat cell or tile keeps the rule of the home screen: a read that failed says it could not load, never
+zero. A tile's tone carries meaning through the tokens only.
 
-Rejected: an illustration per screen. It adds no information, and the brief is a quiet screen.
+`ActionBar` is built and tested in stage one and adopted by the visit screen in a later stage.
 
-## 3. Contrast
+Rejected: a parallel `v2/` directory of primitives. Two `Card`s would let every new screen pick the wrong one; the
+existing primitives change in place, and what would restyle other screens is opt-in.
 
-- **The tokens.** `--color-ink-muted` and `--color-ink-subtle` are raised within the same neutral slate. `ink-subtle`
-  measured 4.18 on `green-soft` and 4.43 on `primary-soft`, under WCAG AA's 4.5:1 where it actually sits.
-  - `ink-muted`: `#565d64` → `#4b5157`, at least 6.71:1 on every surface;
-  - `ink-subtle`: `#697079` → `#5a6168`, at least 5.24:1 on every surface;
-  - `ink` itself is unchanged.
-- **The test.** `web-contrast.spec.ts` gains a sweep that computes each ink token against each surface token: every
-  `surface*`, `day-alt` and every `*-soft`. The listed pairs stay too, for the non-ink colours.
-- **Tile labels.** The label under a tile goes up one step, from `text-xs` to `text-sm`.
+## 5. The screens of stage one
 
-## 4. The admin sidebar
+**The doctor's home** (`doctor-home.png`; also a practising owner's or admin's).
+- The greeting as the title, the date under it, «استعراض الشهر» at the end.
+- The four-cell `StatStrip`: arrived, waiting, in consultation, done.
+- Start column: the «المريض التالي» `HeroCard` with «ابدأ الكشف» (only when the patient is waiting and the reader may
+  start) and «عرض ملف المريض»; the open visits card; quick actions («مريض جديد» for someone who may create patients, and
+  the queue).
+- End column: «جدول اليوم» as time-cell rows. A booking is a `RowCard` with the patient's initials and a `StatusPill`;
+  free time is a dashed row with «حجز موعد» for someone who may book; a break or closed time is a grey row. Previous and
+  next day move the card's date.
 
-Within the folded «إدارة العيادة» group, entries fall under three **unlabelled separators**, after «لوحة الإدارة» and
-«المرضى», which stay first as ruled on 2026-11-22:
+**The reception home** (`reception.png`).
+- The title, the date, and «تسجيل وصول» and «حجز موعد» at the end.
+- Four `AlertTiles`: today's bookings, arrived, waiting, late.
+- «مواعيد اليوم»: a `DataTable` with filter pills (all, waiting, not arrived, done), a doctor dropdown, date navigation,
+  `StatusPill`s, inline «تسجيل وصول» or «عرض», and pagination.
+- Beside it: the doctors' day (count per doctor, each opening the day view), the collection summary (collected today and
+  outstanding, for someone who may read payments), and today's failed WhatsApp messages.
+- Under it: the «أقرب موعد متاح» banner, the earliest free time today across the doctors, from the same day description
+  the booking flow cuts its slots from.
 
-1. **People:** «المستخدمون» (the staff screen) and «الأطباء».
-2. **Operations:** «إعدادات المواعيد», «الخدمات», «سجل الحضور» and «المخزون».
-3. **Money and records:** «المحاسبة», «سجل التدقيق», «رسائل إدارة النظام» and «إعدادات العيادة».
+**«لوحة الإدارة»** (and a non-practising owner's home): the desk's tiles and the doctors' day, revenue as a `StatStrip`,
+and the alerts as `AlertTiles`. Each block keeps its capability check. A non-practising owner's home keeps the day view's
+timeline under them; it was not in a mockup.
 
-A separator is drawn only between two visible entries from different sections, so a role that sees one section sees no
-stray rule. A non-practising owner's flat sidebar is unchanged. The practising owner's group keeps remembering whether it
-was open, per user, as before.
+Every existing behaviour, permission rule, test id and string stays, with two moves the mockups make:
+- The doctor's home draws its day as the schedule card's rows rather than the day view's timeline; a row still opens the
+  appointment.
+- The reception home's day is the appointments table, whose doctor dropdown replaces the timeline's doctor picker; each
+  doctor's day view is one click away from the doctors' day card.
 
-The ruling named "staff" and "users" as two entries. This app has one screen for both, «المستخدمون», so the people section
-holds it and «الأطباء».
+## 6. Motion
+
+| Motion | Duration |
+|---|---|
+| Cards fade and rise 4 px | 150 ms, each card 40 ms after the previous |
+| The drawer slides in | 200 ms |
+| A section folds | 150 ms |
+| Numbers count up | on first load only, 600 ms |
+
+All of it is off under `prefers-reduced-motion: reduce`: the animations are removed by one media query in `index.css`, and
+`useCountUp` returns the final number at once. Print is untouched.
+
+## 7. v1, the polish pass of 2026-11-29 (morning)
+
+Still in force except where v2 says otherwise.
+
+- **Density** (§1.1 above): the `--spacing-card-*`, `--spacing-tile-*` and `--spacing-row` tokens, about a third off the
+  vertical padding of `Card`, tiles and list rows; the visit screen and the timesheet grid left as they were.
+- **Empty states:** eight screens (expenses, inventory items, purchase invoices, «المستخدمون», a visit's attachments,
+  attendance requests, patients in a new clinic, schedule exceptions) use `EmptyState` with one sentence and one primary
+  action, shown only to someone who may take it. `web-empty-states.spec.ts` fails on a bare-text empty state there.
+- **Contrast:** `ink-muted` `#4b5157` and `ink-subtle` `#5a6168`, at least 6.71:1 and 5.24:1 on every surface;
+  `web-contrast.spec.ts` sweeps each ink against each surface and soft token. Tile labels are `text-sm`.
+- **The admin sidebar:** in the folded group, after «لوحة الإدارة» and «المرضى», three unlabelled separators: people
+  («المستخدمون», «الأطباء»); operations («إعدادات المواعيد», «الخدمات», «سجل الحضور», «المخزون»); money and records
+  («المحاسبة», «سجل التدقيق», «رسائل إدارة النظام», «إعدادات العيادة»). The group remembers whether it was open, per user.

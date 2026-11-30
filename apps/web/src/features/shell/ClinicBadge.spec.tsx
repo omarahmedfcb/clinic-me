@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
 import { BRAND } from "../../brand/brand.ts";
@@ -24,13 +24,7 @@ const CLINIC = "عيادة النيل لطب الأسرة";
 const renderBadge = (logoUrl: string | null) =>
   render(
     <LocaleProvider>
-      <ClinicBadge
-        clinicName={CLINIC}
-        logoUrl={logoUrl}
-        userName="منى سيد فهمي"
-        roleText="مسؤول"
-        onAccount={vi.fn()}
-      />
+      <ClinicBadge clinicName={CLINIC} logoUrl={logoUrl} />
     </LocaleProvider>,
   );
 
@@ -78,23 +72,16 @@ describe("the clinic's mark in the top bar", () => {
     expect(classes).toContain("rounded-full");
   });
 
-  test("the clinic name is the heading, and the person is secondary to it", () => {
+  // DESIGN-SYSTEM.md v2 §2: the person is in the sidebar's user block now (v2-shell.spec), so the badge is the clinic alone.
+  test("the clinic name is the heading, in the heading face, and the person is not in the badge", () => {
     renderBadge(null);
 
     // A real `h1`: it is the primary heading of every screen in the shell, not a styled paragraph.
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe(CLINIC);
-
-    const account = screen.getByTestId("account-menu");
-    expect(account.textContent).toContain("منى سيد فهمي");
-    expect(account.textContent).toContain("مسؤول");
-    // Secondary by size and colour, so the ordering the ruling asks for is visible and not implied.
-    expect(account.className).toContain("text-xs");
-    expect(account.className).toContain("text-ink-muted");
-    // Larger than the account line at every width: base size on a phone, larger from `sm` up.
-    expect(heading.className).toContain("text-lg");
-    expect(heading.className).toContain("sm:text-2xl");
-    expect(heading.className).toContain("font-semibold");
+    expect(screen.queryByTestId("account-menu")).toBeNull();
+    expect(heading.className).toContain("font-heading");
+    expect(heading.className).toContain("font-bold");
   });
 });
 

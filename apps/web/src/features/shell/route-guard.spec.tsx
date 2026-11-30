@@ -103,6 +103,7 @@ describe("logout forgets the screen", () => {
     window.history.pushState({}, "", "/settings");
     render(<LocaleProvider><ToastProvider><App /></ToastProvider></LocaleProvider>);
     expect(await screen.findByTestId("clinic-settings")).toBeTruthy();
+    fireEvent.click(screen.getAllByTestId("user-menu-toggle")[0]!);
     fireEvent.click(screen.getAllByRole("button", { name: t("shell.logout") })[0]!);
     await waitFor(() => expect(window.location.pathname).toBe(HOME_PATH));
   });

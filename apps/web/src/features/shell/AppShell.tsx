@@ -3,26 +3,22 @@ import { BRAND } from "../../brand/brand.ts";
 import { BrandMark } from "../../brand/Logo.tsx";
 import { BranchPicker } from "./BranchPicker.tsx";
 import { HandoffBanner } from "./HandoffBanner.tsx";
-import { ClinicBadge } from "./ClinicBadge.tsx";
 import { useClinicLogo } from "./use-clinic-logo.ts";
 import { SubscriptionNotice } from "./SubscriptionNotice.tsx";
-import { Avatar } from "../../design-system/Avatar.tsx";
-import { Button } from "../../design-system/Button.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import { cx } from "../../lib/cx.ts";
 import { LanguageToggle } from "../auth/LanguageToggle.tsx";
-import { NotificationBell } from "../notifications/NotificationBell.tsx";
 import { OperatorNoticeBar } from "../operator-messages/OperatorNoticeBar.tsx";
 import { useUserPhoto } from "../staff/use-user-photo.ts";
-import { SupportLink } from "./SupportLink.tsx";
 import { ShellRoutes } from "./ShellRoutes.tsx";
 import { useSession } from "../auth/session.tsx";
 import { activeNavKey, canOpen, foldsAdminGroup, HOME_PATH, visibleNavItems } from "./navigation.ts";
 import { roleLabel } from "../memberships/role-label.ts";
 import { SidebarFoot, SidebarNav } from "./SidebarNav.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
-import { Menu } from "lucide-react";
 import { ConnectionBanner } from "./ConnectionBanner.tsx";
+import { TopBar } from "./TopBar.tsx";
+import { UserBlock } from "./UserBlock.tsx";
+import { useQueueCount } from "./use-queue-count.ts";
 
 /**
  * The authenticated shell: sidebar, header, tenant switcher, logout.
@@ -94,6 +90,7 @@ export function AppShell() {
 
   const items = visibleNavItems(me.permissions);
   const foldAdmin = foldsAdminGroup(me.role, me.permissions);
+  const queueCount = useQueueCount(items.some((item) => item.key === "shell.nav.queue"), path);
   // **Which section is current, not which link was clicked.** Comparing `path === item.path` left
   // the sidebar blank on every nested route — a patient, a visit, the desk — which is exactly when
   // a reader most needs it to say where they are.
@@ -126,9 +123,6 @@ export function AppShell() {
         all.findIndex((other) => other.tenantId === m.tenantId) === index,
     );
 
-  const labelFor = (membership: { tenantName: string }): string =>
-    membership.tenantName;
-
   async function onSwitch(membershipId: string): Promise<void> {
     if (switching) return;
     setSwitching(true);
@@ -138,46 +132,31 @@ export function AppShell() {
     setSwitching(false);
   }
 
-  const clinicSwitcher = (labelClass: string) =>
-    others.length > 0 && (
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className={cx("text-xs text-ink-muted", labelClass)}>
-          {t("shell.switchClinic")}
-        </span>
-        {others.map((membership) => (
-          <Button
-            key={membership.membershipId}
-            variant="secondary"
-            size="sm"
-            loading={switching}
-            onClick={() => void onSwitch(membership.membershipId)}
-          >
-            <span className="block max-w-40 truncate">
-              {labelFor(membership)}
-            </span>
-          </Button>
-        ))}
-      </div>
-    );
+  const counts = { "shell.nav.queue": queueCount };
+  const userBlock = (
+    <UserBlock name={me.user.fullName} roleText={roleLabel(me.role, t)} photo={myPhoto} onNavigate={navigate} onLogout={() => void logout()} />
+  );
   return (
-    <div className="min-h-dvh bg-surface-sunken text-ink flex">
-      <aside className="hidden w-60 shrink-0 border-e border-border bg-surface md:flex md:flex-col">
-        <div className="flex items-center gap-2.5 border-b border-border px-5 py-4">
-          <BrandMark size={44} />
-          <span className="text-lg font-semibold text-ink">{BRAND.name}</span>
+    <div className="min-h-dvh bg-surface-page text-ink flex">
+      <aside className="hidden w-64 shrink-0 border-e border-border bg-surface md:sticky md:top-0 md:flex md:h-dvh md:flex-col">
+        <div className="flex items-center gap-2.5 px-5 py-5">
+          <BrandMark size={40} />
+          <span className="font-heading text-lg font-bold text-ink">{BRAND.name}</span>
         </div>
         <SidebarNav
           items={items}
           currentKey={currentKey}
           onNavigate={navigate}
-          className="flex-1 overflow-y-auto p-3"
+          className="flex-1 overflow-y-auto py-2 pe-3"
           foldAdmin={foldAdmin}
           userId={me.user.id}
+          counts={counts}
         />
         <SidebarFoot onNavigate={navigate} />
+        {userBlock}
       </aside>
 
-      {/* Small screens: the same sections in a drawer, opened by the menu button in the header. */}
+      {/* Small screens: the same sections in a drawer, opened by the menu button in the top bar. */}
       <div className="md:hidden">
         <Drawer
           open={menuOpen}
@@ -185,71 +164,28 @@ export function AppShell() {
           title={BRAND.name}
           footer={
             <>
-              {clinicSwitcher("")}
               <BranchPicker labelClass="" />
-              <SupportLink />
               <LanguageToggle inline />
-              <Button variant="ghost" size="sm" onClick={() => void logout()}>
-                {t("shell.logout")}
-              </Button>
+              {userBlock}
             </>
           }
         >
-          <SidebarNav
-            items={items}
-            currentKey={currentKey}
-            onNavigate={navigate}
-            foldAdmin={foldAdmin}
-            userId={me.user.id}
-          />
+          <SidebarNav items={items} currentKey={currentKey} onNavigate={navigate} foldAdmin={foldAdmin} userId={me.user.id} counts={counts} />
           <SidebarFoot onNavigate={navigate} />
         </Drawer>
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2 border-b border-border bg-surface px-3 py-3 md:flex-wrap md:gap-3 md:px-4">
-          <div className="md:hidden">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t("shell.menu.open")}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(true)}
-            >
-              <Menu size={22} aria-hidden="true" />
-            </Button>
-          </div>
-
-          <div className="min-w-0 flex-1 md:flex-initial">
-            <ClinicBadge
-              clinicName={current?.tenantName ?? "—"}
-              logoUrl={clinicLogo}
-              userName={me.user.fullName}
-              roleText={roleLabel(me.role, t)}
-              onAccount={() => navigate("/me")}
-            />
-          </div>
-
-          <div className="flex items-center gap-2 md:ms-auto">
-            <div className="hidden items-center gap-2 md:flex">
-              <Avatar name={me.user.fullName} src={myPhoto} size="header" />
-              {clinicSwitcher("hidden lg:inline")}
-              <BranchPicker labelClass="hidden lg:inline" />
-            </div>
-
-            {me.permissions["appointments.read"] !== "none" && (
-              <NotificationBell onNavigate={navigate} />
-            )}
-
-            <div className="hidden items-center gap-2 md:flex">
-              <SupportLink />
-              <LanguageToggle inline />
-              <Button variant="ghost" size="sm" onClick={() => void logout()}>
-                {t("shell.logout")}
-              </Button>
-            </div>
-          </div>
-        </header>
+        <TopBar
+          menuOpen={menuOpen}
+          onMenu={() => setMenuOpen(true)}
+          navigate={navigate}
+          clinicName={current?.tenantName ?? "—"}
+          logoUrl={clinicLogo}
+          others={others}
+          switching={switching}
+          onSwitch={(membershipId) => void onSwitch(membershipId)}
+        />
 
         <ConnectionBanner />
         <HandoffBanner />
@@ -262,10 +198,7 @@ export function AppShell() {
         <SubscriptionNotice notice={me.subscriptionNotice} />
 
         {switchError && (
-          <p
-            role="alert"
-            className="border-b border-border bg-danger-soft px-4 py-2 text-sm text-danger"
-          >
+          <p role="alert" className="border-b border-border bg-danger-soft px-4 py-2 text-sm text-danger">
             {t("shell.switchClinic.failed")}
           </p>
         )}

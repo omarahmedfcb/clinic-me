@@ -39,6 +39,8 @@ const FAMILIES = [
   // already Inter's and Plex's Latin faces would never be reached — 77 KB nobody downloads.
   { family: "IBM Plex Sans Arabic", weights: [400, 500, 600, 700], slug: "plex-arabic", subsets: ["arabic"] },
   { family: "Inter", weights: [400, 500, 600, 700], slug: "inter", subsets: ["latin"] },
+  // DESIGN-SYSTEM.md v2 §3: headings in Cairo bold, Arabic only; Latin digits in a heading stay Inter's.
+  { family: "Cairo", weights: [700], slug: "cairo", subsets: ["arabic"] },
 ];
 
 /**

@@ -204,7 +204,11 @@
   --color-chart-g: var(--color-primary-light);
   --color-chart-h: var(--color-active-grey);
 
-  --radius-card: 0.75rem;
+  /* DESIGN-SYSTEM.md v2 §1, §3: the page's grey-green, 14 px cards with a very soft shadow, and Cairo for headings. */
+  --color-surface-page: #f2f6f5;
+  --radius-card: 0.875rem;
+  --shadow-card: 0 1px 2px rgba(16, 48, 46, 0.04), 0 6px 18px rgba(16, 48, 46, 0.05);
+  --font-heading: "Cairo", "IBM Plex Sans Arabic", "Inter", "Segoe UI", system-ui, sans-serif;
 
   /* DESIGN-SYSTEM.md §1 (2026-11-29): density, about a third off the cards' vertical padding; the visit screen and timesheet grid keep theirs. */
   --spacing-card-x: 1rem;
@@ -215,7 +219,7 @@
 }
 
 html {
-  background-color: var(--color-surface-sunken);
+  background-color: var(--color-surface-page);
 }
 
 body {
@@ -223,6 +227,7 @@ body {
   font-family: var(--font-sans);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
 }
 
 button,
@@ -307,6 +312,48 @@ a {
   to {
     opacity: 1;
     transform: translateX(0);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fold-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.motion-rise {
+  animation: rise 150ms ease-out both;
+  animation-delay: calc(var(--stagger, 0) * 40ms);
+}
+
+.motion-fold {
+  animation: fold-open 150ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-rise,
+  .motion-fold,
+  [class*="drawer-in"],
+  [class*="dialog-in"],
+  [class*="overlay-in"],
+  [class*="toast-in"] {
+    animation: none !important;
   }
 }
 

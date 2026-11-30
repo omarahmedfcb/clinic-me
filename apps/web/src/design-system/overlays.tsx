@@ -129,7 +129,7 @@ export function Drawer({ open, onOpenChange, title, children, footer, actions }:
           className={cx(
             "fixed inset-y-0 start-0 z-[60] w-[min(26rem,100vw)]",
             "flex flex-col bg-surface shadow-2xl border-e border-border",
-            "animate-[drawer-in_180ms_ease-out]",
+            "animate-[drawer-in_200ms_ease-out]",
           )}
         >
           <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">

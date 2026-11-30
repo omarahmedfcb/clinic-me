@@ -12,7 +12,8 @@ import { loadUnread } from "../operator-messages/operator-messages-api.ts";
 import { loadThreads } from "../operator-messages/team-threads-api.ts";
 import { DeskHome } from "./DeskHome.tsx";
 import { loadPendingLimitRequests, settle } from "./home-api.ts";
-import { Section, Tile, Tiles } from "./HomeTiles.tsx";
+import { Section, StatCell, StatStrip, Tile, Tiles } from "./HomeTiles.tsx";
+import { Banknote, CalendarCheck, CalendarRange, Hourglass, Mail, Package, PackageX, TrendingUp, UsersRound } from "lucide-react";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 interface Loaded {
@@ -20,7 +21,7 @@ interface Loaded {
   stock: { low: number; expiring: number; expired: number } | null;
 }
 
-export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date; checkIn?: boolean }) {
+export function OwnerHome({ authFetch, onNavigate, now }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date }) {
   const { t, locale } = useLocale();
   const { me } = useSession();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -56,31 +57,31 @@ export function OwnerHome({ authFetch, onNavigate, now, checkIn = true }: { auth
   const money = (minor: number | null) => (minor === null ? null : formatMinor(minor, me.currency, locale));
   const notice = me.subscriptionNotice ?? null;
   return (
-    <div className="grid gap-6" data-testid="home-owner">
-      <DeskHome authFetch={authFetch} onNavigate={onNavigate} now={now} checkIn={checkIn} />
+    <div className="grid gap-4" data-testid="home-owner">
+      <DeskHome authFetch={authFetch} onNavigate={onNavigate} now={now} />
       {loaded !== null && (mayReadRevenue || mayReadExpenses) && (
         <Section title={t("home.owner.revenue")} testId="home-owner-revenue">
-          <Tiles>
-            {mayReadRevenue && <Tile label={t("home.owner.revenueToday")} value={money(loaded.todayMinor)} onOpen={() => onNavigate("/reports")} testId="home-owner-revenue-today" tone="primary" />}
-            {mayReadRevenue && <Tile label={t("home.owner.revenueMonth")} value={money(loaded.monthMinor)} onOpen={() => onNavigate("/reports")} testId="home-owner-revenue-month" tone="primary" />}
-            {mayReadExpenses && <Tile label={t("home.owner.netMonth")} value={money(loaded.netMinor)} onOpen={() => onNavigate("/expenses")} testId="home-owner-net-month" tone="primary" />}
-          </Tiles>
+          <StatStrip testId="home-owner-revenue-strip" order={7}>
+            {mayReadRevenue && <StatCell label={t("home.owner.revenueToday")} value={money(loaded.todayMinor)} onOpen={() => onNavigate("/reports")} testId="home-owner-revenue-today" tone="primary" icon={Banknote} />}
+            {mayReadRevenue && <StatCell label={t("home.owner.revenueMonth")} value={money(loaded.monthMinor)} onOpen={() => onNavigate("/reports")} testId="home-owner-revenue-month" tone="primary" icon={CalendarRange} />}
+            {mayReadExpenses && <StatCell label={t("home.owner.netMonth")} value={money(loaded.netMinor)} onOpen={() => onNavigate("/expenses")} testId="home-owner-net-month" tone="primary" icon={TrendingUp} />}
+          </StatStrip>
         </Section>
       )}
       {loaded !== null && (
         <Section title={t("home.owner.alerts")} testId="home-owner-alerts">
           {notice !== null && (
-            <p className="rounded-xl border border-danger bg-danger-soft p-3 text-sm text-ink" data-testid="home-owner-subscription">
+            <p className="rounded-card border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-ink shadow-card" data-testid="home-owner-subscription">
               {t("home.owner.subscription").replace("{n}", String(notice.daysLeft)).replace("{date}", notice.endsOn)}
             </p>
           )}
           <Tiles>
-            <Tile label={t("home.owner.unread")} value={loaded.unread} onOpen={() => onNavigate("/messages")} testId="home-owner-unread" />
-            <Tile label={t("home.owner.limitRequests")} value={loaded.limitRequests} onOpen={() => onNavigate("/doctors")} testId="home-owner-limit-requests" />
-            {mayManageAttendance && <Tile label={t("home.owner.attendanceRequests")} value={loaded.attendanceRequests} onOpen={() => onNavigate("/timesheet")} testId="home-owner-attendance-requests" />}
-            {mayReadStock && <Tile label={t("home.owner.stockLow")} value={loaded.stock?.low ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-low" />}
-            {mayReadStock && <Tile label={t("home.owner.stockExpiring")} value={loaded.stock?.expiring ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-expiring" />}
-            {mayReadStock && <Tile label={t("home.owner.stockExpired")} value={loaded.stock?.expired ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-expired" />}
+            <Tile label={t("home.owner.unread")} value={loaded.unread} onOpen={() => onNavigate("/messages")} testId="home-owner-unread" icon={Mail} />
+            <Tile label={t("home.owner.limitRequests")} value={loaded.limitRequests} onOpen={() => onNavigate("/doctors")} testId="home-owner-limit-requests" icon={UsersRound} />
+            {mayManageAttendance && <Tile label={t("home.owner.attendanceRequests")} value={loaded.attendanceRequests} onOpen={() => onNavigate("/timesheet")} testId="home-owner-attendance-requests" icon={CalendarCheck} />}
+            {mayReadStock && <Tile label={t("home.owner.stockLow")} value={loaded.stock?.low ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-low" icon={Package} />}
+            {mayReadStock && <Tile label={t("home.owner.stockExpiring")} value={loaded.stock?.expiring ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-expiring" icon={Hourglass} />}
+            {mayReadStock && <Tile label={t("home.owner.stockExpired")} value={loaded.stock?.expired ?? null} onOpen={() => onNavigate("/inventory")} testId="home-owner-stock-expired" icon={PackageX} />}
           </Tiles>
         </Section>
       )}

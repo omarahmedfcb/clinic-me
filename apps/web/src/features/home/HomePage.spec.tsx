@@ -79,7 +79,7 @@ describe("the home screen", () => {
     const onNavigate = renderHome();
     expect(screen.getByTestId("home-greeting").textContent).toMatch(/^(صباح|مساء) الخير، د\. منى$/);
     expect([await value("home-doctor-arrived"), await value("home-doctor-waiting"), await value("home-doctor-in-consultation"), await value("home-doctor-done")]).toEqual(["1", "1", "1", "1"]);
-    expect(await value("home-doctor-next")).toContain("Longest Wait");
+    expect((await screen.findByTestId("home-doctor-next-name")).textContent).toContain("Longest Wait");
     expect(await value("home-doctor-drafts")).toBe("2");
     fireEvent.click(screen.getByTestId("home-doctor-drafts"));
     expect(onNavigate.mock.calls.map(([path]) => path)).toEqual(["/visits"]);
@@ -96,7 +96,8 @@ describe("the home screen", () => {
     routes = DESK_ROUTES;
     const onNavigate = renderHome();
     expect([await value("home-desk-bookings"), await value("home-desk-arrived"), await value("home-desk-late")]).toEqual(["6", "4", "1"]);
-    expect([...screen.getByTestId("home-desk-per-doctor").querySelectorAll("li")].map((li) => li.textContent)).toEqual(["د. سارة4", "د. عمر2"]);
+    expect([...screen.getByTestId("home-desk-per-doctor").querySelectorAll("li")].map((li) => [li.querySelector(".font-semibold")?.textContent, li.querySelector(".numeric")?.textContent]))
+      .toEqual([["د. سارة", "4"], ["د. عمر", "2"]]);
     // DESIGN-SYSTEM.md §1 (2026-11-29): the count sits beside the name, not at the far edge of the row.
     for (const li of screen.getByTestId("home-desk-per-doctor").querySelectorAll("li")) {
       expect(li.className).not.toContain("justify-between");
@@ -260,26 +261,32 @@ describe("the home screen", () => {
 
   test("a doctor's home shows their own day's timeline, no picker, and a tap opens the appointment", async () => {
     me = person("DOCTOR", { "appointments.read": "own" });
-    routes = { ...DAY_ROUTES, "/api/schedule/day/bookings": () => json({ bookings: [] }), "/api/queue/today": () => json({ date: "x", entries: [] }), "/api/visits/open": () => json([]) };
+    routes = {
+      ...DAY_ROUTES, "/api/queue/today": () => json({ date: "x", entries: [] }), "/api/visits/open": () => json([]),
+      "/api/schedule/day/bookings": () => json({ bookings: [{ ...booking("x", "Dr. Amal Hassan", "ARRIVED"), appointmentId: "appt-d1", patientName: "Amal's Patient" }] }),
+    };
     renderHome();
     const timeline = await screen.findByTestId("home-timeline");
     expect((await within(timeline).findByTestId("day-own-doctor")).textContent).toContain("Dr. Amal Hassan — Dermatology");
     expect(within(timeline).queryByTestId("day-doctor-select")).toBeNull();
     await waitFor(() => expect(requested).toContain(`/api/schedule/day?doctorId=d1&date=${clinicToday()}`));
-    fireEvent.click(await within(timeline).findByRole("button", { name: /—/ }));
+    fireEvent.click(await within(timeline).findByRole("button", { name: /Amal's Patient/ }));
     expect(screen.getByTestId("detail-panel").textContent).toBe("appt-d1");
   });
 
-  test("a receptionist's home shows the doctor picker over the same timeline; without appointments.read there is none", async () => {
+  // DESIGN-SYSTEM.md v2 §5: the reception's day is the appointments table, its doctor dropdown in place of the timeline's picker.
+  test("a receptionist's home shows the doctor dropdown over the day's appointments; without appointments.read there is none", async () => {
     me = person("RECEPTIONIST", { "appointments.read": "full", "payments.read": "full" });
     routes = { ...DESK_ROUTES, ...DAY_ROUTES };
     renderHome();
-    const picker = await within(await screen.findByTestId("home-timeline")).findByTestId("day-doctor-select");
-    expect([...picker.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["Dr. Amal Hassan — Dermatology", "Dr. Omar Said — Paediatrics"]);
+    const card = await screen.findByTestId("home-desk-appointments");
+    await waitFor(() => expect(within(card).getByTestId("home-desk-doctor").querySelectorAll("option").length).toBe(3));
+    expect([...within(card).getByTestId("home-desk-doctor").querySelectorAll("option")].map((option) => option.textContent)).toEqual(["كل الأطباء", "Dr. Amal Hassan", "Dr. Omar Said"]);
     cleanup();
     me = person("RECEPTIONIST", { "appointments.read": "none", "payments.read": "full" });
     renderHome();
     await value("home-desk-bookings");
+    expect(screen.queryByTestId("home-desk-appointments")).toBeNull();
     expect(screen.queryByTestId("home-timeline")).toBeNull();
   });
 

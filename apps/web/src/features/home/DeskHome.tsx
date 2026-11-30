@@ -1,74 +1,96 @@
-// HOME-DESIGN §3: the desk's day: bookings per doctor, arrived and late, unpaid charges and today's failed WhatsApp messages.
-// Each read is made only when the role may make it, so a refusal never reaches the page; the owner's home reuses this block.
-import { useEffect, useState } from "react";
-import { Button } from "../../design-system/Button.tsx";
+// HOME-DESIGN §3 and DESIGN-SYSTEM.md v2 §5: the desk's day: four tiles, the doctors' day, collection and failed WhatsApp messages;
+// `full` (the reception's own home) adds the appointments table and the earliest free time. Each read is made only when the role may.
+import { useCallback, useEffect, useState } from "react";
+import { CalendarDays, CircleCheck, Clock, MessageCircleWarning, TriangleAlert, Wallet } from "lucide-react";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadDay } from "../appointments/book-api.ts";
 import { useSession } from "../auth/session.tsx";
 import { loadPaymentsOverview } from "../billing/billing-api.ts";
+import { loadDay as loadDayDescription } from "../day-view/day-view-api.ts";
+import { loadDoctors, type DoctorSummary } from "../schedules/schedules-api.ts";
 import { clinicToday } from "../../lib/clinic-clock.ts";
-import { deskDay, loadFailedToday, settle, type DeskDay } from "./home-api.ts";
-import { alertTone, EmptyDay, Section, Tile, Tiles } from "./HomeTiles.tsx";
+import { AppointmentsCard } from "./AppointmentsCard.tsx";
+import { CollectionCard, DoctorsDayCard, NextFreeBanner } from "./DeskCards.tsx";
+import { deskDay, earliestFree, loadFailedToday, settle, type DeskDay } from "./home-api.ts";
+import { alertTone, EmptyDay, Tile, Tiles } from "./HomeTiles.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
-interface Loaded { day: DeskDay | null; unpaid: { count: number; minor: number } | null; failed: number | null }
+interface Payments { count: number; minor: number; collectedMinor: number }
+interface Loaded { day: DeskDay | null; payments: Payments | null; failed: number | null }
+interface Doctors { list: DoctorSummary[]; next: { doctorName: string; start: string } | null }
 
-export function DeskHome({ authFetch, onNavigate, now, checkIn = true }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date; checkIn?: boolean }) {
+export function DeskHome({ authFetch, onNavigate, now, full = false }: { authFetch: AuthFetch; onNavigate: (path: string) => void; now: Date; full?: boolean }) {
   const { t, locale } = useLocale();
   const { me } = useSession();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [doctors, setDoctors] = useState<Doctors | null>(null);
   const mayReadPayments = (me.permissions["payments.read"] ?? "none") !== "none";
+  const mayReadAppointments = (me.permissions["appointments.read"] ?? "none") !== "none";
+  const mayBook = (me.permissions["appointments.write"] ?? "none") !== "none";
+
+  const load = useCallback(async () => {
+    const [bookings, payments, failed] = await Promise.all([
+      settle(() => loadDay(authFetch, clinicToday())),
+      mayReadPayments ? settle(async () => {
+        const overview = await loadPaymentsOverview(authFetch);
+        if (overview === null) throw new Error("no overview");
+        return { count: overview.charges.filter((charge) => charge.balanceMinor > 0).length, minor: overview.outstandingMinor, collectedMinor: overview.collectedTodayMinor };
+      }) : Promise.resolve(null),
+      settle(() => loadFailedToday(authFetch)),
+    ]);
+    setLoaded({ day: bookings === null ? null : deskDay(bookings, now), payments, failed });
+  }, [authFetch, mayReadPayments, now]);
+  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
+    if (!mayReadAppointments) return;
     let cancelled = false;
     void (async () => {
-      const [bookings, unpaid, failed] = await Promise.all([
-        settle(() => loadDay(authFetch, clinicToday())),
-        mayReadPayments ? settle(async () => {
-          const overview = await loadPaymentsOverview(authFetch);
-          if (overview === null) throw new Error("no overview");
-          return { count: overview.charges.filter((charge) => charge.balanceMinor > 0).length, minor: overview.outstandingMinor };
-        }) : Promise.resolve(null),
-        settle(() => loadFailedToday(authFetch)),
-      ]);
-      if (!cancelled) setLoaded({ day: bookings === null ? null : deskDay(bookings, now), unpaid, failed });
+      const list = (await settle(() => loadDoctors(authFetch))) ?? [];
+      const days = full ? await Promise.all(list.map(async (doctor) => {
+        const day = await settle(() => loadDayDescription(authFetch, doctor.id, clinicToday()));
+        return { doctorName: `${doctor.title} ${doctor.fullName}`, free: day?.free ?? [] };
+      })) : [];
+      if (!cancelled) setDoctors({ list, next: earliestFree(days, new Date()) });
     })();
     return () => { cancelled = true; };
-  }, [authFetch, mayReadPayments, now]);
+  }, [authFetch, full, mayReadAppointments]);
 
   if (loaded === null) return null;
-  const { day } = loaded;
+  const { day, payments } = loaded;
+  const specialties = new Map((doctors?.list ?? []).map((doctor) => [doctor.id, doctor.specialty]));
+  const unpaid = mayReadPayments ? (
+    <Tile label={t("home.desk.unpaid")} onOpen={() => onNavigate("/payments")} testId="home-desk-unpaid" tone={alertTone(payments?.count ?? null, "warning")} icon={Wallet}
+      value={payments === null ? null : <>{payments.count}<span className="ms-2 text-sm font-normal text-ink-muted">{formatMinor(payments.minor, me.currency, locale)}</span></>} />
+  ) : null;
+  const failed = <Tile label={t("home.desk.failed")} value={loaded.failed} testId="home-desk-failed" tone={alertTone(loaded.failed, "danger")} icon={MessageCircleWarning} order={6} />;
   return (
-    <div className="grid gap-6" data-testid="home-desk">
-      <Section title={t("home.desk.today")} testId="home-desk-today">
+    <div className="grid gap-4" data-testid="home-desk">
+      <section data-testid="home-desk-today" aria-label={t("home.desk.today")}>
         {day !== null && day.total === 0 ? <EmptyDay /> : (
-          <>
-            <Tiles>
-              <Tile label={t("home.desk.bookings")} value={day?.total ?? null} onOpen={() => onNavigate("/day")} testId="home-desk-bookings" />
-              <Tile label={t("home.desk.arrived")} value={day?.arrived ?? null} onOpen={() => onNavigate("/queue")} testId="home-desk-arrived" tone="success" />
-              <Tile label={t("home.desk.late")} value={day?.late ?? null} onOpen={() => onNavigate("/day")} testId="home-desk-late" tone={alertTone(day?.late ?? null, "danger")} />
-            </Tiles>
-            {day !== null && (
-              <ul className="grid gap-1 text-sm text-ink" data-testid="home-desk-per-doctor">
-                {day.perDoctor.map((row) => (
-                  <li key={row.doctorName} className="flex items-baseline gap-2 border-b border-border py-row">
-                    <span>{row.doctorName}</span><span className="numeric">{row.count}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+          <Tiles>
+            <Tile label={t("home.desk.bookings")} value={day?.total ?? null} onOpen={() => onNavigate("/day")} testId="home-desk-bookings" icon={CalendarDays} order={0} />
+            <Tile label={t("home.desk.arrived")} value={day?.arrived ?? null} onOpen={() => onNavigate("/queue")} testId="home-desk-arrived" tone="success" icon={CircleCheck} order={1} />
+            <Tile label={t("home.desk.waiting")} value={day?.waiting ?? null} onOpen={() => onNavigate("/queue")} testId="home-desk-waiting" tone={alertTone(day?.waiting ?? null, "warning")} icon={Clock} order={2} />
+            <Tile label={t("home.desk.late")} value={day?.late ?? null} onOpen={() => onNavigate("/day")} testId="home-desk-late" tone={alertTone(day?.late ?? null, "danger")} icon={TriangleAlert} order={3} />
+          </Tiles>
         )}
-      </Section>
-      <Tiles>
-        {mayReadPayments && (
-          <Tile label={t("home.desk.unpaid")} onOpen={() => onNavigate("/payments")} testId="home-desk-unpaid" tone={alertTone(loaded.unpaid?.count ?? null, "warning")}
-            value={loaded.unpaid === null ? null : <>{loaded.unpaid.count}<span className="ms-2 text-sm font-normal text-ink-muted">{formatMinor(loaded.unpaid.minor, me.currency, locale)}</span></>} />
+      </section>
+      <div className={full ? "grid gap-4 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]" : "grid gap-4 lg:grid-cols-2"}>
+        {full && mayReadAppointments && (
+          <AppointmentsCard order={4} onChanged={() => void load()} doctors={(doctors?.list ?? []).map((doctor) => ({ id: doctor.id, name: `${doctor.title} ${doctor.fullName}` }))} />
         )}
-        <Tile label={t("home.desk.failed")} value={loaded.failed} testId="home-desk-failed" tone={alertTone(loaded.failed, "danger")} />
-      </Tiles>
-      {checkIn && <div><Button data-testid="home-check-in" onClick={() => onNavigate("/queue")}>{t("home.desk.checkIn")}</Button></div>}
+        <div className="grid content-start gap-4">
+          {day !== null && day.total > 0 && <DoctorsDayCard perDoctor={day.perDoctor} specialties={specialties} onNavigate={onNavigate} order={4} />}
+          {mayReadPayments && (
+            <CollectionCard order={5} onNavigate={onNavigate} unpaid={unpaid}
+              collected={payments === null ? null : formatMinor(payments.collectedMinor, me.currency, locale)} />
+          )}
+          {failed}
+        </div>
+      </div>
+      {full && mayReadAppointments && doctors !== null && <NextFreeBanner next={doctors.next} mayBook={mayBook} onNavigate={onNavigate} />}
     </div>
   );
 }

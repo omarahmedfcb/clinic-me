@@ -37,6 +37,7 @@ export function SidebarNav({
   className,
   foldAdmin = false,
   userId = null,
+  counts = {},
 }: {
   items: ReturnType<typeof visibleNavItems>;
   currentKey: string | null;
@@ -44,6 +45,7 @@ export function SidebarNav({
   className?: string;
   foldAdmin?: boolean;
   userId?: string | null;
+  counts?: Readonly<Record<string, number>>;
 }) {
   const { t } = useLocale();
   const top = foldAdmin ? items.filter((item) => item.group !== "admin") : items;
@@ -63,7 +65,7 @@ export function SidebarNav({
 
   return (
     <nav aria-label={t("shell.nav.sectionLabel")} className={className}>
-      <NavList items={top} currentKey={currentKey} onNavigate={onNavigate} />
+      <NavList items={top} currentKey={currentKey} onNavigate={onNavigate} counts={counts} />
       {grouped.length > 0 && (
         <div className="mt-3 border-t border-border pt-3" data-testid="nav-admin-group" data-open={shown ? "true" : "false"}>
           <button
@@ -83,19 +85,20 @@ export function SidebarNav({
             </svg>
             <span className="flex-1">{t("shell.nav.adminGroup")}</span>
           </button>
-          {shown && <NavList id="nav-admin-group-items" items={grouped} currentKey={currentKey} onNavigate={onNavigate} separated />}
+          {shown && <div className="motion-fold"><NavList id="nav-admin-group-items" items={grouped} currentKey={currentKey} onNavigate={onNavigate} separated counts={counts} /></div>}
         </div>
       )}
     </nav>
   );
 }
 
-function NavList({ items, currentKey, onNavigate, id, separated = false }: {
+function NavList({ items, currentKey, onNavigate, id, separated = false, counts = {} }: {
   items: ReturnType<typeof visibleNavItems>;
   currentKey: string | null;
   onNavigate: (path: string) => void;
   id?: string;
   separated?: boolean;
+  counts?: Readonly<Record<string, number>>;
 }) {
   const { t } = useLocale();
   return (
@@ -126,14 +129,20 @@ function NavList({ items, currentKey, onNavigate, id, separated = false }: {
                   onNavigate(item.path as string);
                 }}
                 className={cx(
-                  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
+                  "flex items-center gap-2.5 rounded-e-lg border-s-[3px] px-3 py-2.5 text-sm",
                   currentKey === item.key
-                    ? "bg-primary font-medium text-white"
-                    : "text-ink-muted hover:bg-primary-soft hover:text-primary",
+                    ? "border-primary bg-primary-soft font-bold text-primary"
+                    : "border-transparent text-ink-muted hover:bg-primary-soft/60 hover:text-primary",
                 )}
               >
                 <NavIcon navKey={item.key} />
                 <span className="flex-1">{t(item.key)}</span>
+                {(counts[item.key] ?? 0) > 0 && (
+                  <span data-testid={`nav-count-${item.key}`} aria-label={t("shell.queueCount").replace("{n}", String(counts[item.key]))}
+                    className="numeric flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-soft px-1.5 text-xs font-bold text-amber-ink">
+                    {counts[item.key]}
+                  </span>
+                )}
               </a>
             )}
           </li>,
