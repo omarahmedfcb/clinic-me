@@ -27,9 +27,13 @@ import { actorFor, createTestUser, seedClinic, teardownClinic, type ClinicFixtur
 })
 class OwnerQueueTestModule {}
 
-// A Tuesday ahead of the real clock, which the booking route reads: a slot in the past is refused (PAST_SLOT) before any ownership check.
-const DATE = "2026-12-01";
+// A Tuesday at least a week after the real clock, which the booking route reads, so no slot is ever past (a past one is refused first).
 const NOW = new Date();
+const DATE = (() => {
+  const day = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate() + 7));
+  while (day.getUTCDay() !== 2) day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+})();
 const NINE_TO_SIX = { weekday: 2, startTime: new Date(Date.UTC(1970, 0, 1, 9)), endTime: new Date(Date.UTC(1970, 0, 1, 18)), validFrom: new Date(Date.UTC(2026, 0, 1)), validTo: null };
 
 describe("an owner who practises, on the queue (ruled 2026-11-19)", () => {
