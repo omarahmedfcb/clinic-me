@@ -1005,6 +1005,11 @@ replaces #308's "open when it holds something, and the profile open on a first v
 exception, ruled the same day:** inside the correction form on a completed visit the vitals start
 open, since the doctor opened that form to correct something; they are remembered apart from the
 visit screen's own vitals (`correction-vitals`), so folding one leaves the other. Pinned by `VisitScreenSections.spec.tsx` on the whole screen.
+**Replaced for the visit screen on 2026-11-30** by the v2 layout (`DESIGN-SYSTEM.md` §5.1). The notes, the
+examination, the vitals, the prescription, the investigations, the visit's services, the consumables, the total and the
+attachments are no longer folds: each is the body of its card or tab and is always shown. Every fold the screen keeps (the
+clinical profile, each specialty section, sick leave) starts open; a doctor's remembered choice still overrides it. The correction form on a
+completed visit keeps its own rule above. Pinned by `VisitLayout.v2.spec.tsx` and `VisitScreenSections.spec.tsx`.
 
 ## 4c. Rulings from the run of 2026-09-09
 

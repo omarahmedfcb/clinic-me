@@ -74,7 +74,8 @@ export function ProceduresSection({
   }
 
   return (
-    <CollapsibleSection id="procedures" title={t("procedures.title")}>
+    <CollapsibleSection id="procedures" title={t("procedures.title")} className="@container">
+      <p className="-mt-2 text-xs text-ink-muted">{t("procedures.countsInTotal")}</p>
 
       <ul className="grid gap-2">
         {lines.map((line) => (
@@ -103,7 +104,7 @@ export function ProceduresSection({
         ))}
       </ul>
 
-      <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
+      <div className="grid gap-2 @lg:grid-cols-[2fr_1fr_auto] @lg:items-end">
         <Select
           label={t("procedures.pickService")}
           value={serviceId}

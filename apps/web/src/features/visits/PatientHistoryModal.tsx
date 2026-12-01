@@ -11,20 +11,22 @@ import { VisitDetailView } from "./VisitDetailView.tsx";
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 const fullVisit = (appointmentId: string, back: () => void) => <VisitDetailView appointmentId={appointmentId} onBack={back} />;
 
-export function PatientHistoryModal({ authFetch, patientId, patientName, currentAppointmentId, onClose, renderVisit = fullVisit }: {
+export const previousVisits = (visits: VisitHistoryEntry[], currentAppointmentId: string): VisitHistoryEntry[] =>
+  visits.filter((visit) => visit.appointmentId !== null && visit.appointmentId !== currentAppointmentId).sort((a, b) => b.visitDate.localeCompare(a.visitDate));
+
+export function PatientHistoryModal({ authFetch, patientId, patientName, currentAppointmentId, onClose, renderVisit = fullVisit, initialVisit = null }: {
   authFetch: AuthFetch; patientId: string; patientName: string; currentAppointmentId: string; onClose: () => void;
-  renderVisit?: (appointmentId: string, back: () => void) => ReactNode;
+  renderVisit?: (appointmentId: string, back: () => void) => ReactNode; initialVisit?: string | null;
 }) {
   const { t, locale } = useLocale();
   const [visits, setVisits] = useState<VisitHistoryEntry[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialVisit);
   useEffect(() => {
     let cancelled = false;
     void loadVisitHistory(authFetch, patientId).then((rows) => { if (!cancelled) setVisits(rows); }).catch(() => { if (!cancelled) setVisits([]); });
     return () => { cancelled = true; };
   }, [authFetch, patientId]);
-  const previous = (visits ?? []).filter((visit) => visit.appointmentId !== null && visit.appointmentId !== currentAppointmentId)
-    .sort((a, b) => b.visitDate.localeCompare(a.visitDate));
+  const previous = previousVisits(visits ?? [], currentAppointmentId);
 
   return (
     <Modal open onOpenChange={(next) => { if (!next) onClose(); }} title={`${t("history.title")} — ${patientName}`}

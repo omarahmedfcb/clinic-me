@@ -16,6 +16,7 @@ import { createDoctor, loadDoctor, updateDoctor, writeFailureText, type Doctor }
 import { roleLabel } from "../memberships/role-label.ts";
 import { ImageField } from "../settings/ImageField.tsx";
 import { loadStaff, loadUserPhoto, removeUserPhoto, updateStaff, uploadUserPhoto, type StaffMember, type StaffRole } from "./staff-api.ts";
+import { announcePhotoChanged } from "./use-user-photo.ts";
 import { NewDoctorRecord, useNewDoctorRecord } from "./NewDoctorRecord.tsx";
 
 interface Props {
@@ -158,7 +159,7 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
             )}
             {me.role === "OWNER" && member.role === "ADMIN" && member.status === "ACTIVE" ? <SalaryRevocation authFetch={authFetch} membershipId={member.membershipId} /> : null}
             {(me.role === "OWNER" || me.role === "ADMIN") && member.role === "RECEPTIONIST" && member.status === "ACTIVE" ? <PurchaseGrant authFetch={authFetch} membershipId={member.membershipId} /> : null}
-            <ImageField label={t("staff.photo")} testId="person-photo" present={member.hasPhoto} load={() => loadUserPhoto(authFetch, member.membershipId)} upload={(file) => uploadUserPhoto(authFetch, member.membershipId, file)} remove={() => removeUserPhoto(authFetch, member.membershipId)} onChanged={() => void load()} />
+            <ImageField label={t("staff.photo")} testId="person-photo" present={member.hasPhoto} load={() => loadUserPhoto(authFetch, member.membershipId)} upload={(file) => uploadUserPhoto(authFetch, member.membershipId, file)} remove={() => removeUserPhoto(authFetch, member.membershipId)} onChanged={() => { announcePhotoChanged(member.membershipId); void load(); }} />
           </>
         )}
 

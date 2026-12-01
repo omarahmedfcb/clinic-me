@@ -25,6 +25,7 @@ export interface DoctorSummary {
   specialty: string;
   licenseNumber: string;
   isActive: boolean;
+  hasPhoto?: boolean;
 }
 
 export interface ScheduleBreak {

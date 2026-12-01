@@ -32,11 +32,11 @@ export async function loadVisitPricing(
   authFetch: AuthFetch,
   appointmentId: string,
   visitId: string,
-): Promise<VisitPricing> {
-  const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/pricing`);
-  if (!response.ok) return NO_PRICING;
-  const body: unknown = await response.json();
-  return typeof body === "object" && body !== null ? { ...NO_PRICING, ...body } : NO_PRICING;
+): Promise<VisitPricing | null> {
+  const response = await authFetch(`/api/appointments/${appointmentId}/visit/${visitId}/pricing`).catch(() => null);
+  if (response === null || !response.ok) return null;
+  const body: unknown = await response.json().catch(() => null);
+  return typeof body === "object" && body !== null ? { ...NO_PRICING, ...body } : null;
 }
 
 /**

@@ -26,6 +26,7 @@ import { ConsultationsPage } from "../visits/ConsultationsPage.tsx";
 import { MyPatientRecord } from "../visits/MyPatientRecord.tsx";
 import { VisitDraftScreen } from "../visits/VisitDraftScreen.tsx";
 import { HelpPage } from "./HelpPage.tsx";
+import { canOpen } from "./navigation.ts";
 
 const idIn = (pattern: RegExp, path: string): string | null => pattern.exec(path)?.[1] ?? null;
 
@@ -94,7 +95,8 @@ export function ShellRoutes({ path, navigate, onMessagesRead }: { path: string; 
       canImport={me.permissions["patients.write"] !== "none"}
     />
   ) : visitAppointmentId !== null ? (
-    <VisitDraftScreen authFetch={authFetch} appointmentId={visitAppointmentId} currency={me.currency} />
+    <VisitDraftScreen authFetch={authFetch} appointmentId={visitAppointmentId} currency={me.currency} onOpenVisits={() => navigate("/visits")}
+      onOpenPatient={canOpen(`/patients/${visitAppointmentId}`, me.permissions) ? (id) => navigate(`/patients/${id}`) : undefined} />
   ) : patientId !== null ? (
     <PatientDetailPage patientId={patientId} onBack={() => navigate("/patients")} />
   ) : (

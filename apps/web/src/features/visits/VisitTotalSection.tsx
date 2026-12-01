@@ -19,14 +19,18 @@ export function VisitTotalSection({
   appointmentId,
   visitId,
   currency,
+  onTotal,
 }: {
   authFetch: AuthFetch;
   appointmentId: string;
   visitId: string;
   currency: string;
+  onTotal?: (totalMinor: number | null) => void;
 }) {
   const { t, locale } = useLocale();
-  const [pricing, setPricing] = useState<VisitPricing>(NO_PRICING);
+  const [pricing, setPricingRaw] = useState<VisitPricing>(NO_PRICING);
+  const [read, setRead] = useState<"pending" | "loaded" | "failed">("pending");
+  const setPricing = (next: VisitPricing): void => { setPricingRaw(next); setRead("loaded"); onTotal?.(next.totalMinor); };
   const proceduresVersion = useProceduresChanged();
   const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState("");
@@ -37,6 +41,12 @@ export function VisitTotalSection({
     let cancelled = false;
     void loadVisitPricing(authFetch, appointmentId, visitId).then((value) => {
       if (cancelled) return;
+      if (value === null) {
+        setPricingRaw(NO_PRICING);
+        setRead("failed");
+        onTotal?.(null);
+        return;
+      }
       setPricing(value);
       setAmount(value.adjustmentMinor);
       setReason(value.adjustmentReason ?? "");
@@ -81,8 +91,13 @@ export function VisitTotalSection({
   const valid = amount !== null && amount !== 0;
 
   return (
-    <CollapsibleSection id="visit-total" title={t("visitTotal.title")} defaultOpen testId="visit-total">
+    <CollapsibleSection id="visit-total" title={t("visitTotal.title")} defaultOpen testId="visit-total" className="@container">
 
+      {read === "failed" ? (
+        <dl className="grid gap-1 text-sm">
+          <Row label={t("visitTotal.total")} value={t("visitTotal.loadFailed")} strong testId="visit-total-amount" />
+        </dl>
+      ) : read === "pending" ? null : (
       <dl className="grid gap-1 text-sm">
         <Row label={t("visitTotal.subtotal")} value={money(pricing.subtotalMinor)} />
         {pricing.adjustmentMinor !== null && (
@@ -96,6 +111,7 @@ export function VisitTotalSection({
         )}
         <Row label={t("visitTotal.total")} value={money(pricing.totalMinor)} strong testId="visit-total-amount" />
       </dl>
+      )}
 
       {pricing.mayAdjust && (
         <div className="grid gap-2 border-t border-border pt-3">
@@ -107,7 +123,7 @@ export function VisitTotalSection({
               {t("visitTotal.capHint").replace("{amount}", money(pricing.capMinor))}
             </p>
           )}
-          <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+          <div className="grid gap-2 @lg:grid-cols-[1fr_2fr_auto] @lg:items-end">
             <MoneyInput
               label={t("visitTotal.amount")}
               currency={currency}

@@ -1,7 +1,9 @@
 // The visit's prescription (Q24, Q45), saved explicitly so a half-typed line never autosaves. A drug the database lacks is added
 // inline to the clinic's own list. Each line needs its dose, frequency and duration with units before it saves (QA 2026-11-28 B4).
 import { useEffect, useRef, useState } from "react";
+import { Pill } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
+import { EmptyState } from "../../design-system/display.tsx";
 import { Select, TextInput, Textarea } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { refusalText } from "../../i18n/refusals.ts";
@@ -90,15 +92,18 @@ export function PrescriptionSection({ authFetch, appointmentId, visitId }: { aut
   ];
 
   return (
-    <CollapsibleSection id="prescription" title={t("prescription.title")} defaultOpen unsaved={changed.current} testId="prescription">
-      {items.length === 0 && <p className="text-xs text-ink-subtle">{t("prescription.empty")}</p>}
+    <CollapsibleSection id="prescription" title={t("prescription.title")} defaultOpen unsaved={changed.current} testId="prescription" className="@container">
+      {items.length === 0 && (
+        <EmptyState icon={Pill} title={t("prescription.empty")} message={t("prescription.emptyHint")}
+          action={<Button size="sm" variant="secondary" onClick={() => setItems([{ ...EMPTY_MEDICATION }])}>{t("prescription.add")}</Button>} />
+      )}
 
       {items.map((item, index) => {
         const missing = checked && item.medicationName.trim() !== "" ? incompleteDose(item) : [];
         const flag = (part: "dose" | "frequency" | "duration") => (missing.includes(part) ? t("prescription.required") : undefined);
         return (
           <div key={index} className="grid gap-2 border-b border-border pb-3">
-            <div className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto] sm:items-end">
+            <div className="grid gap-2 @lg:grid-cols-[2fr_1fr_1fr_1fr_auto] @lg:items-end">
               <DrugNameField
                 label={t("prescription.medication")}
                 value={item.medicationName}
@@ -112,7 +117,7 @@ export function PrescriptionSection({ authFetch, appointmentId, visitId }: { aut
               <TextInput label={t("prescription.quantity")} value={item.quantity ?? ""} onChange={(event) => setLine(index, { quantity: orNull(event.target.value) })} />
               <Button size="sm" variant="ghost" onClick={() => setItems(items.filter((_, at) => at !== index))}>{t("prescription.remove")}</Button>
             </div>
-            <div className="grid gap-2 sm:grid-cols-6 sm:items-end">
+            <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-6 items-end">
               <TextInput label={t("prescription.dose")} numeric inputMode="decimal" required value={item.dose} error={flag("dose")} onChange={(event) => setLine(index, { dose: event.target.value.trim() })} />
               <Select label={t("prescription.doseUnit")} required value={item.doseUnit ?? ""} options={unitOptions(DOSE_UNITS)} onChange={(event) => setLine(index, { doseUnit: orNull(event.target.value) })} />
               <TextInput label={t("prescription.frequency")} numeric inputMode="numeric" required={item.frequencyUnit !== "AS_NEEDED"} disabled={item.frequencyUnit === "AS_NEEDED"} value={item.frequency} error={flag("frequency")} onChange={(event) => setLine(index, { frequency: event.target.value.trim() })} />
@@ -129,7 +134,7 @@ export function PrescriptionSection({ authFetch, appointmentId, visitId }: { aut
       {refusal !== null && <p role="alert" className="text-sm text-danger" data-testid="prescription-refused">{refusal}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" onClick={() => setItems([...items, { ...EMPTY_MEDICATION }])}>{t("prescription.add")}</Button>
+        {items.length > 0 && <Button size="sm" variant="secondary" onClick={() => setItems([...items, { ...EMPTY_MEDICATION }])}>{t("prescription.add")}</Button>}
         <Button size="sm" loading={saving} onClick={() => void save()}>{t("prescription.save")}</Button>
         {saved && <span role="status" className="self-center text-xs text-ink-muted">{t("prescription.saved")}</span>}
         <PrintSheetButton kind="prescription" onBeforePrint={saveFirst} />

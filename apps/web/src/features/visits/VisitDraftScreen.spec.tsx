@@ -116,10 +116,17 @@ describe("the autosave indicator", () => {
     const serverAnswered = new Promise<void>((resolve) => {
       confirmSave = resolve;
     });
+    // Only the save carrying the whole word is held: a slow machine lands a save mid-typing (CI, 2026-11-30, reproduced with
+    // `{ delay: 60 }` on develop too), and holding that one queued the rest behind it, so the state rightly stayed "unsaved".
+    let revision = 0;
     const authFetch = vi.fn(async (_path: string, init?: RequestInit) => {
       if (init?.method === "POST") return jsonResponse(DRAFT, 201);
+      if (init?.method === "PATCH" && !String(init.body).includes('"sinusitis"')) {
+        revision += 1;
+        return jsonResponse({ ...DRAFT, revision, ...JSON.parse(String(init.body)) });
+      }
       await serverAnswered;
-      return jsonResponse({ ...DRAFT, revision: 1, diagnosis: "sinusitis" });
+      return jsonResponse({ ...DRAFT, revision: revision + 1, diagnosis: "sinusitis" });
     });
 
     renderScreen(authFetch);

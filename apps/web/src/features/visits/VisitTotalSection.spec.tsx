@@ -52,6 +52,14 @@ describe("the visit total", () => {
     await loaded();
   });
 
+  test("a pricing read that fails says it could not load, never 0 (#332 review)", async () => {
+    const onTotal = vi.fn();
+    render(<LocaleProvider><VisitTotalSection authFetch={async () => new Response("{}", { status: 500 })} appointmentId="a1" visitId="v1" currency="EGP" onTotal={onTotal} /></LocaleProvider>);
+    await waitFor(() => expect(screen.getByTestId("visit-total-amount").textContent).toBe("تعذّر تحميل الإجمالي"));
+    expect(screen.getByTestId("visit-total-amount").textContent).not.toMatch(/\d/);
+    expect(onTotal).toHaveBeenLastCalledWith(null);
+  });
+
   test("a doctor the clinic has not allowed sees the total and no control", async () => {
     renderSection({ ...PRICING, mayAdjust: false });
     await loaded();

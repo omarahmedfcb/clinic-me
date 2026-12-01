@@ -7,10 +7,16 @@ import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { formatTime } from "../../i18n/time.ts";
+import { useUserPhoto } from "../staff/use-user-photo.ts";
 import type { DeskDay } from "./home-api.ts";
 
-export function DoctorsDayCard({ perDoctor, specialties, onNavigate, order }: {
-  perDoctor: DeskDay["perDoctor"]; specialties: ReadonlyMap<string, string>; onNavigate: (path: string) => void; order: number;
+type DoctorPhoto = { membershipId: string; hasPhoto?: boolean };
+function DoctorAvatar({ name, photo }: { name: string; photo: DoctorPhoto }) {
+  return <Avatar name={name} src={useUserPhoto(photo.membershipId, photo.hasPhoto)} size="md" />;
+}
+
+export function DoctorsDayCard({ perDoctor, specialties, doctors = new Map(), onNavigate, order }: {
+  perDoctor: DeskDay["perDoctor"]; specialties: ReadonlyMap<string, string>; doctors?: ReadonlyMap<string, DoctorPhoto>; onNavigate: (path: string) => void; order: number;
 }) {
   const { t } = useLocale();
   return (
@@ -18,7 +24,8 @@ export function DoctorsDayCard({ perDoctor, specialties, onNavigate, order }: {
       <ul className="grid text-sm text-ink" data-testid="home-desk-per-doctor">
         {perDoctor.map((row) => (
           <li key={row.doctorName} className="flex items-center gap-3 border-b border-border px-card-x py-row last:border-0">
-            <Avatar name={row.doctorName} src={null} size="md" />
+            {doctors.get(row.doctorId) === undefined ? <Avatar name={row.doctorName} src={null} size="md" />
+              : <DoctorAvatar name={row.doctorName} photo={doctors.get(row.doctorId) as DoctorPhoto} />}
             <span className="min-w-0">
               <span className="block font-semibold">{row.doctorName}</span>
               {specialties.get(row.doctorId) !== undefined && <span className="block text-xs text-ink-muted">{specialties.get(row.doctorId)}</span>}

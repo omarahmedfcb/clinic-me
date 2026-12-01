@@ -60,6 +60,7 @@ export function DeskHome({ authFetch, onNavigate, now, full = false }: { authFet
   if (loaded === null) return null;
   const { day, payments } = loaded;
   const specialties = new Map((doctors?.list ?? []).map((doctor) => [doctor.id, doctor.specialty]));
+  const photos = new Map((doctors?.list ?? []).map((doctor) => [doctor.id, { membershipId: doctor.membershipId, hasPhoto: doctor.hasPhoto }]));
   const unpaid = mayReadPayments ? (
     <Tile label={t("home.desk.unpaid")} onOpen={() => onNavigate("/payments")} testId="home-desk-unpaid" tone={alertTone(payments?.count ?? null, "warning")} icon={Wallet}
       value={payments === null ? null : <>{payments.count}<span className="ms-2 text-sm font-normal text-ink-muted">{formatMinor(payments.minor, me.currency, locale)}</span></>} />
@@ -82,7 +83,7 @@ export function DeskHome({ authFetch, onNavigate, now, full = false }: { authFet
           <AppointmentsCard order={4} onChanged={() => void load()} doctors={(doctors?.list ?? []).map((doctor) => ({ id: doctor.id, name: `${doctor.title} ${doctor.fullName}` }))} />
         )}
         <div className="grid content-start gap-4">
-          {day !== null && day.total > 0 && <DoctorsDayCard perDoctor={day.perDoctor} specialties={specialties} onNavigate={onNavigate} order={4} />}
+          {day !== null && day.total > 0 && <DoctorsDayCard perDoctor={day.perDoctor} specialties={specialties} doctors={photos} onNavigate={onNavigate} order={4} />}
           {mayReadPayments && (
             <CollectionCard order={5} onNavigate={onNavigate} unpaid={unpaid}
               collected={payments === null ? null : formatMinor(payments.collectedMinor, me.currency, locale)} />

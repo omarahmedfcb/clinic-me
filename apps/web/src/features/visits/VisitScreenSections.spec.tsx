@@ -148,7 +148,7 @@ describe("the visit screen after Q21-Q27", () => {
     expect(screen.queryByTestId("header-birth-estimated")).toBeNull();
   });
 
-  test("only the notes, the prescription and the total start open, whatever the others hold, a first visit included (2026-11-27)", async () => {
+  test("every fold the screen keeps starts open, whatever it holds, a first visit included (Q33a replaced on 2026-11-30)", async () => {
     const base = fetcher(() => jsonResponse({}, 500));
     const answered: string[] = [];
     renderScreen(vi.fn(async (path: string, init?: RequestInit) => {
@@ -156,11 +156,11 @@ describe("the visit screen after Q21-Q27", () => {
       if (path.includes("/investigations")) { answered.push("investigations"); return jsonResponse({ freeText: "CBC", items: [] }); }
       return base(path, init);
     }));
-    for (const id of ["notes", "prescription", "visit-total", "profile", "investigations", "consumables"]) await screen.findByTestId(`section-${id}-toggle`);
+    for (const id of ["profile", "sick-leave"]) await screen.findByTestId(`section-${id}-toggle`);
     await waitFor(() => expect(answered).toEqual(expect.arrayContaining(["profile", "investigations"])));
     await new Promise((settle) => setTimeout(settle, 100));
-    const open = [...document.querySelectorAll('button[data-testid^="section-"][aria-expanded="true"]')].map((b) => b.getAttribute("data-testid"));
-    expect(open.sort()).toEqual(["section-notes-toggle", "section-prescription-toggle", "section-visit-total-toggle"]);
+    const closed = [...document.querySelectorAll('button[data-testid^="section-"][aria-expanded="false"]')].map((b) => b.getAttribute("data-testid"));
+    expect(closed).toEqual([]);
   });
 
   test("ending the visit says the follow-up was booked, and names the day", async () => {
@@ -241,7 +241,6 @@ describe("the visit screen after Q21-Q27", () => {
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     renderScreen(authFetch);
 
-    await openSection("prescription");
     await userEvent.click(await screen.findByTestId("print-prescription"));
 
     // Recorded first, because the dialog is modal and its outcome is not observable: a browser

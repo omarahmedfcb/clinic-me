@@ -6,8 +6,9 @@ names are ignored: the app's own names and the existing colour tokens stay. The 
 (`@theme`); the primitives in `apps/web/src/design-system/`.
 
 v2 is built in stages. **Stage one** (`feature/design-v2-shell`) is the tokens, the shared primitives, the shell, the
-doctor's home, the reception home and «لوحة الإدارة». The visit screen and every other screen are untouched in stage one:
-they pick up the new shell, the page background and the card radius and shadow through the tokens, and nothing else.
+doctor's home, the reception home and «لوحة الإدارة». **Stage two** (`feature/design-v2-visit`) is the visit screen
+(§5.1). Every other screen picks up the new shell, the page background and the card radius and shadow through the
+tokens, and nothing else.
 
 ## 1. Surfaces
 
@@ -76,7 +77,8 @@ phone numbers only, so stage one keeps the app's own placeholder until the file 
 Every number in a stat cell or tile keeps the rule of the home screen: a read that failed says it could not load, never
 zero. A tile's tone carries meaning through the tokens only.
 
-`ActionBar` is built and tested in stage one and adopted by the visit screen in a later stage.
+`ActionBar` is built and tested in stage one and adopted by the visit screen in stage two. `Tabs` (stage two) keeps every
+panel mounted and hides the others, so a panel's unsaved input and its pending saves survive a switch.
 
 Rejected: a parallel `v2/` directory of primitives. Two `Card`s would let every new screen pick the wrong one; the
 existing primitives change in place, and what would restyle other screens is opt-in.
@@ -112,6 +114,47 @@ Every existing behaviour, permission rule, test id and string stays, with two mo
   appointment.
 - The reception home's day is the appointments table, whose doctor dropdown replaces the timeline's doctor picker; each
   doctor's day view is one click away from the doctors' day card.
+
+### 5.1 The visit screen (stage two, `visit.png`)
+
+The mockup's invented parts are left out: «تحقق من المريض», the file number, «تسجيل القياسات», «بيانات توضيحية للتصميم» and its
+field names. Every behaviour, permission rule, autosave and draft rule, refusal, print and test id stays.
+
+- **Top:** the open-visit tabs, a breadcrumb («الكشوف» / the patient), the title «تسجيل الزيارة» with its icon.
+- **The strip** (sticky, Q21): avatar initials, the name (opening the previous visits), sex, age, phone; the allergy pill,
+  red naming the allergies when any are recorded, amber «الحساسية: لم تُسجل» when nobody has reviewed the list, neutral
+  «لا توجد حساسية مسجَّلة» when it was reviewed and is empty; the visit's status pill (in consultation, paused, completed)
+  and the date; the records menu; visit count, last visit, coverage; the intake card when fields are missing.
+- **Three columns** of about 300 / flexible / 320 px from 1366 px. From 1200 px the start and end columns share a 288 px
+  column (start above end) beside the centre; below 1200 px all three stack in reading order: start, centre, end.
+- **Start:** «ملخص المريض» (the allergy notice, «عرض الملف» to the patient file for whoever may open it, the clinical
+  profile); «العلامات الحيوية» as labelled rows with the unit inside the field; «الزيارات السابقة», the latest three, each
+  with «عرض تفاصيل الزيارة» opening that visit in the history window, where a completed one takes an addendum.
+- **Centre:** clinical only. One card with tabs: «تفاصيل الكشف» (complaint, history of present illness, examination,
+  diagnosis, plan, doctor's notes); «الفحص السريري», the specialty instruments only (dental chart, audiogram, growth charts
+  and the rest, as folds open by default), not shown to a doctor with no specialty section; «المرفقات», as it was. Under the
+  card: sick leave and the diet button.
+- **End:** «الروشتة والطلبات» with two tabs, «الروشتة» (its empty state starts the first line) and «التحاليل والأشعة»
+  (the investigations); «حساب الزيارة» with a receipt icon and the total large in its header, holding «خدمات الزيارة» (the
+  section once called «الإجراءات», with «تُحسب في إجمالي الزيارة» under its name), the consumables, the adjustment amount and
+  reason, and the total; «المتابعة» with the follow-up.
+- **The action bar** (sticky): the save state as a pill (the existing autosave states, nothing new), the visit total, «إعادة
+  المحاولة» when a save failed or went stale, pausing the visit with its optional reason, «طباعة التقرير الطبي», and «إنهاء
+  الزيارة»; its result or refusal shows in the bar.
+- **The bar never hides the page:** the content above it is padded by the bar's measured height, so the last card in
+  each column scrolls clear of it (the #332 review found them cut off).
+- **The total** in the card and in the bar says «تعذّر تحميل الإجمالي» when the pricing read fails, never 0 (§4).
+- **Vitals:** the visit's card and the correction form on a finished visit are both «العلامات الحيوية».
+
+Every user's avatar (the sidebar's user block, the doctors' day on the reception home, the users and doctors lists) is
+their uploaded photo when one exists, initials only as the fallback, and follows an upload without a reload. Patients
+keep initials. The top bar's switcher shows the clinic's mark, not a person.
+
+Q33a's default-closed sections are replaced on this screen (`PHASE-4.md` Q33a): cards and tabs do not fold, and the folds
+that remain start open. The correction form keeps its own rule.
+
+Rejected: unmounting the tabs that are not shown. The prescription and the investigations hold unsaved lines and register
+a save that completion runs; unmounting them on a tab switch would drop both.
 
 ## 6. Motion
 

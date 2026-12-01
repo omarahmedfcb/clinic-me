@@ -85,7 +85,7 @@ export function InvestigationsSection({
   }
 
   return (
-    <CollapsibleSection id="investigations" title={t("investigations.title")} unsaved={changed.current} testId="investigations">
+    <CollapsibleSection id="investigations" title={t("investigations.title")} unsaved={changed.current} testId="investigations" className="@container">
 
       {items.length === 0 && (
         <p className="text-xs text-ink-subtle">{t("investigations.empty")}</p>
@@ -94,7 +94,7 @@ export function InvestigationsSection({
       {items.map((item, index) => (
         <div
           key={index}
-          className="grid gap-2 sm:grid-cols-[2fr_2fr_auto] sm:items-end"
+          className="grid gap-2 @lg:grid-cols-[2fr_2fr_auto] @lg:items-end"
         >
           <TextInput
             label={t("investigations.name")}

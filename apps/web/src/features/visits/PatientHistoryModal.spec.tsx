@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n/locale-context.tsx";
+import type { PatientHeader as PatientHeaderData } from "./draft-api.ts";
 import { PatientHeader } from "./PatientHeader.tsx";
 import { PatientHistoryModal } from "./PatientHistoryModal.tsx";
 import { VisitAddenda } from "./VisitAddenda.tsx";
@@ -63,10 +64,11 @@ describe("the patient's previous visits", () => {
 
   test("the patient's name on the visit screen is the link that opens them", async () => {
     const header = { patientId: "p1", fullNameAr: "مريم حسن", fullNameEn: null, dateOfBirth: "1990-04-02", gender: "FEMALE", phoneE164: "+201000000000", allergies: [],
-      allergiesReviewedAt: null, coverage: { standing: "NONE" }, visitCount: 2, lastVisitAt: null };
-    const authFetch = vi.fn(async (path: string) => json(path.includes("/clinical-summary") ? header : path === "/api/patients/p1/visits" ? HISTORY : []));
-    render(<LocaleProvider><PatientHeader authFetch={authFetch} appointmentId="a-now" /></LocaleProvider>);
+      allergiesReviewedAt: null, coverage: { standing: "NONE" }, visitCount: 2, lastVisitAt: null, missingIntakeFields: [] } as unknown as PatientHeaderData;
+    const onOpenHistory = vi.fn();
+    render(<LocaleProvider><PatientHeader authFetch={vi.fn(async () => json([]))} appointmentId="a-now" header={header} onReload={vi.fn()} status="IN_CONSULTATION"
+      visitDate={new Date("2026-11-26T09:00:00Z")} onOpenHistory={onOpenHistory} /></LocaleProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "مريم حسن" }));
-    await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain("الزيارات السابقة"));
+    await waitFor(() => expect(onOpenHistory).toHaveBeenCalledTimes(1));
   });
 });

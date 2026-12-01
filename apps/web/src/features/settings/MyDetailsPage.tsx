@@ -11,6 +11,7 @@ import { useSession } from "../auth/session.tsx";
 import { loadDoctors, type Doctor } from "../doctors/doctors-api.ts";
 import { ImageField } from "./ImageField.tsx";
 import { loadUserPhoto, removeMyPhoto, updateMyDetails, uploadMyPhoto } from "../staff/staff-api.ts";
+import { announcePhotoChanged } from "../staff/use-user-photo.ts";
 import {
   loadSignature,
   loadStamp,
@@ -182,7 +183,7 @@ export function MyDetailsPage({
               if (ok) setPhotoPresent(false);
               return ok;
             }}
-            onChanged={() => void reload()}
+            onChanged={() => { announcePhotoChanged(membershipId); void reload(); }}
           />
         </Card>
       </div>
