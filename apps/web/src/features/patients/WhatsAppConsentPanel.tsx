@@ -1,6 +1,7 @@
 // The patient's file: WhatsApp consent, where it came from, who recorded it and when (clinic time); «تسجيل موافقة شفهية» records it for
 // the current phone when there is none, and revocation takes a reason (founder's review, 2026-11-19).
 import { useEffect, useState } from "react";
+import { MessageCircle } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -35,8 +36,10 @@ export function WhatsAppConsentPanel({ authFetch, patientId, canRevoke }: { auth
   };
 
   return (
-    <section className="grid gap-1 rounded-lg border border-border p-3" data-testid="whatsapp-consent">
-      <h3 className="text-sm font-semibold text-ink">{t("consent.whatsapp.title")}</h3>
+    <section className="grid gap-1 rounded-card border border-border/70 bg-surface-raised px-card-x py-card-y shadow-card" data-testid="whatsapp-consent">
+      <h3 className="mb-1 flex items-center gap-2 font-heading text-base font-bold text-ink">
+        <MessageCircle size={20} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-primary" />{t("consent.whatsapp.title")}
+      </h3>
       <p className="text-sm text-ink" data-testid="whatsapp-consent-state">{t(`consent.whatsapp.${consent.state}` as TranslationKey)}</p>
       {consent.source !== null && (
         <p className="text-xs text-ink-muted" data-testid="whatsapp-consent-recorded">

@@ -7,7 +7,7 @@ names are ignored: the app's own names and the existing colour tokens stay. The 
 
 v2 is built in stages. **Stage one** (`feature/design-v2-shell`) is the tokens, the shared primitives, the shell, the
 doctor's home, the reception home and «لوحة الإدارة». **Stage two** (`feature/design-v2-visit`) is the visit screen
-(§5.1). Every other screen picks up the new shell, the page background and the card radius and shadow through the
+(§5.1). **Stage three, first half** (`feature/design-v2-ops`) is the daily screens (§5.2). Every other screen picks up the new shell, the page background and the card radius and shadow through the
 tokens, and nothing else.
 
 ## 1. Surfaces
@@ -155,6 +155,34 @@ that remain start open. The correction form keeps its own rule.
 
 Rejected: unmounting the tabs that are not shown. The prescription and the investigations hold unsaved lines and register
 a save that completion runs; unmounting them on a tab switch would drop both.
+
+### 5.2 The daily screens (stage three, first half, `feature/design-v2-ops`)
+
+The queue, the patients list and file, the doctor's patient file, the appointments month and its day drawer, the day
+view (and the timeline under a non-practising owner's home), the schedule settings, payments, the collection desk, the
+reports and sign-in take the v2 language with no new behaviour. Screenshots at 1366×768 are in `docs/design/stage-3a/`
+(`scripts/design/stage-3a-screenshots.mjs`, seeded review data; it also measures horizontal overflow at 1366 and 1024 px).
+
+- **Titles** are `PageHeader`: Cairo bold, an icon, the muted line under it, the actions at the end; each screen keeps its
+  heading level.
+- **People in lists** are rows or banded tables with initials: the queue and the no-show list, the drawer's bookings,
+  the patients list, the payments and reports tables. Doctors in tables get no avatar, since a user's avatar is their
+  photo (§5.1) and these rows do not carry one.
+- **Statuses** are `StatusPill` everywhere these screens draw one.
+- **Figures** (the day view's four, payments' collected and outstanding, the reports' totals) are `StatStrip`s; a failed
+  read says it could not load. Payments used to say «no invoices today» when its read failed; it now says it could not load.
+- **The patient file** is an identity card above two columns from 1200 px (balance, insurance, WhatsApp, credit, family
+  and household beside the appointments and visits tables). Neither patient screen has tabs or attachments: reception's
+  file keeps clinical content off by Q18, and the doctor's file is visits and trends.
+- **The schedule settings** gain the sticky `ActionBar`. Its primary action is «حفظ الكل», and the unsaved mark shows there
+  only, once (#335 review). Each section keeps its own button, now «حفظ القسم», with its test id. Every one of these buttons
+  saves the same working week. The collection desk has no bar: it has no save state, and each card commits its own action.
+- **Sign-in** is one centred card on the page background with the logo; the photograph panel is gone.
+- **Empty states** carry their one action only where the screen already offers it (the queue offers booking to whoever
+  may book; the patients book keeps new patient and import); the others have their icon and sentence only.
+
+The day list and the drawer's hours stay lists of person rows rather than tables. Their rows are time slots with a
+person inside, and a table would add a column header for every slot without adding anything to read.
 
 ## 6. Motion
 

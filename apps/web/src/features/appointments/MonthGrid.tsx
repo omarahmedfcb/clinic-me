@@ -49,9 +49,9 @@ export function MonthGrid({
 
   return (
     <div data-testid="month-grid">
-      <div className="grid grid-cols-7 gap-1 text-center text-xs text-ink-muted">
+      <div className="mb-1 grid grid-cols-7 gap-1 rounded-lg bg-surface-sunken text-center text-xs font-semibold text-ink-muted">
         {weekdays.map((weekday) => (
-          <div key={weekday} className="py-1">
+          <div key={weekday} className="py-2">
             {t(`book.weekday.${weekday}` as never)}
           </div>
         ))}
@@ -71,9 +71,9 @@ export function MonthGrid({
               title={byDate.get(date)?.capsFull === true ? t("month.capsFull") : undefined}
               aria-pressed={selected === date}
               onClick={() => onSelect(date)}
-              className={`min-h-20 rounded-lg border p-1 text-start align-top ${
+              className={`min-h-20 min-w-0 rounded-xl border p-1.5 text-start align-top transition-colors ${
                 selected === date
-                  ? "border-primary bg-surface-sunken"
+                  ? "border-primary bg-primary-soft ring-1 ring-primary"
                   : byDate.get(date)?.capsFull === true
                     ? "border-warning bg-warning-soft"
                     : `border-border ${isAltDay(date) ? "bg-day-alt" : "bg-surface"} hover:bg-surface-sunken`
@@ -81,7 +81,7 @@ export function MonthGrid({
               data-alt={isAltDay(date) ? "true" : undefined}
             >
               <span className="flex items-baseline justify-between gap-1">
-                <span className="numeric text-xs font-medium text-ink">{Number(date.slice(8))}</span>
+                <span className="numeric text-sm font-bold text-ink">{Number(date.slice(8))}</span>
                 {/* The finished half, muted and smaller: history is readable without competing with
                     what is still standing. Never added to the live count — they mean opposite things. */}
                 {(byDate.get(date)?.finished ?? 0) > 0 && (
@@ -98,7 +98,7 @@ export function MonthGrid({
                 {(byDate.get(date)?.byDoctor ?? []).map((row) => (
                   <span key={row.doctorId} className="flex items-baseline justify-between gap-1 text-[10px]">
                     <span className="truncate text-ink-subtle">{row.doctorName}</span>
-                    <span className="numeric text-ink">{row.count}</span>
+                    <span className="numeric font-semibold text-primary">{row.count}</span>
                   </span>
                 ))}
               </span>

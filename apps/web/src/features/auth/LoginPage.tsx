@@ -1,6 +1,4 @@
 import { useRef, useState, type FormEvent } from "react";
-import { BRAND } from "../../brand/brand.ts";
-import { BrandLockup } from "../../brand/Logo.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import {
   PasswordField,
@@ -9,8 +7,8 @@ import {
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { notificationSound } from "../notifications/sound.ts";
 import type { TranslationKey } from "../../i18n/strings.ts";
-import { LanguageToggle } from "./LanguageToggle.tsx";
 import { BuildStamp } from "./BuildStamp.tsx";
+import { LoginFrame } from "./LoginFrame.tsx";
 import {
   defaultDiallingCountry,
   DIALLING_CODES,
@@ -24,13 +22,7 @@ import { fetchMe, type CurrentUser } from "./session.tsx";
 /**
  * The login screen — rebuilt for NOMED OS, item 3 of the 2026-09-15 brief.
  *
- * ## Two columns, one of which disappears
- *
- * The side panel carries the photograph and the logo and is `hidden` under 900px, because a hero
- * image on a phone pushes the form below the fold and a receptionist signing in on a handset wants
- * the field, not the picture. That is a `lg:` breakpoint at Tailwind's default 1024px — deliberately
- * wider than the 900px the brief named, because the panel and a readable form do not both fit at
- * 960px and a squeezed panel is worse than none.
+ * The frame (one centred card, the logo, the title) is `LoginFrame.tsx`, design system v2 stage 3a.
  *
  * ## Phone, not "email or phone"
  *
@@ -186,63 +178,11 @@ export function LoginPage({
   }
 
   return (
-    <main className="relative flex min-h-dvh bg-surface-sunken">
-      <LanguageToggle />
-
-      {/*
-        The photograph. `aria-hidden` and empty alt: it is atmosphere, and a screen reader that
-        announced it would be reading out a decoration before the form.
-      */}
-      <aside
-        aria-hidden="true"
-        data-testid="login-panel"
-        className="relative hidden w-1/2 shrink-0 bg-ink lg:block"
-      >
-        <img
-          src={BRAND.loginBackground}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-          // Below the form in importance: the form is what the page is for.
-          fetchPriority="low"
-        />
-        {/*
-          A scrim, not a flat wash.
-
-          The first version was `bg-ink/55` across the whole panel, and the screenshot showed why
-          that is not enough: the photograph is a bright glass interior, and 55% navy over its
-          palest region still left white type sitting on something close to white. A gradient puts
-          the darkness where the type is and leaves the top of the image bright, which is both more
-          readable and a better use of the photo.
-        */}
-        <div className="absolute inset-0 bg-linear-to-t from-ink/90 via-ink/55 to-ink/20" />
-        <div className="relative flex h-full flex-col justify-end gap-3 p-10">
-          <BrandLockup width={200} className="opacity-95" />
-          <p className="max-w-sm text-sm text-white/85">
-            {t("login.panel.tagline")}
-          </p>
-        </div>
-      </aside>
-
-      <div className="flex flex-1 items-center justify-center p-4">
-        <div className="w-full max-w-sm">
-          <header className="mb-6">
-            {/* On narrow screens the panel is gone, so the logo appears here instead. */}
-            <BrandLockup width={132} className="mb-4 lg:hidden" />
-            <h1 className="text-2xl font-semibold text-ink">
-              {t("login.title")}
-            </h1>
-            <p className="mt-1 text-sm text-ink-muted">{t("login.subtitle")}</p>
-            {sessionEnded && (
-              <p role="status" className="mt-3 rounded-lg border border-warning bg-warning-soft px-3 py-2 text-sm text-ink" data-testid="login-session-ended">
-                {t("platform.sessionEnded")}
-              </p>
-            )}
-          </header>
-
+    <LoginFrame sessionEnded={sessionEnded}>
           <form
             onSubmit={submit}
             noValidate
-            className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-6 shadow-sm"
+            className="flex flex-col gap-4"
           >
             <PhoneField
               country={country}
@@ -326,8 +266,6 @@ export function LoginPage({
             </p>
             <BuildStamp />
           </form>
-        </div>
-      </div>
-    </main>
+    </LoginFrame>
   );
 }

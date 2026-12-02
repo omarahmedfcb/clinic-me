@@ -2,6 +2,7 @@
 // DeskPage owns the charge and every action.
 
 import { Button } from "../../design-system/Button.tsx";
+import { ReceiptText } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -22,6 +23,7 @@ export function DeskChargeCard({
   return (
     <Card
       title={t("desk.lines")}
+      icon={ReceiptText}
       actions={
         <Button size="sm" variant="secondary" data-testid="print-invoice" onClick={onPrintInvoice}>
           {t("desk.printInvoice")}
@@ -80,10 +82,10 @@ function Row({
   testId?: string;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
+    <div className={`flex items-baseline justify-between gap-3 ${strong === true ? "mt-1 rounded-lg bg-primary-soft px-3 py-2" : ""}`}>
       <dt className={strong === true ? "font-semibold text-ink" : "text-ink-muted"}>{label}</dt>
       <dd
-        className={`numeric ${strong === true ? "font-semibold text-ink" : "text-ink"}`}
+        className={`numeric ${strong === true ? "font-heading text-lg font-bold text-primary" : "text-ink"}`}
         data-testid={testId}
       >
         {value}

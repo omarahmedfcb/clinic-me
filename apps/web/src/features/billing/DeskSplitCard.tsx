@@ -2,6 +2,7 @@
 // values, the conversion and the request; this renders them.
 
 import { Button } from "../../design-system/Button.tsx";
+import { ShieldCheck } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
@@ -44,7 +45,7 @@ export function DeskSplitCard({
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 
   return (
-    <Card title={t("desk.splitTitle")} subtitle={payerName ?? t("desk.noPayer")}>
+    <Card title={t("desk.splitTitle")} icon={ShieldCheck} subtitle={payerName ?? t("desk.noPayer")}>
       {!hasCover ? (
         <p className="text-sm text-ink-muted" data-testid="no-cover">
           {t("desk.noPayerExplain")}

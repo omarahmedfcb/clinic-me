@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { PiggyBank } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
@@ -101,7 +102,7 @@ export function CreditPanel({
 
   if (failed) {
     return (
-      <Card title={t("credit.title")}>
+      <Card title={t("credit.title")} icon={PiggyBank}>
         <p role="alert" className="text-sm text-danger" data-testid="credit-failed">
           {t("credit.loadFailed")}
         </p>
@@ -111,7 +112,7 @@ export function CreditPanel({
 
   if (ledger === null) {
     return (
-      <Card title={t("credit.title")}>
+      <Card title={t("credit.title")} icon={PiggyBank}>
         <p className="text-sm text-ink-muted">{t("common.loading")}</p>
       </Card>
     );
@@ -122,7 +123,7 @@ export function CreditPanel({
     applyMinor !== null && chargeBalanceMinor !== undefined && applyMinor > chargeBalanceMinor;
 
   return (
-    <Card title={t("credit.title")}>
+    <Card title={t("credit.title")} icon={PiggyBank}>
       <div data-testid="credit-panel">
         <p className="text-sm text-ink">
           {t("credit.balance")}{" "}

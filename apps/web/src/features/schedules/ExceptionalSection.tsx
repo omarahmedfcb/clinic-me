@@ -11,10 +11,10 @@ import { WEEKDAY_DISPLAY_ORDER } from "./schedules-api.ts";
 
 interface Props {
   pattern: WorkingHoursPattern; rows: ExceptionalRow[]; onChange: (next: ExceptionalRow[]) => void;
-  readOnly: boolean; saving: boolean; dirty: boolean; error: string | null; onSave: () => void;
+  readOnly: boolean; saving: boolean; error: string | null; onSave: () => void;
 }
 
-export function ExceptionalSection({ pattern, rows, onChange, readOnly, saving, dirty, error, onSave }: Props) {
+export function ExceptionalSection({ pattern, rows, onChange, readOnly, saving, error, onSave }: Props) {
   const { t } = useLocale();
   const working = WEEKDAY_DISPLAY_ORDER.filter((weekday) => !pattern.daysOff.includes(weekday));
   const shown = rows.filter((row) => working.includes(row.weekday as never));
@@ -27,7 +27,7 @@ export function ExceptionalSection({ pattern, rows, onChange, readOnly, saving, 
 
   return (
     <CollapsibleSection id="schedule-exceptional" title={t("schedules.exceptional.title")} defaultOpen={shown.length > 0}
-      actions={readOnly ? undefined : <SaveBar dirty={dirty} saving={saving} onSave={onSave} testId="schedule-exceptional-save" />}>
+      actions={readOnly ? undefined : <SaveBar saving={saving} onSave={onSave} testId="schedule-exceptional-save" />}>
       <p className="text-xs text-ink-muted">{t("schedules.exceptional.subtitle")}</p>
       {error !== null && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
       {shown.length === 0 && <p className="text-sm text-ink-muted">{t("schedules.exceptional.empty")}</p>}

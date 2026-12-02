@@ -2,7 +2,9 @@
 // A month of counts; a day opens a drawer laid out by the hour, where a booking is made or moved.
 
 import { useCallback, useEffect, useState } from "react";
+import { CalendarRange } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -87,25 +89,24 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
   const readOnly = book?.readOnly !== false || me.branchReadOnly === true;
 
   return (
-    <main className="mx-auto max-w-5xl" data-testid="appointment-book">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-ink">{t("book.title")}</h1>
+    <main className="mx-auto flex max-w-5xl min-w-0 flex-col gap-4" data-testid="appointment-book">
+      <PageHeader level={1} icon={CalendarRange} title={t("book.title")} actions={
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="ghost" data-testid="prev-month" onClick={() => setMonth(shiftMonth(month, -1))}>
+          <Button size="sm" variant="secondary" data-testid="prev-month" onClick={() => setMonth(shiftMonth(month, -1))}>
             {t("book.previous")}
           </Button>
-          <span className="numeric text-sm text-ink" data-testid="current-month">
+          <span className="numeric min-w-20 text-center font-heading text-base font-bold text-ink" data-testid="current-month">
             {month}
           </span>
-          <Button size="sm" variant="ghost" data-testid="next-month" onClick={() => setMonth(shiftMonth(month, 1))}>
+          <Button size="sm" variant="secondary" data-testid="next-month" onClick={() => setMonth(shiftMonth(month, 1))}>
             {t("book.next")}
           </Button>
         </div>
-      </div>
+      } />
 
       {/* One doctor or all of them — reception and admin only. A doctor has no picker at all. */}
       {!pinned && (
-        <div className="mb-3 max-w-xs">
+        <div className="max-w-xs">
           <Select
             label={t("book.doctor")}
             value={doctorId}
@@ -120,12 +121,12 @@ export function AppointmentBookPage({ today = new Date() }: { today?: Date } = {
       {failed && (
         // Never "nothing is booked": what is known is that the server refused to say, and a month
         // of empty squares is the one sentence this screen must not put in front of reception.
-        <p role="alert" className="mb-3 text-sm text-danger" data-testid="book-failed">
+        <p role="alert" className="rounded-card bg-danger-soft px-card-x py-3 text-sm text-danger" data-testid="book-failed">
           {t("book.loadFailed")}
         </p>
       )}
 
-      <Card>
+      <Card order={0}>
         <MonthGrid
           month={month}
           days={book?.days ?? []}

@@ -1,3 +1,4 @@
+import { Clock } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { ALL_APPOINTMENT_STATUSES } from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -69,10 +70,13 @@ export function DayTimeline({
   return (
       <Card
         title={t("day.session")}
+        icon={Clock}
+        order={0}
+        testId="day-session-card"
         subtitle={`${clock.format(new Date(axisStart))} – ${clock.format(new Date(axisEnd))}`}
         actions={
           crossesMidnight ? (
-            <span className="rounded bg-primary-soft px-2 py-1 text-xs text-primary">
+            <span className="rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary">
               ↪ {t("day.crossesMidnight")}
             </span>
           ) : undefined
@@ -97,7 +101,7 @@ export function DayTimeline({
           <span className="numeric">{clock.format(new Date(axisEnd))}</span>
         </div>
 
-        <div className="relative h-12 w-full overflow-hidden rounded-lg border border-border bg-surface-sunken">
+        <div className="relative h-14 w-full overflow-hidden rounded-xl border border-border bg-surface-sunken">
           {/* Free/available underneath, so a booked block always paints over it. */}
           {day.free.map((free) => (
             <div

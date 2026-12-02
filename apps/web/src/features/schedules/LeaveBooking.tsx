@@ -1,6 +1,7 @@
 // «حجز إجازة» (ruled 2026-11-26): the first block of the schedule settings, outside the folding sections. A start and an end date with the
 // day count shown, a preview of the bookings it cancels, then one confirm: every day blocked and every booking cancelled as the doctor's leave.
 import { useState } from "react";
+import { Plane } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
@@ -44,7 +45,7 @@ export function LeaveBooking({ authFetch, doctorId, onDone }: { authFetch: AuthF
   };
 
   return (
-    <Card title={t("dayOff.title")} subtitle={t("dayOff.subtitle")}>
+    <Card title={t("dayOff.title")} subtitle={t("dayOff.subtitle")} icon={Plane} order={0}>
       <div className="grid gap-3" data-testid="day-off">
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-44">

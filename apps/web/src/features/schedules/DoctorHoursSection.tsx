@@ -7,9 +7,9 @@ import { CollapsibleSection } from "../visits/CollapsibleSection.tsx";
 import type { WorkingHoursPattern } from "./pattern.ts";
 import { SaveBar } from "./SaveBar.tsx";
 
-interface Props { pattern: WorkingHoursPattern; onChange: (next: WorkingHoursPattern) => void; readOnly: boolean; saving: boolean; dirty: boolean; onSave: () => void }
+interface Props { pattern: WorkingHoursPattern; onChange: (next: WorkingHoursPattern) => void; readOnly: boolean; saving: boolean; onSave: () => void }
 
-export function DoctorHoursSection({ pattern, onChange, readOnly, saving, dirty, onSave }: Props) {
+export function DoctorHoursSection({ pattern, onChange, readOnly, saving, onSave }: Props) {
   const { t } = useLocale();
   const emptyWindow = pattern.startTime === pattern.endTime;
   const setBreak = (index: number, patch: Partial<WorkingHoursPattern["breaks"][number]>) =>
@@ -22,7 +22,7 @@ export function DoctorHoursSection({ pattern, onChange, readOnly, saving, dirty,
 
   return (
     <CollapsibleSection id="schedule-hours" title={t("schedules.hours.title")} defaultOpen
-      actions={readOnly ? undefined : <SaveBar dirty={dirty} saving={saving} disabled={emptyWindow} onSave={onSave} testId="schedule-hours-save" />}>
+      actions={readOnly ? undefined : <SaveBar saving={saving} disabled={emptyWindow} onSave={onSave} testId="schedule-hours-save" />}>
       <p className="text-xs text-ink-muted">{t("schedules.hours.subtitle")}</p>
       <div className="flex flex-wrap items-end gap-3" data-testid="schedule-hours">
         {time(t("schedules.weekly.from"), pattern.startTime, (v) => onChange({ ...pattern, startTime: v }), "schedule-hours-from")}

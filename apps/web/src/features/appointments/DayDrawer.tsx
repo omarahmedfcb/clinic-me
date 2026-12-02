@@ -2,13 +2,10 @@
 // Hours and free time come from `describeDay()`, so this panel and the booking flow cannot disagree.
 
 import { useEffect, useState } from "react";
+import { CalendarDays, CalendarPlus } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
-import { StatusBadge } from "../../design-system/display.tsx";
+import { EmptyState } from "../../design-system/display.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
-import {
-  canReschedule,
-  type AppointmentStatus,
-} from "../../domain/appointment-status.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { timeFormatter } from "../../i18n/time.ts";
 import { clinicOffsetMinutes } from "../../lib/clinic-clock.ts";
@@ -18,7 +15,7 @@ import {
 } from "../day-view/day-view-api.ts";
 import type { DayBooking } from "./book-api.ts";
 import { BusyElsewhereList } from "./BusyElsewhereList.tsx";
-import { PendingBadge } from "./PendingBadge.tsx";
+import { DayHourRow } from "./DayHourRow.tsx";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -208,14 +205,14 @@ export function DayDrawer({
       onOpenChange={(open) => (open ? undefined : onClose())}
       footer={
         mayAct ? (
-          <Button size="sm" data-testid="new-booking" onClick={() => onNew()}>
+          <Button size="sm" data-testid="new-booking" icon={<CalendarPlus size={16} aria-hidden="true" />} onClick={() => onNew()}>
             {t("book.newBooking")}
           </Button>
         ) : undefined
       }
     >
       {readOnly && (
-        <p className="mb-3 text-xs text-ink-muted" data-testid="book-read-only">
+        <p className="mb-3 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-ink-muted" data-testid="book-read-only">
           {t("book.readOnly")}
         </p>
       )}
@@ -223,7 +220,7 @@ export function DayDrawer({
       {/* Said, not left to be inferred from absent buttons: a reader who came to move something
           should learn why they cannot rather than hunt for the control. */}
       {past && !readOnly && (
-        <p className="mb-3 text-xs text-ink-muted" data-testid="book-past-day">
+        <p className="mb-3 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-ink-muted" data-testid="book-past-day">
           {t("book.pastDay")}
         </p>
       )}
@@ -233,96 +230,15 @@ export function DayDrawer({
           {t("common.loading")}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-ink-muted" data-testid="day-empty">
-          {t("book.noBookings")}
-        </p>
+        <div data-testid="day-empty">
+          <EmptyState icon={CalendarDays} title={date} message={t("book.noBookings")} />
+        </div>
       ) : (
-        <ol className="grid gap-1" data-testid="day-timeline">
-          {rows.map((row) => {
-            const fromMs = midnightMs + row.hour * HOUR_MS;
-            const bookable = mayAct && row.freeDoctorIds.length > 0;
-            return (
-              <li
-                key={row.hour}
-                className="flex items-stretch gap-2"
-                data-testid={`hour-${row.hour}`}
-              >
-                <span className="numeric w-12 shrink-0 pt-2 text-xs text-ink-muted">
-                  {clinicTime(fromMs)}
-                </span>
-
-                <div className="flex-1 border-s border-border ps-2">
-                  {row.bookings.length === 0 ? (
-                    bookable ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        fullWidth
-                        data-testid={`book-hour-${row.hour}`}
-                        onClick={() =>
-                          onNew({
-                            doctorId: row.freeDoctorIds[0] ?? "",
-                            fromIso: new Date(fromMs).toISOString(),
-                          })
-                        }
-                      >
-                        {t("book.bookHere")}
-                      </Button>
-                    ) : (
-                      <span
-                        className="block min-h-8 rounded-md bg-surface-sunken/40"
-                        aria-hidden="true"
-                      />
-                    )
-                  ) : (
-                    <ul className="grid gap-1">
-                      {row.bookings.map((booking) => (
-                        <li
-                          key={booking.appointmentId}
-                          className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 rounded-lg bg-surface-sunken px-2 py-1.5"
-                          data-testid={`booking-${booking.appointmentId}`}
-                        >
-                          <span className="min-w-0">
-                            <span className="block wrap-break-word text-sm text-ink">
-                              <span className="numeric me-2 text-xs text-ink-muted">
-                                {clinicTime(Date.parse(booking.startsAt))}
-                              </span>
-                              {booking.patientName}
-                            </span>
-                            <span className="block wrap-break-word text-xs text-ink-subtle">
-                              {nameOf.get(booking.doctorId) ??
-                                booking.doctorName}
-                            </span>
-                          </span>
-                          <span className="flex flex-wrap items-center justify-end gap-2">
-                            {booking.pendingApproval === true && <PendingBadge forDoctor={false} />}
-                            <StatusBadge
-                              status={booking.status as AppointmentStatus}
-                            />
-                            {/* No drag (the ruling): a move is a dialog. And the screen asks the
-                                state machine whether a move is legal rather than deciding itself. */}
-                            {mayAct &&
-                              canReschedule(
-                                booking.status as AppointmentStatus,
-                              ) && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  data-testid={`move-${booking.appointmentId}`}
-                                  onClick={() => onMove(booking)}
-                                >
-                                  {t("book.move")}
-                                </Button>
-                              )}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+        <ol className="grid gap-2" data-testid="day-timeline">
+          {rows.map((row) => (
+            <DayHourRow key={row.hour} row={row} fromMs={midnightMs + row.hour * HOUR_MS} mayAct={mayAct}
+              bookable={mayAct && row.freeDoctorIds.length > 0} nameOf={nameOf} clinicTime={clinicTime} onNew={onNew} onMove={onMove} />
+          ))}
         </ol>
       )}
       {days !== null && <BusyElsewhereList days={days} nameOf={nameOf} clinicTime={(iso) => clinicTime(Date.parse(iso))} />}

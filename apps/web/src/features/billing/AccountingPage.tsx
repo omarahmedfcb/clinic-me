@@ -1,6 +1,8 @@
 // Ruled 2026-11-26: «المحاسبة», tabs by capability: the dashboard (profit and loss with its expenses breakdown), «المدفوعات» (the payments
 // report, with income pies by service type and by doctor for the owner and admin only) and «المصروفات» (the ledger and categories).
 import { useState } from "react";
+import { Calculator } from "lucide-react";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { ExpensesPage } from "../expenses/ExpensesPage.tsx";
@@ -25,11 +27,11 @@ export function AccountingPage({ authFetch, currency, permissions, initialTab }:
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t("shell.nav.reports")}</h1>
-      <div role="tablist" className="flex gap-2 border-b border-border">
+      <PageHeader level={1} icon={Calculator} title={t("shell.nav.reports")} />
+      <div role="tablist" className="flex flex-wrap gap-1 rounded-card bg-surface-raised p-1.5 shadow-card">
         {tabs.map((key) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`accounting-tab-${key}`}
-            className={`px-3 py-2 text-sm ${tab === key ? "border-b-2 border-primary font-semibold text-ink" : "text-ink-muted"}`}>
+            className={`rounded-lg px-4 py-2 text-sm transition-colors ${tab === key ? "bg-primary-soft font-semibold text-primary" : "text-ink-muted hover:bg-surface-sunken"}`}>
             {t(`accounting.tab.${key}` as TranslationKey)}
           </button>
         ))}

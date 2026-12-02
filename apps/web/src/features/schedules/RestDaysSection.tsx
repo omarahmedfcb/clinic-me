@@ -6,9 +6,9 @@ import { ALL_WEEKDAYS, type WorkingHoursPattern } from "./pattern.ts";
 import { SaveBar } from "./SaveBar.tsx";
 import { WEEKDAY_DISPLAY_ORDER } from "./schedules-api.ts";
 
-interface Props { pattern: WorkingHoursPattern; onChange: (next: WorkingHoursPattern) => void; readOnly: boolean; saving: boolean; dirty: boolean; onSave: () => void }
+interface Props { pattern: WorkingHoursPattern; onChange: (next: WorkingHoursPattern) => void; readOnly: boolean; saving: boolean; onSave: () => void }
 
-export function RestDaysSection({ pattern, onChange, readOnly, saving, dirty, onSave }: Props) {
+export function RestDaysSection({ pattern, onChange, readOnly, saving, onSave }: Props) {
   const { t } = useLocale();
   const toggle = (weekday: number) => {
     const off = new Set(pattern.daysOff);
@@ -18,15 +18,15 @@ export function RestDaysSection({ pattern, onChange, readOnly, saving, dirty, on
   };
   return (
     <CollapsibleSection id="schedule-rest" title={t("schedules.rest.title")} defaultOpen={pattern.daysOff.length > 0}
-      actions={readOnly ? undefined : <SaveBar dirty={dirty} saving={saving} onSave={onSave} testId="schedule-rest-save" />}>
+      actions={readOnly ? undefined : <SaveBar saving={saving} onSave={onSave} testId="schedule-rest-save" />}>
       <p className="text-xs text-ink-muted">{t("schedules.pattern.daysOffHint")}</p>
       <div className="flex flex-wrap gap-2" data-testid="schedule-rest-days">
         {WEEKDAY_DISPLAY_ORDER.map((weekday) => {
           const isOff = pattern.daysOff.includes(weekday);
           return (
             <button key={weekday} type="button" disabled={readOnly} aria-pressed={isOff} data-testid={`schedule-rest-${weekday}`} onClick={() => toggle(weekday)}
-              className={isOff ? "rounded-lg border border-border bg-surface-sunken px-3 py-1.5 text-sm text-ink-muted line-through"
-                : "rounded-lg border border-primary bg-primary-soft px-3 py-1.5 text-sm text-primary"}>
+              className={isOff ? "rounded-full border border-border bg-surface-sunken px-4 py-1.5 text-sm font-semibold text-ink-muted line-through"
+                : "rounded-full border border-primary bg-primary-soft px-4 py-1.5 text-sm font-semibold text-primary"}>
               {t(`schedules.weekday.${weekday}` as TranslationKey)}
             </button>
           );

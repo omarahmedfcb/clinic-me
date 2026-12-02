@@ -1,3 +1,5 @@
+import { CalendarDays } from "lucide-react";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { DayTimelineSection } from "./DayTimelineSection.tsx";
 
@@ -33,11 +35,8 @@ import { DayTimelineSection } from "./DayTimelineSection.tsx";
 export function DayViewPage() {
   const { t } = useLocale();
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-lg font-semibold">{t("day.title")}</h1>
-        <p className="text-sm text-ink-muted">{t("day.subtitle")}</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <PageHeader level={1} icon={CalendarDays} title={t("day.title")} subtitle={t("day.subtitle")} />
       <DayTimelineSection withKpis />
     </div>
   );

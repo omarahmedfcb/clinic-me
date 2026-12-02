@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Eye, SearchX, Upload, UserPlus, Users } from "lucide-react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
+import { Pagination } from "../../design-system/table-controls.tsx";
 import { NewPatientDialog } from "./NewPatientDialog.tsx";
 import { ImportPatientsDialog } from "./import/ImportPatientsDialog.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
@@ -90,8 +94,10 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
         key: "name",
         header: t("patients.column.name"),
         render: (row) => (
-          <div className="flex flex-col">
-            <span className="font-medium">{row.fullNameAr}</span>
+          <div className="flex items-center gap-3">
+          <Avatar name={row.fullNameAr} src={null} size="md" />
+          <div className="flex min-w-0 flex-col">
+            <bdi className="font-semibold">{row.fullNameAr}</bdi>
             {row.fullNameEn !== null && (
               <span className="text-xs text-ink-muted">{row.fullNameEn}</span>
             )}
@@ -106,6 +112,7 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
                 {t("patients.incomplete")}
               </span>
             )}
+          </div>
           </div>
         ),
       },
@@ -179,7 +186,7 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
         header: t("patients.column.open"),
         align: "end",
         render: (row) => (
-          <Button variant="secondary" onClick={() => onOpen(row.id)}>
+          <Button size="sm" variant="secondary" icon={<Eye size={16} aria-hidden="true" />} onClick={() => onOpen(row.id)}>
             {t("patients.open")}
           </Button>
         ),
@@ -188,14 +195,17 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
     [t, dateFormat, onOpen],
   );
 
-  const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
   const currentPage = Math.floor(offset / PAGE_SIZE);
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <Card title={t("patients.title")} subtitle={t("patients.subtitle")} padded={false}>
-        <div className="flex items-end gap-3 border-b border-border p-4">
-          <div className="flex-1">
+    <div className="mx-auto flex max-w-6xl flex-col gap-4" data-testid="patients-page">
+      <PageHeader icon={Users} title={t("patients.title")} subtitle={t("patients.subtitle")} actions={canWritePatients ? <>
+        <Button variant="secondary" data-testid="patients-import" icon={<Upload size={16} aria-hidden="true" />} onClick={() => setImportOpen(true)}>{t("patientImport.open")}</Button>
+        <Button icon={<UserPlus size={16} aria-hidden="true" />} onClick={() => setIntakeOpen(true)}>{t("intake.new")}</Button>
+      </> : undefined} />
+      <Card padded={false} order={0}>
+        <div className="border-b border-border p-4">
+          <div className="max-w-xl">
             <SearchField
               label={t("patients.search.label")}
               placeholder={t("patients.search.placeholder")}
@@ -206,12 +216,6 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
               }}
             />
           </div>
-          {canWritePatients && (
-            <Button variant="secondary" data-testid="patients-import" onClick={() => setImportOpen(true)}>{t("patientImport.open")}</Button>
-          )}
-          {canWritePatients && (
-            <Button onClick={() => setIntakeOpen(true)}>{t("intake.new")}</Button>
-          )}
         </div>
 
         {importOpen && (
@@ -246,12 +250,14 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
         ) : (
           <>
             <DataTable
+              banded
               columns={columns}
               rows={rows}
               rowKey={(row) => row.id}
               caption={t("patients.title")}
               empty={
                 <EmptyState
+                  icon={searching ? SearchX : Users}
                   title={searching ? t("patients.noMatches.title") : t("patients.empty.title")}
                   message={searching ? t("patients.noMatches.message") : t("patients.empty.message")}
                   action={searching || !canWritePatients ? undefined : (
@@ -266,27 +272,8 @@ export function PatientsPage({ onOpen }: { onOpen: (patientId: string) => void }
 
             {/* Paging belongs to the book only: search returns a ranked shortlist, not a page of one. */}
             {!searching && total > PAGE_SIZE && (
-              <div className="flex items-center justify-between gap-4 border-t border-border p-4">
-                <Button
-                  variant="secondary"
-                  disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                >
-                  {t("patients.previous")}
-                </Button>
-                <span className="numeric text-sm text-ink-muted">
-                  {t("patients.pageOf")
-                    .replace("{page}", String(currentPage + 1))
-                    .replace("{pages}", String(lastPage + 1))
-                    .replace("{total}", String(total))}
-                </span>
-                <Button
-                  variant="secondary"
-                  disabled={currentPage >= lastPage}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}
-                >
-                  {t("patients.next")}
-                </Button>
+              <div className="border-t border-border" data-testid="patients-pagination">
+                <Pagination page={currentPage} pageSize={PAGE_SIZE} total={total} onPage={(page) => setOffset(page * PAGE_SIZE)} />
               </div>
             )}
           </>

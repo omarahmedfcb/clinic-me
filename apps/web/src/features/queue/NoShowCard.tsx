@@ -1,3 +1,5 @@
+import { UserX } from "lucide-react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -20,14 +22,14 @@ export function NoShowCard({
 }) {
   const { t, locale } = useLocale();
   return (
-      <Card title={t("queue.noShow.title")}>
+      <Card title={t("queue.noShow.title")} icon={UserX}>
         <p className="text-sm text-ink-muted">{t("queue.noShow.subtitle")}</p>
         {candidates.length === 0 ? (
           <p className="py-3 text-sm text-ink-subtle">{t("queue.noShow.empty")}</p>
         ) : (
           <>
             <p className="py-2 text-xs text-warning">{t("queue.noShow.warning")}</p>
-            <ul className="flex flex-col">
+            <ul className="flex flex-col gap-2">
               {candidates.map((candidate) => {
                 /*
                  * The row as the queue is currently showing it, so `expectedStatus` is the real
@@ -40,10 +42,11 @@ export function NoShowCard({
                 return (
                   <li
                     key={candidate.appointmentId}
-                    className="flex flex-wrap items-center gap-3 border-b border-border py-3 last:border-0"
+                    className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2"
                   >
+                    <Avatar name={candidate.patientName ?? ""} src={null} size="md" />
                     <div className="min-w-48 flex-1">
-                      <div className="font-medium text-ink">{candidate.patientName}</div>
+                      <div className="font-semibold text-ink">{candidate.patientName}</div>
                       <div className="text-xs text-ink-muted">
                         {t("queue.noShow.since").replace("{time}", formatTime(candidate.eligibleSince, locale))}
                       </div>

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
-import { EmptyState } from "../../design-system/display.tsx";
+import { CalendarOff } from "lucide-react";
+import { DataTable, EmptyState } from "../../design-system/display.tsx";
 import { CollapsibleSection } from "../visits/CollapsibleSection.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -87,44 +88,31 @@ export function ExceptionList({ exceptions, canManageClinicWide, onAdd, onRemove
       )}
 
       {exceptions.length === 0 ? (
-        <EmptyState title={t("schedules.exceptions.empty")} message={t("schedules.exceptions.emptyHint")}
+        <EmptyState icon={CalendarOff} title={t("schedules.exceptions.empty")} message={t("schedules.exceptions.emptyHint")}
           action={<Button onClick={() => formStart.current?.querySelector("input")?.focus()} data-testid="exception-add-empty">{t("schedules.exceptions.addOne")}</Button>} />
       ) : (
-        <ul className="mb-5 flex flex-col gap-2">
-          {exceptions.map((exception) => (
-            <li
-              key={exception.id}
-              className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm"
-            >
-              <span className="font-medium">{exception.date}</span>
-              <span className="rounded bg-surface-sunken px-2 py-0.5 text-xs">
-                {typeLabel(exception.type)}
+        <div className="mb-5 overflow-hidden rounded-xl border border-border" data-testid="schedule-exceptions-table">
+          <DataTable banded rowKey={(exception) => exception.id} caption={t("schedules.exceptions.title")} rows={exceptions} columns={[
+            { key: "date", header: t("schedules.exceptions.date"), render: (exception) => <span className="numeric font-semibold">{exception.date}</span> },
+            { key: "type", header: t("schedules.exceptions.type"), render: (exception) => (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full bg-surface-sunken px-2.5 py-0.5 text-xs font-semibold">{typeLabel(exception.type)}</span>
+                {exception.doctorId === null && (
+                  <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">{t("schedules.exceptions.clinicWide")}</span>
+                )}
               </span>
-              <span className="text-ink-muted">
-                {exception.startTime === null
-                  ? t("schedules.exceptions.wholeDay")
-                  : `${formatClock(exception.startTime, locale)} – ${formatClock(exception.endTime ?? "", locale)}`}
-              </span>
-              {exception.doctorId === null && (
-                <span className="rounded bg-primary-soft px-2 py-0.5 text-xs text-primary">
-                  {t("schedules.exceptions.clinicWide")}
-                </span>
-              )}
-              {exception.reason !== null && (
-                <span className="truncate text-ink-muted">· {exception.reason}</span>
-              )}
-              {/* Button takes no className, so the layout hook goes on a wrapper. `ms-auto` is a
-                  logical property; web-logical-properties.spec.ts fails the build on physical
-                  sides. (That scan reads comments too, so naming the forbidden prefix here would
-                  trip it -- which it did, once.) */}
-              <span className="ms-auto">
-                <Button variant="ghost" size="sm" onClick={() => void onRemove(exception.id)}>
-                  {t("schedules.exceptions.remove")}
-                </Button>
-              </span>
-            </li>
-          ))}
-        </ul>
+            ) },
+            { key: "time", header: t("schedules.exceptions.time"), render: (exception) => (
+              <span className="text-ink-muted">{exception.startTime === null
+                ? t("schedules.exceptions.wholeDay")
+                : `${formatClock(exception.startTime, locale)} – ${formatClock(exception.endTime ?? "", locale)}`}</span>
+            ) },
+            { key: "reason", header: t("schedules.exceptions.reason"), render: (exception) => <span className="text-ink-muted">{exception.reason ?? ""}</span> },
+            { key: "remove", header: "", align: "end", render: (exception) => (
+              <Button variant="ghost" size="sm" onClick={() => void onRemove(exception.id)}>{t("schedules.exceptions.remove")}</Button>
+            ) },
+          ]} />
+        </div>
       )}
 
       <div className="border-t border-border pt-4">

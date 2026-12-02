@@ -2,6 +2,8 @@
 // Nothing clinical is reachable from here: `patients` carries no clinical column, by design.
 
 import { useEffect, useState } from "react";
+import { Save, UserPen } from "lucide-react";
+import { ActionBar } from "../../design-system/ActionBar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
@@ -17,7 +19,7 @@ import { BirthDateField } from "./BirthDateField.tsx";
 import { refusalText } from "../platform/refusal-text.ts";
 import { updatePatient, type FieldRefusal, type PatientProfile } from "./patients-api.ts";
 
-type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+type AuthFetch =(path: string, init?: RequestInit) => Promise<Response>;
 
 interface Props {
   authFetch: AuthFetch;
@@ -86,10 +88,11 @@ export function EditPatientCard({ authFetch, patient, onSaved, onCancel }: Props
     refusal?.field === name ? refusalText(t, refusal.code, { field: name }) : undefined;
 
   return (
-    <Card title={t("patients.detail.edit")}>
-      <div className="grid gap-4" data-testid="edit-patient">
+    <>
+    <Card title={t("patients.detail.edit")} icon={UserPen} order={0}>
+      <div className="grid gap-4 md:grid-cols-2" data-testid="edit-patient">
         {error !== null && (
-          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger md:col-span-2">
             {error}
           </p>
         )}
@@ -154,15 +157,12 @@ export function EditPatientCard({ authFetch, patient, onSaved, onCancel }: Props
           onChange={(event) => setAddress(event.target.value)}
         />
 
-        <div className="flex items-center gap-2">
-          <Button data-testid="save-patient" loading={saving} onClick={() => void save()}>
-            {t("settings.save")}
-          </Button>
-          <Button variant="secondary" onClick={onCancel}>
-            {t("doctors.cancel")}
-          </Button>
-        </div>
       </div>
     </Card>
+    <ActionBar
+      primary={<Button data-testid="save-patient" loading={saving} icon={<Save size={16} aria-hidden="true" />} onClick={() => void save()}>{t("settings.save")}</Button>}
+      secondary={<Button variant="secondary" onClick={onCancel}>{t("doctors.cancel")}</Button>}
+    />
+    </>
   );
 }

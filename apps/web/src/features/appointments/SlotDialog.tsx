@@ -2,6 +2,7 @@
 // The slot comes from the engine and travels as a signed token, so no screen names a time itself.
 
 import { useEffect, useState } from "react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
@@ -166,9 +167,10 @@ export function SlotDialog({
             />
             {patientId !== null ? (
               <>
-                <p className="text-sm text-ink" data-testid="patient-chosen">
-                  {patientName}
-                </p>
+                <div className="flex items-center gap-2">
+                  <Avatar name={patientName} src={null} size="sm" />
+                  <p className="text-sm font-semibold text-ink" data-testid="patient-chosen">{patientName}</p>
+                </div>
                 {consenting === true && <p className="text-xs text-ink-muted" data-testid="booking-whatsapp-consented">{t("consent.whatsapp.already")}</p>}
                 {consenting === false && (
                   <WhatsAppConsentBox phone={patientPhone} checked={consent} onChange={setConsent} testId="booking-whatsapp-consent" />
@@ -219,22 +221,24 @@ export function SlotDialog({
         <div>
           <p className="mb-1 text-xs text-ink-muted">{t("book.pickSlot")}</p>
           {slots.length === 0 ? (
-            <p className="text-sm text-ink-muted" data-testid="no-slots">
+            <p className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-muted" data-testid="no-slots">
               {t("book.noSlots")}
             </p>
           ) : (
             <div className="flex flex-wrap gap-2" data-testid="slots">
               {slots.map((slot) => (
-                <Button
+                <button
                   key={slot.slotToken}
-                  size="sm"
-                  variant={chosen === slot.slotToken ? "secondary" : "ghost"}
+                  type="button"
                   aria-pressed={chosen === slot.slotToken}
                   data-testid={`slot-${slot.startsAt}`}
                   onClick={() => setChosen(slot.slotToken)}
+                  className={`rounded-full border px-3 py-1 text-sm font-semibold transition-colors ${
+                    chosen === slot.slotToken ? "border-primary bg-primary text-white" : "border-border text-ink hover:bg-primary-soft hover:text-primary"
+                  }`}
                 >
                   <span className="numeric">{time(slot.startsAt)}</span>
-                </Button>
+                </button>
               ))}
             </div>
           )}

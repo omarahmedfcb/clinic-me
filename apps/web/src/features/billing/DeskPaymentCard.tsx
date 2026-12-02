@@ -2,6 +2,7 @@
 // which receipt is printing; this renders them.
 
 import { Button } from "../../design-system/Button.tsx";
+import { Banknote } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
@@ -40,7 +41,7 @@ export function DeskPaymentCard({
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 
   return (
-    <Card title={t("desk.paymentTitle")}>
+    <Card title={t("desk.paymentTitle")} icon={Banknote}>
       {!readOnly && (<>
       <p className="mb-2 text-xs text-ink-subtle" data-testid="due-hint">
         {t("desk.dueHint").replace("{amount}", money(charge.balanceMinor))}
@@ -89,12 +90,12 @@ export function DeskPaymentCard({
         <ul className="mt-4 flex flex-col gap-1 border-t border-border pt-3" data-testid="receipts">
           {charge.receipts.map((receipt) => (
             <li key={receipt.paymentId} className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="text-ink">
+              <span className="inline-flex flex-wrap items-baseline gap-2 text-ink">
                 <span className="numeric">#{receipt.receiptNumberPrinted}</span>
-                <span className="ms-2 text-ink-subtle">
+                <span className="text-ink-subtle">
                   {t(`payment.method.${receipt.method}` as TranslationKey)}
                 </span>
-                <span className="numeric ms-2 text-ink-subtle">{receipt.receiptDate}</span>
+                <span className="numeric text-ink-subtle">{receipt.receiptDate}</span>
               </span>
               <span className="flex items-baseline gap-3">
                 <span className="numeric text-ink">{money(receipt.amountMinor)}</span>

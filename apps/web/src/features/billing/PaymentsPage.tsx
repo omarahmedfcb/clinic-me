@@ -1,15 +1,33 @@
 // «المدفوعات» — R2. One screen, three readings of it: reception works the list, a flagged doctor
 // works their own patients' half of it, and an admin reads the day without being able to take it.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Banknote, FileText, Hourglass, ReceiptText, Scale, Tag, Wallet } from "lucide-react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
-import { Card } from "../../design-system/display.tsx";
+import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
+import { StatCell, StatStrip } from "../../design-system/StatTiles.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { loadPaymentsOverview, type PaymentsOverview } from "./billing-api.ts";
 
 type AuthFetch = (path: string, init?: RequestInit) => Promise<Response>;
+type Charge = PaymentsOverview["charges"][number];
+type Receipt = PaymentsOverview["receipts"][number];
+
+function Person({ name, meta }: { name: string; meta?: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Avatar name={name} src={null} size="sm" />
+      <span className="min-w-0">
+        <bdi className="block truncate font-semibold text-ink">{name}</bdi>
+        {meta !== undefined && <span className="block truncate text-xs text-ink-subtle">{meta}</span>}
+      </span>
+    </span>
+  );
+}
 
 export function PaymentsPage({
   authFetch,
@@ -40,153 +58,102 @@ export function PaymentsPage({
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 
   if (loading) return <p className="p-6 text-sm text-ink-muted">{t("payments.loading")}</p>;
-  if (overview === null) return <p className="p-6 text-sm text-ink-muted">{t("payments.noCharges")}</p>;
+
+  const chargeColumns: Column<Charge>[] = [
+    { key: "patient", header: t("payments.column.patient"), render: (charge) => <Person name={charge.patientName} /> },
+    { key: "doctor", header: t("payments.column.doctor"), render: (charge) => <bdi className="text-ink-muted">{charge.doctorName}</bdi> },
+    { key: "paid", header: t("payments.paid"), align: "end", render: (charge) => <span className="numeric text-ink">{money(charge.paidMinor)}</span> },
+    { key: "balance", header: t("payments.balance"), align: "end", render: (charge) => <span className="numeric font-semibold text-ink">{money(charge.balanceMinor)}</span> },
+    ...(overview?.mayCollect === true ? [{
+      key: "action", header: t("payments.column.action"), align: "end" as const, render: (charge: Charge) => (
+        <Button size="sm" variant="secondary" icon={<Wallet size={16} aria-hidden="true" />} data-testid={`open-${charge.chargeId}`}
+          onClick={() => onOpenCharge(charge.chargeId)}>{t("payments.open")}</Button>
+      ),
+    }] : []),
+  ];
+  const receiptColumns: Column<Receipt>[] = [
+    { key: "number", header: t("payments.receiptNo"), render: (receipt) => <span className="numeric font-semibold">{receipt.receiptNumberPrinted}</span> },
+    { key: "patient", header: t("payments.column.patient"), render: (receipt) => <Person name={receipt.patientName} /> },
+    { key: "method", header: t("payments.column.method"), render: (receipt) => <span className="text-ink-muted">{t(`payment.method.${receipt.method}` as TranslationKey)}</span> },
+    { key: "amount", header: t("payments.column.amount"), align: "end", render: (receipt) => <span className="numeric text-ink">{money(receipt.amountMinor)}</span> },
+  ];
 
   return (
-    <main className="mx-auto max-w-4xl" data-testid="payments-page">
-      <h1 className="mb-1 text-lg font-semibold text-ink">{t("payments.title")}</h1>
-      <p className="mb-4 text-sm text-ink-muted numeric">{overview.day}</p>
+    <main className="mx-auto flex max-w-7xl flex-col gap-4" data-testid="payments-page">
+      <PageHeader level={1} icon={Wallet} title={t("payments.title")} subtitle={overview === null ? undefined : <span className="numeric">{overview.day}</span>} />
 
-      {!overview.mayCollect && (
-        <p className="mb-4 text-xs text-ink-muted" data-testid="payments-read-only">
-          {t("payments.readOnly")}
-        </p>
+      {overview !== null && !overview.mayCollect && (
+        <p className="text-xs text-ink-muted" data-testid="payments-read-only">{t("payments.readOnly")}</p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card title={t("payments.collectedToday")}>
-          <p className="numeric text-lg font-semibold text-ink" data-testid="collected-today">
-            {money(overview.collectedTodayMinor)}
-          </p>
-          <ul className="mt-3 grid gap-1 text-sm" data-testid="by-method">
-            {overview.byMethod.map((row) => (
-              <li key={row.method} className="flex items-baseline justify-between gap-3">
-                <span className="text-ink-muted">{t(`payment.method.${row.method}` as TranslationKey)}</span>
-                <span className="numeric text-ink">{money(row.totalMinor)}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+      <StatStrip testId="payments-summary">
+        <StatCell testId="collected-today" icon={Banknote} tone="success" label={t("payments.collectedToday")}
+          value={overview === null ? null : money(overview.collectedTodayMinor)} />
+        <StatCell testId="outstanding" icon={Hourglass} tone="warning" label={t("payments.outstanding")}
+          value={overview === null ? null : money(overview.outstandingMinor)} />
+      </StatStrip>
 
-        <Card title={t("payments.outstanding")}>
-          <p className="numeric text-lg font-semibold text-ink" data-testid="outstanding">
-            {money(overview.outstandingMinor)}
-          </p>
-        </Card>
-      </div>
+      {overview === null ? (
+        <Card order={1}><EmptyState icon={Wallet} title={t("home.couldNotLoad")} message={t("payments.loadFailed")} /></Card>
+      ) : (
+        <div className="grid items-start gap-4 min-[1200px]:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <Card title={t("payments.charges")} icon={FileText} padded={false} order={1}>
+              <div data-testid="payments-charges">
+                <DataTable banded columns={chargeColumns} rows={overview.charges} rowKey={(charge) => charge.chargeId} caption={t("payments.charges")}
+                  empty={<EmptyState icon={FileText} title={t("payments.charges")} message={t("payments.noCharges")} />} />
+              </div>
+            </Card>
+            <Card title={t("payments.receipts")} icon={ReceiptText} padded={false} order={2}>
+              <div data-testid="payments-receipts">
+                <DataTable banded columns={receiptColumns} rows={overview.receipts} rowKey={(receipt) => receipt.paymentId} caption={t("payments.receipts")}
+                  empty={<EmptyState icon={ReceiptText} title={t("payments.receipts")} message={t("payments.noReceipts")} />} />
+              </div>
+            </Card>
+          </div>
 
-      <div className="mt-4">
-        <Card title={t("payments.charges")}>
-          {overview.charges.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("payments.noCharges")}</p>
-          ) : (
-            <ul className="grid gap-2" data-testid="payments-charges">
-              {overview.charges.map((charge) => (
-                <li
-                  key={charge.chargeId}
-                  className="flex flex-wrap items-baseline justify-between gap-3 rounded-lg bg-surface-sunken px-3 py-2 text-sm"
-                >
-                  <span className="text-ink">
-                    {charge.patientName}
-                    <span className="ms-2 text-xs text-ink-subtle">{charge.doctorName}</span>
-                  </span>
-                  <span className="flex items-baseline gap-3">
-                    <span className="text-xs text-ink-muted">{t("payments.paid")}</span>
-                    <span className="numeric text-ink">{money(charge.paidMinor)}</span>
-                    <span className="text-xs text-ink-muted">{t("payments.balance")}</span>
-                    <span className="numeric font-semibold text-ink">{money(charge.balanceMinor)}</span>
-                    {/* The desk opens from here (R2). An admin has no button, because the desk is
-                        where money is taken and an admin may not take it. */}
-                    {overview.mayCollect && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        data-testid={`open-${charge.chargeId}`}
-                        onClick={() => onOpenCharge(charge.chargeId)}
-                      >
-                        {t("payments.open")}
-                      </Button>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-
-      <div className="mt-4">
-        <Card title={t("payments.receipts")}>
-          {overview.receipts.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("payments.noReceipts")}</p>
-          ) : (
-            <ul className="grid gap-1 text-sm" data-testid="payments-receipts">
-              {overview.receipts.map((receipt) => (
-                <li key={receipt.paymentId} className="flex flex-wrap items-baseline justify-between gap-3">
-                  <span className="text-ink">
-                    <span className="text-xs text-ink-muted">{t("payments.receiptNo")}</span>
-                    <span className="numeric ms-1">{receipt.receiptNumberPrinted}</span>
-                    <span className="ms-2">{receipt.patientName}</span>
-                  </span>
-                  <span className="flex items-baseline gap-3">
-                    <span className="text-xs text-ink-subtle">
-                      {t(`payment.method.${receipt.method}` as TranslationKey)}
-                    </span>
-                    <span className="numeric text-ink">{money(receipt.amountMinor)}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-
-      {/* R1's oversight, in the place the ruling puts it: the adjustments are what an admin reads
-          instead of a queue of things waiting for them. */}
-      <div className="mt-4">
-        <Card title={t("payments.adjustments")}>
-          {overview.adjustments.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("payments.noAdjustments")}</p>
-          ) : (
-            <ul className="grid gap-1 text-sm" data-testid="payments-adjustments">
-              {overview.adjustments.map((row) => (
-                <li key={row.visitId} className="flex flex-wrap items-baseline justify-between gap-3">
-                  <span className="text-ink">
-                    {row.patientName}
-                    <span className="ms-2 text-xs text-ink-subtle">{row.doctorName}</span>
-                    {row.reason !== null && <span className="ms-2 text-xs text-ink-muted">{row.reason}</span>}
-                  </span>
-                  {/* Signed by the formatter, never by concatenation: a `−` glued in front sits
-                      outside the number's own bidi run and detaches from it in Arabic. */}
-                  <span className="numeric text-ink">{money(row.amountMinor)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
-
-      <div className="mt-4">
-        <Card title={t("payments.aboveCeiling")}>
-          {overview.aboveCeiling.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("payments.noAboveCeiling")}</p>
-          ) : (
-            <ul className="grid gap-1 text-sm" data-testid="payments-above-ceiling">
-              {overview.aboveCeiling.map((row) => (
-                <li key={row.chargeId} className="flex flex-wrap items-baseline justify-between gap-3">
-                  <span className="text-ink">
-                    {row.patientName}
-                    {row.authorisedBy !== null && (
-                      <span className="ms-2 text-xs text-ink-subtle">{row.authorisedBy}</span>
-                    )}
-                  </span>
-                  <span className="numeric text-ink">{money(-row.discountMinor)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Card title={t("payments.byMethod")} icon={Banknote} order={3}>
+              <ul className="grid gap-2 text-sm" data-testid="by-method">
+                {overview.byMethod.map((row) => (
+                  <li key={row.method} className="flex items-baseline justify-between gap-3">
+                    <span className="text-ink-muted">{t(`payment.method.${row.method}` as TranslationKey)}</span>
+                    <span className="numeric font-semibold text-ink">{money(row.totalMinor)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+            <Card title={t("payments.adjustments")} icon={Scale} order={4}>
+              {overview.adjustments.length === 0 ? (
+                <p className="text-sm text-ink-muted">{t("payments.noAdjustments")}</p>
+              ) : (
+                <ul className="grid gap-3 text-sm" data-testid="payments-adjustments">
+                  {overview.adjustments.map((row) => (
+                    <li key={row.visitId} className="flex items-start justify-between gap-3">
+                      <Person name={row.patientName} meta={row.reason === null ? row.doctorName : `${row.doctorName} · ${row.reason}`} />
+                      <span className="numeric shrink-0 text-ink">{money(row.amountMinor)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            <Card title={t("payments.aboveCeiling")} icon={Tag} order={5}>
+              {overview.aboveCeiling.length === 0 ? (
+                <p className="text-sm text-ink-muted">{t("payments.noAboveCeiling")}</p>
+              ) : (
+                <ul className="grid gap-3 text-sm" data-testid="payments-above-ceiling">
+                  {overview.aboveCeiling.map((row) => (
+                    <li key={row.chargeId} className="flex items-start justify-between gap-3">
+                      <Person name={row.patientName} meta={row.authorisedBy ?? undefined} />
+                      <span className="numeric shrink-0 text-ink">{money(-row.discountMinor)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

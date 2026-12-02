@@ -1,8 +1,11 @@
 // The schedule settings (SCHEDULE-DESIGN, restructured 2026-11-26): «حجز إجازة» first and always open, then five folding sections
 // remembered per viewer as the visit's are: the doctor's hours, rest days, exceptional times, daily caps, and the unavailable times.
 import { useState } from "react";
+import { CalendarCog, CalendarX, Printer, Stethoscope } from "lucide-react";
+import { ActionBar } from "../../design-system/ActionBar.tsx";
 import { Button } from "../../design-system/Button.tsx";
-import { EmptyState } from "../../design-system/display.tsx";
+import { Card, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -92,22 +95,16 @@ export function SchedulesPage() {
     );
   }
 
-  if (loadFailed) return <EmptyState title={t("schedules.loadFailed")} message={t("schedules.loadFailed")} />;
+  if (loadFailed) return <Card><EmptyState icon={CalendarX} title={t("schedules.loadFailed")} message={t("schedules.loadFailed")} /></Card>;
   if (doctors === null || doctors.length === 0) {
-    return <EmptyState title={t("schedules.noDoctors.title")} message={t("schedules.noDoctors.body")} />;
+    return <Card><EmptyState icon={Stethoscope} title={t("schedules.noDoctors.title")} message={t("schedules.noDoctors.body")} /></Card>;
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start gap-4">
-        <div>
-          <h1 className="text-lg font-semibold">{t("schedules.title")}</h1>
-          <p className="text-sm text-ink-muted">{t("schedules.subtitle")}</p>
-        </div>
-
-        {/* Export actions. `print:hidden` so they do not appear on the sheet they produce. */}
-        <div className="ms-auto flex items-center gap-2 print:hidden">
-          <Button variant="secondary" size="sm" onClick={() => window.print()}>
+    <div className="flex min-w-0 flex-col gap-4">
+      <PageHeader level={1} icon={CalendarCog} title={t("schedules.title")} subtitle={t("schedules.subtitle")} actions={
+        <>
+          <Button variant="secondary" size="sm" icon={<Printer size={16} aria-hidden="true" />} onClick={() => window.print()}>
             {t("schedules.export.print")}
           </Button>
           <Button variant="secondary" size="sm" disabled={readOnly} onClick={onExport}>
@@ -121,11 +118,12 @@ export function SchedulesPage() {
           >
             {t("schedules.export.calendarFile")}
           </Button>
-        </div>
-      </div>
+        </>
+      } />
 
       {/* A doctor account is one doctor, so it gets a label, not a picker. See own-doctor.ts. */}
-      <div className="w-72 print:hidden">
+      <div className="rounded-card bg-surface-raised px-card-x py-card-y shadow-card print:hidden" data-testid="schedule-doctor-bar">
+       <div className="w-full max-w-72">
         {isDoctorRole(me) ? (
           <div>
             <span className="block text-sm font-medium text-ink-muted">{t("schedules.doctor.label")}</span>
@@ -141,6 +139,7 @@ export function SchedulesPage() {
             options={doctors.map((d) => ({ value: d.id, label: `${d.title} ${d.fullName} — ${d.specialty}` }))}
           />
         )}
+       </div>
       </div>
 
       {/* Printed sheets need to say whose schedule they are; on screen the header already does. */}
@@ -157,9 +156,9 @@ export function SchedulesPage() {
       <SectionMemory.Provider value={`schedule-settings:${me.membershipId}`}>
       {pattern !== null && (
         <>
-          <DoctorHoursSection pattern={pattern} onChange={setPattern} readOnly={readOnly} saving={saving} dirty={dirty} onSave={() => void onSave()} />
-          <RestDaysSection pattern={pattern} onChange={setPattern} readOnly={readOnly} saving={saving} dirty={dirty} onSave={() => void onSave()} />
-          <ExceptionalSection pattern={pattern} rows={rows} onChange={setRows} readOnly={readOnly} saving={saving} dirty={dirty} error={saveError} onSave={() => void onSave()} />
+          <DoctorHoursSection pattern={pattern} onChange={setPattern} readOnly={readOnly} saving={saving} onSave={() => void onSave()} />
+          <RestDaysSection pattern={pattern} onChange={setPattern} readOnly={readOnly} saving={saving} onSave={() => void onSave()} />
+          <ExceptionalSection pattern={pattern} rows={rows} onChange={setRows} readOnly={readOnly} saving={saving} error={saveError} onSave={() => void onSave()} />
         </>
       )}
 
@@ -196,6 +195,13 @@ export function SchedulesPage() {
         <DoctorServicesSection authFetch={authFetch} doctorId={doctorId} readOnly={readOnly} onSaved={() => setServicesVersion((v) => v + 1)} />
       )}
       </SectionMemory.Provider>
+
+      {!readOnly && pattern !== null && (
+        <ActionBar
+          status={dirty ? { tone: "progress", label: t("schedules.unsaved"), testId: "schedule-bar-state", state: "dirty" } : undefined}
+          primary={<Button loading={saving} disabled={pattern.startTime === pattern.endTime} data-testid="schedule-bar-save" onClick={() => void onSave()}>{t("schedules.saveAll")}</Button>}
+        />
+      )}
     </div>
   );
 }

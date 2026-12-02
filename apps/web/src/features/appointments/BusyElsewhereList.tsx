@@ -22,7 +22,7 @@ export function BusyElsewhereList({
       <h3 className="mb-2 text-xs font-medium text-ink-muted">{t("day.busyElsewhere")}</h3>
       <ul className="grid gap-1">
         {entries.map((entry) => (
-          <li key={`${entry.doctorId}-${entry.start}`} className="rounded-lg border border-dashed border-border px-2 py-1.5 text-sm text-ink-muted">
+          <li key={`${entry.doctorId}-${entry.start}`} className="rounded-xl border border-dashed border-border-strong px-3 py-2 text-sm text-ink-muted">
             <span className="numeric me-2 text-xs">{clinicTime(entry.start)} – {clinicTime(entry.end)}</span>
             {nameOf.get(entry.doctorId) ?? ""}
           </li>

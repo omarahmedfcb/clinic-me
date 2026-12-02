@@ -2,22 +2,18 @@ import { useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
 import { Select } from "../../design-system/fields.tsx";
 import { isDoctorRole } from "../auth/own-doctor.ts";
-import { Card, EmptyState, StatusBadge } from "../../design-system/display.tsx";
+import { CalendarPlus, ListOrdered, Printer, Stethoscope } from "lucide-react";
+import { Card, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { BookAppointmentDialog } from "../booking/BookAppointmentDialog.tsx";
 import { AppointmentDetailPanel } from "../appointment-detail/AppointmentDetailPanel.tsx";
 import { mayOpenVisit, openVisit } from "../visits/open-visit.ts";
-import {
-  RequestTransferDialog,
-  TransferBadge,
-  TransferDecisionList,
-} from "../transfers/TransferPanel.tsx";
+import { RequestTransferDialog, TransferDecisionList } from "../transfers/TransferPanel.tsx";
 import { moveQueue, type QueueEntry, type QueueMove } from "./queue-api.ts";
-import { formatTime } from "../../i18n/time.ts";
-import { MOVE_LABEL, nextMove } from "./queue-moves.ts";
-import { CoverageBadge, VisitStatusBadge } from "./QueueBadges.tsx";
-import { PendingBadge } from "../appointments/PendingBadge.tsx";
+import { nextMove } from "./queue-moves.ts";
+import { QueueRow } from "./QueueRow.tsx";
 import { DayListSheet } from "./DayListSheet.tsx";
 import { NoShowCard } from "./NoShowCard.tsx";
 import { TransferRejections } from "./TransferRejections.tsx";
@@ -50,7 +46,7 @@ import { useQueue } from "./use-queue.ts";
  */
 
 export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const {
     authFetch, me, push, entries, candidates, doctors, failed, busyId, setBusyId, openId, setOpenId,
     booking, setBooking, bookingBusy, transferFor, setTransferFor, transferBusy, rejections,
@@ -113,19 +109,13 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">{t("queue.title")}</h1>
-          <p className="text-sm text-ink-muted">{t("queue.subtitle")}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {onOpenMonth !== undefined && (
-            <Button variant="secondary" data-testid="queue-open-month" onClick={onOpenMonth}>{t("home.openMonth")}</Button>
-          )}
-          {canBook && <Button data-testid="queue-book" onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
-          <Button variant="secondary" data-testid="queue-print-day" onClick={() => setPrinting(true)}>{t("queue.printDay")}</Button>
-        </div>
-      </header>
+      <PageHeader level={1} icon={ListOrdered} title={t("queue.title")} subtitle={t("queue.subtitle")} actions={<>
+        {onOpenMonth !== undefined && (
+          <Button variant="secondary" data-testid="queue-open-month" onClick={onOpenMonth}>{t("home.openMonth")}</Button>
+        )}
+        <Button variant="secondary" data-testid="queue-print-day" icon={<Printer size={16} aria-hidden="true" />} onClick={() => setPrinting(true)}>{t("queue.printDay")}</Button>
+        {canBook && <Button data-testid="queue-book" icon={<CalendarPlus size={16} aria-hidden="true" />} onClick={() => setBooking(true)}>{t("booking.action")}</Button>}
+      </>} />
       {printing && <DayListSheet authFetch={authFetch} entries={rows} doctorName={doctorName} now={now}
         doctorLabel={shownDoctor === "" ? null : doctorName(shownDoctor)} onDone={() => setPrinting(false)} />}
 
@@ -185,111 +175,27 @@ export function QueuePage({ onOpenMonth }: { onOpenMonth?: () => void } = {}) {
       )}
 
       {rows.length === 0 ? (
-        <EmptyState title={t("queue.empty.title")} message={t("queue.empty.body")} />
+        <Card>
+          <EmptyState icon={ListOrdered} title={t("queue.empty.title")} message={t("queue.empty.body")}
+            action={canBook ? <Button onClick={() => setBooking(true)}>{t("booking.action")}</Button> : undefined} />
+        </Card>
       ) : (
         // Grouped by doctor, all doctors at once (Q11): reception works the room, not a doctor.
-        [...byDoctor.entries()].map(([doctorId, group]) => (
-          <Card key={doctorId} title={doctorName(doctorId)}>
-            <ul className="flex flex-col">
+        [...byDoctor.entries()].map(([doctorId, group], index) => (
+          <Card key={doctorId} title={doctorName(doctorId)} icon={Stethoscope} order={index}
+            actions={<span className="numeric rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">{group.length}</span>}>
+            <ul className="flex flex-col gap-2">
               {group.map((entry) => {
                 // The doctor's moves only on the caller's own doctor record's rows; the desk's, where the level allows (own: only those).
                 const mine = practisingDoctorId !== null && entry.doctorId === practisingDoctorId;
-                const move = nextMove(entry.status, canCompleteVisit && mine, canQueueActions && (queueActionsFull || mine), canPauseResume && mine);
-                const busy = busyId === entry.appointmentId;
                 return (
-                  <li
-                    key={entry.appointmentId}
-                    className="flex flex-wrap items-center gap-3 border-b border-border py-row last:border-0"
-                  >
-                    {/*
-                      The patient's name opens the detail panel. A button rather than a click
-                      handler on the row: the row also carries an action button, and a whole
-                      clickable row containing another control is a target people hit by accident.
-                    */}
-                    <div className="min-w-48 flex-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setOpenId(entry.appointmentId)}
-                          className="font-medium text-ink underline decoration-border-strong underline-offset-2 hover:decoration-ink"
-                        >
-                          {entry.patientName}
-                        </button>
-                        {entry.isWalkIn && (
-                          <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted">
-                            {t("queue.walkIn")}
-                          </span>
-                        )}
-                        {/*
-                          Q18: beside the name, not in an actions column. Reception reads this row
-                          with the patient standing in front of them, and "do I ask for money" is
-                          answered next to who the person is.
-                        */}
-                        <CoverageBadge coverage={entry.coverage} />
-                        <VisitStatusBadge visitStatus={entry.visitStatus} />
-                        {entry.pendingApproval === true && <PendingBadge forDoctor={canWriteVisits} />}
-                        {/*
-                          Q16: the patient stays in the ORIGINAL doctor's queue while a request is
-                          open. A badge on this row, never a second list and never a move -- exactly
-                          one queue, always.
-                        */}
-                        {pendingByAppointment.has(entry.appointmentId) && (
-                          <TransferBadge
-                            transfer={pendingByAppointment.get(entry.appointmentId)!}
-                            now={now}
-                          />
-                        )}
-                      </div>
-                      <div className="text-xs text-ink-muted">
-                        <span className="numeric">{formatTime(entry.scheduledStart, locale)}</span>
-                        {" · "}
-                        {entry.waitedMs === null
-                          ? t("queue.notArrived")
-                          : t("queue.waitingFor").replace(
-                              "{minutes}",
-                              String(Math.max(0, Math.round(entry.waitedMs / 60_000))),
-                            )}
-                      </div>
-                    </div>
-
-                    <StatusBadge status={entry.status} />
-
-                    <div className="flex gap-2">
-                      {/* A row already mid-consultation: the doctor navigated away, or someone else
-                          started it. Without this the only way back to the record is the URL. */}
-                      {mine && mayOpenVisit(me.permissions, entry.status) && entry.status === "IN_CONSULTATION" && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => openVisit(entry.appointmentId)}
-                        >
-                          {t("queue.action.openVisit")}
-                        </Button>
-                      )}
-                      {move !== null && (
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void act(entry, move)}
-                        >
-                          {busy ? t("queue.action.working") : t(MOVE_LABEL[move])}
-                        </Button>
-                      )}
-                      {/* Hidden once a request is open: one open request per patient, and the
-                          server refuses a second anyway. Offering a button that always fails is
-                          worse than not offering it. */}
-                      {canTransfer && !pendingByAppointment.has(entry.appointmentId) && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={transferBusy === entry.appointmentId}
-                          onClick={() => setTransferFor(entry)}
-                        >
-                          {t("transfer.action")}
-                        </Button>
-                      )}
-                    </div>
-                  </li>
+                  <QueueRow key={entry.appointmentId} entry={entry} now={now} forDoctor={canWriteVisits}
+                    move={nextMove(entry.status, canCompleteVisit && mine, canQueueActions && (queueActionsFull || mine), canPauseResume && mine)}
+                    busy={busyId === entry.appointmentId} transfer={pendingByAppointment.get(entry.appointmentId)}
+                    canOpenVisit={mine && mayOpenVisit(me.permissions, entry.status) && entry.status === "IN_CONSULTATION"}
+                    offerTransfer={canTransfer && !pendingByAppointment.has(entry.appointmentId)} transferBusy={transferBusy === entry.appointmentId}
+                    onOpen={() => setOpenId(entry.appointmentId)} onOpenVisit={() => openVisit(entry.appointmentId)}
+                    onAct={(move) => void act(entry, move)} onTransfer={() => setTransferFor(entry)} />
                 );
               })}
             </ul>

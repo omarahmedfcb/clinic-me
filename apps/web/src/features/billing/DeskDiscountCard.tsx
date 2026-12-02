@@ -2,6 +2,7 @@
 // request; this renders them.
 
 import { Button } from "../../design-system/Button.tsx";
+import { BadgePercent } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
@@ -32,7 +33,7 @@ export function DeskDiscountCard({
   const money = (minor: number): string => formatMinor(minor, currency, locale);
 
   return (
-    <Card title={t("desk.discountTitle")}>
+    <Card title={t("desk.discountTitle")} icon={BadgePercent}>
       {charge.discountCeilingMinor !== null && (
         <p className="mb-2 text-xs text-ink-subtle" data-testid="ceiling-hint">
           {t("desk.ceilingHint").replace("{amount}", money(charge.discountCeilingMinor))}

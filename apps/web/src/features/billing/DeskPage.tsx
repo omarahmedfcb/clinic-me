@@ -2,6 +2,9 @@
 // the printed invoice and receipt. Reached from the payments screen and the appointment panel.
 
 import { useCallback, useEffect, useState } from "react";
+import { Wallet } from "lucide-react";
+import { Avatar } from "../../design-system/Avatar.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
@@ -161,20 +164,22 @@ export function DeskPage({
   const hasCover = split !== null && split.payerName !== null;
 
   return (
-    <main className="mx-auto max-w-3xl">
-      <h1 className="mb-1 text-lg font-semibold text-ink">{t("desk.title")}</h1>
-      <p className="mb-4 text-sm text-ink-muted">{charge.patientName}</p>
+    <main className="mx-auto flex max-w-6xl flex-col gap-4" data-testid="desk-page">
+      <PageHeader level={1} icon={Wallet} title={t("desk.title")}
+        subtitle={<span className="flex items-center gap-2"><Avatar name={charge.patientName} src={null} size="sm" /><bdi>{charge.patientName}</bdi></span>} />
 
       {failure !== null && (
-        <p role="alert" className="mb-3 text-xs text-danger" data-testid="desk-failure">
+        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" data-testid="desk-failure">
           {say(failure.code, failure.params)}
         </p>
       )}
 
-      <DeskChargeCard charge={charge} currency={currency} onPrintInvoice={() => setInvoicing(true)} />
+      <div className="grid items-start gap-4 min-[1200px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="min-[1200px]:sticky min-[1200px]:top-4"><DeskChargeCard charge={charge} currency={currency} onPrintInvoice={() => setInvoicing(true)} /></div>
+      <div className="flex min-w-0 flex-col gap-4" data-testid="desk-actions">
 
       {!readOnly && (<>
-      <div className="mt-4">
+      <div>
         <DeskDiscountCard
           charge={charge}
           currency={currency}
@@ -192,7 +197,7 @@ export function DeskPage({
         the section states that and offers nothing — a box that can only ever be refused is worse
         than no box, because it reads as a thing the clinic could do and simply did not.
       */}
-      <div className="mt-4">
+      <div>
         <DeskSplitCard
           payerName={split?.payerName}
           hasCover={hasCover}
@@ -211,7 +216,7 @@ export function DeskPage({
       </div>
       </>)}
 
-      <div className="mt-4">
+      <div>
         <DeskPaymentCard
           readOnly={readOnly}
           charge={charge}
@@ -229,7 +234,7 @@ export function DeskPage({
 
       {/* Credit at the desk: the balance, and spending it against this bill. Refunding is the
           patient card's, because the desk is where money is taken. */}
-      {!readOnly && <div className="mt-4">
+      {!readOnly && <div>
         <CreditPanel
           authFetch={authFetch}
           patientId={charge.patientId}
@@ -239,6 +244,8 @@ export function DeskPage({
           onChanged={() => void refresh()}
         />
       </div>}
+      </div>
+      </div>
 
       {printing !== null && (
         <ReceiptSheet

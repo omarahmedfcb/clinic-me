@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRight, CalendarDays, ClipboardList, ShieldCheck, Users, Wallet } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { FamilyLinks } from "./FamilyLinks.tsx";
 import { AddCoverageForm } from "./AddCoverageForm.tsx";
 import { EditPatientCard } from "./EditPatientCard.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
-import { ageInYears } from "../../domain/age.ts";
+import { StatusPill } from "../../design-system/StatusPill.tsx";
+import type { AppointmentStatus } from "../../domain/appointment-status.ts";
 import { WhatsAppConsentPanel } from "./WhatsAppConsentPanel.tsx";
 import { formatMinor } from "../../i18n/format.ts";
 import { dateFormatter } from "../../i18n/time.ts";
-import type { TranslationKey } from "../../i18n/strings.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { useSession } from "../auth/session.tsx";
 import { CreditPanel } from "../billing/CreditPanel.tsx";
 import { ArchiveSummaryLine } from "../archive/ArchiveSummaryLine.tsx";
+import { CoverageGroup, HouseholdCard, PatientIdentityCard } from "./PatientProfileCards.tsx";
 import {
   loadAppointmentHistory,
   loadHousehold,
@@ -25,7 +27,6 @@ import {
   type AppointmentHistoryEntry,
   type OutstandingBalance,
   type PatientProfile,
-  type Coverage,
   type PatientCoverage,
   type VisitHistoryEntry,
 } from "./patients-api.ts";
@@ -114,14 +115,14 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
       {
         key: "date",
         header: t("patients.detail.date"),
-        render: (row) => <span className="numeric">{dateFormat.format(row.scheduledStart)}</span>,
+        render: (row) => <span className="numeric font-semibold">{dateFormat.format(row.scheduledStart)}</span>,
       },
-      { key: "doctor", header: t("patients.detail.doctor"), render: (row) => row.doctorName ?? "—" },
+      { key: "doctor", header: t("patients.detail.doctor"), render: (row) => <bdi>{row.doctorName ?? "—"}</bdi> },
       { key: "service", header: t("patients.detail.service"), render: (row) => row.serviceName ?? "—" },
       {
         key: "status",
         header: t("patients.detail.status"),
-        render: (row) => t(`appointment.status.${row.status}` as TranslationKey),
+        render: (row) => <StatusPill status={row.status as AppointmentStatus} />,
       },
     ],
     [t, dateFormat],
@@ -132,9 +133,9 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
       {
         key: "date",
         header: t("patients.detail.date"),
-        render: (row) => <span className="numeric">{dateFormat.format(row.visitDate)}</span>,
+        render: (row) => <span className="numeric font-semibold">{dateFormat.format(row.visitDate)}</span>,
       },
-      { key: "doctor", header: t("patients.detail.doctor"), render: (row) => row.doctorName ?? "—" },
+      { key: "doctor", header: t("patients.detail.doctor"), render: (row) => <bdi>{row.doctorName ?? "—"}</bdi> },
       { key: "service", header: t("patients.detail.service"), render: (row) => row.serviceName ?? "—" },
       {
         key: "followUp",
@@ -163,15 +164,18 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
   if (data === null) return <Spinner />;
 
   const { patient, balance, appointments, visits, insurance } = data;
+  const back = (onClick: () => void) => (
+    <div>
+      <Button variant="secondary" size="sm" icon={<ArrowRight size={16} aria-hidden="true" className="ltr:rotate-180" />} onClick={onClick}>
+        {t("patients.detail.back")}
+      </Button>
+    </div>
+  );
 
   if (editing) {
     return (
       <div className="mx-auto flex max-w-5xl flex-col gap-4">
-        <div>
-          <Button variant="secondary" onClick={() => setEditing(false)}>
-            {t("patients.detail.back")}
-          </Button>
-        </div>
+        {back(() => setEditing(false))}
         <EditPatientCard
           authFetch={authFetch}
           patient={patient}
@@ -186,252 +190,89 @@ export function PatientDetailPage({ patientId, onBack }: { patientId: string; on
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" onClick={onBack}>
-          {t("patients.detail.back")}
-        </Button>
-      </div>
+    <div className="mx-auto flex max-w-7xl flex-col gap-4" data-testid="patient-file">
+      {back(onBack)}
 
-      <Card
-        title={patient.fullNameAr}
-        subtitle={patient.fullNameEn ?? undefined}
-        actions={
-          canWrite ? (
-            <Button size="sm" variant="secondary" data-testid="edit-patient-button" onClick={() => setEditing(true)}>
-              {t("patients.detail.editButton")}
-            </Button>
-          ) : undefined
-        }
-      >
-        {/* Derived server-side from what is stored (D26), so completing the record clears it. */}
-        {patient.missingIntakeFields.length > 0 && (
-          <p
-            data-testid="incomplete-badge"
-            className="mb-3 inline-flex w-fit rounded-full bg-warning-soft px-2 py-0.5 text-[11px] text-warning"
-          >
-            {t("patients.incomplete")}
-          </p>
-        )}
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
-          <Row label={t("patients.detail.phone")} value={patient.phoneE164} numeric />
-          {patient.secondaryPhone !== null && (
-            <Row label={t("patients.detail.phone2")} value={patient.secondaryPhone} numeric />
+      <PatientIdentityCard patient={patient} formatDate={(iso) => dateFormat.format(iso)} onEdit={canWrite ? () => setEditing(true) : undefined} />
+
+      <div className="grid items-start gap-4 min-[1200px]:grid-cols-[340px_minmax(0,1fr)]" data-testid="patient-file-columns">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Card title={t("patients.detail.balance")} icon={Wallet} order={1}>
+            {/* Zero with no payments is not "paid up": nothing has ever been billed, so the two are worded apart. */}
+            {balance.paymentCount === 0 ? (
+              <p className="text-sm text-ink-muted">{t("patients.detail.balance.nothingBilled")}</p>
+            ) : (
+              <p className="numeric font-heading text-2xl font-bold text-primary">
+                {formatMinor(balance.outstandingMinor, me.currency, locale)}
+              </p>
+            )}
+          </Card>
+
+          {/* Lapsed cover is shown, not hidden, and future cover for the mirror reason (Q18); recording it is Q42. */}
+          {insurance !== null && (
+            <Card title={t("patients.detail.insurance")} icon={ShieldCheck} order={2}>
+              {insurance.active.length === 0 &&
+              insurance.lapsed.length === 0 &&
+              insurance.future.length === 0 ? (
+                <p className="text-sm text-ink-subtle">{t("patients.insurance.none")}</p>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  <CoverageGroup label={t("patients.insurance.ACTIVE")} rows={insurance.active} tone="success" />
+                  <CoverageGroup label={t("patients.insurance.FUTURE")} rows={insurance.future} tone="info" />
+                  <CoverageGroup label={t("patients.insurance.LAPSED")} rows={insurance.lapsed} tone="muted" />
+                </div>
+              )}
+              {canWrite && (
+                <AddCoverageForm authFetch={authFetch} patientId={patient.id} onAdded={() => void load()} />
+              )}
+            </Card>
           )}
-          {/*
-            Both rows render unconditionally. The date of birth used to be hidden when absent, which
-            is the failure the founder named: a missing row reads as a rendering fault rather than
-            as "nobody recorded it", and the reader cannot tell which. Never a blank, never a zero.
-          */}
-          <Row
-            label={t("patients.detail.dateOfBirth")}
-            value={
-              patient.dateOfBirth === null
-                ? t("patients.ageUnknown")
-                : dateFormat.format(patient.dateOfBirth)
-            }
-            numeric={patient.dateOfBirth !== null}
-            note={patient.dateOfBirth !== null && patient.dateOfBirthEstimated === true
-              ? <span className="ms-2 text-xs text-warning" data-testid="birth-date-estimated">{t("patients.birthEstimated")}</span> : undefined}
-          />
-          <Row
-            label={t("patients.detail.age")}
-            value={(() => {
-              const age = ageInYears(patient.dateOfBirth, new Date());
-              return age === null ? t("patients.ageUnknown") : String(age);
-            })()}
-            numeric={ageInYears(patient.dateOfBirth, new Date()) !== null}
-          />
-          {patient.gender !== null && (
-            <Row
-              label={t("patients.detail.gender")}
-              value={t(`intake.gender.${patient.gender}` as TranslationKey)}
+
+          <WhatsAppConsentPanel authFetch={authFetch} patientId={patient.id} canRevoke={canWrite} />
+
+          {/* Clinic credit (ruling 5): read by whoever may read payments, refunded by whoever may record money. */}
+          {me.permissions["payments.read"] !== "none" && (
+            <CreditPanel
+              authFetch={authFetch}
+              patientId={patient.id}
+              currency={me.currency}
+              allowRefund={me.permissions["payments.record"] !== "none"}
             />
           )}
-          {patient.address !== null && <Row label={t("patients.detail.address")} value={patient.address} />}
-          <Row
-            label={t("patients.detail.status")}
-            value={t(`patient.status.${patient.status}` as TranslationKey)}
-          />
-        </dl>
-      </Card>
 
-      {/*
-        Insurance. The endpoint has existed since Phase 3 Q18 and nothing called it until now.
+          <Card title={t("family.title")} icon={Users} order={3}>
+            <FamilyLinks patientId={data.patient.id} />
+          </Card>
 
-        **Lapsed cover is shown, not hidden.** A patient whose cover ended last month is a
-        conversation reception has to have, and a screen saying only "no active policy" invites the
-        reader to assume there never was one. Future cover is shown for the mirror reason: it is not
-        a reason to refuse someone today, and it explains why they think they are covered.
-      */}
-      {insurance !== null && (
-        <Card title={t("patients.detail.insurance")}>
-          {insurance.active.length === 0 &&
-          insurance.lapsed.length === 0 &&
-          insurance.future.length === 0 ? (
-            <p className="text-sm text-ink-subtle">{t("patients.insurance.none")}</p>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <CoverageGroup label={t("patients.insurance.ACTIVE")} rows={insurance.active} tone="success" />
-              <CoverageGroup label={t("patients.insurance.FUTURE")} rows={insurance.future} tone="info" />
-              <CoverageGroup label={t("patients.insurance.LAPSED")} rows={insurance.lapsed} tone="muted" />
-            </div>
-          )}
-          {/* Q42. The route has existed since Phase 3 Q18 and nothing called it, so cover could be
-              read and never recorded — reception had to ask someone with database access. */}
-          {canWrite && (
-            <AddCoverageForm authFetch={authFetch} patientId={patient.id} onAdded={() => void load()} />
-          )}
-        </Card>
-      )}
+          <HouseholdCard household={household} patientId={data.patient.id} order={4} />
+        </div>
 
-      <WhatsAppConsentPanel authFetch={authFetch} patientId={patient.id} canRevoke={canWrite} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <Card title={t("patients.detail.appointments")} icon={CalendarDays} padded={false} order={5}>
+            <DataTable
+              banded
+              columns={appointmentColumns}
+              rows={appointments}
+              rowKey={(row) => row.id}
+              caption={t("patients.detail.appointments")}
+              empty={<EmptyState icon={CalendarDays} title={t("patients.detail.noAppointments")} message="" />}
+            />
+          </Card>
 
-      {/* Clinic credit — ruling 5. Shown to anyone who may read payments, because "do I have credit?"
-          is asked at the desk; the refund is offered to whoever may record money, since giving it
-          back is not a lesser act than taking it. */}
-      {me.permissions["payments.read"] !== "none" && (
-        <CreditPanel
-          authFetch={authFetch}
-          patientId={patient.id}
-          currency={me.currency}
-          allowRefund={me.permissions["payments.record"] !== "none"}
-        />
-      )}
+          <ArchiveSummaryLine authFetch={authFetch} patientId={patientId} />
 
-      <Card title={t("family.title")}>
-        <FamilyLinks patientId={data.patient.id} />
-      </Card>
-
-      <Card title={t("patients.family.title")}>
-        {(() => {
-          // Legacy patients have no contact row, so there is nothing to look up and nothing to
-          // crash on. The two empty cases are worded apart: "no household on this number" is a
-          // fact about today, "recorded before households existed" explains why there is no answer.
-          const others = (household?.members ?? []).filter((m) => m.id !== data.patient.id);
-          if (household === null) {
-            return (
-              <p className="text-sm text-ink-subtle" data-testid="family-empty">
-                {t("patients.family.legacy")}
-              </p>
-            );
-          }
-          if (others.length === 0) {
-            return (
-              <p className="text-sm text-ink-subtle" data-testid="family-empty">
-                {t("patients.family.none")}
-              </p>
-            );
-          }
-          return (
-            <ul className="grid gap-2" data-testid="family-list">
-              {others.map((member) => (
-                <li key={member.id} className="flex items-center justify-between gap-3">
-                  <span className="text-sm">{member.fullNameAr}</span>
-                  <span className="text-xs text-ink-muted">
-                    {t(`intake.rel.${member.relationshipToContact}` as TranslationKey)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          );
-        })()}
-      </Card>
-
-      <Card title={t("patients.detail.balance")}>
-        {/*
-          Zero with no payments at all is not "paid up" — nothing has ever been billed. Rendering
-          both as the same reassuring zero is the kind of confident wrong answer this project keeps
-          finding, so the two are worded differently.
-        */}
-        {balance.paymentCount === 0 ? (
-          <p className="text-sm text-ink-muted">{t("patients.detail.balance.nothingBilled")}</p>
-        ) : (
-          <p className="numeric text-2xl font-semibold">
-            {formatMinor(balance.outstandingMinor, me.currency, locale)}
-          </p>
-        )}
-      </Card>
-
-      <Card title={t("patients.detail.appointments")} padded={false}>
-        <DataTable
-          columns={appointmentColumns}
-          rows={appointments}
-          rowKey={(row) => row.id}
-          caption={t("patients.detail.appointments")}
-          empty={<EmptyState title={t("patients.detail.noAppointments")} message="" />}
-        />
-      </Card>
-
-      <ArchiveSummaryLine authFetch={authFetch} patientId={patientId} />
-
-      <Card title={t("patients.detail.visits")} subtitle={t("patients.detail.visitsNote")} padded={false}>
-        <DataTable
-          columns={visitColumns}
-          rows={visits}
-          rowKey={(row) => row.id}
-          caption={t("patients.detail.visits")}
-          empty={<EmptyState title={t("patients.detail.noVisits")} message="" />}
-        />
-      </Card>
-    </div>
-  );
-}
-
-function Row({ label, value, numeric = false, note }: { label: string; value: string; numeric?: boolean; note?: React.ReactNode }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="text-sm">
-        <span className={numeric ? "numeric" : undefined}>{value}</span>
-        {note}
-      </dd>
-    </div>
-  );
-}
-
-/**
- * One standing's worth of policies, or nothing at all when there are none.
- *
- * Renders no heading for an empty group rather than an empty section: "no lapsed cover" is not a
- * fact worth a line of a screen, whereas "no cover at all" is — and that one is said once, above.
- */
-function CoverageGroup({
-  label,
-  rows,
-  tone,
-}: {
-  label: string;
-  rows: Coverage[];
-  tone: "success" | "info" | "muted";
-}) {
-  const { t } = useLocale();
-  if (rows.length === 0) return null;
-
-  const badge =
-    tone === "success"
-      ? "bg-success-soft text-success"
-      : tone === "info"
-        ? "bg-info-soft text-info"
-        : "bg-surface-sunken text-ink-muted";
-
-  return (
-    <div>
-      <span className={`inline-flex w-fit rounded-full px-2 py-0.5 text-xs ${badge}`}>{label}</span>
-      <ul className="mt-2 flex flex-col gap-2">
-        {rows.map((row) => (
-          <li key={row.coverageId} className="rounded border border-border p-2 text-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-medium">{row.insurerName}</span>
-              {/* `numeric` so a policy number reads left-to-right inside Arabic text. */}
-              <span className="numeric text-xs text-ink-muted">{row.policyNumber}</span>
-            </div>
-            <div className="numeric text-xs text-ink-subtle">
-              {row.validFrom} — {row.validTo ?? t("patients.insurance.openEnded")}
-            </div>
-          </li>
-        ))}
-      </ul>
+          <Card title={t("patients.detail.visits")} subtitle={t("patients.detail.visitsNote")} icon={ClipboardList} padded={false} order={6}>
+            <DataTable
+              banded
+              columns={visitColumns}
+              rows={visits}
+              rowKey={(row) => row.id}
+              caption={t("patients.detail.visits")}
+              empty={<EmptyState icon={ClipboardList} title={t("patients.detail.noVisits")} message="" />}
+            />
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

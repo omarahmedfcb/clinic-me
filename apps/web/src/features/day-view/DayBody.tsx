@@ -1,4 +1,6 @@
-import { Card, EmptyState, StatusBadge } from "../../design-system/display.tsx";
+import { Building2, CalendarOff, ListChecks } from "lucide-react";
+import { Card, EmptyState } from "../../design-system/display.tsx";
+import { StatusPill } from "../../design-system/StatusPill.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TimeFormatter } from "../../i18n/time.ts";
 import type { DayDescription } from "./day-view-api.ts";
@@ -28,17 +30,16 @@ export function DayBody({
   */
   if (day.working.length === 0) {
     return (
-      <EmptyState
-        title={t("day.notWorking.title")}
-        message={t("day.notWorking.body")}
-      />
+      <Card>
+        <EmptyState icon={CalendarOff} title={t("day.notWorking.title")} message={t("day.notWorking.body")} />
+      </Card>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
       {day.fullyBooked && (
-        <div className="rounded-lg border border-warning bg-warning-soft px-3 py-2">
+        <div className="rounded-card border border-amber/30 bg-amber-soft px-card-x py-3 shadow-card">
           <p className="text-sm font-medium text-warning">
             {t("day.fullyBooked.title")}
           </p>
@@ -54,7 +55,7 @@ export function DayBody({
       />
 
       {(day.busyElsewhere ?? []).length > 0 && (
-        <Card title={t("day.busyElsewhere")}>
+        <Card title={t("day.busyElsewhere")} icon={Building2} order={1}>
           <ul className="flex flex-col gap-2" data-testid="busy-elsewhere-list">
             {(day.busyElsewhere ?? []).map((block) => (
               <li key={block.start} className="flex items-center gap-3 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-ink-muted">
@@ -67,14 +68,14 @@ export function DayBody({
       )}
 
       {day.busy.length > 0 && (
-        <Card title={t("day.list.title")}>
+        <Card title={t("day.list.title")} icon={ListChecks} order={2}>
           <ul className="flex flex-col gap-2">
             {day.busy.map((block) => (
               <li
                 key={block.appointmentId}
-                className="flex items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm"
+                className="flex min-h-14 flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-sm"
               >
-                <span className="font-medium">
+                <span className="numeric font-semibold">
                   {clock.format(new Date(block.start))}
                 </span>
                 <span className="text-ink-muted">
@@ -87,7 +88,7 @@ export function DayBody({
                 */}
                 <span className="ms-auto flex items-center gap-2">
                   {block.pendingApproval === true && <PendingBadge forDoctor={false} />}
-                  <StatusBadge status={block.status} />
+                  <StatusPill status={block.status} />
                 </span>
               </li>
             ))}

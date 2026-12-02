@@ -2,6 +2,7 @@
 // The reciprocal is written by the server; this asks for one relation, never two.
 
 import { useCallback, useEffect, useState } from "react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -75,9 +76,10 @@ export function FamilyLinks({ patientId }: { patientId: string }) {
           <li className="text-sm text-ink-subtle">{t("family.none")}</li>
         )}
         {links.map((link) => (
-          <li key={link.id} className="flex items-center justify-between gap-3">
-            <div className="flex flex-col">
-              <span className="text-sm">{link.fullNameAr}</span>
+          <li key={link.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2">
+            <Avatar name={link.fullNameAr} src={null} size="sm" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="text-sm font-semibold">{link.fullNameAr}</span>
               <span className="numeric text-xs text-ink-muted">{link.phoneE164}</span>
             </div>
             <div className="flex items-center gap-2">
