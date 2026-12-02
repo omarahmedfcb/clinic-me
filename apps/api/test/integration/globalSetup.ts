@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { compareMigrations, driftMessage } from "../migration-drift.ts";
+import { assertTestDatabaseUrl, resetTestDatabase, TEST_DATABASE } from "./reset-test-database.ts";
 
 /**
  * Runs once before the integration suite starts (Jest `globalSetup`, not `setupFiles` -- this is
@@ -77,6 +78,13 @@ export default async function globalSetup(): Promise<void> {
   await superuser.connect();
   try {
     await superuser.query(`ALTER ROLE clinic_os_app WITH PASSWORD '${appPassword.replace(/'/g, "''")}'`);
+    assertTestDatabaseUrl(testDatabaseUrl);
+    const reset = await resetTestDatabase(superuser);
+    process.env["TEST_DB_RESET"] = JSON.stringify(reset);
+    const database = decodeURIComponent(new URL(testDatabaseUrl).pathname.replace(/^\//, ""));
+    console.log(database === TEST_DATABASE
+      ? `${database} reset: ${reset.before.users} users and ${reset.before.tenants} tenants before, ${reset.after.users} and ${reset.after.tenants} after.`
+      : `${database} rebuilt by its drill, not reset: ${reset.before.users} users and ${reset.before.tenants} tenants.`);
   } finally {
     await superuser.end();
   }

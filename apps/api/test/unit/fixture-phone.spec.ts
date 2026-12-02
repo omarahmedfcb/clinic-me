@@ -31,6 +31,17 @@ describe("fixture phone numbers", () => {
     expect(seen.size).toBe(SAMPLES);
   });
 
+  test("two test files of one run draw from one sequence, so their phones never collide (2026-12-02)", () => {
+    // Jest re-evaluates the module per test file; each evaluation used to start its own random run.
+    let first: typeof generateFixturePhone = generateFixturePhone;
+    let second: typeof generateFixturePhone = generateFixturePhone;
+    jest.isolateModules(() => { first = (require("../fixture-phone.ts") as typeof import("../fixture-phone.ts")).generateFixturePhone; });
+    jest.isolateModules(() => { second = (require("../fixture-phone.ts") as typeof import("../fixture-phone.ts")).generateFixturePhone; });
+    const a = first();
+    const b = second();
+    expect(Number(b.slice(-8))).toBe(Number(a.slice(-8)) + 1);
+  });
+
   test("the shape this replaces does NOT round-trip — 2026-09-16, one suite run in five", () => {
     // `+2010` + the first eight hex characters of a UUID. It truncated to `+2010128538` until the
     // normaliser stopped rewriting non-phones; either way it is not what was stored, which is the

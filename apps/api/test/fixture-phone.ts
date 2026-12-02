@@ -3,10 +3,13 @@
 
 import { loginCountry, normalisePhone } from "../src/modules/auth/phone.ts";
 
-// Sequential from a random start, so two phones never collide inside one process and two processes
-// are unlikely to pick the same run of numbers.
-const base = Math.floor(Math.random() * 100_000_000);
-let issued = 0;
+// One sequence per worker process, kept in process.env because Jest re-evaluates this module for every
+// test file: a fresh random start per file let two files of one run collide (the run starts empty, globalSetup).
+function next(): number {
+  const issued = Number(process.env["FIXTURE_PHONE_SEQUENCE"] ?? Math.floor(Math.random() * 50_000_000));
+  process.env["FIXTURE_PHONE_SEQUENCE"] = String(issued + 1);
+  return issued;
+}
 
 /**
  * A unique `+2010########` that satisfies `normalisePhone(phone, loginCountry()) === phone`.
@@ -22,7 +25,7 @@ let issued = 0;
  * as a 401 in an unrelated spec a thousand lines away.
  */
 export function generateFixturePhone(prefix = "+2010"): string {
-  const digits = String((base + issued++) % 100_000_000).padStart(8, "0");
+  const digits = String(next() % 100_000_000).padStart(8, "0");
   const phone = `${prefix}${digits}`;
 
   const normalised = normalisePhone(phone, loginCountry());

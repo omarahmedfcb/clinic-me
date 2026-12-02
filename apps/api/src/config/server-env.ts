@@ -97,6 +97,8 @@ export const SERVER_ENV: readonly { name: string; use: VariableUse }[] = [
   v("TEST_APP_DATABASE_URL", "development"),
   v("TEST_OBSERVER_URL", "development"),
   v("TEST_CANNOT_CREATE_DATABASES", "development"),
+  v("TEST_DB_RESET", "development"),
+  v("FIXTURE_PHONE_SEQUENCE", "development"),
 ];
 
 /** The S3 settings, required only when the backend is `s3` — the config module refuses without them. */
