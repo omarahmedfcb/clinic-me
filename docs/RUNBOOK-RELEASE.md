@@ -13,8 +13,10 @@ releasing `develop`: #273 carried it in, and its migration is byte-identical.
 
 **What the release changes in the database, measured on the dump of 2026-11-08.** Production has applied 73 migrations,
 and every one matches `develop` byte for byte; none are applied there that `develop` lacks. The release applies the rest.
-The release commit is `develop` at `19d1917` (#327, the QA blockers), and on it that is **73 migrations, 146 in
-all**. The twelve since the second rehearsal are:
+The release commit is `develop` at `8b441e2` (#337, design system v2 stage three), and on it that is **73 migrations,
+146 in all**. That is the same count as at `19d1917` (#327): the ten pull requests merged since then, #328 to #337, are
+design, test and documentation work. They add no migration, no server environment variable, no cron entry, and no
+server requirement (§11, the note of 2026-12-06). The twelve since the second rehearsal are:
 - the expense ledger (#317);
 - sign-in refusals (#318);
 - the capability grants and staff attendance (#319);
@@ -805,6 +807,39 @@ Omar's typing and editing are not counted in either.
   - 209 patients, unchanged.
 - The container and its image were deleted afterwards.
 
+**Note of 2026-12-06: §6 and §7 on the final release commit `8b441e2`.** A quick check, run exactly as the two notes above.
+- **What changed since `19d1917`, from `git log` and the merged diff:** #328 to #337.
+  - New migrations: none, in either `prisma/migrations` or `prisma/sql`.
+  - `process.env` in application code: nothing new. The two names added to `SERVER_ENV`, `TEST_DB_RESET` and
+    `FIXTURE_PHONE_SEQUENCE`, are development-only, set by the integration test harness (#336).
+  - Cron or scheduled jobs: none added. The one new `setInterval` is the doctor's home polling in the browser.
+  - Public assets: one font, `/fonts/cairo-700-arabic.woff2`. It sits beside the fonts the web build already served
+    before `19d1917`, and §8 copies the whole build.
+  - So S1 to S8 and §3 are unchanged.
+- **Setup:** as before. A fresh container from the same Dockerfile, restored from the same dump on `Asia/Shanghai`, with
+  `8b441e2` cloned from a bundle of `origin/develop` and its API dependencies installed. `pg` and `prisma` were confirmed
+  present before any step ran. The dump stood at 73 migrations. §2 to §5 and §8 onward were not run.
+- **§1's pre-check** printed `2|2`, as before.
+- **§6** (3 s): `propose`, `measure` and `apply` exited 0. The results: 48 rows ruled, 0 unruled, 0 unexplained; 8 hours
+  from 9,128 samples; the same sha256 at measure and apply.
+- **§7** (12 s, as written):
+  - `migrate deploy` exited 0 in 8.3 s, applying **73 migrations**, 146 recorded. That is slower than the 3.8 s on
+    `19d1917`, on the same dump and the same 73 migrations. It ran on a laptop straight after a full test gate, and it is
+    not a measure of the server;
+  - "Database schema is up to date!";
+  - `SHOW timezone` UTC;
+  - 0 unfinished;
+  - 0 ARRIVED rows without a visit;
+  - `verify` exited 0, 0 shifted across 102 tables;
+  - `idempotent_requests` `t|t`.
+- **On what the migrations touched:** the same as on `19d1917`.
+  - The two ARRIVED rows are WAITING from their own arrival, under the system actor, each with its ARRIVED → WAITING audit
+    entry.
+  - No `appointment_events` row.
+  - 7 prescription lines with null units.
+  - 209 patients.
+- Only counts and timings left the container. The container and its image were deleted afterwards.
+
 ## 12. Hand back this evidence
 
 The outputs themselves, not a note that each step ran:
@@ -815,3 +850,15 @@ The outputs themselves, not a note that each step ran:
 5. Checklist items 1–12 from §8.
 6. The deployed commit, and the `deployed/production/<stamp>` tag Amir pushes from his own machine (`SERVER-SETUP.md` §11).
    The server holds no credential that can write to the repository.
+
+## 13. Known items left for after rollout
+
+The QA findings of 2026-11-28 that this release does not close are listed in `docs/QA-2026-11-28.md`, each with its state.
+Two are named here, because Omar or Amir will meet them on the day:
+- **P17: zero refunds show as «‎-0.00»** on «لوحة المحاسبة» and its print sheet. It is cosmetic: the figure is zero
+  and nothing adds it up. The fix is open as #338 and is not on the release commit; it reaches the server in the next
+  release.
+- **The paused clinics.** §1's third query lists every active clinic whose bot is paused today, and §8 item 8's
+  subscription pass resumes each one unless its first paid day is still ahead. On the dump that is «عيادة النيل لطب
+  الأسرة» and «مركز الشفاء للجلدية والتجميل». Whether each should speak again is Amir's decision, not the release's.
+  If it is not made by the day, the pass resumes them as written.
