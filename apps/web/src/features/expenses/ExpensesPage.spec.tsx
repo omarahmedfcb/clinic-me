@@ -76,6 +76,17 @@ describe("the expenses screen", () => {
     expect(screen.getByTestId("pnl-refunds").textContent).toBe("لا تُنسب إلى فرع، وتظهر في عرض العيادة كلها");
   });
 
+  test("zero refunds read as zero on the screen and the sheet, never «-0.00» (QA P17)", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    renderPage({ refundsMinor: 0 });
+    fireEvent.click(await screen.findByRole("tab", { name: "الأرباح والخسائر" }));
+    expect(screen.getByTestId("pnl-refunds").textContent).not.toContain("-");
+    expect(screen.getByTestId("pnl-refunds").textContent).toContain("0.00");
+    fireEvent.click(screen.getByTestId("pnl-print"));
+    expect((await screen.findByTestId("pnl-sheet-refunds")).textContent).not.toContain("-");
+    print.mockRestore();
+  });
+
   test("the ledger filters by source, and says each row's source", async () => {
     const authFetch = renderPage();
     await screen.findByText("إيجار أكتوبر");

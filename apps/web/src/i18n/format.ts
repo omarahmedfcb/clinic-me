@@ -55,7 +55,8 @@ export function formatMinor(amountMinor: number, currency: string, locale: Local
   // is the most common exponent and the least surprising thing to fall back to.
   const exponent = format.resolvedOptions().minimumFractionDigits ?? 2;
 
-  return format.format(amountMinor / 10 ** exponent);
+  const major = amountMinor / 10 ** exponent;
+  return format.format(major === 0 ? 0 : major);
 }
 
 /**
