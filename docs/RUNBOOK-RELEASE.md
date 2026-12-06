@@ -13,9 +13,9 @@ releasing `develop`: #273 carried it in, and its migration is byte-identical.
 
 **What the release changes in the database, measured on the dump of 2026-11-08.** Production has applied 73 migrations,
 and every one matches `develop` byte for byte; none are applied there that `develop` lacks. The release applies the rest.
-The release commit is `develop` at `8b441e2` (#337, design system v2 stage three), and on it that is **73 migrations,
-146 in all**. That is the same count as at `19d1917` (#327): the ten pull requests merged since then, #328 to #337, are
-design, test and documentation work. They add no migration, no server environment variable, no cron entry, and no
+The release commit is `develop` at `cb525ed` (#338, QA P17), and on it that is **73 migrations, 146 in all**. That is
+the same count as at `19d1917` (#327): the twelve pull requests merged since then, #328 to #339, are design, test,
+documentation and one display fix. They add no migration, no server environment variable, no cron entry, and no
 server requirement (§11, the note of 2026-12-06). The twelve since the second rehearsal are:
 - the expense ledger (#317);
 - sign-in refusals (#318);
@@ -807,7 +807,10 @@ Omar's typing and editing are not counted in either.
   - 209 patients, unchanged.
 - The container and its image were deleted afterwards.
 
-**Note of 2026-12-06: §6 and §7 on the final release commit `8b441e2`.** A quick check, run exactly as the two notes above.
+**Note of 2026-12-06: §6 and §7 on `8b441e2`.** A quick check, run exactly as the two notes above.
+- **The release commit is now `cb525ed`, and the check stands for it.** The difference from the `8b441e2` checked here is
+  #338: one statement in the web money formatter and its specs, and docs (#339 and the QA list). There is no migration
+  and no server change, so no re-check is needed.
 - **What changed since `19d1917`, from `git log` and the merged diff:** #328 to #337.
   - New migrations: none, in either `prisma/migrations` or `prisma/sql`.
   - `process.env` in application code: nothing new. The two names added to `SERVER_ENV`, `TEST_DB_RESET` and
@@ -854,10 +857,7 @@ The outputs themselves, not a note that each step ran:
 ## 13. Known items left for after rollout
 
 The QA findings of 2026-11-28 that this release does not close are listed in `docs/QA-2026-11-28.md`, each with its state.
-Two are named here, because Omar or Amir will meet them on the day:
-- **P17: zero refunds show as «‎-0.00»** on «لوحة المحاسبة» and its print sheet. It is cosmetic: the figure is zero
-  and nothing adds it up. The fix is open as #338 and is not on the release commit; it reaches the server in the next
-  release.
+One is named here, because Omar or Amir will meet it on the day:
 - **The paused clinics.** §1's third query lists every active clinic whose bot is paused today, and §8 item 8's
   subscription pass resumes each one unless its first paid day is still ahead. On the dump that is «عيادة النيل لطب
   الأسرة» and «مركز الشفاء للجلدية والتجميل». Whether each should speak again is Amir's decision, not the release's.
