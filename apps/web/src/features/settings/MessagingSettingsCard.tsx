@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { BellRing } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -99,7 +100,7 @@ export function MessagingSettingsCard({ authFetch }: { authFetch: AuthFetch }) {
   };
 
   return (
-    <Card title={t("settings.messaging.title")} subtitle={t("settings.messaging.billing")}>
+    <Card title={t("settings.messaging.title")} subtitle={t("settings.messaging.billing")} icon={BellRing}>
       <div className="flex flex-col gap-4" data-testid="messaging-settings">
         <Toggle
           testId="messaging-reminders"
@@ -153,7 +154,7 @@ export function MessagingSettingsCard({ authFetch }: { authFetch: AuthFetch }) {
           <Button onClick={() => void save()} disabled={busy}>
             {t("settings.save")}
           </Button>
-          {saved && <span className="text-xs text-ink-subtle">{t("settings.saved")}</span>}
+          {saved && <span role="status" className="rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success">{t("settings.saved")}</span>}
         </div>
       </div>
     </Card>

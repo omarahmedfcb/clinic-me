@@ -1,8 +1,10 @@
 // ATTENDANCE-DESIGN v2 §1-2: staff registered by the admin with no login (name, WhatsApp, branch, shift, rest day, active), and each one's
 // personal link: issued and copied now, since it cannot be shown again; WhatsApp waits on its template; the enrolled face is viewed or cleared.
 import { useCallback, useEffect, useState } from "react";
+import { UserPlus, Users } from "lucide-react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
-import { DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
+import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
@@ -59,10 +61,13 @@ export function StaffRecordsPanel({ authFetch, branches }: { authFetch: AuthFetc
   }
 
   const columns: Column<StaffRow>[] = [
-    { key: "name", header: t("attendance.person"), render: (r) => <span className={r.active ? "" : "text-ink-muted line-through"}>{r.fullName}</span> },
+    { key: "name", header: t("attendance.person"), render: (r) => (
+      <span className="flex items-center gap-2"><Avatar name={r.fullName} src={null} size="sm" />
+        <bdi className={r.active ? "font-semibold" : "text-ink-muted line-through"}>{r.fullName}</bdi></span>
+    ) },
     { key: "branch", header: t("attendance.branch"), render: (r) => r.branchName },
     { key: "phone", header: t("attendance.whatsappNumber"), render: (r) => <span className="numeric" dir="ltr">{r.whatsappE164}</span> },
-    { key: "shift", header: t("attendance.shift"), render: (r) => <span className="numeric">{r.shiftStart} – {r.shiftEnd}</span> },
+    { key: "shift", header: t("attendance.shift"), render: (r) => <span className="numeric" dir="ltr">{r.shiftStart} – {r.shiftEnd}</span> },
     { key: "rest", header: t("attendance.restDay"), render: (r) => weekday(r.restWeekday) },
     { key: "link", header: t("attendance.link"), render: (r) => r.link === null ? <span className="text-warning">{t("attendance.noLink")}</span>
       : r.link.bound ? t("attendance.linkBound") : t("attendance.linkWaiting") },
@@ -80,9 +85,8 @@ export function StaffRecordsPanel({ authFetch, branches }: { authFetch: AuthFetc
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex"><Button onClick={() => setDraft(blank())} data-testid="staff-add">{t("attendance.addStaff")}</Button></div>
       {issued !== null ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-warning bg-warning-soft p-3 text-sm" role="status" data-testid="link-issued">
+        <div className="flex flex-col gap-2 rounded-card border border-amber/30 bg-amber-soft p-4 text-sm shadow-card" role="status" data-testid="link-issued">
           <span className="font-semibold">{t("attendance.linkFor").replace("{name}", issued.name)}</span>
           <code className="break-all rounded bg-surface px-2 py-1 text-xs" dir="ltr" data-testid="link-url">{issued.url}</code>
           <span className="text-xs">{t("attendance.linkOnce")}</span>
@@ -92,7 +96,12 @@ export function StaffRecordsPanel({ authFetch, branches }: { authFetch: AuthFetc
           </div>
         </div>
       ) : null}
-      {rows === null ? null : <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title={t("attendance.noStaff")} message={t("attendance.noStaffHint")} />} />}
+      <Card title={t("attendance.tab.staff")} icon={Users} order={0} padded={false} testId="staff-card"
+        actions={<Button icon={<UserPlus size={16} aria-hidden="true" />} onClick={() => setDraft(blank())} data-testid="staff-add">{t("attendance.addStaff")}</Button>}>
+        {rows === null ? null : <DataTable banded columns={columns} rows={rows} rowKey={(r) => r.id}
+          empty={<EmptyState icon={Users} title={t("attendance.noStaff")} message={t("attendance.noStaffHint")}
+            action={<Button onClick={() => setDraft(blank())} data-testid="staff-add-empty">{t("attendance.addStaff")}</Button>} />} />}
+      </Card>
       {face !== null ? (
         <Drawer open onOpenChange={(o) => { if (!o) { URL.revokeObjectURL(face); setFace(null); } }} title={t("attendance.face")}>
           <img src={face} alt="" className="w-full rounded-xl" data-testid="face-photo" />

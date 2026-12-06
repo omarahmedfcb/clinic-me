@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Stethoscope, UserPlus } from "lucide-react";
 import { Avatar } from "../../design-system/Avatar.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -52,7 +54,7 @@ import { DeactivateDoctorDialog } from "./DeactivateDoctorDialog.tsx";
  * while the founder was trying to work out whose photo was whose.
  */
 function DoctorAvatar({ doctor }: { doctor: Doctor }) {
-  return <Avatar name={doctor.fullName} src={useUserPhoto(doctor.membershipId, doctor.hasPhoto)} size="sm" />;
+  return <Avatar name={doctor.fullName} src={useUserPhoto(doctor.membershipId, doctor.hasPhoto)} size="md" />;
 }
 
 export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
@@ -120,10 +122,10 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
         key: "name",
         header: t("doctors.column.name"),
         render: (row) => (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <DoctorAvatar doctor={row} />
             <div className="flex flex-col">
-              <span className="font-medium">
+              <span className="font-semibold text-ink">
                 {row.title} {row.fullName}
               </span>
               <span className="text-xs text-ink-muted">{row.specialty}</span>
@@ -173,8 +175,8 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
             <span
               className={
                 row.isActive
-                  ? "inline-flex w-fit rounded-full bg-success-soft px-2 py-0.5 text-xs text-success"
-                  : "inline-flex w-fit rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted"
+                  ? "inline-flex w-fit rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success"
+                  : "inline-flex w-fit rounded-full border border-border-strong px-2.5 py-0.5 text-xs font-semibold text-ink-muted"
               }
             >
               {row.isActive ? t("doctors.active") : t("doctors.inactive")}
@@ -196,12 +198,12 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
         header: t("doctors.column.actions"),
         align: "end" as const,
         render: (row: Doctor) => (
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setOpenId(row.id)}>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setOpenId(row.id)}>
               {t("doctors.open")}
             </Button>
             {canManage && (
-              <Button variant="secondary" onClick={() => setToggling(row)}>
+              <Button size="sm" variant="secondary" onClick={() => setToggling(row)}>
                 {row.isActive ? t("doctors.deactivate") : t("doctors.activate")}
               </Button>
             )}
@@ -225,15 +227,11 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
   if (doctors === null) return <Spinner />;
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <Card
-        title={t("doctors.title")}
-        subtitle={t("doctors.subtitle")}
-        padded={false}
-        actions={
-          canManage ? <Button onClick={() => setAdding(true)}>{t("doctors.add.action")}</Button> : undefined
-        }
-      >
+    <div className="mx-auto flex max-w-6xl flex-col gap-4" data-testid="doctors-page">
+      <PageHeader icon={Stethoscope} title={t("doctors.title")} subtitle={t("doctors.subtitle")} actions={
+        canManage ? <Button icon={<UserPlus size={16} aria-hidden="true" />} onClick={() => setAdding(true)}>{t("doctors.add.action")}</Button> : undefined
+      } />
+      <Card padded={false} order={0} testId="doctors-list">
 
         {actionError !== null && (
           <p role="alert" className="mx-4 mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -241,11 +239,13 @@ export function DoctorsPage({ openDoctorId }: { openDoctorId?: string } = {}) {
           </p>
         )}
         <DataTable
+          banded
           columns={columns}
           rows={doctors}
           rowKey={(row) => row.id}
           caption={t("doctors.title")}
-          empty={<EmptyState title={t("doctors.empty.title")} message={t("doctors.empty.message")} />}
+          empty={<EmptyState icon={Stethoscope} title={t("doctors.empty.title")} message={t("doctors.empty.message")}
+            action={canManage ? <Button onClick={() => setAdding(true)}>{t("doctors.add.action")}</Button> : undefined} />}
         />
         {/*
           Was a note saying the add button did not exist and why. The button exists now, so the note

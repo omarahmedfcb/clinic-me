@@ -53,7 +53,7 @@ export function ProfitAndLossSheet({ authFetch, report, onDone }: { authFetch: A
         <Letterhead clinic={clinic} logo={null} />
         <h2 className="mt-4 text-center text-base font-bold">{AR("expenses.tab.pnl")}</h2>
         <p className="numeric mt-1 text-center text-sm" data-testid="pnl-sheet-heading">
-          {formatDate(report.from, "ar", NUMERIC_DATE)} – {formatDate(report.to, "ar", NUMERIC_DATE)} · {report.branchName ?? AR("pnl.wholeClinic")}
+          <span dir="ltr" data-testid="pnl-sheet-range">{formatDate(report.from, "ar", NUMERIC_DATE)} – {formatDate(report.to, "ar", NUMERIC_DATE)}</span> · {report.branchName ?? AR("pnl.wholeClinic")}
         </p>
         <p className="mt-1 text-center text-xs">{AR("pnl.cashBasis")}</p>
         <table className="mt-4 w-full border-collapse text-sm">

@@ -2,7 +2,9 @@
 // the NOMED team), and the clinic's conversations with the team below. Each admin's reads are their own.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { Inbox, Mail } from "lucide-react";
 import { Card, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { dateTimeFormatter } from "../../i18n/time.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
@@ -48,18 +50,17 @@ export function OperatorInboxPage({ authFetch, onChanged }: { authFetch: AuthFet
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8" data-testid="operator-inbox">
-      <section>
-        <h1 className="mb-1 text-lg font-semibold text-ink">{t("operatorMessages.title")}</h1>
-        <p className="mb-4 text-sm text-ink-muted">{t("operatorMessages.subtitle")}</p>
+      <section className="flex flex-col gap-4">
+        <PageHeader level={1} icon={Mail} title={t("operatorMessages.title")} subtitle={t("operatorMessages.subtitle")} />
         {messages === null ? null : messages === "failed" ? (
-          <p role="alert" className="text-sm text-danger" data-testid="operator-inbox-failed">{t("operatorMessages.loadFailed")}</p>
+          <Card><p role="alert" className="text-sm text-danger" data-testid="operator-inbox-failed">{t("operatorMessages.loadFailed")}</p></Card>
         ) : messages.length === 0 ? (
-          <EmptyState title={t("operatorMessages.none")} message={t("operatorMessages.subtitle")} />
+          <Card><EmptyState icon={Inbox} title={t("operatorMessages.none")} message={t("operatorMessages.subtitle")} /></Card>
         ) : (
           <ul className="flex flex-col gap-3">
-            {messages.map((message) => (
+            {messages.map((message, index) => (
               <li key={message.id} data-testid={`operator-message-${message.id}`}>
-                <Card>
+                <Card order={index}>
                   <div className={message.readAt === null ? "border-s-4 border-primary ps-3" : "ps-4"}>
                     <p className="mb-2 text-xs text-ink-muted"><span className="numeric">{when.format(new Date(message.sentAt))}</span></p>
                     <p className="whitespace-pre-wrap text-sm text-ink" dir="auto">{message.body}</p>

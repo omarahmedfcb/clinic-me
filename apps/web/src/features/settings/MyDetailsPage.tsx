@@ -2,7 +2,9 @@
 // printed identity when there is one. The roster screen is the admin's; this is the row you own.
 
 import { useCallback, useEffect, useState } from "react";
+import { Camera, IdCard, LayoutTemplate, PenLine, Printer, Stamp, UserRound } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -123,12 +125,13 @@ export function MyDetailsPage({
   }
 
   return (
-    <main className="mx-auto max-w-2xl p-6" data-testid="my-details">
-      <h1 className="mb-4 text-lg font-semibold text-ink">{t("shell.myProfile")}</h1>
+    <main className="mx-auto flex max-w-5xl flex-col gap-4" data-testid="my-details">
+      <PageHeader level={1} icon={UserRound} title={t("shell.myProfile")} />
 
       {/* **Every role, not just doctors** — ruled 2026-09-13. Name, phone and photo belong to the
           person; the print fields below belong to a doctor's record and stay there. */}
-      <Card title={t("settings.myDetails")}>
+      <div className="grid gap-4 lg:grid-cols-2">
+      <Card title={t("settings.myDetails")} icon={IdCard} order={0}>
         <div className="grid gap-4">
           <TextInput
             label={t("staff.field.name")}
@@ -166,8 +169,7 @@ export function MyDetailsPage({
         </div>
       </Card>
 
-      <div className="mt-4 grid gap-4">
-        <Card title={t("staff.photo")}>
+        <Card title={t("staff.photo")} icon={Camera} order={1}>
           <ImageField
             label={t("staff.photo")}
             testId="my-photo"
@@ -191,15 +193,15 @@ export function MyDetailsPage({
       {doctor === null ? (
         // Not an error: an admin or receptionist has no doctor record, so there are no print fields.
         // Their own details above are the whole of this screen for them.
-        <p className="mt-4 text-sm text-ink-muted">{t("settings.noDoctorRecord")}</p>
+        <p className="rounded-card bg-surface-raised px-card-x py-card-y text-sm text-ink-muted shadow-card">{t("settings.noDoctorRecord")}</p>
       ) : (
         <>
       {onOpenSectionTemplates !== undefined && (
-        <div className="mt-4">
-          <Button variant="secondary" data-testid="open-section-templates" onClick={onOpenSectionTemplates}>{t("settings.mySectionTemplates")}</Button>
+        <div>
+          <Button variant="secondary" icon={<LayoutTemplate size={16} aria-hidden="true" />} data-testid="open-section-templates" onClick={onOpenSectionTemplates}>{t("settings.mySectionTemplates")}</Button>
         </div>
       )}
-      <Card title={t("doctors.printSection")}>
+      <Card title={t("doctors.printSection")} icon={Printer} order={2}>
         <div className="grid gap-4">
           <TextInput
             label={t("settings.doctor.printedName")}
@@ -245,8 +247,8 @@ export function MyDetailsPage({
         </div>
       </Card>
 
-      <div className="mt-4 grid gap-4">
-        <Card title={t("settings.doctor.signature")}>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title={t("settings.doctor.signature")} icon={PenLine} order={3}>
           <ImageField
             label={t("settings.doctor.signature")}
             testId="my-signature"
@@ -257,7 +259,7 @@ export function MyDetailsPage({
             onChanged={() => void refresh()}
           />
         </Card>
-        <Card title={t("settings.doctor.stamp")}>
+        <Card title={t("settings.doctor.stamp")} icon={Stamp} order={4}>
           <ImageField
             label={t("settings.doctor.stamp")}
             testId="my-stamp"
@@ -268,7 +270,7 @@ export function MyDetailsPage({
             onChanged={() => void refresh()}
           />
         </Card>
-        <p className="text-xs text-ink-subtle">{t("settings.removeKeepsFile")}</p>
+        <p className="text-xs text-ink-subtle lg:col-span-2">{t("settings.removeKeepsFile")}</p>
       </div>
         </>
       )}

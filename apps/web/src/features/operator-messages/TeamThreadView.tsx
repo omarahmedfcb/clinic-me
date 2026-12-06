@@ -59,7 +59,7 @@ export function TeamThreadView({ api, viewer, header, onChanged }: { api: Thread
             <li key={message.id} data-testid={`team-message-${message.id}`} className={message.side === viewer ? "ms-8" : "me-8"}>
               <Card>
                 <p className="mb-1 text-xs text-ink-muted">
-                  <span data-testid={`team-message-author-${message.id}`}>{author(message)}</span> · <span className="numeric">{when.format(new Date(message.createdAt))}</span>
+                  <span className="font-semibold text-ink" data-testid={`team-message-author-${message.id}`}>{author(message)}</span> · <span className="numeric">{when.format(new Date(message.createdAt))}</span>
                 </p>
                 <p className="whitespace-pre-wrap text-sm text-ink" dir="auto">{message.body}</p>
                 {files.filter((file) => file.messageId === message.id).map((file) => (

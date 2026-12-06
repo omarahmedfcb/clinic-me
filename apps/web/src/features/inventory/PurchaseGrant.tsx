@@ -24,7 +24,7 @@ export function PurchaseGrant({ authFetch, membershipId }: { authFetch: AuthFetc
     setSaid({ ok: outcome.ok, text: outcome.ok ? t("inventory.grant.saved") : refusalText(t, outcome.code, outcome.params) });
   }
   return (
-    <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm" data-testid="purchase-grant">
+    <label className="flex items-start gap-2 rounded-xl border border-border bg-surface p-3 text-sm" data-testid="purchase-grant">
       <input type="checkbox" className="mt-1" checked={granted} onChange={(e) => void change(e.target.checked)} data-testid="purchase-grant-toggle" />
       <span className="flex flex-col">
         <span className="font-semibold">{t("inventory.grant.label")}</span>

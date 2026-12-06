@@ -1,6 +1,7 @@
 // INVENTORY-DESIGN §8 screen 5: an item's batches with their remaining quantity and expiry, and every movement, newest first, in the
 // branches the reader may see. A shortfall has no batch, so it reads as one.
 import { useEffect, useState } from "react";
+import { ArrowLeftRight, Layers } from "lucide-react";
 import { DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -42,10 +43,14 @@ export function HistoryDrawer({ authFetch, itemId, currency, onClose }: { authFe
     <Drawer open={itemId !== null} onOpenChange={(open) => { if (!open) onClose(); }} title={history === null ? t("inventory.history.title") : `${t("inventory.history.title")} · ${history.item.name}`}>
       {history === null ? <Spinner /> : (
         <div className="flex flex-col gap-4" data-testid="item-history">
-          <h3 className="text-sm font-semibold">{t("inventory.history.batches")}</h3>
-          <DataTable columns={batchColumns} rows={history.batches} rowKey={(b) => b.id} empty={<EmptyState title={t("inventory.history.noBatches")} message="" />} />
-          <h3 className="text-sm font-semibold">{t("inventory.history.movements")}</h3>
-          <DataTable columns={movementColumns} rows={history.movements} rowKey={(m) => m.id} empty={<EmptyState title={t("inventory.history.noMovements")} message="" />} />
+          <h3 className="flex items-center gap-2 font-heading text-base font-bold text-ink"><Layers size={18} aria-hidden="true" className="text-primary" />{t("inventory.history.batches")}</h3>
+          <div className="overflow-hidden rounded-xl border border-border">
+            <DataTable banded columns={batchColumns} rows={history.batches} rowKey={(b) => b.id} empty={<EmptyState icon={Layers} title={t("inventory.history.noBatches")} message="" />} />
+          </div>
+          <h3 className="flex items-center gap-2 font-heading text-base font-bold text-ink"><ArrowLeftRight size={18} aria-hidden="true" className="text-primary" />{t("inventory.history.movements")}</h3>
+          <div className="overflow-hidden rounded-xl border border-border">
+            <DataTable banded columns={movementColumns} rows={history.movements} rowKey={(m) => m.id} empty={<EmptyState icon={ArrowLeftRight} title={t("inventory.history.noMovements")} message="" />} />
+          </div>
         </div>
       )}
     </Drawer>

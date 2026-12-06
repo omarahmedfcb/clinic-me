@@ -2,6 +2,7 @@
 // together; the bot's secret is never shown, the webhook signing secret once. Revoke only when no connection depends on it.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { Bot } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { dateTimeFormatter } from "../../i18n/time.ts";
@@ -78,7 +79,7 @@ export function BotCredentialCard({ authFetch, connected, signingSecret, onSigni
   if (credential === undefined) return null;
 
   return (
-    <Card title={t("bot.title")} subtitle={t("bot.subtitle")}>
+    <Card title={t("bot.title")} subtitle={t("bot.subtitle")} icon={Bot}>
       <div className="grid gap-3" data-testid="bot-card">
         {failure !== null && (
           <p role="alert" className="text-xs text-danger" data-testid="bot-failure">

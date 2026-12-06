@@ -11,7 +11,7 @@ export function ExternalAccountsSection({ authFetch }: { authFetch: AuthFetch })
   const [connected, setConnected] = useState(false);
   const [signingSecret, setSigningSecret] = useState<string | null>(null);
   return (
-    <div className="mt-4 grid gap-4" data-testid="external-accounts">
+    <div className="grid gap-4" data-testid="external-accounts">
       <WhatsAppCard
         authFetch={authFetch}
         onLoaded={setConnected}

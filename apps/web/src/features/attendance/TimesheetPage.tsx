@@ -1,8 +1,10 @@
 // ATTENDANCE-DESIGN v2 §4-6: «سجل الحضور», under attendance.manage: the letter grid for one branch and month with a date filter and its
 // legend, the cell detail, the calculator for a holder of salaries.pay, and tabs for requests, staff and branch settings.
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarCheck, FileSpreadsheet, Printer, Users } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
-import { EmptyState } from "../../design-system/display.tsx";
+import { Card, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useToast } from "../../design-system/Toast.tsx";
@@ -71,8 +73,8 @@ export function TimesheetPage({ authFetch, currency, canPay, isOwner, readOnly, 
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <h1 className="me-auto text-xl font-semibold">{t("attendance.timesheet")}</h1>
+      <PageHeader level={1} icon={CalendarCheck} title={t("attendance.timesheet")} />
+      <div className="flex flex-wrap items-end gap-3 rounded-card bg-surface-raised px-card-x py-card-y shadow-card" data-testid="sheet-filters">
         {points !== null && points.length > 1 ? (
           <Select label={t("attendance.branch")} value={branchId} onChange={(e) => setBranchId(e.target.value)} options={points.map((p) => ({ value: p.branchId, label: p.name }))} data-testid="sheet-branch" />
         ) : null}
@@ -84,10 +86,10 @@ export function TimesheetPage({ authFetch, currency, canPay, isOwner, readOnly, 
           </>
         ) : null}
       </div>
-      <div role="tablist" className="flex gap-2 border-b border-border">
+      <div role="tablist" className="flex flex-wrap gap-1 rounded-card bg-surface-raised p-1.5 shadow-card">
         {TABS.map((key) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`sheet-tab-${key}`}
-            className={`px-3 py-2 text-sm ${tab === key ? "border-b-2 border-primary font-semibold text-ink" : "text-ink-muted"}`}>
+            className={`rounded-lg px-4 py-2 text-sm transition-colors ${tab === key ? "bg-primary-soft font-semibold text-primary" : "text-ink-muted hover:bg-surface-sunken"}`}>
             {t(`attendance.tab.${key}` as TranslationKey)}
           </button>
         ))}
@@ -99,18 +101,21 @@ export function TimesheetPage({ authFetch, currency, canPay, isOwner, readOnly, 
       ) : tab === "points" ? (
         <AttendancePointsPanel authFetch={authFetch} points={points} onSaved={() => void loadBranches()} />
       ) : failed ? (
-        <EmptyState title={t("attendance.timesheet")} message={t("attendance.loadFailed")} />
+        <Card><EmptyState icon={CalendarCheck} title={t("attendance.timesheet")} message={t("attendance.loadFailed")}
+          action={<Button onClick={() => void load()}>{t("patients.retry")}</Button>} /></Card>
       ) : rows === null ? <Spinner /> : rows.length === 0 ? (
-        <EmptyState title={t("attendance.noStaff")} message={t("attendance.noStaffHint")} />
+        <Card><EmptyState icon={Users} title={t("attendance.noStaff")} message={t("attendance.noStaffHint")}
+          action={<Button onClick={() => setTab("staff")} data-testid="sheet-open-staff">{t("attendance.tab.staff")}</Button>} /></Card>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setPrinting(true)} data-testid="sheet-print">{t("attendance.printMonth")}</Button>
-            <Button variant="secondary" loading={exporting} onClick={() => void exportMonth()} data-testid="sheet-export">{t("attendance.exportExcel")}</Button>
-          </div>
+          <Card title={t("attendance.tab.grid")} icon={CalendarCheck} order={0} testId="sheet-grid-card" actions={
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" icon={<Printer size={16} aria-hidden="true" />} onClick={() => setPrinting(true)} data-testid="sheet-print">{t("attendance.printMonth")}</Button>
+              <Button variant="secondary" size="sm" icon={<FileSpreadsheet size={16} aria-hidden="true" />} loading={exporting} onClick={() => void exportMonth()} data-testid="sheet-export">{t("attendance.exportExcel")}</Button>
+            </div>}>
           {printing ? <MonthSheet authFetch={authFetch} rows={rows} month={month} branchName={branch?.name ?? ""} currency={currency} withSalaries={canPay}
             onDone={() => setPrinting(false)} /> : null}
-          <ul className="flex flex-wrap gap-2 text-xs" data-testid="grid-legend">
+          <ul className="mb-3 flex flex-wrap gap-x-3 gap-y-2 text-xs text-ink-muted" data-testid="grid-legend">
             {LETTERS.map((letter) => (
               <li key={letter} className="flex items-center gap-1">
                 <span className={`inline-flex h-5 w-5 items-center justify-center rounded font-semibold ${LETTER_TONE[letter]}`}>{letter}</span>{text.letter(letter)}
@@ -121,6 +126,7 @@ export function TimesheetPage({ authFetch, currency, canPay, isOwner, readOnly, 
           </ul>
           <TimesheetGrid rows={rows} days={days} editable={!readOnly} onOpenCell={(row, cell) => setOpened({ staffMemberId: row.staffMemberId, date: cell.date })}
             onToggleHoliday={(date, existing) => void toggleHoliday(date, existing)} />
+          </Card>
           {canPay ? <SalaryCalculator authFetch={authFetch} rows={rows} month={month} branchName={branch?.name ?? ""} currency={currency} isOwner={isOwner} onChanged={() => void load()} /> : null}
         </>
       )}

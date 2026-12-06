@@ -1,6 +1,7 @@
 // INVENTORY-DESIGN §4, §10: a purchase invoice under the supplier's own number. Each line is an item picked or scanned, or, for whoever
 // manages items only, a new item saved with the invoice; a granted receptionist scanning an unknown code is told to ask an administrator.
 import { useEffect, useState } from "react";
+import { ActionBar } from "../../design-system/ActionBar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
@@ -62,6 +63,7 @@ export function PurchaseForm({ open, onOpenChange, authFetch, currency, today, b
   const quantityOf = (line: Line) => (/^\d+$/.test(line.quantity.trim()) ? Number(line.quantity.trim()) : 0);
   const named = (line: Line) => line.newItem === null || (line.newItem.name.trim() !== "" && line.newItem.unit.trim() !== "");
   const total = lines.reduce((sum, line) => sum + quantityOf(line) * (line.unitPriceMinor ?? 0), 0);
+  const dirty = supplier.trim() !== "" || number.trim() !== "" || lines.length > 0 || photo !== null;
   const valid = branchId !== null && supplier.trim() !== "" && number.trim() !== "" && lines.length > 0
     && lines.every((line) => quantityOf(line) > 0 && line.unitPriceMinor !== null && named(line));
 
@@ -92,14 +94,8 @@ export function PurchaseForm({ open, onOpenChange, authFetch, currency, today, b
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} title={t("inventory.invoice.new")}
-      footer={
-        <div className="flex w-full items-center justify-between gap-2">
-          <span className="numeric font-semibold" data-testid="invoice-total">{t("inventory.invoice.total")} {formatMinor(total, currency, locale)}</span>
-          <Button onClick={() => void save()} loading={saving} disabled={!valid} data-testid="invoice-save">{t("inventory.save")}</Button>
-        </div>
-      }>
-      <div className="flex flex-col gap-4">
+    <Drawer open={open} onOpenChange={onOpenChange} title={t("inventory.invoice.new")}>
+      <div className="flex flex-col gap-4" data-testid="purchase-form">
         <TextInput label={t("inventory.supplier")} required maxLength={120} list="supplier-suggestions" value={supplier} onChange={(e) => setSupplier(e.target.value)} data-testid="invoice-supplier" />
         <datalist id="supplier-suggestions">{suggestions.map((name) => <option key={name} value={name} />)}</datalist>
         <TextInput label={t("inventory.invoice.number")} required maxLength={60} dir="ltr" value={number} onChange={(e) => setNumber(e.target.value)} data-testid="invoice-number" />
@@ -111,7 +107,7 @@ export function PurchaseForm({ open, onOpenChange, authFetch, currency, today, b
         </label>
         <BarcodeField label={t("inventory.scan")} onScan={(code) => void scanned(code)} testId="invoice-scan" autoFocus />
         {unknownCode === null ? null : (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2 text-sm" data-testid="invoice-unknown-code">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber/40 bg-amber-soft p-3 text-sm text-amber-ink" data-testid="invoice-unknown-code">
             <span>{t("inventory.unknownCode").replace("{code}", unknownCode)}</span>
             {canManage ? <Button variant="secondary" onClick={() => addNewItem(unknownCode)} data-testid="invoice-new-item">{t("inventory.newItemWithCode")}</Button>
               : <span className="text-ink-muted" data-testid="invoice-ask-admin">{t("inventory.askAdminToAdd")}</span>}
@@ -125,7 +121,7 @@ export function PurchaseForm({ open, onOpenChange, authFetch, currency, today, b
           {canManage ? <Button variant="secondary" onClick={() => addNewItem(null)} data-testid="invoice-new-line">{t("inventory.invoice.newItemLine")}</Button> : null}
         </div>
         {lines.map((line) => (
-          <div key={line.key} className="grid grid-cols-2 gap-2 rounded-lg border border-border p-2" data-testid="invoice-line">
+          <div key={line.key} className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-surface p-3" data-testid="invoice-line">
             <div className="col-span-2 flex items-center justify-between text-sm font-semibold">
               {line.item !== null ? <span>{line.item.name} <span className="font-normal text-ink-muted">({line.item.unit})</span></span>
                 : <span className="text-ink-muted" data-testid="line-new-item">{t("inventory.invoice.newItemBadge")}{line.newItem?.barcode ? ` · ${line.newItem.barcode}` : ""}</span>}
@@ -144,6 +140,10 @@ export function PurchaseForm({ open, onOpenChange, authFetch, currency, today, b
         ))}
         {error === null ? null : <p role="alert" className="text-sm text-danger" data-testid="invoice-error">{error}</p>}
       </div>
+      <ActionBar
+        status={dirty ? { tone: "progress", label: t("inventory.unsaved"), testId: "invoice-unsaved", state: "dirty" } : undefined}
+        summary={<span className="numeric font-semibold" data-testid="invoice-total">{t("inventory.invoice.total")} {formatMinor(total, currency, locale)}</span>}
+        primary={<Button onClick={() => void save()} loading={saving} disabled={!valid} data-testid="invoice-save">{t("inventory.save")}</Button>} />
     </Drawer>
   );
 }

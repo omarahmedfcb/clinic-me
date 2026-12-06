@@ -1,6 +1,6 @@
 // HOME-DESIGN §7 (ruled 2026-11-21): for a practising owner or admin the admin-only sections fold into «إدارة العيادة», closed
 // at first and remembered per user in localStorage; the current section is never hidden by a closed group.
-import { CircleHelp } from "lucide-react";
+import { ChevronDown, CircleHelp, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { cx } from "../../lib/cx.ts";
@@ -76,16 +76,17 @@ export function SidebarNav({
             data-current={currentInGroup ? "true" : "false"}
             onClick={toggle}
             className={cx(
-              "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-semibold",
-              currentInGroup && !shown ? "text-primary" : "text-ink-subtle hover:text-primary",
+              "flex w-full items-center gap-2.5 rounded-e-lg border-s-[3px] px-3 py-2.5 text-start text-sm font-semibold",
+              currentInGroup && !shown
+                ? "border-primary bg-primary-soft text-primary"
+                : "border-transparent text-ink-muted hover:bg-primary-soft/60 hover:text-primary",
             )}
           >
-            <svg viewBox="0 0 12 12" aria-hidden="true" className={`h-3 w-3 shrink-0 transition-transform ${shown ? "rotate-90" : ""} rtl:-scale-x-100`}>
-              <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <Settings2 size={NAV_ICON_SIZE} strokeWidth={NAV_ICON_STROKE} aria-hidden="true" className="shrink-0" data-testid="nav-admin-group-icon" />
             <span className="flex-1">{t("shell.nav.adminGroup")}</span>
+            <ChevronDown size={16} strokeWidth={NAV_ICON_STROKE} aria-hidden="true" className={cx("shrink-0 transition-transform", shown && "rotate-180")} />
           </button>
-          {shown && <div className="motion-fold"><NavList id="nav-admin-group-items" items={grouped} currentKey={currentKey} onNavigate={onNavigate} separated counts={counts} /></div>}
+          {shown && <div className="motion-fold mt-1 ps-2"><NavList id="nav-admin-group-items" items={grouped} currentKey={currentKey} onNavigate={onNavigate} separated counts={counts} /></div>}
         </div>
       )}
     </nav>
@@ -105,7 +106,7 @@ function NavList({ items, currentKey, onNavigate, id, separated = false, counts 
       <ul id={id} className="flex flex-col gap-1">
         {items.flatMap((item, index) => [
           ...(separated && item.section !== undefined && item.section !== items[index - 1]?.section
-            ? [<li key={`separator-${item.section}`} role="separator" aria-hidden="true" data-testid="nav-admin-separator" className="mx-3 my-1 border-t border-border" />]
+            ? [<li key={`separator-${item.section}`} role="separator" aria-hidden="true" data-testid="nav-admin-separator" className="mx-3 my-2 border-t border-border/70" />]
             : []),
           <li key={item.key}>
             {item.path === undefined ? (

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Plus, Stethoscope } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
-import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
+import { Card, DataTable, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { ConfirmDialog, Modal } from "../../design-system/overlays.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { MoneyInput } from "../../design-system/MoneyInput.tsx";
-import { formatMinor } from "../../i18n/format.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { useSession } from "../auth/session.tsx";
@@ -18,6 +19,7 @@ import {
   type ServiceInput,
   type ServiceType,
 } from "./services-api.ts";
+import { useServiceColumns } from "./ServiceColumns.tsx";
 
 /**
  * Clinic-managed services — Phase 4, checkpoint 1.
@@ -63,7 +65,7 @@ const EMPTY_DRAFT: Draft = {
 };
 
 export function ServicesPage() {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const { me, authFetch } = useSession();
 
   const [services, setServices] = useState<Service[] | null>(null);
@@ -117,86 +119,9 @@ export function ServicesPage() {
     else setFailed(true);
   }
 
-  const columns = useMemo<Column<Service>[]>(
-    () => [
-      {
-        key: "name",
-        header: t("services.column.name"),
-        render: (row) => (
-          <div className="flex flex-col">
-            <span className="font-medium">{locale === "ar" ? row.nameAr : row.nameEn}</span>
-            <span className="text-xs text-ink-muted">{locale === "ar" ? row.nameEn : row.nameAr}</span>
-          </div>
-        ),
-      },
-      {
-        key: "type",
-        header: t("services.column.type"),
-        render: (row) => typeLabel(row.type),
-      },
-      {
-        key: "duration",
-        header: t("services.column.duration"),
-        align: "end",
-        render: (row) => (
-          <div className="flex flex-col items-end">
-            <span className="numeric">{t("services.minutes").replace("{count}", String(row.durationMinutes))}</span>
-            {row.bufferMinutes > 0 && (
-              <span className="numeric text-xs text-ink-muted">
-                {t("services.buffer").replace("{count}", String(row.bufferMinutes))}
-              </span>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: "price",
-        header: t("services.column.price"),
-        align: "end",
-        render: (row) => (
-          <span className="numeric font-medium">{formatMinor(row.priceMinor, me.currency, locale)}</span>
-        ),
-      },
-      {
-        key: "status",
-        header: t("services.column.status"),
-        render: (row) => (
-          <div className="flex flex-col gap-0.5">
-            <span
-              className={
-                row.isActive
-                  ? "inline-flex w-fit rounded-full bg-success-soft px-2 py-0.5 text-xs text-success"
-                  : "inline-flex w-fit rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted"
-              }
-            >
-              {row.isActive ? t("services.active") : t("services.inactive")}
-            </span>
-            {row.futureAppointmentCount > 0 && (
-              <span className="numeric text-xs text-ink-muted">
-                {t("services.upcoming").replace("{count}", String(row.futureAppointmentCount))}
-              </span>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: "actions",
-        header: t("services.column.actions"),
-        align: "end",
-        render: (row) => (
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => { setSaveError(null); setDraft({ ...row }); }}>
-              {t("services.edit")}
-            </Button>
-            <Button variant="secondary" onClick={() => setToggling(row)}>
-              {row.isActive ? t("services.deactivate") : t("services.activate")}
-            </Button>
-          </div>
-        ),
-      },
-    ],
-    [t, locale, me.currency, typeLabel],
-  );
+  const onEdit = useCallback((row: Service) => { setSaveError(null); setDraft({ ...row }); }, []);
+  const columns = useServiceColumns({ currency: me.currency, typeLabel, onEdit, onToggle: setToggling });
+  const add = () => { setSaveError(null); setDraft({ ...EMPTY_DRAFT }); };
 
   if (failed) {
     return (
@@ -211,23 +136,18 @@ export function ServicesPage() {
   if (services === null) return <Spinner />;
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <Card
-        title={t("services.title")}
-        subtitle={t("services.subtitle")}
-        actions={
-          <Button onClick={() => { setSaveError(null); setDraft({ ...EMPTY_DRAFT }); }}>
-            {t("services.add")}
-          </Button>
-        }
-        padded={false}
-      >
+    <div className="mx-auto flex max-w-6xl flex-col gap-4" data-testid="services-page">
+      <PageHeader icon={Stethoscope} title={t("services.title")} subtitle={t("services.subtitle")}
+        actions={<Button icon={<Plus size={16} aria-hidden="true" />} onClick={add}>{t("services.add")}</Button>} />
+      <Card padded={false} order={0}>
         <DataTable
+          banded
           columns={columns}
           rows={services}
           rowKey={(row) => row.id}
           caption={t("services.title")}
-          empty={<EmptyState title={t("services.empty.title")} message={t("services.empty.message")} />}
+          empty={<EmptyState icon={Stethoscope} title={t("services.empty.title")} message={t("services.empty.message")}
+            action={<Button onClick={add}>{t("services.add")}</Button>} />}
         />
       </Card>
 

@@ -1,6 +1,8 @@
 // G3: one edit screen per person, from the users and doctors lists alike: the user's fields and the doctor record's, saved
 // together. Roles: a doctor becomes an admin and keeps the record; nobody holding one becomes reception.
 import { useCallback, useEffect, useState } from "react";
+import { Stethoscope } from "lucide-react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Drawer } from "../../design-system/overlays.tsx";
@@ -16,7 +18,7 @@ import { createDoctor, loadDoctor, updateDoctor, writeFailureText, type Doctor }
 import { roleLabel } from "../memberships/role-label.ts";
 import { ImageField } from "../settings/ImageField.tsx";
 import { loadStaff, loadUserPhoto, removeUserPhoto, updateStaff, uploadUserPhoto, type StaffMember, type StaffRole } from "./staff-api.ts";
-import { announcePhotoChanged } from "./use-user-photo.ts";
+import { announcePhotoChanged, useUserPhoto } from "./use-user-photo.ts";
 import { NewDoctorRecord, useNewDoctorRecord } from "./NewDoctorRecord.tsx";
 
 interface Props {
@@ -25,6 +27,19 @@ interface Props {
   canManage: boolean;
   onClose: () => void;
   onSaved: () => void;
+}
+
+function PersonHeading({ member }: { member: StaffMember }) {
+  const { t } = useLocale();
+  return (
+    <div className="flex items-center gap-3 rounded-card bg-surface-sunken/60 px-3 py-3" data-testid="person-heading">
+      <Avatar name={member.fullName} src={useUserPhoto(member.membershipId, member.hasPhoto)} size="header" />
+      <span className="min-w-0">
+        <bdi className="block truncate font-heading text-lg font-bold text-ink">{member.fullName}</bdi>
+        <span className="block text-sm text-ink-muted">{roleLabel(member.role, t)}</span>
+      </span>
+    </div>
+  );
 }
 
 export function roleChoices(member: StaffMember): string[] {
@@ -140,6 +155,7 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
 
         {member !== null && (
           <>
+            <PersonHeading member={member} />
             <TextInput label={t("staff.field.name")} required value={fullName} data-testid="person-name" onChange={(e) => setFullName(e.target.value)} />
             <TextInput label={t("staff.field.phone")} required numeric type="tel" inputMode="tel" value={phone} data-testid="person-phone" onChange={(e) => setPhone(e.target.value)} />
             <p className="text-xs text-ink-muted">{t("staff.phoneIsLogin")}</p>
@@ -165,11 +181,13 @@ export function PersonDrawer({ membershipId, doctorId, canManage, onClose, onSav
 
         {doctor !== null && (
           <>
-            <p className="mt-2 text-sm font-semibold text-ink">{t("staff.person.doctorSection")}</p>
+            <p className="mt-2 flex items-center gap-2 border-t border-border pt-4 font-heading text-base font-bold text-ink">
+              <Stethoscope size={18} strokeWidth={1.75} aria-hidden="true" className="text-primary" />{t("staff.person.doctorSection")}
+            </p>
             <DoctorFields doctor={doctor} form={form} canManage={canManage} onImagesChanged={() => void load()} />
             {manageServices && services.loaded !== undefined && (
               <>
-                <p className="mt-2 text-xs font-semibold text-ink">{t("doctorServices.title")}</p>
+                <p className="mt-2 text-sm font-semibold text-ink">{t("doctorServices.title")}</p>
                 <DoctorServicesFields state={services} readOnly={!canManage} />
               </>
             )}

@@ -2,7 +2,11 @@
 // are none. The tab strip is the same component the visit screen uses, with its collapse rule off.
 
 import { useEffect, useState } from "react";
+import { FolderOpen, Stethoscope, Upload } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
+import { Card, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
+import { cx } from "../../lib/cx.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import { loadOpenVisits, OpenVisitTabList, type OpenVisit } from "./OpenVisitTabs.tsx";
 import { MyPatientsTab } from "./MyPatientsTab.tsx";
@@ -42,30 +46,29 @@ export function ConsultationsPage({
   }, [authFetch]);
 
   const tabs = (
-    <div className="mb-4 flex gap-2" role="tablist" aria-label={t("consultations.title")}>
+    <div className="flex flex-wrap gap-1 self-start rounded-card bg-surface-raised p-1.5 shadow-card" role="tablist" aria-label={t("consultations.title")}>
       {(["OPEN", "MINE"] as const).map((value) => (
-        <Button
+        <button
           key={value}
-          size="sm"
+          type="button"
           role="tab"
-          variant={tab === value ? "secondary" : "ghost"}
           aria-selected={tab === value}
           data-testid={`visits-tab-${value}`}
           onClick={() => onSelectTab?.(value)}
+          className={cx("rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors",
+            tab === value ? "bg-primary-soft text-primary" : "text-ink-muted hover:bg-primary-soft/60 hover:text-primary")}
         >
           {t(value === "OPEN" ? "consultations.tab.open" : "myPatients.title")}
-        </Button>
+        </button>
       ))}
     </div>
   );
 
   if (tab === "MINE") {
     return (
-      <section className="mx-auto max-w-3xl">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-lg font-semibold text-ink">{t("myPatients.title")}</h1>
-          {canImport && <Button size="sm" variant="secondary" data-testid="patients-import" onClick={() => setImportOpen(true)}>{t("patientImport.open")}</Button>}
-        </div>
+      <section className="mx-auto flex max-w-3xl flex-col gap-4">
+        <PageHeader level={1} icon={FolderOpen} title={t("myPatients.title")}
+          actions={canImport ? <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />} data-testid="patients-import" onClick={() => setImportOpen(true)}>{t("patientImport.open")}</Button> : undefined} />
         {tabs}
         <MyPatientsTab key={imported} authFetch={authFetch} onOpen={(id) => onOpenPatient?.(id)} />
         {importOpen && <ImportPatientsDialog authFetch={authFetch} onClose={() => setImportOpen(false)} onImported={() => setImported((n) => n + 1)} />}
@@ -80,26 +83,17 @@ export function ConsultationsPage({
   }
 
   return (
-    <section className="mx-auto max-w-3xl">
-      <h1 className="mb-1 text-lg font-semibold text-ink">{t("consultations.title")}</h1>
-      <p className="mb-4 text-sm text-ink-muted">{t("consultations.subtitle")}</p>
+    <section className="mx-auto flex max-w-3xl flex-col gap-4">
+      <PageHeader level={1} icon={Stethoscope} title={t("consultations.title")} subtitle={t("consultations.subtitle")} />
       {tabs}
 
       {visits.length === 0 ? (
-        <div
-          data-testid="no-open-consultations"
-          className="rounded-xl border border-border bg-surface p-8 text-center"
-        >
-          <p className="text-sm text-ink">{t("consultations.empty.title")}</p>
-          <p className="mt-2 text-sm text-ink-muted">{t("consultations.empty.body")}</p>
-          <div className="mt-4">
-            <Button variant="secondary" data-testid="go-to-queue" onClick={onGoToQueue}>
-              {t("consultations.empty.action")}
-            </Button>
-          </div>
+        <div data-testid="no-open-consultations" className="rounded-card bg-surface-raised shadow-card">
+          <EmptyState icon={Stethoscope} title={t("consultations.empty.title")} message={t("consultations.empty.body")}
+            action={<Button variant="secondary" data-testid="go-to-queue" onClick={onGoToQueue}>{t("consultations.empty.action")}</Button>} />
         </div>
       ) : (
-        <OpenVisitTabList visits={visits} currentAppointmentId={null} />
+        <Card padded order={0}><OpenVisitTabList visits={visits} currentAppointmentId={null} /></Card>
       )}
     </section>
   );

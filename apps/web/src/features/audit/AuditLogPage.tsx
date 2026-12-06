@@ -2,7 +2,9 @@
 // No control on this screen writes anything: the log is append-only and this is a window onto it.
 
 import { useCallback, useEffect, useState } from "react";
+import { Filter, History, ScrollText } from "lucide-react";
 import { Card, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -61,11 +63,10 @@ export function AuditLogPage({ authFetch }: { authFetch: AuthFetch }) {
   const stamp = dateTimeFormatter(locale, { date: { year: "numeric", month: "short", day: "numeric" } });
 
   return (
-    <main className="mx-auto max-w-5xl">
-      <h1 className="mb-1 text-lg font-semibold text-ink">{t("audit.title")}</h1>
-      <p className="mb-4 text-sm text-ink-muted">{t("audit.subtitle")}</p>
+    <main className="mx-auto flex max-w-5xl flex-col gap-4">
+      <PageHeader level={1} icon={ScrollText} title={t("audit.title")} subtitle={t("audit.subtitle")} />
 
-      <Card title={t("audit.filters")}>
+      <Card title={t("audit.filters")} icon={Filter} order={0}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Select
             label={t("audit.filterPerson")}
@@ -105,15 +106,19 @@ export function AuditLogPage({ authFetch }: { authFetch: AuthFetch }) {
         </div>
       </Card>
 
-      <div className="mt-4">
+      <div>
         {failed ? (
-          <p role="alert" className="text-sm text-danger" data-testid="audit-failed">
-            {t("audit.loadFailed")}
-          </p>
+          <Card>
+            <p role="alert" className="text-sm text-danger" data-testid="audit-failed">
+              {t("audit.loadFailed")}
+            </p>
+          </Card>
         ) : events === null ? (
           <Spinner />
         ) : (
           <Card
+            icon={History}
+            order={1}
             title={t("audit.entries")}
             subtitle={t("audit.showing")
               .replace("{shown}", String(events.length))
@@ -121,7 +126,7 @@ export function AuditLogPage({ authFetch }: { authFetch: AuthFetch }) {
             padded={false}
           >
             {events.length === 0 ? (
-              <EmptyState title={t("audit.empty")} message="" />
+              <EmptyState icon={ScrollText} title={t("audit.empty")} message="" />
             ) : (
               <ul className="list-none" aria-label={t("audit.title")} data-testid="audit-events">
                 {events.map((event) => (

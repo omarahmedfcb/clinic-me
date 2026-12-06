@@ -1,6 +1,7 @@
 // INVENTORY-DESIGN §8 screens 2-3: the month's purchase invoices, filtered by supplier text, each with its lines and photo. An invoice
 // is never edited: an unused one is voided with a reason, and a used one says it is corrected by adjustments.
 import { useCallback, useEffect, useState } from "react";
+import { ReceiptText, ShoppingCart } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
@@ -67,8 +68,8 @@ export function InvoicesPanel({ authFetch, currency, today, branchId, branchName
       key: "actions", header: "", align: "end",
       render: (r) => (
         <div className="flex justify-end gap-2">
-          {r.file ? <Button variant="ghost" onClick={() => void openInvoicePhoto(authFetch, r.file!).catch(() => toast.push("error", t("inventory.loadFailed")))}>{t("inventory.invoice.photo")}</Button> : null}
-          {r.void === null && !r.used ? <Button variant="ghost" onClick={() => setVoiding(r)} data-testid={`invoice-void-${r.id}`}>{t("inventory.invoice.void")}</Button> : null}
+          {r.file ? <Button size="sm" variant="secondary" onClick={() => void openInvoicePhoto(authFetch, r.file!).catch(() => toast.push("error", t("inventory.loadFailed")))}>{t("inventory.invoice.photo")}</Button> : null}
+          {r.void === null && !r.used ? <Button size="sm" variant="ghost" onClick={() => setVoiding(r)} data-testid={`invoice-void-${r.id}`}>{t("inventory.invoice.void")}</Button> : null}
           {r.void === null && r.used ? <span className="text-xs text-ink-muted" data-testid="invoice-used">{t("inventory.invoice.used")}</span> : null}
         </div>
       ),
@@ -76,16 +77,15 @@ export function InvoicesPanel({ authFetch, currency, today, branchId, branchName
   ];
 
   return (
-    <Card title={t("inventory.tab.invoices")}
-      actions={
-        <div className="flex flex-wrap items-end gap-2">
-          <TextInput label={t("inventory.month")} type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-          <TextInput label={t("inventory.supplier")} value={supplier} onChange={(e) => setSupplier(e.target.value)} data-testid="invoices-supplier" />
-          <Button onClick={() => setAdding(true)} data-testid="invoice-add">{t("inventory.purchase.open")}</Button>
-        </div>
-      }>
-      {failed ? <EmptyState title={t("inventory.tab.invoices")} message={t("inventory.loadFailed")} /> : rows === null ? <Spinner /> : (
-        <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty={<EmptyState title={t("inventory.invoice.empty")} message={t("inventory.invoice.emptyHint")}
+    <Card title={t("inventory.tab.invoices")} icon={ReceiptText} order={0} padded={false} testId="inventory-invoices"
+      actions={<Button icon={<ShoppingCart size={16} aria-hidden="true" />} onClick={() => setAdding(true)} data-testid="invoice-add">{t("inventory.purchase.open")}</Button>}>
+      <div className="flex flex-wrap items-end gap-3 px-card-x py-card-y">
+        <div className="w-44"><TextInput label={t("inventory.month")} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
+        <div className="w-64 max-w-full"><TextInput label={t("inventory.supplier")} value={supplier} onChange={(e) => setSupplier(e.target.value)} data-testid="invoices-supplier" /></div>
+      </div>
+      {failed ? <EmptyState icon={ReceiptText} title={t("inventory.tab.invoices")} message={t("inventory.loadFailed")} /> : rows === null ? <Spinner /> : (
+        <DataTable banded columns={columns} rows={rows} rowKey={(r) => r.id} caption={t("inventory.tab.invoices")}
+          empty={<EmptyState icon={ReceiptText} title={t("inventory.invoice.empty")} message={t("inventory.invoice.emptyHint")}
           action={<Button onClick={() => setAdding(true)} data-testid="invoice-add-empty">{t("inventory.invoice.record")}</Button>} />} />
       )}
       <PurchaseForm open={adding} onOpenChange={setAdding} authFetch={authFetch} currency={currency} today={today} branchId={branchId} branchName={branchName} canManage={canManage}

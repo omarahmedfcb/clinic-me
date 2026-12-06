@@ -66,15 +66,16 @@ export function StaffLinkPage({ token, engine = faceApiEngine, camera = openCame
   }
 
   if (blocked !== null) {
-    return <main className="mx-auto flex min-h-dvh max-w-md items-center p-4" dir="rtl"><Card title={t("staffPage.title")}><p role="alert" data-testid="staff-blocked">{blocked}</p></Card></main>;
+    return <div className="bg-surface-page"><main className="mx-auto flex min-h-dvh max-w-md items-center p-4" dir="rtl"><Card title={t("staffPage.title")}><p role="alert" data-testid="staff-blocked">{blocked}</p></Card></main></div>;
   }
-  if (home === null) return <main className="flex min-h-dvh items-center justify-center"><Spinner /></main>;
+  if (home === null) return <main className="flex min-h-dvh items-center justify-center bg-surface-page"><Spinner /></main>;
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 bg-surface-sunken p-4" data-testid="staff-page">
-      <header>
-        <h1 className="text-xl font-semibold">{home.fullName}</h1>
-        <p className="text-sm text-ink-muted">{home.branchName} · <span className="numeric">{home.shift.start} – {home.shift.end}</span></p>
+    <div className="bg-surface-page">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-4" data-testid="staff-page">
+      <header className="rounded-card bg-surface-raised px-card-x py-card-y shadow-card">
+        <h1 className="font-heading text-xl font-bold text-ink">{home.fullName}</h1>
+        <p className="text-sm text-ink-muted">{home.branchName} · <span className="numeric" dir="ltr">{home.shift.start} – {home.shift.end}</span></p>
       </header>
       {message !== null ? (
         <p role={message.tone === "ok" ? "status" : "alert"} data-testid="staff-message"
@@ -147,5 +148,6 @@ export function StaffLinkPage({ token, engine = faceApiEngine, camera = openCame
         </Card>
       ) : null}
     </main>
+    </div>
   );
 }

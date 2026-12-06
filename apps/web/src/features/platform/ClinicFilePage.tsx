@@ -1,6 +1,7 @@
 // G1c: one clinic's file as its own page, holding every action on it (ruled 2026-11-03): suspend, WhatsApp, a temporary
 // admin password, the commercial model and subscription, the branch limit and its history, and messages to this clinic.
 import { useCallback, useEffect, useState } from "react";
+import { ArrowRight, Building2, Settings2 } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -37,7 +38,7 @@ export function ClinicFilePage({ tenantId, operators, onBack, onIssued }: {
     void refresh();
   }, [refresh]);
 
-  const back = <Button size="sm" variant="ghost" data-testid="file-back" onClick={onBack}>{t("console.file.back")}</Button>;
+  const back = <Button size="sm" variant="secondary" icon={<ArrowRight size={16} aria-hidden="true" className="ltr:rotate-180" />} data-testid="file-back" onClick={onBack}>{t("console.file.back")}</Button>;
   if (clinic === "failed") return <div className="space-y-3">{back}<p role="alert" className="text-sm text-danger" data-testid="file-failed">{t("platform.loadFailed")}</p></div>;
   if (clinic === "missing") return <div className="space-y-3">{back}<p className="text-sm text-ink-muted" data-testid="file-missing">{t("console.file.missing")}</p></div>;
   if (clinic === null) return <Spinner />;
@@ -75,20 +76,23 @@ export function ClinicFilePage({ tenantId, operators, onBack, onIssued }: {
 
   return (
     <div className="space-y-4" data-testid="clinic-file-page">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          {back}
-          <h2 className="text-lg font-semibold text-ink" data-testid="file-title">{row.name}</h2>
-          <p className={row.status === "ACTIVE" ? "text-sm text-ink-muted" : "text-sm text-danger"}>
-            {t(`platform.status.${row.status}` as TranslationKey)}
-            {row.suspensionReason !== null && ` · ${row.suspensionReason}`}
-          </p>
+      <div className="flex flex-col items-start gap-2">
+        {back}
+        <div className="flex w-full items-center gap-3 rounded-card bg-surface-raised px-card-x py-card-y shadow-card">
+          <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"><Building2 size={24} strokeWidth={1.75} /></span>
+          <div className="min-w-0">
+            <h2 className="font-heading text-xl font-bold text-ink" data-testid="file-title"><bdi>{row.name}</bdi></h2>
+            <p className={row.status === "ACTIVE" ? "text-sm text-ink-muted" : "text-sm text-danger"}>
+              {t(`platform.status.${row.status}` as TranslationKey)}
+              {row.suspensionReason !== null && ` · ${row.suspensionReason}`}
+            </p>
+          </div>
         </div>
       </div>
 
       {refusal !== null && <p role="alert" className="text-sm text-danger" data-testid="file-refusal">{refusal}</p>}
 
-      <Card title={t("console.file.actions")}>
+      <Card title={t("console.file.actions")} icon={Settings2}>
         <div className="flex flex-wrap gap-2" data-testid="file-actions">
           <Button size="sm" variant="secondary" loading={busy} data-testid={`suspend-${row.tenantId}`} onClick={() => void onSuspension()}>
             {t(row.status === "ACTIVE" ? "platform.suspend" : "platform.reactivate")}

@@ -8,6 +8,8 @@ import type { TranslationKey } from "../../i18n/strings.ts";
 import type { TimeFormatter } from "../../i18n/time.ts";
 import type { AuditEvent } from "./audit-api.ts";
 
+const CLINIC_ROLES = new Set(["OWNER", "ADMIN", "DOCTOR", "RECEPTIONIST"]);
+
 export function AuditEventRow({ event, stamp }: { event: AuditEvent; stamp: TimeFormatter }) {
   const { t, locale } = useLocale();
   const [open, setOpen] = useState(false);
@@ -20,19 +22,21 @@ export function AuditEventRow({ event, stamp }: { event: AuditEvent; stamp: Time
     <li className="border-b border-border last:border-b-0" data-testid="audit-event">
       <button
         type="button"
-        className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-start hover:bg-surface-sunken"
+        className="flex min-h-13 w-full flex-wrap items-center gap-x-4 gap-y-1 px-card-x py-3 text-start hover:bg-surface-sunken/60"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <span className="numeric text-sm text-ink">{stamp.format(new Date(event.at))}</span>
-        <span className="text-sm text-ink">
+        <span className="numeric text-sm font-semibold text-ink">{stamp.format(new Date(event.at))}</span>
+        <span className="text-sm font-semibold text-ink">
           {event.actorName ?? "—"}
-          <span className="ms-2 text-xs text-ink-subtle">{event.actorRole}</span>
         </span>
+        {CLINIC_ROLES.has(event.actorRole) && (
+          <span className="text-xs text-ink-subtle" data-testid="audit-event-role">{t(`shell.role.${event.actorRole}` as TranslationKey)}</span>
+        )}
         <span className="text-xs text-ink-muted" data-testid="audit-event-count">{changes}</span>
         {event.reach === null ? null : (
           <span
-            className="rounded bg-surface-sunken px-2 py-0.5 text-xs text-ink-subtle"
+            className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary"
             data-testid="audit-event-reach"
           >
             {t(`audit.reach.${event.reach}`)}
@@ -41,7 +45,7 @@ export function AuditEventRow({ event, stamp }: { event: AuditEvent; stamp: Time
       </button>
 
       {open ? (
-        <ul className="list-none bg-surface-sunken/40 px-4 pb-3" data-testid="audit-event-entries">
+        <ul className="list-none bg-surface-sunken/40 px-card-x pb-3" data-testid="audit-event-entries">
           {event.entries.map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-baseline gap-x-3 py-1 text-sm" data-testid="audit-entry">
               <span className="text-ink">{t(`audit.action.${entry.action}` as TranslationKey)}</span>

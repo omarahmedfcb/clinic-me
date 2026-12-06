@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { ShieldCheck } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -83,7 +84,7 @@ export function InsuranceCompaniesCard({ authFetch }: { authFetch: AuthFetch }) 
   }
 
   return (
-    <Card title={t("settings.insurers.title")} subtitle={t("settings.insurers.subtitle")}>
+    <Card title={t("settings.insurers.title")} subtitle={t("settings.insurers.subtitle")} icon={ShieldCheck}>
       {failure !== null && (
         <p role="alert" className="mb-3 text-xs text-danger" data-testid="insurer-failure">
           {t(`refusal.${failure}` as TranslationKey)}
@@ -98,10 +99,10 @@ export function InsuranceCompaniesCard({ authFetch }: { authFetch: AuthFetch }) 
             <li
               key={company.id}
               data-testid={`insurer-${company.id}`}
-              className="flex items-center justify-between gap-3 rounded border border-border p-2"
+              className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2"
             >
               <div className="min-w-0">
-                <span className="block text-sm text-ink">{company.name}</span>
+                <span className="block text-sm font-semibold text-ink">{company.name}</span>
                 <span className="block text-xs text-ink-subtle">
                   {t(`settings.insurers.type.${company.type}` as TranslationKey)}
                   {company.paymentTermsDays !== null && (
@@ -138,7 +139,7 @@ export function InsuranceCompaniesCard({ authFetch }: { authFetch: AuthFetch }) 
           </Button>
         </div>
       ) : (
-        <div className="mt-3 grid gap-3 rounded-lg border border-border p-3" data-testid="insurer-form">
+        <div className="mt-3 grid gap-3 rounded-xl border border-border bg-surface p-3" data-testid="insurer-form">
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput
               label={t("settings.insurers.name")}

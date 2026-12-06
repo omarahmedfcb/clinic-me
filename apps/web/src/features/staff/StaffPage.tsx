@@ -2,13 +2,13 @@
 // person screen (G3); suspend and reactivate, never delete: a staff row is the actor on every audit line they wrote.
 
 import { useCallback, useEffect, useState } from "react";
-import { Avatar } from "../../design-system/Avatar.tsx";
+import { TriangleAlert, UserPlus, Users } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
-import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
+import { Card, EmptyState } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
-import { formatDate, NUMERIC_DATE } from "../../i18n/time.ts";
 import { refusalText } from "../../i18n/refusals.ts";
 import { useSession } from "../auth/session.tsx";
 import { roleLabel } from "../memberships/role-label.ts";
@@ -23,11 +23,7 @@ import {
   type StaffMember,
   type StaffRole,
 } from "./staff-api.ts";
-import { useUserPhoto } from "./use-user-photo.ts";
-
-function StaffAvatar({ member }: { member: StaffMember }) {
-  return <Avatar name={member.fullName} src={useUserPhoto(member.membershipId, member.hasPhoto)} size="sm" />;
-}
+import { StaffTable } from "./StaffTable.tsx";
 
 interface ShownOnce {
   name: string;
@@ -35,7 +31,7 @@ interface ShownOnce {
 }
 
 export function StaffPage() {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const { authFetch } = useSession();
 
   const [staff, setStaff] = useState<StaffMember[] | null>(null);
@@ -96,135 +92,34 @@ export function StaffPage() {
     await refresh();
   }
 
-  const columns: Column<StaffMember>[] = [
-    {
-      key: "name",
-      header: t("staff.column.name"),
-      render: (row) => (
-        <div className="flex items-center gap-2">
-          <StaffAvatar member={row} />
-          <div className="flex flex-col">
-            <span className="font-medium">{row.fullName}</span>
-            {row.mustChangePassword && (
-              <span className="text-xs text-warning" data-testid={`pending-${row.membershipId}`}>
-                {t("staff.pendingPassword")}
-              </span>
-            )}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "phone",
-      header: t("staff.column.phone"),
-      render: (row) => (
-        <span dir="ltr" className="numeric">
-          {row.phoneE164}
-        </span>
-      ),
-    },
-    {
-      key: "role",
-      header: t("staff.column.role"),
-      render: (row) => (
-        <div className="flex flex-col items-start gap-1">
-          <span>{roleLabel(row.role, t)}</span>
-          {row.doctorId !== null && row.role !== "DOCTOR" && (
-            <span className="text-xs text-ink-muted" data-testid={`practises-${row.membershipId}`}>{t("staff.person.practisingBadge")}</span>
-          )}
-          {row.isHumanSupport && (
-            <span
-              className="inline-flex w-fit rounded-full bg-success-soft px-2 py-0.5 text-xs text-success"
-              data-testid={`human-support-${row.membershipId}`}
-            >
-              {t("staff.humanSupport.badge")}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "status",
-      header: t("staff.column.status"),
-      render: (row) => (
-        <span
-          className={
-            row.status === "ACTIVE"
-              ? "inline-flex w-fit rounded-full bg-success-soft px-2 py-0.5 text-xs text-success"
-              : "inline-flex w-fit rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted"
-          }
-        >
-          {t(row.status === "ACTIVE" ? "staff.active" : "staff.suspended")}
-        </span>
-      ),
-    },
-    {
-      key: "lastLogin",
-      header: t("staff.column.lastLogin"),
-      render: (row) => (
-        <span className="numeric text-xs text-ink-muted">
-          {row.lastLoginAt === null ? t("staff.neverSignedIn") : formatDate(row.lastLoginAt, locale, NUMERIC_DATE)}
-        </span>
-      ),
-    },
-    {
-      key: "actions",
-      header: t("staff.column.actions"),
-      align: "end",
-      render: (row) => (
-        <div className="flex justify-end gap-2">
-          {row.role !== "AI_AGENT" && (
-            <Button size="sm" variant="secondary" data-testid={`edit-${row.membershipId}`} onClick={() => setOpenId(row.membershipId)}>
-              {t("staff.edit")}
-            </Button>
-          )}
-          {row.role === "RECEPTIONIST" && row.status === "ACTIVE" && !row.isHumanSupport && (
-            <Button size="sm" variant="secondary" data-testid={`set-human-support-${row.membershipId}`} onClick={() => void onHumanSupport(row)}>
-              {t("staff.humanSupport.set")}
-            </Button>
-          )}
-          {row.canResetPassword && (
-            <Button size="sm" variant="secondary" data-testid={`reset-${row.membershipId}`} onClick={() => void onReset(row)}>
-              {t("staff.resetPassword")}
-            </Button>
-          )}
-          <Button size="sm" variant="secondary" data-testid={`status-${row.membershipId}`} onClick={() => void onStatus(row)}>
-            {t(row.status === "ACTIVE" ? "staff.suspend" : "staff.reactivate")}
-          </Button>
-        </div>
-      ),
-    },
-  ];
-
   if (staff === null) return <p className="p-6 text-sm text-ink-muted">{t("staff.loading")}</p>;
 
   return (
-    <main className="mx-auto max-w-4xl" data-testid="staff-page">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-ink">{t("staff.title")}</h1>
-        <Button data-testid="create-staff" onClick={() => setCreating(true)}>
-          {t("staff.create")}
-        </Button>
-      </div>
+    <main className="mx-auto flex max-w-6xl flex-col gap-4" data-testid="staff-page">
+      <PageHeader level={1} icon={Users} title={t("staff.title")} actions={
+        <Button data-testid="create-staff" icon={<UserPlus size={16} aria-hidden="true" />} onClick={() => setCreating(true)}>{t("staff.create")}</Button>
+      } />
 
       {failure !== null && (
-        <p role="alert" className="mb-3 text-xs text-danger" data-testid="staff-failure">
+        <p role="alert" className="rounded-card bg-danger-soft px-4 py-2 text-sm text-danger" data-testid="staff-failure">
           {refusalText(failure, t)}
         </p>
       )}
 
       {!staff.some((member) => member.isHumanSupport) && (
-        <p role="status" className="mb-3 text-xs text-warning" data-testid="human-support-missing">
+        <p role="status" className="flex items-center gap-2 rounded-card border border-amber/30 bg-amber-soft px-4 py-2 text-sm text-amber-ink" data-testid="human-support-missing">
+          <TriangleAlert size={16} aria-hidden="true" className="shrink-0" />
           {t("staff.humanSupport.missing")}
         </p>
       )}
 
-      <Card>
+      <Card padded={false} order={0} testId="staff-list">
         {staff.length === 0 ? (
-          <EmptyState title={t("staff.empty")} message={t("staff.emptyMessage")}
+          <EmptyState icon={Users} title={t("staff.empty")} message={t("staff.emptyMessage")}
             action={<Button data-testid="create-staff-empty" onClick={() => setCreating(true)}>{t("staff.create")}</Button>} />
         ) : (
-          <DataTable columns={columns} rows={staff} rowKey={(row) => row.membershipId} />
+          <StaffTable staff={staff} onEdit={(member) => setOpenId(member.membershipId)} onHumanSupport={(member) => void onHumanSupport(member)}
+            onReset={(member) => void onReset(member)} onStatus={(member) => void onStatus(member)} />
         )}
       </Card>
 

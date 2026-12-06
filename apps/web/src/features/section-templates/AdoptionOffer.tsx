@@ -26,8 +26,8 @@ export function AdoptionOffer({ authFetch, view, onAdopted }: { authFetch: AuthF
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-sunken p-3 text-sm" data-testid={`adoption-${view.code}`}>
-      <p className="font-medium text-ink">{t("sectionTemplates.newerVersion")}</p>
+    <div className="flex flex-col gap-2 rounded-xl border border-info/30 bg-info-soft p-3 text-sm" data-testid={`adoption-${view.code}`}>
+      <p className="font-semibold text-ink">{t("sectionTemplates.newerVersion")}</p>
       {changes.added.length > 0 && (
         <p data-testid={`adoption-adds-${view.code}`}>{t("sectionTemplates.adds")}{" "}
           <span dir="ltr" lang="en">{changes.added.map((field) => field.label).join(", ")}</span>

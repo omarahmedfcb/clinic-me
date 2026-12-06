@@ -1,7 +1,9 @@
 // EXPENSES-DESIGN: «المصروفات», owner and admin. The ledger, its profit and loss and the clinic's categories over one date range; a row
 // is voided, never edited, and the ledger exports as .xlsx under exactly the filters it shows.
 import { useCallback, useEffect, useState } from "react";
+import { Download, Plus, ReceiptText } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
 import { Modal } from "../../design-system/overlays.tsx";
@@ -86,7 +88,7 @@ export function ExpensesPage({ authFetch, currency, canRecord, now = new Date(),
 
   const money = (minor: number) => formatMinor(minor, currency, locale);
   const columns: Column<ExpenseRow>[] = [
-    { key: "date", header: t("expenses.date"), render: (row) => <span className="numeric">{row.expenseDate}</span>, width: "8rem" },
+    { key: "date", header: t("expenses.date"), render: (row) => <span className="numeric whitespace-nowrap">{row.expenseDate}</span>, width: "8rem" },
     { key: "category", header: t("expenses.category"), render: (row) => categoryLabel(t, row.category) },
     {
       key: "amount", header: t("expenses.amount"), align: "end",
@@ -103,7 +105,15 @@ export function ExpensesPage({ authFetch, currency, canRecord, now = new Date(),
         </div>
       ),
     },
-    { key: "source", header: t("expenses.source"), render: (row) => t(`expenses.source.${row.source}` as TranslationKey) },
+    {
+      key: "source", header: t("expenses.source"),
+      render: (row) => (
+        <span data-testid={`expense-source-${row.id}`}
+          className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${row.source === "MANUAL" ? "bg-surface-sunken text-ink-muted" : "bg-info-soft text-info"}`}>
+          {t(`expenses.source.${row.source}` as TranslationKey)}
+        </span>
+      ),
+    },
     { key: "branch", header: t("expenses.branch"), render: (row) => row.branchName },
     { key: "by", header: t("expenses.enteredBy"), render: (row) => row.enteredBy },
     {
@@ -121,22 +131,24 @@ export function ExpensesPage({ authFetch, currency, canRecord, now = new Date(),
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        {embedded ? <span className="me-auto" /> : <h1 className="me-auto text-xl font-semibold">{t("expenses.title")}</h1>}
-        <TextInput label={t("expenses.from")} type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
-        <TextInput label={t("expenses.to")} type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
-        {canRecord ? <Button onClick={() => setAdding(true)} data-testid="expense-add">{t("expenses.add")}</Button> : null}
+      {embedded ? null : <PageHeader level={1} icon={ReceiptText} title={t("expenses.title")} />}
+      <div className="flex flex-wrap items-end gap-3 rounded-card bg-surface-raised px-card-x py-card-y shadow-card" data-testid="expenses-toolbar">
+        {tabs.length > 1 && <div role="tablist" className="flex flex-wrap gap-1 self-center">
+          {tabs.map((key) => (
+            <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+              className={`rounded-lg px-4 py-1.5 text-sm transition-colors ${tab === key ? "bg-primary text-white font-semibold" : "text-ink-muted hover:bg-primary-soft hover:text-primary"}`}>
+              {t(`expenses.tab.${key}` as TranslationKey)}
+            </button>
+          ))}
+        </div>}
+        <span className="ms-auto flex flex-wrap items-end gap-3">
+          <TextInput label={t("expenses.from")} type="date" value={range.from} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
+          <TextInput label={t("expenses.to")} type="date" value={range.to} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
+          {canRecord ? <Button icon={<Plus size={16} aria-hidden="true" />} onClick={() => setAdding(true)} data-testid="expense-add">{t("expenses.add")}</Button> : null}
+        </span>
       </div>
-      {tabs.length > 1 && <div role="tablist" className="flex gap-2 border-b border-border">
-        {tabs.map((key) => (
-          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`px-3 py-2 text-sm ${tab === key ? "border-b-2 border-primary font-semibold text-ink" : "text-ink-muted"}`}>
-            {t(`expenses.tab.${key}` as TranslationKey)}
-          </button>
-        ))}
-      </div>}
       {failed ? (
-        <EmptyState title={t("expenses.title")} message={t("expenses.loadFailed")} />
+        <Card><EmptyState icon={ReceiptText} title={t("expenses.title")} message={t("expenses.loadFailed")} /></Card>
       ) : rows === null || report === null ? (
         <Spinner />
       ) : tab === "pnl" ? (
@@ -147,17 +159,20 @@ export function ExpensesPage({ authFetch, currency, canRecord, now = new Date(),
       ) : (
         <Card
           title={t("expenses.tab.ledger")}
+          icon={ReceiptText}
+          order={0}
+          padded={false}
           actions={
             <div className="flex flex-wrap items-end gap-2">
               <Select label={t("expenses.category")} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} data-testid="ledger-category"
                 options={[{ value: "", label: t("expenses.allCategories") }, ...categories.map((row) => ({ value: row.id, label: categoryLabel(t, row) }))]} />
               <Select label={t("expenses.source")} value={source} onChange={(e) => setSource(e.target.value)} data-testid="ledger-source"
                 options={[{ value: "", label: t("expenses.allSources") }, ...EXPENSE_SOURCES.map((value) => ({ value, label: t(`expenses.source.${value}` as TranslationKey) }))]} />
-              <Button variant="secondary" loading={exporting} onClick={() => void exportLedger()} data-testid="ledger-export">{t("expenses.export")}</Button>
+              <Button variant="secondary" loading={exporting} icon={<Download size={16} aria-hidden="true" />} onClick={() => void exportLedger()} data-testid="ledger-export">{t("expenses.export")}</Button>
             </div>
           }
         >
-          <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} empty={<EmptyState title={t("expenses.empty")} message={t("expenses.emptyHint")}
+          <DataTable banded columns={columns} rows={rows} rowKey={(row) => row.id} empty={<EmptyState icon={ReceiptText} title={t("expenses.empty")} message={t("expenses.emptyHint")}
             action={canRecord ? <Button onClick={() => setAdding(true)} data-testid="expense-add-empty">{t("expenses.add")}</Button> : undefined} />} />
         </Card>
       )}

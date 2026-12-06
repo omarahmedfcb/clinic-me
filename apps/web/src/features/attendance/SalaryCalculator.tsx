@@ -1,6 +1,7 @@
 // ATTENDANCE-DESIGN §5: the calculator under the grid, for a holder of salaries.pay. Every figure is the server's; the amount paid is
 // prefilled with the computed total and may differ. «صرف الراتب» locks the month; only the owner voids a payment, which reopens it.
 import { useEffect, useState } from "react";
+import { Wallet } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
@@ -69,7 +70,7 @@ export function SalaryCalculator({ authFetch, rows, month, branchName, currency,
   ];
 
   return (
-    <Card title={t("salary.title")}>
+    <Card title={t("salary.title")} icon={Wallet} order={1} testId="salary-card">
       <div className="flex flex-col gap-4" data-testid="salary-calculator">
         <div className="flex flex-wrap items-end gap-3">
           <Select label={t("attendance.person")} value={row.staffMemberId} onChange={(e) => setStaffId(e.target.value)} data-testid="salary-person"
@@ -84,7 +85,7 @@ export function SalaryCalculator({ authFetch, rows, month, branchName, currency,
               <tr className="text-ink-muted"><td>{t("salary.dayWage")}</td><td className="numeric text-end" data-testid="salary-day-wage">{money(figures.dayWageMinor)}</td></tr>
               <tr className="text-ink-muted"><td>{t("salary.hourlyRate")}</td><td className="numeric text-end" data-testid="salary-rate">{money(figures.hourlyRateMinor)}</td></tr>
               {lines.map(([label, minor, id]) => <tr key={id} className="border-t border-border"><td className="py-1">{label}</td><td className="numeric py-1 text-end" data-testid={id}>{money(minor)}</td></tr>)}
-              <tr className="border-t-2 border-ink font-semibold"><td className="py-1">{t("salary.computed")}</td><td className="numeric py-1 text-end" data-testid="salary-computed">{money(figures.computedMinor)}</td></tr>
+              <tr className="border-t-2 border-ink font-semibold"><td className="py-2">{t("salary.computed")}</td><td className="numeric py-2 text-end font-heading text-xl text-primary" data-testid="salary-computed">{money(figures.computedMinor)}</td></tr>
             </tbody>
           </table>
         ) : <p className="text-sm text-ink-muted">{t("salary.typeSalary")}</p>}

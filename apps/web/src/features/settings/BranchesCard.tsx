@@ -2,6 +2,7 @@
 // delete. The second branch is what makes the clinic multi-branch (Q9): the admin is told what changes, and the session reloads.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { Building2 } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -59,7 +60,7 @@ export function BranchesCard({ authFetch, onBecameMultiBranch }: { authFetch: Au
   const active = (branches ?? []).filter((b) => b.status === "ACTIVE").length;
 
   return (
-    <Card title={t("settings.branches.title")}>
+    <Card title={t("settings.branches.title")} icon={Building2}>
       <div className="flex flex-col gap-4" data-testid="branches-card">
         {limit !== null && (
           <BranchLimitPanel
@@ -80,7 +81,7 @@ export function BranchesCard({ authFetch, onBecameMultiBranch }: { authFetch: Au
 
         <ul className="flex flex-col gap-2">
           {(branches ?? []).map((b) => (
-            <li key={b.id} className="rounded-lg border border-border p-3 text-sm" data-testid={`branch-${b.id}`}>
+            <li key={b.id} className="rounded-xl border border-border bg-surface px-3 py-2.5 text-sm" data-testid={`branch-${b.id}`}>
               {editing === b.id ? (
                 <BranchForm initial={draftOf(b)} prefixFixed={b.prefixesFixed || b.isDefault} busy={busy} submitLabel={t("common.save")}
                   onSubmit={(draft) => void act(() => updateBranch(authFetch, b.id, draft, b.prefixesFixed || b.isDefault), () => setEditing(null))}
@@ -88,9 +89,9 @@ export function BranchesCard({ authFetch, onBecameMultiBranch }: { authFetch: Au
               ) : (
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="font-medium text-ink">
+                    <p className="font-semibold text-ink">
                       {b.name} {b.receiptPrefix !== null && <span className="numeric text-ink-muted">({b.receiptPrefix})</span>}
-                      {b.status === "SUSPENDED" && <span className="ms-2 rounded bg-surface-sunken px-1 text-xs text-ink-muted">{t("branch.suspended")}</span>}
+                      {b.status === "SUSPENDED" && <span className="ms-2 rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-ink-muted">{t("branch.suspended")}</span>}
                     </p>
                     <p className="text-ink-muted">{b.address} · <span className="numeric">{b.phone}</span>{b.printedWorkingHours !== null && ` · ${b.printedWorkingHours}`}</p>
                   </div>

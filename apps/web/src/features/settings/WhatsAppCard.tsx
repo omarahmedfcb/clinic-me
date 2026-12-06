@@ -2,6 +2,7 @@
 // Meta's token is exchanged and stored by the server; this card only ever learns that one is set.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { MessageCircle } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
@@ -80,7 +81,7 @@ export function WhatsAppCard({ authFetch, onLoaded, onConnected, onDisconnected 
   const { enabled, connection } = settings;
 
   return (
-    <Card title={t("settings.whatsapp.title")} subtitle={t("settings.whatsapp.subtitle")}>
+    <Card title={t("settings.whatsapp.title")} subtitle={t("settings.whatsapp.subtitle")} icon={MessageCircle}>
       <div className="grid gap-3" data-testid="whatsapp-card">
         {error !== null && (
           <p role="alert" className="text-xs text-danger" data-testid="whatsapp-error">

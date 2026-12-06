@@ -20,11 +20,11 @@ export function TimesheetGrid({ rows, days, editable, onOpenCell, onToggleHolida
   const { t } = useLocale();
   const text = useDayText();
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-testid="timesheet-grid">
+    <div className="max-w-full overflow-x-auto rounded-xl border border-border bg-surface" data-testid="timesheet-grid">
       <table className="min-w-full border-collapse text-xs">
         <thead>
-          <tr>
-            <th className="sticky start-0 z-10 bg-surface px-2 py-1 text-start">{t("attendance.person")}</th>
+          <tr className="bg-surface-sunken" data-testid="grid-head">
+            <th className="sticky start-0 z-10 bg-surface-sunken px-2 py-1.5 text-start font-semibold text-ink-muted">{t("attendance.person")}</th>
             {days.map((date) => {
               const holiday = branchHoliday(rows, date);
               return (

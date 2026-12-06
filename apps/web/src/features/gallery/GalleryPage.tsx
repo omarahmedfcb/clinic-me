@@ -14,11 +14,11 @@ import { CLINIC_ADDRESS, CLINIC_NAME, RECEPTIONIST_NAME } from "./seed-samples.t
  */
 export function GalleryPage() {
   return (
-    <div className="min-h-screen bg-surface-sunken">
-      <header className="border-b border-border bg-surface">
+    <div className="min-h-screen bg-surface-page">
+      <header className="border-b border-border bg-surface-raised">
         <div className="mx-auto flex max-w-5xl flex-col gap-1 px-6 py-6">
           <p className="text-xs font-medium text-primary">{`معرض المكونات — ${BRAND.name}`}</p>
-          <h1 className="text-xl font-bold text-ink">{CLINIC_NAME}</h1>
+          <h1 className="font-heading text-2xl font-bold text-ink">{CLINIC_NAME}</h1>
           <p className="text-sm text-ink-muted">{CLINIC_ADDRESS}</p>
           <p className="mt-1 text-xs text-ink-subtle">
             الاستقبال: {RECEPTIONIST_NAME} · جميع النصوص من بيانات التهيئة الحقيقية، لا نص بديل

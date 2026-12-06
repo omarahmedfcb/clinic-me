@@ -2,6 +2,7 @@
 // Plain HTTPS URLs, not secrets; an empty box clears the link.
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "../../design-system/Button.tsx";
+import { Share2 } from "lucide-react";
 import { Card } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -39,8 +40,8 @@ export function SocialLinksCard({ authFetch }: { authFetch: AuthFetch }) {
   }
 
   return (
-    <Card title={t("settings.social.title")} subtitle={t("settings.social.subtitle")}>
-      <div className="grid gap-3" data-testid="social-links">
+    <Card title={t("settings.social.title")} subtitle={t("settings.social.subtitle")} icon={Share2}>
+      <div className="grid gap-3 md:grid-cols-2" data-testid="social-links">
         {SOCIAL_FIELDS.map((field) => (
           <TextInput
             key={field}
@@ -61,11 +62,11 @@ export function SocialLinksCard({ authFetch }: { authFetch: AuthFetch }) {
             {t(`refusal.${failure}` as TranslationKey)}
           </p>
         )}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 md:col-span-2">
           <Button loading={busy} data-testid="save-social" onClick={() => void save()}>
             {t("settings.save")}
           </Button>
-          {saved && <span className="text-xs text-success">{t("settings.saved")}</span>}
+          {saved && <span role="status" className="rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success">{t("settings.saved")}</span>}
         </div>
       </div>
     </Card>

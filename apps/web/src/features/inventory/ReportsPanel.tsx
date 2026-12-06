@@ -1,7 +1,9 @@
 // INVENTORY-DESIGN §6: the stock report (on-hand, value at each batch's own price, nearest expiry) and the month's movement report
 // (opening, purchased, consumed, adjusted in and out, shortfall, closing), both printable on A4. Quantities per item and branch only.
 import { useEffect, useState } from "react";
+import { ArrowLeftRight, BarChart3, Boxes, Printer, Wallet } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
+import { StatCell, StatStrip } from "../../design-system/StatTiles.tsx";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -23,9 +25,22 @@ export function ReportsPanel({ authFetch, today }: { authFetch: AuthFetch; today
 
   useEffect(() => { void loadStockReport(authFetch).then(setStock, () => setFailed(true)); }, [authFetch]);
   useEffect(() => { setMovement(null); void loadMovementReport(authFetch, month).then(setMovement, () => setFailed(true)); }, [authFetch, month]);
-  if (failed) return <EmptyState title={t("inventory.tab.reports")} message={t("inventory.loadFailed")} />;
-
   const money = (minor: number, currency: string) => formatMinor(minor, currency, locale);
+  const figures = (
+    <StatStrip testId="inventory-figures" order={0}>
+      <StatCell icon={Boxes} label={t("inventory.tab.items")} value={stock === null ? null : stock.rows.length} testId="stock-items" />
+      <StatCell icon={Wallet} tone="primary" label={t("inventory.report.totalValue")} testId="stock-total"
+        value={stock === null ? null : money(stock.rows.reduce((s, r) => s + r.valueMinor, 0), stock.currency)} />
+    </StatStrip>
+  );
+  if (failed) {
+    return (
+      <div className="flex flex-col gap-4">
+        {figures}
+        <Card><EmptyState icon={BarChart3} title={t("inventory.tab.reports")} message={t("inventory.loadFailed")} /></Card>
+      </div>
+    );
+  }
   const stockColumns: Column<StockRow>[] = [
     { key: "name", header: t("inventory.item.name"), render: (r) => `${r.name} (${r.unit})` },
     { key: "onHand", header: t("inventory.onHand"), align: "end", render: (r) => <span className={`numeric ${r.onHand < 0 ? "text-danger" : ""}`} dir="ltr">{r.onHand}</span> },
@@ -46,22 +61,21 @@ export function ReportsPanel({ authFetch, today }: { authFetch: AuthFetch; today
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card title={t("inventory.report.stock")} actions={<Button variant="secondary" disabled={stock === null} onClick={() => setPrinting("stock")} data-testid="print-stock">{t("inventory.print")}</Button>}>
+    <div className="flex min-w-0 flex-col gap-4">
+      {stock === null ? null : figures}
+      <Card title={t("inventory.report.stock")} icon={Boxes} order={1} padded={false}
+        actions={<Button variant="secondary" icon={<Printer size={16} aria-hidden="true" />} disabled={stock === null} onClick={() => setPrinting("stock")} data-testid="print-stock">{t("inventory.print")}</Button>}>
         {stock === null ? <Spinner /> : (
-          <>
-            <DataTable columns={stockColumns} rows={stock.rows} rowKey={(r) => r.itemId} empty={<EmptyState title={t("inventory.report.empty")} message="" />} />
-            <p className="mt-2 text-end text-sm font-semibold" data-testid="stock-total">
-              {t("inventory.report.totalValue")} <span className="numeric">{money(stock.rows.reduce((s, r) => s + r.valueMinor, 0), stock.currency)}</span>
-            </p>
-          </>
+          <DataTable banded columns={stockColumns} rows={stock.rows} rowKey={(r) => r.itemId} caption={t("inventory.report.stock")}
+            empty={<EmptyState icon={Boxes} title={t("inventory.report.empty")} message={t("inventory.item.emptyHint")} />} />
         )}
       </Card>
-      <Card title={t("inventory.report.movement")}
-        actions={<div className="flex items-end gap-2"><TextInput label={t("inventory.month")} type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-          <Button variant="secondary" disabled={movement === null} onClick={() => setPrinting("movement")} data-testid="print-movement">{t("inventory.print")}</Button></div>}>
+      <Card title={t("inventory.report.movement")} icon={ArrowLeftRight} order={2} padded={false}
+        actions={<div className="flex flex-wrap items-end gap-2"><div className="w-44"><TextInput label={t("inventory.month")} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
+          <Button variant="secondary" icon={<Printer size={16} aria-hidden="true" />} disabled={movement === null} onClick={() => setPrinting("movement")} data-testid="print-movement">{t("inventory.print")}</Button></div>}>
         {movement === null ? <Spinner /> : (
-          <DataTable columns={movementColumns} rows={movement.rows} rowKey={(r) => `${r.itemId}:${r.branchId}`} empty={<EmptyState title={t("inventory.report.empty")} message="" />} />
+          <DataTable banded columns={movementColumns} rows={movement.rows} rowKey={(r) => `${r.itemId}:${r.branchId}`} caption={t("inventory.report.movement")}
+            empty={<EmptyState icon={ArrowLeftRight} title={t("inventory.report.empty")} message="" />} />
         )}
       </Card>
       {printing === null ? null : <ReportSheet authFetch={authFetch} stock={printing === "stock" ? stock : null} movement={printing === "movement" ? movement : null} onDone={() => setPrinting(null)} />}

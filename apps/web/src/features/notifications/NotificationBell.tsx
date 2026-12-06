@@ -8,7 +8,7 @@ import { setSoundEnabled, soundEnabled } from "./sound-preference.ts";
 import { notificationSound } from "./sound.ts";
 import { NOTIFICATION_POLL_MS } from "../../lib/polling.ts";
 import { DISPLAY_TIME_ZONE } from "../../lib/clinic-time-zone.ts";
-import { Bell, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, Volume2, VolumeX } from "lucide-react";
 import { DECISION_KINDS, requestDecisions } from "../home/open-decisions.ts";
 
 /**
@@ -272,9 +272,9 @@ export function NotificationBell({ onNavigate }: { onNavigate?: (path: string) =
           build on a physical side, and a dropdown is exactly where a hardcoded one goes unnoticed:
           it is accidentally correct in whichever language it was written in.
         */
-        <div className="absolute inset-e-0 top-full z-20 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl border border-border bg-surface shadow-lg">
-          <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-sm font-semibold">
+        <div className="motion-rise absolute inset-e-0 top-full z-20 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-border/70 bg-surface-raised shadow-card" data-testid="bell-panel">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+            <span className="font-heading text-base font-bold text-ink">
               {t("notifications.title")}
             </span>
             {items.some((item) => !item.read) && (
@@ -346,7 +346,8 @@ export function NotificationBell({ onNavigate }: { onNavigate?: (path: string) =
             {loading && <li className="px-3 py-4 text-sm text-ink-muted">…</li>}
 
             {!loading && items.length === 0 && (
-              <li className="px-3 py-6 text-center text-sm text-ink-muted">
+              <li className="flex flex-col items-center gap-2 px-3 py-6 text-center text-sm text-ink-muted" data-testid="bell-empty">
+                <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-primary-soft text-primary"><BellOff size={22} strokeWidth={1.75} /></span>
                 {t("notifications.empty")}
               </li>
             )}
@@ -356,8 +357,8 @@ export function NotificationBell({ onNavigate }: { onNavigate?: (path: string) =
                 key={item.id}
                 className={
                   item.read
-                    ? "border-b border-border px-3 py-2 last:border-b-0"
-                    : "border-b border-border bg-primary-soft/40 px-3 py-2 last:border-b-0"
+                    ? "border-b border-border px-4 py-2.5 last:border-b-0"
+                    : "border-b border-border border-s-[3px] border-s-primary bg-primary-soft/40 px-4 py-2.5 last:border-b-0"
                 }
               >
                 {onNavigate !== undefined && DECISION_KINDS.has(item.kind) && (

@@ -1,6 +1,7 @@
 // ATTENDANCE-DESIGN v2 §1: each branch's working week (5 or 6 days and the days it closes), its point and radius, from the map or
 // «استخدم موقع هذا الجهاز». With no point the map coordinates are used; with neither, every press there is refused, saying so.
 import { useEffect, useState } from "react";
+import { MapPin } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { Select, TextInput } from "../../design-system/fields.tsx";
@@ -60,7 +61,7 @@ function PointCard({ authFetch, point, onSaved }: { authFetch: AuthFetch; point:
     setPasted("");
   }
   return (
-    <Card title={point.name}>
+    <Card title={point.name} icon={MapPin}>
       <div className="flex flex-col gap-3" data-testid={`point-${point.branchId}`}>
         <p className="text-xs text-ink-muted">
           {point.latitude !== null ? t("attendance.pointOwn") : fallback ? t("attendance.pointFromMap") : t("attendance.pointNone")}
@@ -102,5 +103,5 @@ function PointCard({ authFetch, point, onSaved }: { authFetch: AuthFetch; point:
 }
 
 export function AttendancePointsPanel({ authFetch, points, onSaved }: { authFetch: AuthFetch; points: readonly Point[]; onSaved: () => void }) {
-  return <div className="grid gap-3 md:grid-cols-2">{points.map((point) => <PointCard key={point.branchId} authFetch={authFetch} point={point} onSaved={onSaved} />)}</div>;
+  return <div className="grid gap-4 min-[1200px]:grid-cols-2">{points.map((point) => <PointCard key={point.branchId} authFetch={authFetch} point={point} onSaved={onSaved} />)}</div>;
 }

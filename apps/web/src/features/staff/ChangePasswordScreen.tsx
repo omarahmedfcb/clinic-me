@@ -2,6 +2,7 @@
 // The server refuses every other route until this succeeds; this screen is the courtesy, not the gate.
 
 import { useState } from "react";
+import { KeyRound } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
 import { PasswordField } from "../../design-system/fields.tsx";
@@ -47,7 +48,7 @@ export function ChangePasswordScreen({
 
   return (
     <main className="mx-auto mt-16 max-w-md" data-testid="change-password">
-      <Card title={t("password.title")}>
+      <Card title={t("password.title")} icon={KeyRound} order={0}>
         <p className="mb-4 text-sm text-ink-muted">{t("password.intro")}</p>
         <div className="grid gap-3">
           <PasswordField

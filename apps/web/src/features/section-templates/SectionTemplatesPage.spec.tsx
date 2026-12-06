@@ -41,6 +41,19 @@ describe("my specialty fields (F3b)", () => {
     expect(screen.getByText("الأمراض الجلدية")).toBeDefined();
   });
 
+  test("a field's type reads as its label, never the stored code, on the defaults and in the copy", async () => {
+    renderPage(async () => json([view(null)]));
+    const defaults = await screen.findByTestId("defaults-DERMATOLOGY");
+    expect(defaults.textContent).toContain(t("sectionTemplates.type.text"));
+    expect(defaults.textContent).toContain(t("sectionTemplates.type.yesno"));
+    expect(defaults.textContent).not.toMatch(/\btext\b|\byesno\b/);
+    cleanup();
+    renderPage(async () => json([view({ id: "c1", basedOnVersion: 1, fields: COPY_FIELDS })]));
+    const copy = await screen.findByTestId("copy-fields");
+    expect(copy.textContent).toContain(t("sectionTemplates.type.yesno"));
+    expect(copy.textContent).not.toMatch(/\byesno\b/);
+  });
+
   test("with no copy yet the default is shown, and customising makes the copy for that specialty", async () => {
     let made = false;
     const fetchMock = renderPage(async (_path, init) => {
@@ -138,7 +151,7 @@ describe("a newer default version (CHARTS-DESIGN §3)", () => {
     expect(screen.getByTestId("adoption-removes-PAEDIATRICS").textContent).not.toContain("Sleep");
     fireEvent.click(screen.getByTestId("adopt-PAEDIATRICS"));
     await waitFor(() => expect(screen.queryByTestId("adoption-PAEDIATRICS")).toBeNull());
-    expect(screen.getByTestId("copy-field-0").textContent).toContain("chart · growth");
+    expect(screen.getByTestId("copy-field-0").textContent).toContain(`Growth chart${t("sectionTemplates.type.chart")}`);
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST") as [string, RequestInit];
     expect(post[0]).toBe("/api/section-templates/c1/adopt");
   });

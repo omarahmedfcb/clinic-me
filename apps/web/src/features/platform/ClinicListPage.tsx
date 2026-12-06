@@ -1,7 +1,9 @@
 // G1c: the console's clinic list, view-only. Every filter of G1b, a name search and the count; each clinic opens its file.
 // No action lives here: suspending, WhatsApp, passwords and the subscription are all on the file (ruled 2026-11-03).
 import { useEffect, useState } from "react";
+import { Building2, Filter } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
+import { cx } from "../../lib/cx.ts";
 import { Card, DataTable, EmptyState, type Column } from "../../design-system/display.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -35,11 +37,16 @@ export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; o
       header: t("platform.clinic"),
       render: (row) => (
         <Button size="sm" variant="ghost" data-testid={`open-file-${row.tenantId}`} onClick={() => onOpen(row.tenantId)}>
-          {row.name}
+          <bdi className="font-semibold">{row.name}</bdi>
         </Button>
       ),
     },
-    { key: "status", header: t("platform.status"), render: (row) => <span className={row.status === "ACTIVE" ? "text-ink" : "text-danger"}>{t(`platform.status.${row.status}` as TranslationKey)}</span> },
+    { key: "status", header: t("platform.status"), render: (row) => (
+      <span className={cx("inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        row.status === "ACTIVE" ? "border-success/20 bg-success-soft text-success" : "border-danger/30 bg-danger-soft text-danger")}>
+        {t(`platform.status.${row.status}` as TranslationKey)}
+      </span>
+    ) },
     {
       key: "subscription",
       header: t("console.list.subscription"),
@@ -77,16 +84,18 @@ export function ClinicListPage({ operators, onOpen }: { operators: Operator[]; o
 
   return (
     <div className="space-y-4" data-testid="clinic-list-page">
-      <ClinicFilters query={query} onChange={setQuery} operators={operators} />
+      <Card title={t("audit.filters")} icon={Filter}>
+        <ClinicFilters query={query} onChange={setQuery} operators={operators} />
+      </Card>
 
       {result === "failed" ? (
-        <p role="alert" className="text-sm text-danger" data-testid="list-failed">{t("platform.loadFailed")}</p>
+        <Card><p role="alert" className="text-sm text-danger" data-testid="list-failed">{t("platform.loadFailed")}</p></Card>
       ) : result === null ? (
         <Spinner />
       ) : (
-        <Card title={t("console.list.count").replace("{n}", String(result.count))} padded={false}>
+        <Card title={t("console.list.count").replace("{n}", String(result.count))} icon={Building2} order={0} padded={false}>
           <div data-testid="clinic-list">
-            <DataTable columns={columns} rows={result.clinics} rowKey={(row) => row.tenantId} caption={t("platform.clinics")} empty={<EmptyState title={t("platform.noClinics")} message="" />} />
+            <DataTable banded columns={columns} rows={result.clinics} rowKey={(row) => row.tenantId} caption={t("platform.clinics")} empty={<EmptyState icon={Building2} title={t("platform.noClinics")} message="" />} />
           </div>
         </Card>
       )}

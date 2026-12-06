@@ -2,8 +2,11 @@
 // Until this existed the fields were reachable only with a token and curl, so every sheet printed bare.
 
 import { useCallback, useEffect, useState } from "react";
+import { FileText, Image as ImageIcon, Settings } from "lucide-react";
+import { ActionBar } from "../../design-system/ActionBar.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { BranchesCard } from "./BranchesCard.tsx";
 import { ExternalAccountsSection } from "./ExternalAccountsSection.tsx";
 import { InsuranceCompaniesCard } from "./InsuranceCompaniesCard.tsx";
@@ -92,11 +95,12 @@ export function ClinicSettingsPage({ authFetch, onBecameMultiBranch }: { authFet
   }
 
   return (
-    <main className="mx-auto max-w-2xl p-6" data-testid="clinic-settings">
-      <h1 className="mb-4 text-lg font-semibold text-ink">{t("settings.clinic.title")}</h1>
+    <main className="mx-auto flex max-w-6xl flex-col gap-4" data-testid="clinic-settings">
+      <PageHeader level={1} icon={Settings} title={t("settings.clinic.title")} />
 
-      <Card title={t("settings.clinic.letterhead")}>
-        <div className="grid gap-4">
+      <div className="grid gap-4 min-[1200px]:grid-cols-[minmax(0,1fr)_320px]" data-testid="clinic-settings-columns">
+      <Card title={t("settings.clinic.letterhead")} icon={FileText} order={0} testId="clinic-letterhead">
+        <div className="grid gap-4 md:grid-cols-2">
           <TextInput
             label={t("settings.clinic.name")}
             value={name}
@@ -153,17 +157,15 @@ export function ClinicSettingsPage({ authFetch, onBecameMultiBranch }: { authFet
             />
           ))}
 
-          <div className="flex items-center gap-3">
-            <Button data-testid="save-clinic" loading={saving} onClick={() => void save()}>
-              {t("settings.save")}
-            </Button>
-            {saved && <span className="text-xs text-success">{t("settings.saved")}</span>}
-          </div>
         </div>
+        <ActionBar
+          status={saved ? { tone: "success", label: t("settings.saved"), testId: "clinic-save-state", state: "saved" } : undefined}
+          primary={<Button data-testid="save-clinic" loading={saving} onClick={() => void save()}>{t("settings.save")}</Button>}
+        />
       </Card>
 
-      <div className="mt-4">
-        <Card title={t("settings.clinic.logo")}>
+      <div>
+        <Card title={t("settings.clinic.logo")} icon={ImageIcon} order={1}>
           <ImageField
             label={t("settings.clinic.logo")}
             testId="clinic-logo"
@@ -177,9 +179,10 @@ export function ClinicSettingsPage({ authFetch, onBecameMultiBranch }: { authFet
           <p className="mt-2 text-xs text-ink-subtle">{t("settings.removeKeepsFile")}</p>
         </Card>
       </div>
+      </div>
 
       {/* Phase 5 PR 1: the registry is clinic configuration, so it lives with the other settings. */}
-      <div className="mt-4">
+      <div className="flex flex-col gap-4">
         <BranchesCard authFetch={authFetch} {...(onBecameMultiBranch === undefined ? {} : { onBecameMultiBranch })} />
         <InsuranceCompaniesCard authFetch={authFetch} />
         <MessagingSettingsCard authFetch={authFetch} />

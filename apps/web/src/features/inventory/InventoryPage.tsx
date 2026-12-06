@@ -1,7 +1,9 @@
 // INVENTORY-DESIGN §10 (ruled 2026-11-26): «المخزون» holds items and reports for the owner and admin, and «فواتير الشراء» as a tab for whoever
 // holds inventory.purchase, a granted receptionist seeing that tab alone. An invoice is entered in the branch chosen at the top of the shell.
 import { useCallback, useEffect, useState } from "react";
-import { EmptyState } from "../../design-system/display.tsx";
+import { Package } from "lucide-react";
+import { Card, EmptyState } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
@@ -39,19 +41,19 @@ export function InventoryPage({ authFetch, currency, canRead, canManage, canPurc
   useEffect(() => { void load(); }, [load]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">{t("inventory.title")}</h1>
-      <div role="tablist" className="flex gap-2 border-b border-border">
+    <div className="flex min-w-0 flex-col gap-4">
+      <PageHeader level={1} icon={Package} title={t("inventory.title")} />
+      <div role="tablist" className="flex flex-wrap gap-1 rounded-card bg-surface-raised p-1.5 shadow-card">
         {tabs.map((key) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`inventory-tab-${key}`}
-            className={`px-3 py-2 text-sm ${tab === key ? "border-b-2 border-primary font-semibold text-ink" : "text-ink-muted"}`}>
+            className={`rounded-lg px-4 py-2 text-sm transition-colors ${tab === key ? "bg-primary-soft font-semibold text-primary" : "text-ink-muted hover:bg-surface-sunken"}`}>
             {t(`inventory.tab.${key}` as TranslationKey)}
           </button>
         ))}
       </div>
       {tab === "invoices" ? <InvoicesPanel authFetch={authFetch} currency={currency} today={clinicToday(now)} branchId={branch?.id ?? null} branchName={branch?.name ?? null} canManage={canManage} />
         : tab === "reports" ? <ReportsPanel authFetch={authFetch} today={clinicToday(now)} />
-        : failed ? <EmptyState title={t("inventory.title")} message={t("inventory.loadFailed")} />
+        : failed ? <Card><EmptyState icon={Package} title={t("inventory.title")} message={t("inventory.loadFailed")} /></Card>
         : items === null ? <Spinner />
         : <ItemsPanel authFetch={authFetch} items={items} currency={currency} canManage={canManage} isMultiBranch={isMultiBranch} purchase={purchase} onChanged={() => void load()} />}
     </div>

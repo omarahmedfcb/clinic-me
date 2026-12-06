@@ -84,6 +84,16 @@ describe("the audit log viewer", () => {
     expect(screen.queryByTestId("audit-entry")).toBeNull();
   });
 
+  test("the actor's role reads as its label, never the stored code, and a role with no label shows none", async () => {
+    renderPage(async (path) => json(path.includes("/filters") ? FILTERS
+      : { ...PAGE, events: [PAGE.events[0], { ...PAGE.events[1], actorName: "System", actorRole: "SYSTEM" }] }));
+    const events = await screen.findAllByTestId("audit-event");
+    expect(within(events[0]!).getByTestId("audit-event-role").textContent).toBe("مسؤول");
+    expect(events[0]!.textContent).not.toContain("ADMIN");
+    expect(within(events[1]!).queryByTestId("audit-event-role")).toBeNull();
+    expect(events[1]!.textContent).not.toContain("SYSTEM");
+  });
+
   test("expanded, the rows show entity, action and changed fields, with no ordinal", async () => {
     renderPage();
     const [first] = await screen.findAllByTestId("audit-event");

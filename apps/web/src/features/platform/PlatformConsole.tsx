@@ -1,8 +1,11 @@
 // «لوحة المشغّل» — organised around the clinic's file since G1 (ruled 2026-11-03): a view-only list, each clinic's file as its
 // own page holding every action, and the cross-clinic queues as an inbox. No clinical data reaches it; the server guarantees that.
 import { useCallback, useEffect, useState } from "react";
+import { KeyRound, Plus, ShieldCheck } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card } from "../../design-system/display.tsx";
+import { PageHeader } from "../../design-system/PageHeader.tsx";
+import { cx } from "../../lib/cx.ts";
 import { useLocale } from "../../i18n/locale-context.tsx";
 import type { TranslationKey } from "../../i18n/strings.ts";
 import { BranchLimitsPanel } from "./BranchLimitsPanel.tsx";
@@ -124,9 +127,10 @@ export function PlatformConsole() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl p-6" data-testid="platform-console">
+    <div className="min-h-screen bg-surface-page">
+    <main className="mx-auto flex max-w-6xl flex-col gap-4 p-6" data-testid="platform-console">
       {waiting > 0 && (
-        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning bg-warning-soft px-3 py-2 text-sm text-ink" data-testid="pass-waiting-bar">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-amber/30 bg-amber-soft px-4 py-3 text-sm text-ink shadow-card" data-testid="pass-waiting-bar">
           <span className="flex flex-col gap-1">
             {waitingReports > 0 && <span data-testid="bar-pass-reports">{t("console.inbox.passWaiting").replace("{n}", String(waitingReports))}</span>}
             {waitingThreads > 0 && <span data-testid="bar-new-threads">{t("console.inbox.threadsWaiting").replace("{n}", String(waitingThreads))}</span>}
@@ -136,32 +140,30 @@ export function PlatformConsole() {
           </Button>
         </div>
       )}
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-semibold text-ink">{t("platform.title")}</h1>
-          <p className="text-sm text-ink-muted">{t("platform.subtitle")}</p>
-        </div>
-        <p className="text-sm text-ink-muted">
+      <PageHeader level={1} icon={ShieldCheck} title={t("platform.title")} subtitle={t("platform.subtitle")}
+        actions={<span className="text-sm text-ink-muted">
           {me.fullName} · {t(`platform.role.${me.platformRole}` as TranslationKey)}
-        </p>
-      </div>
+        </span>} />
 
-      <div className="mb-4 flex gap-2">
+      <div className="flex flex-wrap gap-1 self-start rounded-card bg-surface-raised p-1.5 shadow-card">
         {TABS.map((name) => (
-          <Button key={name} size="sm" variant={tab === name && file === null ? "primary" : "ghost"} data-testid={`tab-${name}`} onClick={() => { setTab(name); if (file !== null) openFile(null); }}>
+          <button key={name} type="button" data-testid={`tab-${name}`} aria-pressed={tab === name && file === null}
+            onClick={() => { setTab(name); if (file !== null) openFile(null); }}
+            className={cx("inline-flex items-center rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors",
+              tab === name && file === null ? "bg-primary-soft text-primary" : "text-ink-muted hover:bg-primary-soft/60 hover:text-primary")}>
             {t(TAB_LABEL[name])}
             {name === "inbox" && waiting > 0 && (
-              <span className="numeric ms-2 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning" data-testid="inbox-badge">{waiting}</span>
+              <span className="numeric ms-2 rounded-full bg-amber-soft px-2 py-0.5 text-xs font-bold text-amber-ink" data-testid="inbox-badge">{waiting}</span>
             )}
-          </Button>
+          </button>
         ))}
       </div>
 
-      {refusal !== null && <p role="alert" className="mb-3 text-sm text-danger" data-testid="platform-refusal">{refusal}</p>}
+      {refusal !== null && <p role="alert" className="text-sm text-danger" data-testid="platform-refusal">{refusal}</p>}
 
       {issued !== null && (
-        <div className="mb-4">
-          <Card title={t(`platform.issued.${issued.what}` as TranslationKey)}>
+        <div>
+          <Card title={t(`platform.issued.${issued.what}` as TranslationKey)} icon={KeyRound}>
             <p className="text-sm text-ink">{issued.who}</p>
             <p className="numeric mt-2 select-all rounded-lg bg-surface-sunken px-3 py-2 text-lg" data-testid="issued-password">{issued.password}</p>
             {/* Shown once and never readable again — the server keeps only the hash. */}
@@ -193,7 +195,7 @@ export function PlatformConsole() {
         <OperatorsPanel me={me} onIssued={(who, password) => setIssued({ what: "operator", who, password })} onChanged={() => void refresh()} />
       ) : (
         <>
-          <div className="mb-4">
+          <div>
             {creating ? (
               <NewClinicForm
                 draft={draft}
@@ -220,12 +222,13 @@ export function PlatformConsole() {
                 }}
               />
             ) : (
-              <Button data-testid="new-clinic" onClick={() => setCreating(true)}>{t("platform.newClinic")}</Button>
+              <Button data-testid="new-clinic" icon={<Plus size={16} aria-hidden="true" />} onClick={() => setCreating(true)}>{t("platform.newClinic")}</Button>
             )}
           </div>
           <ClinicListPage key={listKey} operators={operators} onOpen={openFile} />
         </>
       )}
     </main>
+    </div>
   );
 }

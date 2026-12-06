@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MessageCircle } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
 import { cx } from "../../lib/cx.ts";
@@ -64,9 +65,11 @@ export function WebchatPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-sunken">
-      <header className="border-b border-border-strong bg-surface px-4 py-3">
-        <h1 className="text-base font-semibold text-ink">حجز موعد / Book an appointment</h1>
+    <div className="flex min-h-dvh justify-center bg-surface-page sm:p-4" data-testid="webchat-frame">
+    <div className="flex min-h-dvh w-full max-w-2xl flex-col overflow-hidden bg-surface-raised shadow-card sm:h-[calc(100dvh-2rem)] sm:min-h-0 sm:rounded-card">
+      <header className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <MessageCircle size={22} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-primary" />
+        <h1 className="font-heading text-base font-bold text-ink">حجز موعد / Book an appointment</h1>
       </header>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
@@ -76,7 +79,7 @@ export function WebchatPage() {
               dir={directionOf(message.text)}
               className={cx(
                 "max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm",
-                message.role === "user" ? "bg-primary text-white" : "border border-border-strong bg-surface text-ink",
+                message.role === "user" ? "bg-primary text-white" : "bg-surface-sunken text-ink",
               )}
             >
               {message.text}
@@ -94,7 +97,7 @@ export function WebchatPage() {
       {error && <p className="px-4 pb-2 text-sm text-danger">{error}</p>}
 
       <form
-        className="flex items-center gap-2 border-t border-border-strong bg-surface p-3"
+        className="flex items-center gap-2 border-t border-border p-3"
         onSubmit={(event) => {
           event.preventDefault();
           void send();
@@ -112,6 +115,7 @@ export function WebchatPage() {
           إرسال / Send
         </Button>
       </form>
+    </div>
     </div>
   );
 }

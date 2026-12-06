@@ -7,7 +7,8 @@ names are ignored: the app's own names and the existing colour tokens stay. The 
 
 v2 is built in stages. **Stage one** (`feature/design-v2-shell`) is the tokens, the shared primitives, the shell, the
 doctor's home, the reception home and «لوحة الإدارة». **Stage two** (`feature/design-v2-visit`) is the visit screen
-(§5.1). **Stage three, first half** (`feature/design-v2-ops`) is the daily screens (§5.2). Every other screen picks up the new shell, the page background and the card radius and shadow through the
+(§5.1). **Stage three, first half** (`feature/design-v2-ops`) is the daily screens (§5.2), and **its second half** (`feature/design-v2-admin`) the administration screens and the rest
+(§5.3). Every other screen picks up the new shell, the page background and the card radius and shadow through the
 tokens, and nothing else.
 
 ## 1. Surfaces
@@ -183,6 +184,32 @@ reports and sign-in take the v2 language with no new behaviour. Screenshots at 1
 
 The day list and the drawer's hours stay lists of person rows rather than tables. Their rows are time slots with a
 person inside, and a table would add a column header for every slot without adding anything to read.
+
+### 5.3 The administration screens (stage three, second half, `feature/design-v2-admin`)
+
+«المحاسبة» (dashboard, payments, expenses and categories), «سجل الحضور» (grid, requests, staff and their drawer, the salary
+calculator, attendance points), «المخزون» (items, batches, purchase invoices, reports, «شراء»), «المستخدمون» and the person
+drawer, «الأطباء», «بياناتي», «إعدادات العيادة», «الخدمات», «حقول تخصصي», patient import, the folded «إدارة العيادة» group,
+and the remaining screens: «سجل التدقيق», «رسائل إدارة النظام» with the team conversations, «الكشوف», «مرضاي», «مساعدة», the
+notifications panel, the vendor console (its sign-in, clinic list and clinic file), the public booking chat, the staff
+attendance page and the component gallery. Screenshots at 1366×768 and 1024 px are in `docs/design/stage-3b/`
+(`scripts/design/stage-3b-screenshots.mjs`).
+
+- **Figures** are `StatStrip`s that say they could not load: the profit and loss (four cells, two by two, because a
+  negative net does not fit four across), and the stock report's item count and value.
+- **People in tables** have avatars. Users get their photo, with initials as the fallback; patients get initials. Staff
+  on the timesheet are not users (they have no login), so they get initials. Items, clinics and invoices get an icon
+  circle, never initials.
+- **Action bars** go only where a long form has a save state: the clinic's letterhead (inside its card) and the purchase
+  invoice (inside its drawer, with the one unsaved mark). Screens built from cards that each save on their own (the
+  rest of clinic settings, «بياناتي», attendance points) keep their saves; one bar would merge saves that are separate.
+- **The folded group's toggle** is an entry with its icon. When the group is closed over the current section, the toggle
+  carries the active fill and bar.
+- **Left as they were:** print (the payslip, the month sheet, the P&L and stock sheets, the sent sheet, the visit
+  documents page), the console's inner panels (already `Card`s), and the recovery-code screen. The sent sheet and the
+  visit documents page are what a patient or the PDF printer reads.
+- **Stored codes:** the audit log printed an actor's stored role code, and «حقول تخصصي» printed a field's type code. Both
+  now show their labels.
 
 ## 6. Motion
 

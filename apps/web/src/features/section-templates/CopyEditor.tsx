@@ -56,10 +56,10 @@ export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch;
 
   return (
     <div className="flex flex-col gap-3">
-      <ol className="flex flex-col gap-1" data-testid="copy-fields">
+      <ol className="flex flex-col gap-1.5" data-testid="copy-fields">
         {rows.map((row, index) => (
-          <li key={row.key ?? `new-${index}`} className={`flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm ${row.hidden ? "opacity-50" : ""}`} data-testid={`copy-field-${index}`}>
-            <span className="flex-1">{fieldLabel(row, { t, locale })}<span className="ms-2 text-xs text-ink-subtle">{row.type}{row.unit === undefined ? "" : ` · ${row.unit}`}{"component" in row && row.component !== undefined ? ` · ${row.component}` : ""}</span></span>
+          <li key={row.key ?? `new-${index}`} className={`flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 text-sm ${row.hidden ? "opacity-50" : ""}`} data-testid={`copy-field-${index}`}>
+            <span className="min-w-40 flex-1">{fieldLabel(row, { t, locale })}<span className="ms-2 text-xs text-ink-subtle">{t(`sectionTemplates.type.${row.type}`)}{row.unit === undefined ? "" : ` · ${row.unit}`}</span></span>
             <span className="text-xs text-ink-muted" dir="auto">{t(row.source === "own" ? "sectionTemplates.own" : "sectionTemplates.default")}</span>
             <label className="flex items-center gap-1 text-xs" dir="auto">
               <input type="checkbox" checked={row.hidden} data-testid={`copy-hide-${index}`} onChange={(e) => setRows((current) => current.map((r, i) => (i === index ? { ...r, hidden: e.target.checked } : r)))} />
@@ -74,7 +74,7 @@ export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch;
         ))}
       </ol>
 
-      <div className="grid gap-2 rounded-lg bg-surface-sunken p-3 sm:grid-cols-2" data-testid="own-field-form">
+      <div className="grid gap-2 rounded-xl bg-surface-sunken p-3 sm:grid-cols-2" data-testid="own-field-form">
         <TextInput label={t("sectionTemplates.ownLabel")} hint={t("sectionTemplates.ownLabelHint")} value={label} dir="ltr" data-testid="own-label"
           error={label.trim() !== "" && !OWN_LABEL.test(label.trim()) ? t("refusal.LABEL_NOT_LATIN") : undefined} onChange={(e) => setLabel(e.target.value)} />
         <Select label={t("sectionTemplates.ownType")} value={type} data-testid="own-type" options={OWN_FIELD_TYPES.map((value) => ({ value, label: t(`sectionTemplates.type.${value}`) }))} onChange={(e) => setType(e.target.value as OwnFieldType)} />
@@ -88,7 +88,7 @@ export function CopyEditor({ authFetch, copy, onSaved }: { authFetch: AuthFetch;
 
       <div className="flex items-center gap-3">
         <Button loading={busy} data-testid="copy-save" onClick={() => void save()}>{t("sectionTemplates.save")}</Button>
-        {message !== null && <span role={message.kind === "error" ? "alert" : "status"} className={`text-sm ${message.kind === "error" ? "text-danger" : "text-success"}`} data-testid="copy-message">{message.text}</span>}
+        {message !== null && <span role={message.kind === "error" ? "alert" : "status"} className={`rounded-full px-3 py-1 text-xs font-semibold ${message.kind === "error" ? "bg-danger-soft text-danger" : "bg-success-soft text-success"}`} data-testid="copy-message">{message.text}</span>}
       </div>
     </div>
   );

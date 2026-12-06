@@ -108,6 +108,17 @@ describe("the expenses screen", () => {
     print.mockRestore();
   });
 
+  test("the sheet's date range reads start to end in Arabic: the bare range is set left to right, or the page reverses it (#337 review)", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    renderPage({ refundsMinor: null });
+    fireEvent.click(await screen.findByRole("tab", { name: "الأرباح والخسائر" }));
+    fireEvent.click(screen.getByTestId("pnl-print"));
+    const range = await screen.findByTestId("pnl-sheet-range");
+    expect(range.getAttribute("dir")).toBe("ltr");
+    expect(range.textContent?.replace(/[‎‏⁦-⁩]/g, "")).toBe("1/10/2026 – 31/10/2026");
+    print.mockRestore();
+  });
+
   test("the ledger exports under the filters it shows, the range included", async () => {
     const authFetch = renderPage();
     await screen.findByText("إيجار أكتوبر");

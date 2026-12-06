@@ -1,6 +1,7 @@
 // G2c: the clinic admin's conversations with the NOMED team: the list with each one's state and this admin's unread mark,
 // a new conversation, and one thread opened, which clears it from this admin's bell only.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MessagesSquare, Plus } from "lucide-react";
 import { Button } from "../../design-system/Button.tsx";
 import { Card, EmptyState } from "../../design-system/display.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -80,10 +81,13 @@ export function TeamThreadsSection({ authFetch, onChanged, openThreadId }: { aut
     <section className="flex flex-col gap-3" data-testid="team-threads">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-ink">{t("teamThreads.title")}</h2>
+          <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-ink">
+            <MessagesSquare size={22} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-primary" />
+            {t("teamThreads.title")}
+          </h2>
           <p className="text-sm text-ink-muted">{t("teamThreads.subtitle")}</p>
         </div>
-        {!composing && <Button size="sm" onClick={() => setComposing(true)} data-testid="team-thread-new">{t("teamThreads.new")}</Button>}
+        {!composing && <Button size="sm" icon={<Plus size={16} aria-hidden="true" />} onClick={() => setComposing(true)} data-testid="team-thread-new">{t("teamThreads.new")}</Button>}
       </div>
       {notice.map((line) => <p key={line} role="alert" className="text-sm text-danger" data-testid="team-thread-notice">{line}</p>)}
       {composing && (
@@ -101,9 +105,9 @@ export function TeamThreadsSection({ authFetch, onChanged, openThreadId }: { aut
         </Card>
       )}
       {threads === null ? null : threads === "failed" ? (
-        <p role="alert" className="text-sm text-danger" data-testid="team-threads-failed">{t("teamThreads.loadFailed")}</p>
+        <Card><p role="alert" className="text-sm text-danger" data-testid="team-threads-failed">{t("teamThreads.loadFailed")}</p></Card>
       ) : threads.length === 0 ? (
-        <EmptyState title={t("teamThreads.none")} message={t("teamThreads.subtitle")} />
+        <Card><EmptyState icon={MessagesSquare} title={t("teamThreads.none")} message={t("teamThreads.subtitle")} /></Card>
       ) : (
         <ul className="flex flex-col gap-2">
           {threads.map((thread) => (

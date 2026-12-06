@@ -2,6 +2,8 @@
 // The list refuses to render an empty state out of a failed read: "you have treated nobody" is a claim.
 
 import { useCallback, useEffect, useState } from "react";
+import { FolderOpen } from "lucide-react";
+import { Avatar } from "../../design-system/Avatar.tsx";
 import { EmptyState } from "../../design-system/display.tsx";
 import { TextInput } from "../../design-system/fields.tsx";
 import { Spinner } from "../../design-system/Spinner.tsx";
@@ -47,7 +49,7 @@ export function MyPatientsTab({
   const day = dateFormatter(locale);
 
   return (
-    <section data-testid="my-patients">
+    <section data-testid="my-patients" className="rounded-card bg-surface-raised px-card-x py-card-y shadow-card">
       <p className="mb-3 text-sm text-ink-muted">{t("myPatients.subtitle")}</p>
 
       <TextInput
@@ -66,6 +68,7 @@ export function MyPatientsTab({
           <Spinner />
         ) : patients.length === 0 ? (
           <EmptyState
+            icon={FolderOpen}
             title={t(search.trim() === "" ? "myPatients.empty" : "myPatients.noMatch")}
             message=""
           />
@@ -77,10 +80,11 @@ export function MyPatientsTab({
                   type="button"
                   data-testid={`my-patient-${patient.id}`}
                   onClick={() => onOpen(patient.id)}
-                  className="flex w-full flex-wrap items-baseline justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-start hover:border-border-strong"
+                  className="flex min-h-14 w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-start hover:border-border-strong hover:bg-primary-soft/30"
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm text-ink">{patient.fullNameAr}</span>
+                  <Avatar name={patient.fullNameAr} src={null} size="md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink">{patient.fullNameAr}</span>
                     <span className="numeric block text-xs text-ink-subtle">{patient.phoneE164}</span>
                   </span>
                   <span className="text-xs text-ink-muted">

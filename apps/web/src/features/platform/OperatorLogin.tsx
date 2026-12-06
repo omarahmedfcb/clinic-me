@@ -2,6 +2,7 @@
 // they have no membership to pick, and two steps because the password alone opens nothing.
 
 import { useState } from "react";
+import { BrandLockup } from "../../brand/Logo.tsx";
 import { Button } from "../../design-system/Button.tsx";
 import { PasswordField, TextInput } from "../../design-system/fields.tsx";
 import { useLocale } from "../../i18n/locale-context.tsx";
@@ -96,12 +97,14 @@ export function OperatorLogin({ onSignedIn, sessionEnded = false }: { onSignedIn
   }
 
   return (
-    <main className="mx-auto max-w-sm p-6" data-testid="platform-login">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-ink">{t("platform.title")}</h1>
-        <LanguageToggle inline />
-      </div>
-      <p className="mb-4 text-sm text-ink-muted">{t("platform.loginHint")}</p>
+    <div className="flex min-h-dvh items-center justify-center bg-surface-page p-4">
+    <main className="motion-rise w-full max-w-md rounded-card bg-surface-raised px-6 py-8 shadow-card sm:px-8" data-testid="platform-login">
+      <div className="mb-4 flex justify-end"><LanguageToggle inline /></div>
+      <header className="mb-6 flex flex-col items-center text-center">
+        <BrandLockup width={132} className="mb-5" />
+        <h1 className="font-heading text-2xl font-bold text-ink">{t("platform.title")}</h1>
+        <p className="mt-1 text-sm text-ink-muted">{t("platform.loginHint")}</p>
+      </header>
       {sessionEnded && step.kind === "password" && (
         <p role="status" className="mb-4 rounded-lg border border-warning bg-warning-soft px-3 py-2 text-sm text-ink" data-testid="operator-session-ended">{t("platform.sessionEnded")}</p>
       )}
@@ -212,5 +215,6 @@ export function OperatorLogin({ onSignedIn, sessionEnded = false }: { onSignedIn
         </div>
       )}
     </main>
+    </div>
   );
 }
