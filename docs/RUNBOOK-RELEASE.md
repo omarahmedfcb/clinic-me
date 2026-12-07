@@ -5,9 +5,10 @@ different answer **stops the release** and goes back to Amir with the output. It
 `docs/SERVER-SETUP.md` §11 and §11b. Those are written for Docker Compose; where the two differ for this server, this
 document wins.
 
-**The server as Omar described it (2026-11):** pm2 runs two fork-mode processes, `nomed-os-api` and
-`clinic-os-outbound`; `start.sh` builds the API when it starts; `entrypoint.sh` sources `/etc/nomed-os/api.env`;
-PostgreSQL 16.15 runs natively on Ubuntu 22.04 at `127.0.0.1:5432`, database `nomed_os`, superuser `postgres`, cluster
+**The server as Omar described it (2026-11, and S1 to S6 on 2026-12-07):** pm2, as the user `deploy`, runs two
+fork-mode processes from `/home/deploy/clinic-me`: `nomed-os-api` through `apps/api/entrypoint.sh`, and
+`clinic-os-outbound` running `npm run outbound:messages`. nginx fronts the API on `api.nomed-os.com`; the web is on
+Vercel. PostgreSQL 16.15 runs natively on Ubuntu 22.04 at `127.0.0.1:5432`, database `nomed_os`, superuser `postgres`, cluster
 `timezone` `Asia/Shanghai`; the deployed commit is `60dbd01` on `origin/production-main`. `60dbd01` is not lost by
 releasing `develop`: #273 carried it in, and its migration is byte-identical.
 
@@ -44,24 +45,33 @@ applies them in name order anyway. The rehearsal is what proves they apply clean
 
 ## 0. What Omar must supply or decide before the rehearsal
 
-Nothing below is guessed in the steps; each placeholder in `<angle brackets>` is one of these.
+Nothing below is guessed in the steps. S1 to S6 were answered by Omar on 2026-12-07, and the steps use the answers. S7
+and S8 are still open; each says exactly what Omar sends back.
 
-| # | Supply or decide | Why it is needed |
+| # | Asked | Omar's answer, and what follows from it |
 |---|---|---|
-| S1 | The current `start.sh`, `entrypoint.sh` and the pm2 config or `pm2 save` dump (`pm2 jlist`, with values redacted) | §3 changes what they do. They are not in the repository; the runbook must match what is really there |
-| S2 | `<BASE>`: where releases live (proposed `/opt/nomed-os`), and the Linux user pm2 runs as | Paths and file ownership in every step |
-| S3 | How the web app is served: the web server, its config file, and the directory it serves | `production-main` holds only a Caddyfile for Docker. The new web build has to land where that server reads. It must also serve `/face-models/` from the build as real files, not the app's fallback page; staff attendance loads its face models from there. It must answer `/w/<token>` with the app. Over HTTPS, since a browser gives the camera and location only to a secure page. And with no header that blocks the camera, location, or map tiles from `tile.openstreetmap.org` |
-| S4 | Whether `NODE_ENV=production` is set today, and where (pm2 config, `start.sh`, or nowhere) | It is not in `api.env`. Every production-only refusal keys off it: without it the API boots with no `DEPLOYED_COMMIT` and no team store, and operator TOTP can be switched off |
-| S5 | Whether a reverse proxy fronts the API, how many hops, and its config | `TRUST_PROXY`. Without it, audit rows and the login throttle see the proxy's address, not the clinic's. The proxy must also pass the `Idempotency-Key` request header through, and serve `/api/health` without caching: the web app resends a write after a dropped connection under that header, and probes `/api/health` to learn the line is back (#311) |
-| S6 | `node -v` and `npm -v` on the server | `develop` requires Node ≥ 24 and npm ≥ 11.19 < 12. `npm ci` refuses otherwise |
-| S7 | How an alert reaches Amir's phone from this host: an SMN topic, or something else, as a command `<ALERT> "message"` | The cron jobs in §9 alert on failure. Without one, a failed backup or drill is only a log line nobody reads |
-| S8 | The off-site backup bucket (in Egypt), its endpoint and keys, and the age key pair: the public half for this host, the private half held by Amir | `scripts/backup/backup.mjs` encrypts to age and uploads off-machine. Until these exist, §9's backup and drill crons cannot start, and the release relies on the local dump from §2 only |
+| S1 | The start files and the pm2 definitions | pm2 runs the API through `/home/deploy/clinic-me/apps/api/entrypoint.sh`, which sources `/etc/nomed-os/api.env` and runs `exec node dist/main.js`. `start.sh` runs `npm run build` and then `entrypoint.sh`, but pm2 does not use it. The worker runs `npm run outbound:messages` from the same folder. So nothing builds on start today; §3 still moves both processes to a release directory and one entrypoint, so both carry the release's commit |
+| S2 | Where releases live, and the pm2 user | pm2 runs as **`deploy`**; the current code is `/home/deploy/clinic-me`. **`BASE` is `/home/deploy/nomed-os`**, with `releases/<short sha>` and the `current` symlink (D6). `/home/deploy/clinic-me` is **left untouched** until R0 (§10) is no longer needed, because R0 starts the old processes from it |
+| S3 | How the web is served | **Vercel**, with `/api/*` rewritten to `https://api.nomed-os.com`. The founder has decided this stays. §3a gives the `vercel.json`: the rewrite, the app's fallback page for `/w/<token>` and every client route, `/face-models/` as real files, and no header that blocks the camera or location. Vercel serves HTTPS, which the camera and location need |
+| S4 | `NODE_ENV` today | **Unset everywhere.** So today's API runs none of its production-only refusals. §3's ecosystem file sets `NODE_ENV=production` for both processes, and §4 adds it to `api.env` for the cron jobs. Expect the API to refuse to start on anything §4 leaves out; §8 item 4 reads the log for exactly that |
+| S5 | The reverse proxy | **nginx** on `api.nomed-os.com`, with a Certbot certificate, proxying to `127.0.0.1:3000`. Browser requests arrive through Vercel and then nginx; the WhatsApp webhook through nginx only. Today's body limit is **1 MB**, and 25 MB for the webhook, which refuses every attachment above 1 MB. §3a replaces the server block: `client_max_body_size 25m` everywhere, `Idempotency-Key` and the original `Host` passed through, `/health` uncached |
+| S6 | `node -v`, `npm -v` | **v24.21.0, npm 11.19.0. Supported.** The repository's `engines` (root, `apps/api`, `apps/web`) require Node `>=24` and npm `>=11.19.0 <12`, and both `.npmrc` files set `engine-strict`; CI runs Node 24. npm 11.19.0 is exactly the lowest version allowed, so **do not downgrade npm**, and do not move to npm 12 |
+| S7 | **Open.** How an alert reaches Amir's phone | **A Telegram group, through a bot; Omar creates both.** Omar creates the bot with @BotFather, creates a group with Amir in it, and adds the bot. On the server he writes `/etc/nomed-os/alert.env` (root, 600) holding `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, and `/usr/local/bin/nomed-os-alert` (root, 755), which sources that file and sends its first argument: `curl -fsS -o /dev/null --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=$(hostname): $1" "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage"`. **Omar sends back:** the group's name; the output of `/usr/local/bin/nomed-os-alert "test from the server"; echo "exit $?"`, which must print `exit 0`; and Amir confirms the message arrived on his phone. **Never the bot token**: it stays in `alert.env`. `<ALERT>` in §9 is then `/usr/local/bin/nomed-os-alert` |
+| S8 | **Open.** The off-site backup | **An S3-compatible bucket in Egypt or, if none is offered, the nearest region; dumps encrypted to age before they leave.** **Omar sends back:** the provider, the region, the endpoint URL and the bucket name; and the output of `aws s3 ls "s3://<bucket>" --endpoint-url <endpoint>; echo "exit $?"` run with the keys from `/etc/nomed-os/backup.env` (root, 600), which must print `exit 0`. **Never the keys**: they stay in `backup.env`. Amir makes the age key pair on his own machine and sends Omar **only the public half** (`age1…`), which becomes `BACKUP_AGE_RECIPIENT`. Until both exist, §9's backup and drill lines stay commented out and the release relies on §2's local dump |
+
+**`TRUST_PROXY=1`, with §3a's nginx block.** Express reads `req.ip` from `X-Forwarded-For` counting trusted hops from
+the right, so with nginx merely appending, `2` gives browser traffic its real visitor but lets anyone calling
+`api.nomed-os.com` directly choose their own address (a forged audit IP and a fresh login-throttle bucket per request),
+and `1` gives every clinic Vercel's address. §3a's nginx therefore writes exactly one address into the header: the
+visitor's, as Vercel sent it, only when the request carries a secret that only Vercel adds (Vercel publishes no egress
+ranges to allow-list instead), and the caller's own connection address otherwise, so `1` yields the real client on both
+paths and nothing a caller sends can change it.
 | D1 | **Database password rotation, recommended as part of this release.** `api.env` was copied off the server for the rehearsal (`C:\dev\prod-rehearsal\api.env`), so its `postgres` and `clinic_os_app` passwords have left the machine. `docs/DEPLOY.md` §8: a value that has left is burned. §5 rotates both during the downtime | |
 | D2 | The other secrets in that file, one by one: `JWT_SECRET` (rotating ends every session, which costs nothing during a release), `SLOT_TOKEN_SECRET` (short-lived booking tokens only), `OPENAI_API_KEY` and `WHATSAPP_ACCESS_TOKEN` (rotated at the provider), `BOT_CREDENTIAL_SECRET` (the bot side must change too). **Never `WHATSAPP_ENCRYPTION_KEY` in this release**: it decrypts the stored WhatsApp connection tokens, and changing it without a re-encryption step makes every clinic's connection unreadable | |
 | D3 | The WhatsApp template names. Each held message stays unsent, waiting rather than failing, until its variable names the template Meta approved. Leave every one **unset** at this release unless Meta has approved it: `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE`, `WHATSAPP_STAFF_LINK_TEMPLATE` (the staff attendance link, #319), and `WHATSAPP_OPT_OUT_TEMPLATES=approved` only once the opt-out versions are approved | The names Meta approves may differ from the proposed ones |
 | D4 | Split `DATABASE_URL` out of `api.env` (recommended). Today the API process sources a file that holds the superuser URL, so the long-running process carries a connection string that bypasses every RLS policy. The code never reads it, but `DEPLOY.md` §8 forbids the process holding it. Proposed: `/etc/nomed-os/migrate.env` (root, 600) holds `DATABASE_URL` and is read only by §6 and §7 | |
 | D5 | The `nomed_os` role. It can log in, owns nothing in the dump (806 objects are owned by `postgres`, 63 by `clinic_os_definer`), and nothing in `develop` uses it. Proposed: `ALTER ROLE nomed_os NOLOGIN` after confirming nothing on the server connects as it | |
-| D6 | Release directories (recommended) or build in place. Proposed: each release is a fresh checkout in `<BASE>/releases/<short sha>`, built **before** the downtime, with `<BASE>/current` a symlink pm2 runs from. Downtime is then the database work only, and rolling back the code is moving the symlink back | |
+| D6 | Release directories (recommended) or build in place. Proposed: each release is a fresh checkout in `/home/deploy/nomed-os/releases/<short sha>`, built **before** the downtime, with `/home/deploy/nomed-os/current` a symlink pm2 runs from. Downtime is then the database work only, and rolling back the code is moving the symlink back | |
 
 **The founder's decisions, 2026-11-21.** The steps below are written to them.
 
@@ -76,16 +86,26 @@ Nothing below is guessed in the steps; each placeholder in `<angle brackets>` is
 - **D4 — yes.** `DATABASE_URL` moves to `/etc/nomed-os/migrate.env` (root, 600), read only by §6 and §7. `api.env` no
   longer holds it.
 - **D5 — yes.** `nomed_os` becomes `NOLOGIN`, after confirming nothing connects as it (§5).
-- **D6 — yes.** Release directories under `<BASE>/releases/`, built before the downtime, with `<BASE>/current` the
+- **D6 — yes.** Release directories under `/home/deploy/nomed-os/releases/`, built before the downtime, with `/home/deploy/nomed-os/current` the
   symlink pm2 runs from.
 
 ---
 
 ## 1. Before the downtime: prepare the release (clinics still open)
 
+Omar runs this runbook as root. **Every `pm2` command runs as `deploy`** (S2): type it as `sudo -iu deploy pm2 …`, as
+written below, so it reaches deploy's pm2 and not an empty one of root's. The release is cloned and built as `deploy` too,
+so the files pm2 runs belong to it. §6 and §7 run `node` as root, so first:
+
+```bash
+node -v; npm -v                          # as root: v24.21.0 and 11.19.0. Anything else, or "not found": stop, tell Amir
+sudo -iu deploy bash -c 'node -v; npm -v'   # the same two lines
+install -d -o deploy -g deploy -m 755 /home/deploy/nomed-os /home/deploy/nomed-os/releases
+```
+
 ```bash
 REL_SHA=<the full 40-character release commit, from Amir>
-REL=<BASE>/releases/${REL_SHA:0:7}
+REL=/home/deploy/nomed-os/releases/${REL_SHA:0:7}
 # The values every later section uses, kept for a new shell: after an SSH drop, run `. /root/release-session.sh` first.
 install -m 600 /dev/null /root/release-session.sh
 cat >> /root/release-session.sh <<SESSION
@@ -94,18 +114,16 @@ REL=$REL
 PSQL="psql -h 127.0.0.1 -U postgres -d nomed_os -tAX"
 APP_URL=\$(sed -nE 's/^APP_DATABASE_URL="?([^"?]*).*/\1/p' /etc/nomed-os/api.env)
 SESSION
-git clone --no-checkout <repository URL> "$REL" && cd "$REL" && git checkout --detach "$REL_SHA"
-git rev-parse HEAD                     # must print REL_SHA exactly
-git rev-parse HEAD > "$REL/DEPLOYED_COMMIT"
+sudo -iu deploy git clone --no-checkout <repository URL> "$REL"
+sudo -iu deploy bash -c "cd '$REL' && git checkout --detach '$REL_SHA' && git rev-parse HEAD | tee DEPLOYED_COMMIT"   # must print REL_SHA exactly
 
 # The build is a deploy step, never a start step: a process that compiles on start runs whatever the
 # checkout holds at that moment, and the commit it reports is not the one it built (docs/DEPLOY.md §1).
-cd "$REL/apps/api" && npm ci && npx prisma generate && npm run build
-cd "$REL/apps/web" && npm ci && VITE_BUILD_COMMIT="$REL_SHA" VITE_BUILD_BRANCH=develop VITE_BUILD_TIME="$(date -u +%FT%TZ)" npm run build
-ls -l "$REL/apps/api/dist/main.js" "$REL/apps/web/dist/index.html"   # both must exist
-ls "$REL/apps/web/dist/face-models/" | wc -l                          # must print 7: the attendance face models and their licence
-ls "$REL/apps/web/dist/assets/" | grep -c '^leaflet'                   # above 0: the map, loaded only on the attendance screens
+sudo -iu deploy bash -c "cd '$REL/apps/api' && npm ci && npx prisma generate && npm run build"
+ls -l "$REL/apps/api/dist/main.js"     # must exist
 ```
+
+The web is not built here: Vercel builds it from the release commit (§3a, §8).
 
 `npm ci` ends with funding and audit notices, including the suggestion `npm audit fix --force`. Ignore them all, and
 **never run `npm audit fix --force`**: it rewrites pinned versions the release was tested on (`docs/DEPLOY.md` §8). Found in
@@ -115,7 +133,7 @@ Create the team-messages store (`TEAM_MESSAGES_STORAGE_ROOT`): its own directory
 never under anything the web server serves.
 
 ```bash
-install -d -m 700 -o <pm2 user> /var/lib/nomed-os/team-messages
+install -d -m 700 -o deploy -g deploy /var/lib/nomed-os/team-messages
 ```
 
 No other storage root is new. The office's files (expense bills and purchase invoices, in `office_files`), the staff's
@@ -142,14 +160,96 @@ $PSQL -c "SELECT count(*), count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM visi
 # WAITING, once, under the system actor (ruled on #327, 2026-11-28). Write both down; after §7 the second must be 0
 ```
 
+### The four front-door pre-checks (days before, after §3a's nginx block and `vercel.json` are live)
+
+§3a's nginx block and `vercel.json` work with today's API too, so Omar puts them live first and then runs these from his
+own machine, not the server. The answers go to Amir before the day; a wrong one is fixed before the day, not during it.
+They need a doctor account Amir names; the password is typed at the prompt, never on a command line.
+
+```bash
+WEB=https://<the web's domain on Vercel>
+read -rp "doctor phone: " ID; read -rsp "password: " PW; echo
+LOGIN="{\"identifier\":\"$ID\",\"password\":\"$PW\",\"rememberMe\":true}"; unset PW
+J=$(mktemp); curl -fsS -c "$J" -H 'content-type: application/json' --data-binary @- "$WEB/api/auth/login" <<<"$LOGIN" \
+  | sed -nE 's/.*"accessToken":"([^"]+)".*/\1/p' > "$J.token"; unset LOGIN
+wc -c < "$J.token"                     # above 100: signed in
+```
+
+**1. A large upload passes both doors.** The app accepts attachments up to 10 MiB (`MAX_ATTACHMENT_BYTES`), so the test
+sends 11 MB to a patient that does not exist. The API reads the body up to its own limit and refuses it, so its own
+answer proves Vercel and nginx carried at least 10 MiB, and **nothing is written**: a real upload would leave an
+attachment that can never be deleted.
+
+```bash
+head -c 11000000 /dev/urandom > "$J.bin"
+curl -sS -o "$J.answer" -w '%{http_code} %{content_type}\n' -H "Authorization: Bearer $(cat "$J.token")" \
+  -F "file=@$J.bin;type=application/pdf" "$WEB/api/patients/00000000-0000-0000-0000-000000000000/attachments"
+cat "$J.answer"
+```
+
+- **Expected:** `413 application/json…`, and a body naming `File too large`. That is the API's refusal.
+- **`413 text/html`**, a page reading `413 Request Entity Too Large`: nginx still has the 1 MB limit. §3a is not live.
+- **Any Vercel error** (a Vercel error page, `FUNCTION_PAYLOAD_TOO_LARGE`, `ROUTER_EXTERNAL_TARGET_ERROR`): Vercel is
+  limiting the body. Its documentation names only one body limit, 4.5 MB for Vercel Functions ("Vercel Functions accept
+  request bodies up to 4.5 MB by default", vercel.com/docs/functions/limitations). It names no body limit for a rewrite
+  to an external origin, only a 120-second timeout for one (vercel.com/docs/limits), so only this test can say. If
+  Vercel refuses, the fallback is for the web to send attachments straight to `https://api.nomed-os.com`. That is a
+  change on `develop` (the upload address, and `CORS_ORIGINS` set to the web's domain), so it goes to Amir. It is not a
+  server edit.
+
+**2. `/w/<token>`, `/face-models/` and `/api/health` answer correctly through Vercel.**
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$WEB/face-models/tiny_face_detector_model-weights_manifest.json"  # 200 application/json
+curl -sSI "$WEB/face-models/tiny_face_detector_model.bin" | grep -iE '^(HTTP|content-type|cache-control)'
+# HTTP/2 200, content-type application/octet-stream, cache-control public, max-age=2592000
+curl -sS -o /dev/null -w '%{http_code}\n' "$WEB/face-models/no-such-file.json"     # 404, never 200: a missing model is not the app's page
+curl -sS -w '\n%{http_code}\n' "$WEB/w/precheck" | grep -cE '<div id="root">|^200$'  # 2: the app's page, with 200
+curl -sS -w '\n%{http_code}\n' "$WEB/queue" | grep -cE '<div id="root">|^200$'      # 2: any client route, the same
+for i in 1 2; do curl -sSI "$WEB/api/health" | grep -iE '^(HTTP|cache-control|x-vercel-cache)'; done
+# both: HTTP/2 200, cache-control no-store, and x-vercel-cache never HIT
+```
+
+**3. The camera and location prompts appear on the staff attendance page.** An admin copies one staff member's
+attendance link (it opens `/w/<token>`). Open it on a phone, over mobile data, not office Wi-Fi. The browser must ask
+for the camera and for the location. **Stop at the prompts: do not complete a check-in.** Then:
+
+```bash
+curl -sSI "$WEB/w/precheck" | grep -i '^permissions-policy'   # camera=(self), geolocation=(self)
+```
+
+A page that never asks, or a policy line reading `camera=()` or `geolocation=()`, means a header blocks them; §3a's
+`vercel.json` must be the one live.
+
+**4. The refresh, timed through Vercel and direct to nginx.** It explains the reported hang with numbers rather than a
+guess. There are five refreshes each way, each with the token the last one returned. The two `401` lines are refreshes
+with no token: the same path with no session work behind it.
+
+```bash
+for i in 1 2 3 4 5; do curl -sS -b "$J" -c "$J" -o /dev/null -w "vercel %{http_code} %{time_total}s\n" -X POST "$WEB/api/auth/refresh"; done
+R=$(awk '$6=="clinic_os_refresh"{print $7}' "$J")
+for i in 1 2 3 4 5; do
+  curl -sS -D "$J.h" -o /dev/null -w "direct %{http_code} %{time_total}s\n" -X POST -H "Cookie: clinic_os_refresh=$R" https://api.nomed-os.com/auth/refresh
+  R=$(sed -nE 's/^set-cookie: clinic_os_refresh=([^;]*).*/\1/Ip' "$J.h" | tr -d '\r')
+done
+curl -sS -o /dev/null -w "vercel, no token %{http_code} %{time_total}s\n" -X POST "$WEB/api/auth/refresh"
+curl -sS -o /dev/null -w "direct, no token %{http_code} %{time_total}s\n" -X POST https://api.nomed-os.com/auth/refresh
+curl -sS -o /dev/null -X POST -H "Cookie: clinic_os_refresh=$R" https://api.nomed-os.com/auth/logout; rm -f "$J" "$J".*
+```
+
+Record all twelve lines. Every refresh must be `200`, and both no-token lines `401`. Reading them:
+- Vercel slow and direct fast: the delay is on Vercel's leg.
+- Both slow, while the no-token lines are fast: the delay is in the API's refresh or its database.
+- Everything slow: the delay is the server's network or nginx.
+
 ## 2. Stop both processes, then back up and prove the backup
 
 Downtime starts here. Write the time down.
 
 ```bash
 date -u +%FT%TZ
-pm2 stop nomed-os-api clinic-os-outbound
-pm2 list                        # both must show "stopped"
+sudo -iu deploy pm2 stop nomed-os-api clinic-os-outbound
+sudo -iu deploy pm2 list        # both must show "stopped"
 ```
 
 Take the dump, the roles, the attachments and the env file, into a directory only root can read:
@@ -166,8 +266,9 @@ cp -p /etc/nomed-os/api.env "$B/api.env"
 ls -l "$B"                     # the dump in megabytes, not kilobytes
 psql -h 127.0.0.1 -U postgres -d nomed_os -tAX -c "SELECT count(*) FROM attachments;"
 # the attachments archive is above 1000 bytes when that count is above 0; with 0 rows it is about 100 bytes, and that is right
-# the old process definitions and start files, which rollback R0 needs to put back:
-pm2 save && cp -p ~/.pm2/dump.pm2 "$B/pm2-dump.pm2" && cp -p <BASE>/entrypoint.sh <BASE>/start.sh "$B/"
+# the old process definitions, which rollback R0 puts back, and a copy of the old start files, which stay where they are:
+sudo -iu deploy pm2 save && cp -p /home/deploy/.pm2/dump.pm2 "$B/pm2-dump.pm2"
+cp -p /home/deploy/clinic-me/apps/api/entrypoint.sh "$B/"     # start.sh is not copied: pm2 never runs it (S1)
 ```
 
 **Prove the dump restores.** `pg_dump` exiting 0 proves nothing: restore it into a scratch database and compare every
@@ -192,49 +293,169 @@ adapts it to the real files from S1, and Amir reads the result before the rehear
 
 ```bash
 #!/usr/bin/env bash
-# <BASE>/entrypoint.sh: run a command from the current release with the server's environment.
+# /home/deploy/nomed-os/entrypoint.sh: run a command from the current release with the server's environment.
 set -euo pipefail
 set -a; . /etc/nomed-os/api.env; set +a
-REL=$(readlink -f <BASE>/current)
+REL=$(readlink -f /home/deploy/nomed-os/current)
 export DEPLOYED_COMMIT=$(cat "$REL/DEPLOYED_COMMIT")   # from the release that was built, never from api.env
 cd "$REL/apps/api"
 exec "$@"
 ```
 
-- `nomed-os-api` runs `<BASE>/entrypoint.sh node dist/main.js`, with no build.
-- `clinic-os-outbound` runs `<BASE>/entrypoint.sh npm run outbound:messages`, with `OUTBOUND_INTERVAL_MS=30000`. It also
+- `nomed-os-api` runs `/home/deploy/nomed-os/entrypoint.sh node dist/main.js`, with no build.
+- `clinic-os-outbound` runs `/home/deploy/nomed-os/entrypoint.sh npm run outbound:messages`, with `OUTBOUND_INTERVAL_MS=30000`. It also
   runs the subscription pass. It must start from the same entrypoint, so it carries the same `DEPLOYED_COMMIT` as the API;
   otherwise the post-deploy report in §8 never matches.
 - The cron jobs in §9 call the same entrypoint, so they run the release the API runs.
 
-The commands. The old `entrypoint.sh`, `start.sh` and pm2 definitions are already in `$B` (§2). Write the entrypoint
-above to `<BASE>/entrypoint.sh` with the editor, and the processes to an ecosystem file. Then drop the old definitions;
-both processes are stopped, so nothing is interrupted:
+The commands. The old pm2 definitions and the old `entrypoint.sh` are already in `$B` (§2), and nothing under
+`/home/deploy/clinic-me` is changed. Write the entrypoint above to `/home/deploy/nomed-os/entrypoint.sh` with the editor, and the
+processes to an ecosystem file: the API and the worker are two separate pm2 processes, both with
+`NODE_ENV=production` (S4). Then drop the old definitions; both processes are stopped, so nothing is interrupted:
 
 ```bash
-chmod 755 <BASE>/entrypoint.sh
-cat > <BASE>/ecosystem.config.cjs <<'JS'
+chown deploy:deploy /home/deploy/nomed-os/entrypoint.sh && chmod 755 /home/deploy/nomed-os/entrypoint.sh
+install -o deploy -g deploy -m 644 /dev/null /home/deploy/nomed-os/ecosystem.config.cjs
+cat > /home/deploy/nomed-os/ecosystem.config.cjs <<'JS'
 module.exports = { apps: [
-  { name: "nomed-os-api", script: "<BASE>/entrypoint.sh", args: "node dist/main.js", exec_mode: "fork", autorestart: true },
-  { name: "clinic-os-outbound", script: "<BASE>/entrypoint.sh", args: "npm run outbound:messages", exec_mode: "fork", autorestart: true,
-    env: { OUTBOUND_INTERVAL_MS: "30000" } },
+  { name: "nomed-os-api", script: "/home/deploy/nomed-os/entrypoint.sh", args: "node dist/main.js", interpreter: "bash",
+    cwd: "/home/deploy/nomed-os", exec_mode: "fork", instances: 1, autorestart: true,
+    env: { NODE_ENV: "production" } },
+  { name: "clinic-os-outbound", script: "/home/deploy/nomed-os/entrypoint.sh", args: "npm run outbound:messages", interpreter: "bash",
+    cwd: "/home/deploy/nomed-os", exec_mode: "fork", instances: 1, autorestart: true,
+    env: { NODE_ENV: "production", OUTBOUND_INTERVAL_MS: "30000" } },
 ] };
 JS
-pm2 delete nomed-os-api clinic-os-outbound
-pm2 list                        # must list neither
+sudo -iu deploy pm2 delete nomed-os-api clinic-os-outbound
+sudo -iu deploy pm2 list        # must list neither
 ```
+
+`NODE_ENV` is set here and in `api.env` (§4): here so pm2 starts both processes with it, and in `api.env` so the cron
+jobs in §9, which also source that file, run as production too.
+
+## 3a. The two front doors: nginx for `api.nomed-os.com`, `vercel.json` for the web
+
+Both can go live **days before** the release: they work with today's API, and the four pre-checks in §1 test them.
+Today's API has no `TRUST_PROXY`, so it ignores the forwarded address until §4 sets it.
+
+**The origin secret.** Generate it once, with `openssl rand -hex 32`. It goes in two places and nowhere else: Vercel's
+project environment variables as `ORIGIN_SECRET` (Production), and the nginx map file below. It is never committed and
+never sent in a message.
+
+**nginx.** Replace the `api.nomed-os.com` server block with this one. Keep the `ssl_certificate` and `include` lines
+exactly as Certbot wrote them in the current block.
+
+```nginx
+# /etc/nginx/conf.d/nomed-os-origin-secret.conf (root, 600). The address the API is told: the visitor's, as Vercel
+# sent it, only when the request carries Vercel's secret; otherwise the connection's own address. TRUST_PROXY=1 (§0).
+map $http_x_origin_secret $nomed_client_address {
+    default              $remote_addr;
+    "<ORIGIN_SECRET>"    $http_x_forwarded_for;
+}
+```
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name api.nomed-os.com;
+    # ssl_certificate, ssl_certificate_key and the two Certbot include/dhparam lines: as they are today.
+
+    client_max_body_size 25m;          # everything: attachments (10 MiB) and the WhatsApp webhook (25 MB)
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host              $host;                    # the original Host, unchanged
+    proxy_set_header X-Forwarded-For   $nomed_client_address;    # one address, never what a caller appended
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Origin-Secret   "";                       # the secret stops here; the API never sees it
+    proxy_read_timeout 120s;
+    # Idempotency-Key, Authorization, Cookie and every other request header pass through untouched.
+    # No add_header Permissions-Policy here: the pages are served by Vercel, and nothing here may block the camera or location.
+
+    location = /health {                # what the browser's /api/health becomes after Vercel removes /api
+        proxy_pass http://127.0.0.1:3000;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        add_header Cache-Control "no-store" always;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+    }
+}
+server {
+    listen 80;
+    server_name api.nomed-os.com;
+    return 301 https://$host$request_uri;
+}
+```
+
+```bash
+nginx -t && systemctl reload nginx                   # "syntax is ok", "test is successful"
+curl -sS -o /dev/null -w '%{http_code}\n' https://api.nomed-os.com/health   # 200
+```
+
+The `no-store` on `/health` matters twice: nginx never caches it, and Vercel honours an upstream `Cache-Control` on
+external rewrites (vercel.com/docs/rewrites), so Vercel never caches it either. The web app probes `/api/health` to learn
+the line is back (#311); a cached answer would say "back" while it is not.
+
+**`vercel.json`.** This replaces `apps/web/vercel.json` for the release. It is written here, not committed by this pull
+request, so a docs merge cannot change the live web before the day. The `/api` rewrite keeps today's shape, which
+removes the `/api` prefix: the API serves `/health`, not `/api/health`. It adds the secret header that nginx checks.
+
+```json
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "VITE_BUILD_COMMIT=$VERCEL_GIT_COMMIT_SHA VITE_BUILD_BRANCH=$VERCEL_GIT_COMMIT_REF npm run build",
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "https://api.nomed-os.com/$1",
+      "transforms": [
+        { "type": "request.headers", "op": "set", "target": { "key": "x-origin-secret" }, "args": "$ORIGIN_SECRET", "env": ["ORIGIN_SECRET"] }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/((?!api/|assets/|face-models/|fonts/|brand/).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/face-models/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000" }] },
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
+    { "source": "/(.*)", "headers": [
+      { "key": "Permissions-Policy", "value": "camera=(self), geolocation=(self)" },
+      { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+      { "key": "X-Frame-Options", "value": "DENY" }
+    ] }
+  ]
+}
+```
+
+What each part does:
+- **`/api/(.*)`** goes to the API, carrying the secret from the project variable. Vercel documents this form under
+  "Restricting your origin to Vercel traffic" (vercel.com/docs/rewrites), and documents that `routes` may sit beside
+  `rewrites` and `headers`.
+- **The app's page** answers `/w/<token>` and every client route. Vercel serves a real file before any rewrite, and
+  `/face-models/`, `/assets/`, `/fonts/` and `/brand/` are left out of the rewrite. So a missing model file is a 404,
+  never the app's page standing in for it (§8 item 12).
+- **`/face-models/` is cached for 30 days, not forever.** Its file names carry no content hash, unlike `/assets/`.
+- **`Permissions-Policy` allows the camera and location** to the page itself. The other headers are the ones the Docker
+  build's Caddyfile sends; none of them blocks map tiles.
+- **`buildCommand`** stamps the build with Vercel's own commit, so §8 item 10 can compare it with `REL_SHA`.
 
 ## 4. The environment file
 
-Edit `/etc/nomed-os/api.env` (root, 600). Add:
+Edit `/etc/nomed-os/api.env`, keeping its owner and mode as they are: `deploy`'s entrypoint reads it today, and the new
+one does too. Add:
 
 | Variable | Value |
 |---|---|
-| `NODE_ENV` | `production`, unless S4 shows it is already set for both processes |
+| `NODE_ENV` | `production`. Unset everywhere today (S4); §3's ecosystem file sets it too |
 | `TEAM_MESSAGES_STORAGE_ROOT` | `/var/lib/nomed-os/team-messages` (§1). Required in production: the API refuses to start without it, or with it inside `ATTACHMENTS_STORAGE_ROOT` |
 | `ATTACHMENTS_STORAGE_BACKEND` | `local`. It is what the server does today, by default; written down because the server's required list names it |
 | `OUTBOUND_INTERVAL_MS` | not here: §3's ecosystem file sets it for `clinic-os-outbound` alone, the one process that loops on it |
-| `TRUST_PROXY` | the hop count from S5, or absent if nothing fronts the API |
+| `TRUST_PROXY` | `1`, and only with §3a's nginx block live, which writes exactly one address into `X-Forwarded-For` (§0). Never `2` or `true`: either lets a caller reaching `api.nomed-os.com` directly choose its own address |
+| `PORT` | as today. nginx proxies to 3000 (S5), which is also the API's default when `PORT` is absent |
 | `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE`, `WHATSAPP_STAFF_LINK_TEMPLATE` | **absent** until Meta approves each (D3). Absent means held, not failing; for the staff link, the admin copies the link by hand |
 | `WHATSAPP_OPT_OUT_TEMPLATES` | **absent** until the opt-out versions are approved (D3) |
 
@@ -363,29 +584,33 @@ the migration that runs after the correction. It is deliberately unaudited: each
 ## 8. Start, then verify
 
 ```bash
-ln -sfn "$REL" <BASE>/current
-# the web build goes where S3 says the web server reads it; for example:  rsync -a --delete "$REL/apps/web/dist/" <WEB ROOT>/
-pm2 start <BASE>/ecosystem.config.cjs          # the definitions §3 wrote
-pm2 save
+sudo -iu deploy ln -sfn "$REL" /home/deploy/nomed-os/current
+sudo -iu deploy pm2 start /home/deploy/nomed-os/ecosystem.config.cjs   # the definitions §3 wrote
+sudo -iu deploy pm2 save
 date -u +%FT%TZ                               # downtime ends here; write it down
 ```
 
-The checklist. Every line is an output to keep for the hand-back, not a box to tick:
+**The web:** promote a Vercel production deployment built from `REL_SHA` exactly, with §3a's `vercel.json` in it. Its
+build line must name that commit (item 10).
+
+The checklist. Every line is an output to keep for the hand-back, not a box to tick. `<SITE>` is the web's domain on
+Vercel. Every `pm2` here runs as `sudo -iu deploy pm2`.
 
 1. `pm2 list`: both processes `online`, with a restart count that does not climb over two minutes.
-2. `curl -fsS http://127.0.0.1:<PORT>/health` on the API itself, then `curl -fsS https://<SITE>/api/health` from outside
-   the server, through the proxy that maps `/api/` onto the API. Both answer `{"status":"ok","database":"reachable"}`. On
-   the API's own port `/api/health` is a 404 (found in the second rehearsal).
-3. The commit: `cat <BASE>/current/DEPLOYED_COMMIT` equals `REL_SHA`, and the operator console's build line
+2. `curl -fsS http://127.0.0.1:3000/health` on the API itself, `curl -fsS https://api.nomed-os.com/health` through nginx,
+   then `curl -fsS https://<SITE>/api/health` from outside the server, through Vercel. All three answer
+   `{"status":"ok","database":"reachable"}`. On the API's own port `/api/health` is a 404, because Vercel removes `/api`
+   (found in the second rehearsal).
+3. The commit: `cat /home/deploy/nomed-os/current/DEPLOYED_COMMIT` equals `REL_SHA`, and the operator console's build line
    (`GET /platform/build`) shows the same.
 4. `pm2 logs nomed-os-api --lines 50 --nostream`: no `refuses`, no `is required`, no stack trace.
 5. RLS fails closed: `psql "$APP_URL" -tAX -c "SELECT count(*) FROM patients;"` prints **0**. With no
    tenant bound, the app role sees no rows. A non-zero count stops everything: roll back (§10).
-6. The superuser URL is not in the API's environment (D4): `cat /proc/$(pm2 pid nomed-os-api)/environ | tr '\0' '\n' | grep -c '^DATABASE_URL='` prints 0.
+6. The superuser URL is not in the API's environment (D4): `cat /proc/$(sudo -iu deploy pm2 pid nomed-os-api)/environ | tr '\0' '\n' | grep -c '^DATABASE_URL='` prints 0.
 7. Timestamps read right: sign in as a known user and open today's queue and a recent visit. Times match what the
    clinic remembers, not eight hours off. A recent receipt keeps its date and number.
 8. The subscription report (`SERVER-SETUP.md` §11b): it acts on nothing until an operator confirms it. Read it in the
-   console («تقرير الاشتراكات بعد التحديث»), or run `<BASE>/entrypoint.sh npm run subscription:pass -- report <operator phone>`.
+   console («تقرير الاشتراكات بعد التحديث»), or run `/home/deploy/nomed-os/entrypoint.sh npm run subscription:pass -- report <operator phone>`.
    It must name only what §1's three queries predicted (suspensions, pauses, resumes). Fix anything else with Amir, then confirm:
    «أكِّد التقرير», or `... subscription:pass -- confirm <REL_SHA> <operator phone>`.
 9. `pm2 logs clinic-os-outbound --lines 30 --nostream`: a pass every 30 seconds, each `outbound-messages` line with
@@ -403,6 +628,10 @@ The checklist. Every line is an output to keep for the hand-back, not a box to t
     %{content_type}\n' https://<SITE>/face-models/tiny_face_detector_model-weights_manifest.json` prints `200
     application/json`, and `https://<SITE>/w/x` answers 200 with the app's page. A `text/html` answer for the first is the
     app's fallback page standing in for a missing file, and the staff page could never recognise a face.
+13. The recorded address is the clinic's (`TRUST_PROXY=1`, §3a). Sign in once through `<SITE>` from a known network.
+    As the superuser, `SELECT ip_address FROM refresh_tokens ORDER BY created_at DESC LIMIT 1;` must print that
+    network's public address (from `curl -s https://ifconfig.me` on the same network). It must not be `127.0.0.1`, and
+    it must not be one of Vercel's addresses. The audit trail takes its address from the same `req.ip`.
 
 ## 9. Cron entries
 
@@ -413,15 +642,15 @@ is needed.
 
 ```cron
 # Backup: nightly, encrypted to age, off the machine (SERVER-SETUP §8). Needs S8; until then it stays commented out.
-30 2 * * * set -a; . /etc/nomed-os/backup.env; set +a; cd <BASE>/current && node scripts/backup/backup.mjs >> /var/log/nomed-os/backup.log 2>&1 || <ALERT> "backup failed"
+30 2 * * * set -a; . /etc/nomed-os/backup.env; set +a; cd /home/deploy/nomed-os/current && node scripts/backup/backup.mjs >> /var/log/nomed-os/backup.log 2>&1 || <ALERT> "backup failed"
 # Restore drill: nightly, into a scratch database, opening a restored attachment and team file (§9). Needs S8's private key, wherever Amir decides it lives.
-30 3 * * * set -a; . /etc/nomed-os/drill.env; set +a; cd <BASE>/current && node scripts/backup/restore-drill.mjs >> /var/log/nomed-os/drill.log 2>&1 || <ALERT> "restore drill failed"
+30 3 * * * set -a; . /etc/nomed-os/drill.env; set +a; cd /home/deploy/nomed-os/current && node scripts/backup/restore-drill.mjs >> /var/log/nomed-os/drill.log 2>&1 || <ALERT> "restore drill failed"
 # Webhook dispatch: every minute, only while a clinic has a bot (§9b). Overlaps are safe: the database owns exactly-once.
-* * * * * <BASE>/entrypoint.sh npm run webhook:dispatch >> /var/log/nomed-os/webhook.log 2>&1
+* * * * * /home/deploy/nomed-os/entrypoint.sh npm run webhook:dispatch >> /var/log/nomed-os/webhook.log 2>&1
 # Branch limits: daily (§9c). Never deletes; a branch with a future booking is deferred.
-15 3 * * * <BASE>/entrypoint.sh npm run branches:enforce-limits >> /var/log/nomed-os/branch-limits.log 2>&1
+15 3 * * * /home/deploy/nomed-os/entrypoint.sh npm run branches:enforce-limits >> /var/log/nomed-os/branch-limits.log 2>&1
 # Staff positions and selfies: daily, clearing what is older than 90 days (ATTENDANCE-DESIGN §9). The face flag and the enrolled photo stay.
-45 3 * * * <BASE>/entrypoint.sh npm run attendance:positions >> /var/log/nomed-os/attendance-positions.log 2>&1
+45 3 * * * /home/deploy/nomed-os/entrypoint.sh npm run attendance:positions >> /var/log/nomed-os/attendance-positions.log 2>&1
 # Break-glass watch: every five minutes, alerting on any BREAK_GLASS_ACCESS row (§10, A09).
 */5 * * * * /usr/local/bin/nomed-os-break-glass-watch >> /var/log/nomed-os/audit-watch.log 2>&1
 ```
@@ -454,17 +683,20 @@ call the release's entrypoint and scripts, which the old release does not have: 
 2. **Before anything starts:** if §5 already rotated the passwords, put the new ones into that restored file's
    `APP_DATABASE_URL` and `DATABASE_URL`, with the editor. The old ones are burned (D1). The roles live in the cluster, not
    in the file, so the old file's passwords no longer authenticate; started on them, the old API cannot reach its database.
-3. Put back the old start files and definitions. They were saved in §2 while stopped, so `resurrect` brings them back
-   stopped, and the last command starts them (found in the rehearsal):
+3. Put back the old definitions. The old start files never moved: `/home/deploy/clinic-me` is untouched (S2). The
+   definitions were saved in §2 while stopped, so `resurrect` brings them back stopped, and the last command starts them
+   (found in the rehearsal):
 
    ```bash
-   cp -p "$B/entrypoint.sh" "$B/start.sh" <BASE>/
-   pm2 delete nomed-os-api clinic-os-outbound      # "not found" is fine: §3 may already have deleted them
-   cp -p "$B/pm2-dump.pm2" ~/.pm2/dump.pm2 && pm2 resurrect
-   pm2 start nomed-os-api clinic-os-outbound && pm2 save
+   cmp "$B/entrypoint.sh" /home/deploy/clinic-me/apps/api/entrypoint.sh && echo UNCHANGED   # must print UNCHANGED
+   sudo -iu deploy pm2 delete nomed-os-api clinic-os-outbound   # "not found" is fine: §3 may already have deleted them
+   cp -p "$B/pm2-dump.pm2" /home/deploy/.pm2/dump.pm2 && sudo -iu deploy pm2 resurrect
+   sudo -iu deploy pm2 start nomed-os-api clinic-os-outbound && sudo -iu deploy pm2 save
    ```
-4. Check, as before the release: `pm2 list` shows both `online`, and `curl -fsS http://127.0.0.1:<PORT>/health` answers
-   `{"status":"ok","database":"reachable"}`.
+4. Check, as before the release: `pm2 list` shows both `online`, and `curl -fsS http://127.0.0.1:3000/health` answers
+   `{"status":"ok","database":"reachable"}`. §3a's nginx block and `vercel.json` stay: they work with the old API, which
+   has no `TRUST_PROXY` and records nginx's address, as it does today. If the web was already promoted (§8), promote
+   the previous Vercel production deployment back.
 
 **R1: after `apply` or `migrate`, before the clinics open.** The schema is many releases ahead of `60dbd01`, and the old
 code cannot run on it: there is no down-migration path back across 61 migrations. Restore the pre-release dump:
@@ -472,7 +704,7 @@ code cannot run on it: there is no down-migration path back across 61 migrations
 ```bash
 . /root/release-session.sh                         # $B, $STAMP and $COUNTS, which a new shell has lost (second rehearsal)
 [ -n "$STAMP" ] && [ -n "$COUNTS" ] || echo "STOP: the session file lacks STAMP or COUNTS"
-pm2 stop nomed-os-api clinic-os-outbound
+sudo -iu deploy pm2 stop nomed-os-api clinic-os-outbound
 psql -h 127.0.0.1 -U postgres -d postgres -c "ALTER DATABASE nomed_os RENAME TO \"nomed_os_failed_$STAMP\";"
 createdb -h 127.0.0.1 -U postgres nomed_os
 pg_restore -h 127.0.0.1 -U postgres -d nomed_os --exit-on-error "$B/nomed_os.dump"; echo "exit $?"   # must be 0
@@ -521,7 +753,7 @@ nothing from it was committed or copied out of the container, and only counts an
 | | Assumed in the rehearsal | Steps that depend on it |
 |---|---|---|
 | S1 | `entrypoint.sh` sources `api.env` and runs its argument; `start.sh` runs `npm run build` then `node dist/main.js`; the outbound worker is `npm run outbound:messages`, restarted by pm2 after each single pass | §2 save, §3, R0 |
-| S2 | `<BASE>` = `/opt/nomed-os`, pm2 runs as root, the old checkout at `/opt/nomed-os/app` | every path |
+| S2 | `BASE` = `/opt/nomed-os`, pm2 runs as root, the old checkout at `/opt/nomed-os/app` | every path |
 | S3 | nginx serves the web build from `/var/www/nomed-os` and proxies `/api/` to the API | §8 |
 | S4 | `NODE_ENV` set nowhere | §4 |
 | S5 | nginx is the one proxy hop, so `TRUST_PROXY=1` | §4, §8 item 11 |
