@@ -45,6 +45,14 @@ applies them in name order anyway. The rehearsal is what proves they apply clean
 
 ## 0. What Omar must supply or decide before the rehearsal
 
+**Three questions first, before anything else in this runbook.** Omar answers them with the output, not from memory.
+
+| # | Question | What Omar sends back | Why |
+|---|---|---|---|
+| Q1 | Which branch or commit does Vercel build production from, and is automatic production deployment on push enabled? | The branch named as Production Branch in the project's Git settings, and the commit of the deployment serving production now. Then **yes or no** for automatic deployment on push | **The web must not move before the API does.** The release's web calls endpoints the old API lacks. If automatic deployment is on, Omar **turns it off today, or pins production to the deployment serving now**, and sends back which he did. Production then changes only when §8 promotes the release commit |
+| Q2 | Where does `start.sh` live? | Its full path, and the `pm_exec_path` and `pm_cwd` that `sudo -iu deploy pm2 jlist` shows for both processes, with the values of `env` left out | S1 says pm2 never runs it, but its folder was not stated. §2 then backs up the files pm2 really runs |
+| Q3 | Does root have Node 24.21.0? | The output of `sudo -i bash -c 'command -v node; node -v; npm -v'` | §6 and §7 run `node` as root. If root has no Node, or a different one, that is settled before the day, not at §1's check |
+
 Nothing below is guessed in the steps. S1 to S6 were answered by Omar on 2026-12-07, and the steps use the answers. S7
 and S8 are still open; each says exactly what Omar sends back.
 
@@ -65,7 +73,8 @@ the right, so with nginx merely appending, `2` gives browser traffic its real vi
 and `1` gives every clinic Vercel's address. §3a's nginx therefore writes exactly one address into the header: the
 visitor's, as Vercel sent it, only when the request carries a secret that only Vercel adds (Vercel publishes no egress
 ranges to allow-list instead), and the caller's own connection address otherwise, so `1` yields the real client on both
-paths and nothing a caller sends can change it.
+paths and nothing a caller sends can change it. How Vercel adds the secret, the pre-check that proves it, and the
+fallback if it does not arrive are in §3a.
 | D1 | **Database password rotation, recommended as part of this release.** `api.env` was copied off the server for the rehearsal (`C:\dev\prod-rehearsal\api.env`), so its `postgres` and `clinic_os_app` passwords have left the machine. `docs/DEPLOY.md` §8: a value that has left is burned. §5 rotates both during the downtime | |
 | D2 | The other secrets in that file, one by one: `JWT_SECRET` (rotating ends every session, which costs nothing during a release), `SLOT_TOKEN_SECRET` (short-lived booking tokens only), `OPENAI_API_KEY` and `WHATSAPP_ACCESS_TOKEN` (rotated at the provider), `BOT_CREDENTIAL_SECRET` (the bot side must change too). **Never `WHATSAPP_ENCRYPTION_KEY` in this release**: it decrypts the stored WhatsApp connection tokens, and changing it without a re-encryption step makes every clinic's connection unreadable | |
 | D3 | The WhatsApp template names. Each held message stays unsent, waiting rather than failing, until its variable names the template Meta approved. Leave every one **unset** at this release unless Meta has approved it: `WHATSAPP_BOOKING_CONFIRMED_TEMPLATE`, `WHATSAPP_DOCTOR_DAY_OFF_TEMPLATE`, `WHATSAPP_PATIENT_SHEET_TEMPLATE`, `WHATSAPP_VACCINE_DUE_TEMPLATE`, `WHATSAPP_STAFF_LINK_TEMPLATE` (the staff attendance link, #319), and `WHATSAPP_OPT_OUT_TEMPLATES=approved` only once the opt-out versions are approved | The names Meta approves may differ from the proposed ones |
@@ -160,7 +169,7 @@ $PSQL -c "SELECT count(*), count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM visi
 # WAITING, once, under the system actor (ruled on #327, 2026-11-28). Write both down; after §7 the second must be 0
 ```
 
-### The four front-door pre-checks (days before, after §3a's nginx block and `vercel.json` are live)
+### The five front-door pre-checks (days before, after §3a's nginx block and `vercel.json` are live)
 
 §3a's nginx block and `vercel.json` work with today's API too, so Omar puts them live first and then runs these from his
 own machine, not the server. The answers go to Amir before the day; a wrong one is fixed before the day, not during it.
@@ -241,6 +250,30 @@ Record all twelve lines. Every refresh must be `200`, and both no-token lines `4
 - Vercel slow and direct fast: the delay is on Vercel's leg.
 - Both slow, while the no-token lines are fast: the delay is in the API's refresh or its database.
 - Everything slow: the delay is the server's network or nginx.
+
+**5. Vercel's secret arrives, and a forged address does not.** The first request goes through Vercel; the second goes
+direct to nginx with a forged `X-Forwarded-For` and a wrong secret. Each is tagged by its user agent:
+
+```bash
+curl -s https://ifconfig.me; echo                    # this machine's public address: write it down as MINE
+curl -sS -o /dev/null -w '%{http_code}\n' -A precheck-5-vercel "$WEB/api/health"
+curl -sS -o /dev/null -w '%{http_code}\n' -A precheck-5-direct -H 'X-Forwarded-For: 203.0.113.9' -H 'X-Origin-Secret: wrong' https://api.nomed-os.com/health
+```
+
+Then on the server:
+
+```bash
+grep -E 'ua="precheck-5-(vercel|direct)"' /var/log/nginx/nomed-api-address.log | tail -2
+```
+
+- **The `vercel` line:** `remote=` is not MINE, because it is Vercel's own connection. `api_sees=` **is MINE**, so the
+  secret arrived and nginx passed on the visitor's address.
+- **The `direct` line:** `remote=` is MINE, `api_sees=` is MINE, and `xff=` shows the forged `203.0.113.9`. nginx
+  dropped it: the API would never see it.
+- **A `vercel` line whose `api_sees=` equals its `remote=`** means the secret did not arrive. Check that
+  `ORIGIN_SECRET` is set for Production in Vercel and that the deployment was rebuilt after it was set. If it still
+  fails, §3a's fallback applies, and it goes to Amir before the day.
+- **A `direct` line whose `api_sees=` is `203.0.113.9`** means the map is wrong. Stop.
 
 ## 2. Stop both processes, then back up and prove the backup
 
@@ -335,12 +368,38 @@ jobs in §9, which also source that file, run as production too.
 
 ## 3a. The two front doors: nginx for `api.nomed-os.com`, `vercel.json` for the web
 
-Both can go live **days before** the release: they work with today's API, and the four pre-checks in §1 test them.
+Both can go live **days before** the release: they work with today's API, and the five pre-checks in §1 test them.
 Today's API has no `TRUST_PROXY`, so it ignores the forwarded address until §4 sets it.
 
 **The origin secret.** Generate it once, with `openssl rand -hex 32`. It goes in two places and nowhere else: Vercel's
 project environment variables as `ORIGIN_SECRET` (Production), and the nginx map file below. It is never committed and
 never sent in a message.
+
+**How Vercel adds it.** A plain `rewrites` entry cannot add a request header. A `routes` entry with a `request.headers`
+transform can, and it is the mechanism Vercel documents for exactly this case. The rewrites page
+(vercel.com/docs/rewrites, under "Restricting your origin to Vercel traffic") says: "have Vercel attach a secret request
+header on every rewrite, then check that header at your origin", and "Use a `routes` transform to set the header on
+requests that you rewrite to your origin". Its example is the `/api` route in the `vercel.json` below, with an external
+`dest`.
+- **No Vercel-signed header exists for this.** None is documented for external rewrites: `x-vercel-signature` is for
+  webhooks and drains, and OIDC tokens are for builds and functions.
+- **Middleware is not used.** Vercel's Routing Middleware documents no rewrite to an external origin that adds a request
+  header. It needs a new package, `@vercel/functions`. And it caps the request body at 4 MB ("Maximum request body
+  length", vercel.com/docs/routing-middleware), below the app's 10 MiB attachments.
+- **What the documentation leaves open.** It never says in so many words that the header reaches the external origin.
+  It also disagrees with itself on whether `set` replaces a value a visitor sent. The second cannot weaken the check,
+  because a visitor without the secret cannot match it. The first is what **pre-check 5 (§1) proves** before the day.
+
+**If pre-check 5 fails, the fallback.**
+- `TRUST_PROXY` stays `1` and the nginx map stays as written. Every request through Vercel then reaches the API with
+  Vercel's address, and that is what the clinics' audit and session rows record.
+- **The refresh is safe:** it is limited per session (QA B3).
+- **Two limits are still per address, so the fallback is not ready on its own:**
+  - sign-in: 60 attempts per 15 minutes per address (`auth-throttle.ts`);
+  - the staff attendance link: 30 a minute per address (`staff-link-throttle.ts`).
+- Behind Vercel, clinics share Vercel's addresses, so a busy morning across clinics could exhaust the sign-in bucket and
+  refuse sign-ins. With the fallback, those two limits need another key first. That is a pull request on `develop`, and
+  Amir's decision, before the day.
 
 **nginx.** Replace the `api.nomed-os.com` server block with this one. Keep the `ssl_certificate` and `include` lines
 exactly as Certbot wrote them in the current block.
@@ -352,6 +411,8 @@ map $http_x_origin_secret $nomed_client_address {
     default              $remote_addr;
     "<ORIGIN_SECRET>"    $http_x_forwarded_for;
 }
+# One line per request: the address nginx tells the API, beside what arrived. Pre-check 5 reads it; the secret is never logged.
+log_format nomed_address '$time_iso8601 remote=$remote_addr api_sees=$nomed_client_address xff="$http_x_forwarded_for" ua="$http_user_agent" "$request"';
 ```
 
 ```nginx
@@ -360,6 +421,7 @@ server {
     server_name api.nomed-os.com;
     # ssl_certificate, ssl_certificate_key and the two Certbot include/dhparam lines: as they are today.
 
+    access_log /var/log/nginx/nomed-api-address.log nomed_address;
     client_max_body_size 25m;          # everything: attachments (10 MiB) and the WhatsApp webhook (25 MB)
     proxy_http_version 1.1;
     proxy_set_header Connection "";
