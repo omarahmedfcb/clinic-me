@@ -14,6 +14,7 @@ import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 import type { QueueMoveInput, QueueMoveResult, QueueRefusalReason } from "./queue.types.ts";
 import { orderByChain } from "./status-chain.ts";
 import { pinnedToOwnDoctor } from "../../common/permissions.ts";
+import { queueNoShowFollowup } from "../whatsapp/booking-messages.ts";
 
 /** The refused half of a move. `applyEvent` never returns the other one, and the caller narrows. */
 type QueueRefusal = Extract<QueueMoveResult, { ok: false }>;
@@ -355,6 +356,9 @@ export async function markNoShow(
       noShowGraceMinutes: tenant?.noShowGraceMinutes ?? 30,
     });
     if (!applied.ok) return applied.refusal;
+
+    // Same transaction as the status, so a patient is never told they were absent by a move that then rolled back.
+    await queueNoShowFollowup(tx, claimed.row, input.now);
 
     return { ok: true as const, appointmentId: claimed.row.id, status: applied.status };
   });

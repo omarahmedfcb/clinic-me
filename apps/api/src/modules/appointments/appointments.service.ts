@@ -26,7 +26,7 @@ import { capState, decideCap, nextDaysWithRoom } from "./service-caps.ts";
 import { doctorIdForMembership } from "../clinical/clinical.access.ts";
 import { offersService } from "../doctors/doctor-services.ts";
 import { outsideOwnBooking } from "./own-booking.ts";
-import { queueBookingConfirmation } from "../whatsapp/booking-messages.ts";
+import { queueBookingConfirmation, queueCancellationNotice, queueRescheduleNotice } from "../whatsapp/booking-messages.ts";
 import { forReadBranches, withBusyElsewhere, type DayView } from "./read-scope.ts";
 import { refusedOutOfBranch } from "../../common/branch-refusal.ts";
 
@@ -597,6 +597,8 @@ export async function rescheduleAppointment(
   appointmentId: string,
   slotToken: string,
   now: Date,
+  // The desk's endpoint sets this; the bot and the reminder buttons do not, because that patient has just been told in the chat.
+  options: { notifyPatient?: boolean } = {},
 ): Promise<BookingResult | { ok: false; code: "NOT_FOUND" | "ILLEGAL_TRANSITION"; params: RefusalParams }> {
   const verified = verifySlotToken(slotToken, caller.tenantId, now);
 
@@ -726,6 +728,9 @@ export async function rescheduleAppointment(
           }),
         });
 
+        // A booking still waiting for the doctor's approval has promised the patient nothing yet, so there is nothing to correct.
+        if (options.notifyPatient === true && updated.pendingApprovalSince === null) await queueRescheduleNotice(tx, updated, now);
+
         const patient = await tx.patient.findFirst({ where: { id: existing.patientId } });
         await recordNotification(tx, caller.actor.userId, {
           kind: "APPOINTMENT_RESCHEDULED",
@@ -787,7 +792,7 @@ export async function changeAppointmentStatus(
   caller: CallerContext,
   appointmentId: string,
   event: AppointmentEvent,
-  options: { reason?: string | null; now: Date },
+  options: { reason?: string | null; now: Date; notifyPatient?: boolean },
 ): Promise<StatusChangeResult> {
   return withTenant(caller.tenantId, caller.actor, async (tx) => {
     const appointment = await tx.appointment.findFirst({ where: { id: appointmentId } });
@@ -812,7 +817,9 @@ export async function changeStatusInTx(
   caller: CallerContext,
   appointment: { id: string; status: AppointmentStatus; scheduledStart: Date; patientId: string; source: AppointmentSource; cancellationReason: string | null },
   event: AppointmentEvent,
-  options: { reason?: string | null; now: Date },
+  // `notifyPatient`: the desk's cancel endpoint only. Auto-cancel, a day off and a declined booking each have their own words, and a
+  // patient who cancelled in the chat has just been answered there.
+  options: { reason?: string | null; now: Date; notifyPatient?: boolean },
 ): Promise<StatusChangeResult> {
   const appointmentId = appointment.id;
   {
@@ -869,6 +876,8 @@ export async function changeStatusInTx(
         },
       });
     }
+
+    if (event === "CANCEL" && options.notifyPatient === true) await queueCancellationNotice(tx, appointment, options.now);
 
     // A cancellation closes any open transfer request on this appointment, in the same
     // transaction, and notifies. D24: the patient left and there is still a request waiting for an

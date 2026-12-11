@@ -168,3 +168,22 @@ can be deleted from WhatsApp Manager once nothing in flight uses them.
   under their approved names until `WHATSAPP_OPT_OUT_TEMPLATES=approved` switches all five at once.
   *Rejected:* switching now, which would stop reminders, call-ins and the documents link until Meta approves the new
   versions.
+
+## The desk's notices and "your turn is near" (ruled 2026-12-10)
+
+Four more messages, each a UTILITY template ending with the opt-out line, each held (created, neither sent nor failed) until its
+`WHATSAPP_*_TEMPLATE` setting names the approved template. Each is an `outbound_message_intents` kind, so it follows the same retry,
+expiry, consent and "the desk is told when it fails" rules as the others.
+
+| Kind | Template | Sent when | Expires |
+|---|---|---|---|
+| `BOOKING_RESCHEDULED` | `booking_rescheduled_v1` | The **desk** moves a booking (not the bot, not a reminder button, not a booking still awaiting the doctor's approval) | When the new slot begins; closed as stale if it is moved again |
+| `BOOKING_CANCELLED` | `booking_cancelled_v1` | The **desk** cancels a booking (auto-cancel, a doctor's day off and a declined booking keep their own wording) | When the cancelled slot would have begun |
+| `NO_SHOW_FOLLOWUP` | `no_show_followup_v1` | A person marks the patient absent; nothing marks one on its own | 12 hours after |
+| `QUEUE_TURN_NEAR` | `queue_turn_near_v1` | A patient in the WAITING status has at most two ahead of them with the same doctor and has waited five minutes; once per appointment | 30 minutes after |
+
+`QUEUE_TURN_NEAR` is found by the minute sweep (`queue-turn-near.ts`, a pure function), like reminders, so it needs no hook in the queue's moves and
+cannot miss a path that changes the queue. It carries no count of who is ahead, because the queue can move between the check and the delivery.
+
+Not built, on purpose: a message to **staff** when their attendance request is decided. Sending to staff is not built at all yet (the
+admin copies the link instead), and the intent table names a patient or an appointment, so that is a feature, not a message.

@@ -33,7 +33,11 @@ export type TemplateKey =
   | "vaccineDue"
   | "bookingConfirmed"
   | "doctorDayOff"
-  | "staffAttendanceLink";
+  | "staffAttendanceLink"
+  | "bookingRescheduled"
+  | "bookingCancelled"
+  | "noShowFollowup"
+  | "queueTurnNear";
 
 /** Every template's last line (ruled 2026-11-18); the inbound «إيقاف» withdraws consent (whatsapp-stop.ts). */
 export const OPT_OUT_LINE = "للإيقاف أرسل: إيقاف";
@@ -139,6 +143,34 @@ export const TEMPLATES: Record<TemplateKey, TemplateDefinition> = {
     body: "مرحبًا {{1}}، هذا رابط الحضور الخاص بك في {{2}}. افتحه من هاتفك الشخصي فقط، فهو يعمل على جهاز واحد.",
     examples: ["منى", "عيادة النور"],
     urlButton: { label: "فتح رابط الحضور", path: "w" },
+  },
+  // The desk moved a booking: {{1}} first name, {{2}} clinic, {{3}} doctor, {{4}} the NEW date and time. Sent only under the name in
+  // WHATSAPP_BOOKING_RESCHEDULED_TEMPLATE once approved. A patient who moved it in the chat was already told there.
+  bookingRescheduled: {
+    name: "booking_rescheduled_v1",
+    body: "مرحباً {{1}}، تم تغيير موعدك في {{2}} مع {{3}} إلى يوم {{4}}. إذا لم يناسبك الموعد الجديد، يمكنك الرد على هذه الرسالة وسنتواصل معك.",
+    examples: ["أحمد", "عيادة النور", "د. محمد علي", "الأحد 18 أكتوبر الساعة 10:30 ص"],
+  },
+  // The desk cancelled a booking: {{1}} first name, {{2}} clinic, {{3}} doctor, {{4}} the date and time it was for. Sent only under
+  // the name in WHATSAPP_BOOKING_CANCELLED_TEMPLATE once approved. Not the auto-cancel (its own template) nor a doctor's day off.
+  bookingCancelled: {
+    name: "booking_cancelled_v1",
+    body: "مرحباً {{1}}، تم إلغاء موعدك في {{2}} مع {{3}} يوم {{4}}. للحجز في موعد آخر، يمكنك الرد على هذه الرسالة وسنساعدك.",
+    examples: ["أحمد", "عيادة النور", "د. محمد علي", "الأحد 18 أكتوبر الساعة 10:30 ص"],
+  },
+  // A patient marked absent: {{1}} first name, {{2}} clinic, {{3}} doctor, {{4}} the date and time of the missed appointment. Sent only
+  // under the name in WHATSAPP_NO_SHOW_FOLLOWUP_TEMPLATE once approved. It states what happened and offers a new booking; it does not blame.
+  noShowFollowup: {
+    name: "no_show_followup_v1",
+    body: "مرحباً {{1}}، لم نتمكن من استقبالك في موعدك في {{2}} مع {{3}} يوم {{4}}. للحجز في موعد جديد، يمكنك الرد على هذه الرسالة وسنساعدك.",
+    examples: ["أحمد", "عيادة النور", "د. محمد علي", "الأحد 18 أكتوبر الساعة 10:30 ص"],
+  },
+  // A patient waiting at the clinic is nearly next: {{1}} first name, {{2}} clinic, {{3}} doctor. Sent only under the name in
+  // WHATSAPP_QUEUE_TURN_NEAR_TEMPLATE once approved. No count of who is ahead: the queue can move between the check and the delivery.
+  queueTurnNear: {
+    name: "queue_turn_near_v1",
+    body: "مرحباً {{1}}، اقترب دورك في {{2}} مع {{3}}. يرجى البقاء بالقرب من غرفة الكشف حتى يتم النداء عليك.",
+    examples: ["أحمد", "عيادة النور", "د. محمد علي"],
   },
 };
 

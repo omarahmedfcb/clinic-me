@@ -3360,7 +3360,8 @@ model OutboundMessageIntent {
   /// Null only for VACCINE_DUE, which names a patient instead (CHECK in SQL).
   appointmentId     String?   @map("appointment_id") @db.Uuid
   patientId         String?   @map("patient_id") @db.Uuid
-  /// APPOINTMENT_REMINDER | REMINDER_AUTO_CANCELLED | CALL_IN | VISIT_DOCUMENTS | VACCINE_DUE (CHECK in SQL).
+  /// APPOINTMENT_REMINDER | REMINDER_AUTO_CANCELLED | CALL_IN | VISIT_DOCUMENTS | VACCINE_DUE | BOOKING_CONFIRMED | DOCTOR_DAY_OFF | PATIENT_SHEET
+  /// | BOOKING_RESCHEDULED | BOOKING_CANCELLED | NO_SHOW_FOLLOWUP | QUEUE_TURN_NEAR (CHECK in SQL).
   kind              String
   /// One intent per reason: a second sweep, or a replayed trigger, is the same intent and must not send twice.
   dedupeKey         String    @map("dedupe_key")

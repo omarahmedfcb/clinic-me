@@ -43,6 +43,7 @@ import { noteSendFailure } from "./whatsapp-connections.ts";
 import { resolveTenantByPhoneNumberId, type ResolvedWhatsAppTenant } from "./whatsapp-tenants.ts";
 import { planReminder, reminderDedupeKey } from "./reminder-plan.ts";
 import { heldTemplateName, isHeldKind } from "./held-templates.ts";
+import { TURN_NEAR_TTL_MS, turnNearCandidates } from "./queue-turn-near.ts";
 import { SHEET_TITLE_AR, type SheetKind } from "../patient-sheets/sheet-kinds.ts";
 import { calendarDayIn } from "../appointments/domain/zoned-time.ts";
 import { loadVaccineReminder, vaccineTemplateName, WAITING_FOR_TEMPLATE, type LoadedVaccineReminder } from "../vaccinations/vaccine-reminders.ts";
@@ -61,7 +62,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 
 export type IntentKind =
   | "APPOINTMENT_REMINDER" | "REMINDER_AUTO_CANCELLED" | "CALL_IN" | "VISIT_DOCUMENTS" | "VACCINE_DUE" | "BOOKING_CONFIRMED" | "DOCTOR_DAY_OFF"
-  | "PATIENT_SHEET";
+  | "PATIENT_SHEET" | "BOOKING_RESCHEDULED" | "BOOKING_CANCELLED" | "NO_SHOW_FOLLOWUP" | "QUEUE_TURN_NEAR";
 
 /** The reason recorded on an appointment the platform cancelled for silence. Read by the desk, in Arabic. */
 export const NO_CONFIRMATION_REASON = "لم يؤكد المريض حضوره عبر واتساب";
@@ -86,6 +87,12 @@ const KIND_POLICY: Record<IntentKind, KindPolicy> = {
   BOOKING_CONFIRMED: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS] },
   DOCTOR_DAY_OFF: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS] },
   PATIENT_SHEET: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS] },
+  // The desk's own notices: worth retrying for a few hours, and each expires with the slot it is about (or, for no-show, after half a day).
+  BOOKING_RESCHEDULED: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS] },
+  BOOKING_CANCELLED: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS] },
+  NO_SHOW_FOLLOWUP: { backoffMs: [MINUTE_MS, 5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 3 * HOUR_MS] },
+  // Like CALL_IN: a "nearly your turn" that arrives late is worse than none, so one more try after a minute.
+  QUEUE_TURN_NEAR: { backoffMs: [MINUTE_MS] },
 };
 
 /**
@@ -120,6 +127,8 @@ const DEFAULT_DEPS: OutboundDeps = { sendTemplate: sendWhatsAppTemplate, sendTex
 
 export interface PassTally {
   remindersQueued: number;
+  /** QUEUE_TURN_NEAR intents created this pass. */
+  turnNoticesQueued: number;
   superseded: number;
   autoCancelled: number;
   sent: number;
@@ -131,7 +140,7 @@ export interface PassTally {
 }
 
 function emptyTally(): PassTally {
-  return { remindersQueued: 0, superseded: 0, autoCancelled: 0, sent: 0, retrying: 0, failed: 0, waiting: 0, skipped: {} };
+  return { remindersQueued: 0, turnNoticesQueued: 0, superseded: 0, autoCancelled: 0, sent: 0, retrying: 0, failed: 0, waiting: 0, skipped: {} };
 }
 
 /** One pass. Called by `scripts/outbound-messages.ts`, once a minute or on a loop. */
@@ -229,6 +238,27 @@ async function sweepTenant(tenantId: string, now: Date, tally: PassTally): Promi
         data: { respondedAt: now, skippedReason: "SUPERSEDED" },
       });
       tally.superseded += result.count;
+    }
+
+    // "Your turn is near": patients waiting at the clinic with at most two ahead of them. One intent per appointment, ever.
+    const waiting = await tx.appointment.findMany({
+      where: { status: "WAITING", arrivedAt: { gt: new Date(now.getTime() - 18 * HOUR_MS) } },
+      select: { id: true, doctorId: true, scheduledStart: true, arrivedAt: true, waitingStartedAt: true },
+      take: 1000,
+    });
+    const near = turnNearCandidates(
+      waiting.map((row) => ({ appointmentId: row.id, doctorId: row.doctorId, scheduledStart: row.scheduledStart, arrivedAt: row.arrivedAt, waitingStartedAt: row.waitingStartedAt })),
+      now,
+    );
+    if (near.length > 0) {
+      const created = await tx.outboundMessageIntent.createMany({
+        data: near.map((appointmentId) => injected<Prisma.OutboundMessageIntentCreateManyInput>({
+          id: uuidv7(), appointmentId, kind: "QUEUE_TURN_NEAR", dedupeKey: `queue-near:${appointmentId}`,
+          nextAttemptAt: now, expiresAt: new Date(now.getTime() + TURN_NEAR_TTL_MS),
+        })),
+        skipDuplicates: true,
+      });
+      tally.turnNoticesQueued += created.count;
     }
   });
 }
@@ -520,6 +550,17 @@ function skipReason(loaded: Loaded, now: Date): string | null {
       return null;
     case "BOOKING_CONFIRMED":
       return appointment.status === "BOOKED" || appointment.status === "CONFIRMED" ? null : "APPOINTMENT_CHANGED";
+    case "BOOKING_RESCHEDULED":
+      // Moved again since (that move has its own notice), or no longer a live booking: this notice would now be wrong.
+      if (appointment.status !== "BOOKED" && appointment.status !== "CONFIRMED") return "APPOINTMENT_CHANGED";
+      return appointment.scheduledStart.getTime() === intent.appointmentStart?.getTime() ? null : "APPOINTMENT_CHANGED";
+    case "BOOKING_CANCELLED":
+      return appointment.status === "CANCELLED" ? null : "APPOINTMENT_CHANGED";
+    case "NO_SHOW_FOLLOWUP":
+      return appointment.status === "NO_SHOW" ? null : "APPOINTMENT_CHANGED";
+    case "QUEUE_TURN_NEAR":
+      // Called in, paused, cancelled or finished in the minutes since: "nearly your turn" would be stale.
+      return appointment.status === "WAITING" ? null : "NOT_WAITING";
   }
 }
 
@@ -532,6 +573,10 @@ const PREVIEW: Record<IntentKind, string> = {
   BOOKING_CONFIRMED: "تأكيد الحجز",
   DOCTOR_DAY_OFF: "إلغاء الموعد لإجازة الطبيب",
   PATIENT_SHEET: "إرسال مستند للمريض",
+  BOOKING_RESCHEDULED: "تغيير موعد الحجز",
+  BOOKING_CANCELLED: "إلغاء الحجز",
+  NO_SHOW_FOLLOWUP: "متابعة بعد عدم الحضور",
+  QUEUE_TURN_NEAR: "اقتراب الدور",
 };
 
 function callInText(loaded: Loaded): string {
@@ -707,6 +752,22 @@ async function deliver(
         ? [name, loaded.clinicName, loaded.doctorName, printedDate(calendarDayIn(start, loaded.timeZone)), printedTime(start, loaded.timeZone)]
         : [name, loaded.clinicName, loaded.doctorName, when];
       return send({ ...buildTemplateSend(intent.kind === "BOOKING_CONFIRMED" ? "bookingConfirmed" : "doctorDayOff", { params }), name: template });
+    }
+
+    case "BOOKING_RESCHEDULED":
+    case "BOOKING_CANCELLED":
+    case "NO_SHOW_FOLLOWUP":
+    case "QUEUE_TURN_NEAR": {
+      const template = heldTemplateName(intent.kind);
+      if (loaded.appointment === null || template === null) throw new Error(`${intent.kind} intent reached delivery with no appointment or no template.`);
+      const key = {
+        BOOKING_RESCHEDULED: "bookingRescheduled",
+        BOOKING_CANCELLED: "bookingCancelled",
+        NO_SHOW_FOLLOWUP: "noShowFollowup",
+        QUEUE_TURN_NEAR: "queueTurnNear",
+      } as const;
+      const params = intent.kind === "QUEUE_TURN_NEAR" ? [name, loaded.clinicName, loaded.doctorName] : [name, loaded.clinicName, loaded.doctorName, when];
+      return send({ ...buildTemplateSend(key[intent.kind], { params }), name: template });
     }
   }
 }

@@ -222,7 +222,7 @@ export class AppointmentsController {
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: RescheduleAppointmentDto,
   ) {
-    const result = await rescheduleAppointment(this.caller(request), id, body.slotToken, new Date());
+    const result = await rescheduleAppointment(this.caller(request), id, body.slotToken, new Date(), { notifyPatient: true });
     if (result.ok) return result;
 
     const refused = refusal(result.code, result.params);
@@ -252,6 +252,7 @@ export class AppointmentsController {
     const result = await changeAppointmentStatus(this.caller(request), id, "CANCEL", {
       reason: body.reason,
       now: new Date(),
+      notifyPatient: true,
     });
 
     if (result.ok) return result;
