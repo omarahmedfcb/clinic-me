@@ -86,7 +86,7 @@ export function PaymentsPage({
         <p className="text-xs text-ink-muted" data-testid="payments-read-only">{t("payments.readOnly")}</p>
       )}
 
-      <StatStrip testId="payments-summary">
+      <StatStrip testId="payments-summary" stackOnMobile>
         <StatCell testId="collected-today" icon={Banknote} tone="success" label={t("payments.collectedToday")}
           value={overview === null ? null : money(overview.collectedTodayMinor)} />
         <StatCell testId="outstanding" icon={Hourglass} tone="warning" label={t("payments.outstanding")}

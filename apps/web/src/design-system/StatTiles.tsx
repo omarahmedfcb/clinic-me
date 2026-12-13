@@ -64,11 +64,15 @@ export function Tiles({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{children}</div>;
 }
 
-export function StatStrip({ children, testId, order = 0 }: { children: ReactNode; testId: string; order?: number }) {
+/** `stackOnMobile`: one cell per row on a phone, for figures too wide (money) to share it. */
+export function StatStrip({ children, testId, order = 0, stackOnMobile = false }: {
+  children: ReactNode; testId: string; order?: number; stackOnMobile?: boolean;
+}) {
   const motion = rise(order);
   return (
     <div data-testid={testId} style={motion.style}
-      className={cx("grid grid-cols-2 overflow-hidden rounded-card bg-surface-raised shadow-card sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none", motion.className)}>
+      className={cx("grid grid-cols-2 overflow-hidden rounded-card bg-surface-raised shadow-card sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none",
+        stackOnMobile && "max-sm:grid-cols-1 max-sm:[&>*+*]:border-s-0 max-sm:[&>*+*]:border-t", motion.className)}>
       {Children.toArray(children).filter(isValidElement).map((cell, index) =>
         cloneElement(cell as ReactElement<{ first?: boolean }>, { first: index === 0 }))}
     </div>
